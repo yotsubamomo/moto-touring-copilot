@@ -1,0 +1,222 @@
+# Worklog — Issue #22（SPEC-E1 E1-6）隔離的評估腳本與封存資料（`experiments/e1_lite/holdout_eval.py`）
+
+| 欄位 | 內容 |
+| --- | --- |
+| Work item | GitHub Issue #22（SPEC-E1 E1-6），OC-1 第三個 Formal run `run-20261118-oc1-run3` |
+| Lane | Formal（Spec＋Tickets＋Orchestrator） |
+| 狀態 | **Executor 回報 `NEEDS_DA`**：實作與測試完成，AC(1)～AC(7) 與 R-22-1～R-22-7 都有測試證據（第 6 節），pytest `3535 passed`。只有一項需要 Design Authority：地標檔的檔案外形（Q-DA-22-1，第 7 節）。SPEC-E1 只寫了地標檔的欄位（名稱、緯度、經度、出處），沒有寫它的 JSON 外形，而 E1-6 與 E1-7 都要讀它。目前的實作是**暫定**的外形，集中在一個函式中（D-22-9）。其他 concerns 不阻擋本 Ticket。Independent audit 尚未進行；Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
+| Subject | branch `oc1-run3-e1-rte`；BASE `46524b6`；實作 commit `f81e7bec99b383504409c4a20636e5583950eeba`（`f81e7be`）。本 worklog 在另外的 record-only commit |
+| 日期 | 2026-11-19 |
+
+## 1. Contract reference
+
+- **Ticket**：Issue #22 的內文。Orchestrator 提供的 scratchpad 原文檔（`issue-22-body.md`）以 `sha256sum` 重算為 `0ceb5ac5d71a4777ff54334aeb95a2e4943793a2c2c621512f007f3bddaa83f0`，等於派工內容所述 run record 第 4 節的值。以程式核對：內文逐字包含 SPEC-E1 第 6.0 節全文與第 6.6 節全文，引用行是 SPEC-E1 v1（commit `f61768d`）第 4 節、OC-1。沒有呼叫 GitHub，沒有修改 Issue。
+- **Spec**：SPEC-E1 v1（`docs/governance/records/decisions/derivation-spec-e1.md`）全文，特別是第 4.1 節 AP-8、第 4.2 節 RE-1～RE-3、RE-6、第 4.3 節 FM-1～FM-8、第 4.4 節 IS-1～IS-7、DD-E1-3、DD-E1-6、第 5 節 G-13、第 6.0 節（禁令、E-1～E-7）、第 6.6 節（範圍、AC(1)～(7)、排除、依賴、高風險類別 H-2、H-3）、第 13 節 CL-E1-1～CL-E1-17。
+- **契約的一部分**（全部滿足，對照見第 6 節 E-2）：
+  - `decision-20261118-issue17-c171.md` §2.3：**R-22-1**（封存資料中凍結清單的雜湊依規則 T；封存檔 UTF-8、只用 LF；印出的封存檔雜湊依規則 B）、**R-22-2**（地標檔在開啟任何 GPX 之前核對）、**R-22-3**（CRLF 的凍結清單與地標檔的測試）。
+  - `decision-20261118-issue18-c181.md`：**R-22-4**（表頭、類別與公開版衍生列只取自 `verify_freeze` 的回傳值）。
+  - `decision-20261119-issue18-qda.md` §2.4：**R-22-5**（其他 JSON 輸入用 E1-2 的公開嚴格解析函式；至少一例 `1e999` 在開啟任何 GPX 之前被拒；寫出的 JSON 只用 LF、`allow_nan=False`）。
+  - `decision-20261119-issue18-qda1-escalated.md` §6：**R-22-6**（凍結清單只經 E1-2 的 `read_manifest`、`verify_manifest_file_sha256`、`verify_freeze`、`verify_landmarks_file`；檔名符合 FG-8；合成凍結清單由 E1-3 產生）。
+  - `decision-20261119-issue21-qda.md` §3：**R-22-7**（IS-2 之後、開啟任何 GPX 之前，研究用配速表的 `trip_ids` 為空即拒絕；封存檔中每趟的熟悉度都是 `familiar` 或 `unfamiliar`）。
+- **其他 records 與 #22 的關係（核對過，沒有衝突）**：`decision-20261119-issue19-qda.md` 第 172 行（沒有新要求；`manifest_id` 取自經 E1-2 讀取與核對的清單內容——本實作照此）；`decision-20261119-issue19-c196.md`（不涉及 #22）；`decision-20261119-issue20-qda.md` 第 114、199 行（沒有新要求；保留行程的列由凍結的 `IngestParams()` 經 `build_rows` 產生，在 CL-E1-8 的 domain 內）；`decision-20261119-issue20-qda2-escalated.md` 第 266、303 行（沒有影響，不呼叫 AP-7 的計數）。
+- **依賴（引用，不修改）**：E1-2 `src/moto_copilot/contracts/freeze_manifest.py`（`read_manifest`、`verify_freeze`、`verify_landmarks_file`、`parse_strict_json`、`holdout_list_sha256`、`rule_b_sha256`、`write_text_once`、`FreezeVerificationError`）；E1-5 `experiments/e1_lite/geometry.py`（`trimmed_track`、`overlap`、`landmark_passes`、`select_segments`、`segment_rows`）；E1-3 `experiments/e1_lite/freeze.py`（只在測試中產生合成凍結清單）；`ingest` 的 `IngestParams`、`read_gpx`、`build_rows`、`to_public`，以及 `ingest/__main__.py` 的 `source_key`、`pace_name_problem`、`pace_link_problem`（CL-B1-11 的檢查）；`contracts` 的 `validate_derived_segments`、`validate_public_private_pair`、`schemas`。
+- **Outcome Contract**：OC-1（`docs/governance/records/outcome-contract.md`）§2.1 第 5 項、§2.3、§4.2。
+- **高風險類別**：`decision-20261117-high-risk-categories.md` §3.2（H-2）、§3.3（H-3）、§5（self-verification 的清單）。
+
+## 2. Executing role and binding reference
+
+- 角色：`executor`，由 Orchestrator（run `run-20261118-oc1-run3`，root session `4aa33b53-7e44-4d34-b9b8-e631fb6f55c2`）以 `gov-executor` 派工，fresh context。有效 mapping：`claude-opus-5-5`／`high`（Bindings O-1）。沒有 escalation、沒有替代。
+- Binding 證據（Bindings 第 3.6 節）：`~/.claude/projects/D--nchu-2026-AIoT-git-repository-moto-touring-copilot/4aa33b53-7e44-4d34-b9b8-e631fb6f55c2/subagents/agent-a8b81ab96546ec8aa.{meta.json,jsonl}`；`meta.json` 的 `agentType` 是 `gov-executor`，`description` 是「Executor: implement Issue #22 E1-6」。
+- Executor 自行觀測（`f81e7be` 之後、寫本 worklog 之前，掃描該 `jsonl` 中 `type = assistant` 的訊息）：agentId `a8b81ab96546ec8aa`，(`claude-opus-5-5`, `high`) 110 則，集合只有一個元素。**這是自我觀測，不是派工者的核對**；之後的訊息不在這個數字內，Orchestrator 採用本 return 前須自行核對全部 assistant 訊息。
+- Bounded assignments：沒有使用 `gov-investigator` 或 `gov-bounded-worker`，沒有派工任何 subagent。
+
+## 3. Work performed
+
+1. 讀取 Bindings m3 第 3.4～3.6、7 節、治理 §3.5、§3.7、§3.8、SPEC-E1 全文（含第 13 節）、Issue #22 原文（核對雜湊與內容）、第 1 節列的五份契約 records 中 R-22-\* 的段落，以及其他 records 提到 #22／E1-6 的段落；高風險類別 record §5；worklog `issue-19.md`、`issue-21.md`（格式、`geometry` 的載入方式）。程式：`freeze_manifest.py`、`freeze.py`、`geometry.py` 全文；`metrics.py` 的 import；`ingest/__init__.py`、`ingest/__main__.py` 全文、`ingest/gpx.py`、`ingest/segments.py` 的 `IngestParams`、`build_rows`、`to_public`；`contracts/schemas.py` 的契約 1、`contracts/validate.py` 的 `validate_derived_segments`、`validate_public_private_pair`；`pace/__init__.py`；`tests/test_e1_freeze.py` 的前 200 行與 CLI 測試、`tests/test_e1_geometry.py` 的載入方式、`tests/test_ingest_cli.py` 的 audit hook 與 lstat 替身；`pyproject.toml`、`.gitignore`。
+2. 新增 `experiments/e1_lite/holdout_eval.py`（第 4 節的決定）。
+3. 新增 `tests/test_e1_holdout_eval.py`（50 個測試函式，參數化後 102 個案例），全部以合成資料執行。
+4. 突變檢查（第 6 節 E-6）：37 種突變全部被測試抓到（第一次 37 種中 3 種漏網，補 3 個測試後抓到）。每次突變後以 SHA-256 確認 `holdout_eval.py` 還原為原內容。
+5. 全套 pytest：`3535 passed`（E-1）。
+6. 依 SA-1 在 topic branch 作本機 commit `f81e7be`；commit 前以 `git diff --cached --name-only` 確認暫存的只有上列 2 個檔案，不含 `.env`、GPX、FIT、`data/` 或測試的暫存檔。
+7. 沒有 push、沒有開 PR、沒有碰 GitHub；沒有讀取、列出或搜尋 `data/`；沒有使用 `git status --ignored`；沒有讀 `.env`；沒有執行 `experiments/` 下任何既有腳本，`holdout_eval.py` 只在測試中以合成資料執行，沒有以命令列對任何真實路徑執行；沒有發出網路請求；沒有執行 E1 Lite，沒有產生真實封存資料；沒有在 `experiments/freeze/` 建立任何檔案或目錄；沒有修改 `freeze.py`、`geometry.py`、`metrics.py`、`ANALYSIS_PLAN.md`、`src/moto_copilot/` 任何既有模組、既有測試、`DESIGN.md`、`docs/spec/`、任何 decision／audit／run record。
+
+## 4. Decisions and assumptions
+
+| # | 決定 | 依據 |
+| --- | --- | --- |
+| D-22-1 | **介面**：`evaluate(manifest_path, frozen_dir, gpx_dir, trip_manifest_path, landmarks_path, archive_dir, repo_root=REPO_ROOT, now=None)`，`landmarks_path=None` 是明確的「沒有地標檔」；CLI 的六個輸入與 `--landmarks`／`--no-landmarks` 二選一。`repo_root`（計畫路徑與 FM-6 程式的解析位置）與 `freeze.py` 相同，預設是本 repo，CLI 沒有這個參數 | §6.6 範圍的六個輸入；`verify_freeze` 需要 repo 根目錄；與 E1-3 一致 |
+| D-22-2 | **封存檔的位置**：檔名固定 `e1-holdout-archive.json`；封存目錄必須已存在（不建立）；封存目錄是凍結檔目錄、凍結清單所在目錄或兩者之下，或 `experiments/freeze/`（呼叫者的 repo 與本 repo）之內時拒絕。檔名固定使「封存檔不存在」可以在開啟任何 GPX 之前判定；寫入用 `write_text_once`（`"x"` 模式），所以即使檢查之後才出現的同名檔也不會被覆寫 | IS-2「封存檔不存在」、IS-4「不寫入凍結檔所在的目錄」、IS-5「寫到呼叫者提供的版控外目錄，只寫一次」。「版控外」本身不由腳本判定，見 C-22-2 |
+| D-22-3 | **檢查順序**（全部在開啟任何 GPX 之前）：封存位置與不存在 → `read_manifest`＋`verify_freeze`（FM-8）→ `verify_landmarks_file`＋地標檔內容 → `ingest_version` → 行程對照表 → 保留行程與 `trip_ids` 無交集 → `trip_ids` 每一趟都是 `pace` → 保留行程的趟數與 FM-5 雜湊 → 保留行程的 `trip_id`／`route_id` 符合契約 1 → R-22-7 → IS-3 的項目檢查。交集在雜湊之前，使每一項都能單獨被測試觸發（交集成立時雜湊必然不符） | IS-2 列出的項目；順序不是契約的一部分 |
+| D-22-4 | **`ingest_version`**：`IngestParams().ingest_version` 必須等於清單中兩個 `ingest_version`（`research_pace` 與 `derived_segments`） | IS-2「等於凍結清單」；清單有兩處 |
+| D-22-5 | **行程對照表**：以 `fm.parse_strict_json` 解析（R-22-5）；物件含 `trips` 清單，每項有非空字串 `trip_id`、`source_file`、`trip_role`，`route_id` 可省略、`null` 或字串；同一 `trip_id` 兩次即拒絕。不使用 `ingest.load_manifest`（它用 `json.loads`，訊息帶 `trip_id`） | R-22-5；錯誤訊息不得回顯 `trip_id` |
+| D-22-6 | **開啟的項目**＝保留行程＋研究用配速表 `trip_ids` 的配速行程。其他項目（被排除、其他角色、不在配速表中的 `pace` 項目）只以文字比較。IS-3 的檢查以 `ingest` 既有的 `source_key`、`pace_name_problem`（確切列出的名稱、8.3 短名稱不被未開啟的項目指名）、`pace_link_problem`（一般檔案、不是連結或 reparse point、只有一個 hard link）進行；另外拒絕「兩個要開啟的項目指向同一檔」與「要開啟的項目與未開啟的項目有相同的 `source_key`」。訊息只寫規則，不寫 `trip_id` | IS-3「與 CL-B1-11 對配速行程的檢查相同」；AC(3) |
+| D-22-7 | **開啟順序**：先配速行程（只作 AP-8 的參考軌跡），後保留行程。參考行程的 GPX 無法讀取時，在任何保留行程被開啟之前就失敗 | IS-3；保護「保留行程的原始檔只讀一次」 |
+| D-22-8 | **封存檔的結構**（`e1-holdout-archive/1`）：`format`、`title`、`manifest_id`（取自經 E1-2 核對的清單）、`manifest_sha256`（`read_manifest` 回傳的規則 T 值）、`ingest_version`、`holdout`（`count`、`list_sha256`）、`created_at`（`+08:00`）、`data_origin`（取自清單）、`derived_segments`（保留行程的私有版列）、`trips`（依 `trip_id` 排序，每趟 `overlap`＝`geometry.overlap` 的結果、`segments`＝每段 `geometry.segment_rows` 的結果加上 `along_m` 與子軌跡的點 `{lat, lon, time}`）。以 `sort_keys=True`、`allow_nan=False`、緊湊分隔、UTF-8、只用 LF 寫出 | IS-4、IS-5、R-22-1、R-22-5；結構屬 HOW，由 #23 讀取 |
+| D-22-9 | **地標檔的外形（暫定，Q-DA-22-1）**：恰有一個鍵 `landmarks` 的 JSON 物件，值是物件清單，每項恰有 `name`（非空、不重複）、`lat`、`lon`（範圍內的有限數）、`source`（非空字串）。以 `verify_landmarks_file` 核對後讀取位元組，再以規則 B 核對一次（解析的位元組就是核對過的位元組），以 `fm.parse_strict_json` 解析。全部集中在 `_landmarks` 一個函式 | RE-1「地標檔（名稱、緯度、經度、出處）」只給欄位；外形以 CL-E1-4（公開版衍生路段表）的單鍵物件為範本。**SPEC-E1 沒有寫定，見第 7 節** |
+| D-22-10 | **`title`**：`data_origin = synthetic` 時是「SYNTHETIC — not an E1 Lite result」，`real` 時是「E1 Lite holdout archive」。標準輸出不加標題（只有趟數與雜湊） | DD-E1-6、AP-12；IS-5「只印出趟數與封存檔的 SHA-256」 |
+| D-22-11 | **開啟之後的失敗**：GPX 無法解析、保留行程的列不符契約 1、熟悉度不是兩個值之一、寫入失敗等，以 `HoldoutRefused(opened=True)` 回報，不寫出封存檔；其他例外只報型別名稱（訊息可能含路徑）。CLI 印「refused after opening GPX files」 | IS-4（列通過契約 1）、CL-E1-16；誠實回報保留行程已被讀過。後果見 C-22-3 |
+| D-22-12 | **保留行程的 `trip_id`／`route_id` 預先核對**：開啟之前以契約 1 schema 的 pattern（`schemas.DERIVED_SEGMENT_PUBLIC`、`ROUTE_ID_PATTERN`）核對，避免讀了 GPX 才因代號不合格而失敗 | 保護「只讀一次」；不重新定義 pattern |
+| D-22-13 | **IS-4「不匯入也不呼叫」的範圍**：`holdout_eval.py` 本身不匯入、不呼叫 `create_pace_table`、`build_pace_table`、`loo_folds`、`margin_from_residuals`，也不直接匯入 `pace` 或 `metrics`（AST 測試）。`geometry` 匯入 E1-4 的 `metrics`，`metrics` 為自己的用途匯入這些函式；E1-6 依賴 E1-5 是 Spec 寫定的，所以另以執行期的測試證明一次執行中這些函式都沒有被呼叫 | AC(5) 寫明「AST 檢查」的對象是模組；見 C-22-4 |
+| D-22-14 | **`geometry` 的載入**：`import geometry`（同目錄的 sibling module），與 `geometry` 匯入 `metrics` 的方式相同；以腳本執行時 Python 把腳本目錄放進 `sys.path`，測試在載入時暫時加入 | worklog `issue-21.md` 的載入方式；不新增 `__init__.py` |
+| D-22-15 | **CLI 的錯誤**：`argparse` 的錯誤經 `_SafeArgumentParser` 只回報選項名稱與問題種類，不回顯值（與 `freeze.py` 的 R1-19-01 修正同一做法；不匯入 `freeze.py`，因為它匯入 `pace` 的建表函式） | `audit/issue-19-c1-r1.md` R1-19-01；IS-4 |
+
+## 5. Artifacts
+
+| 檔案 | 狀態 | Commit |
+| --- | --- | --- |
+| `experiments/e1_lite/holdout_eval.py` | 新增 | `f81e7be` |
+| `tests/test_e1_holdout_eval.py` | 新增 | `f81e7be` |
+| `docs/governance/records/worklog/issue-22.md` | 新增（本檔，record-only） | 另一個 commit |
+
+沒有產生任何留在 repo 中的資料檔；測試的輸入與輸出全部在 pytest 的 `tmp_path`。
+
+## 6. Verification
+
+### E-1 pytest（subject `f81e7be`）
+
+指令：`.venv/Scripts/python.exe -m pytest -q`（repo 根目錄，working tree 等於 `f81e7be`）。完整輸出：
+
+```text
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 14%]
+........................................................................ [ 16%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 22%]
+........................................................................ [ 24%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+........................................................................ [ 30%]
+........................................................................ [ 32%]
+........................................................................ [ 34%]
+........................................................................ [ 36%]
+........................................................................ [ 38%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+........................................................................ [ 57%]
+........................................................................ [ 59%]
+........................................................................ [ 61%]
+........................................................................ [ 63%]
+........................................................................ [ 65%]
+........................................................................ [ 67%]
+........................................................................ [ 69%]
+........................................................................ [ 71%]
+........................................................................ [ 73%]
+........................................................................ [ 75%]
+........................................................................ [ 77%]
+........................................................................ [ 79%]
+........................................................................ [ 81%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 87%]
+........................................................................ [ 89%]
+........................................................................ [ 91%]
+........................................................................ [ 93%]
+........................................................................ [ 95%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+.......                                                                  [100%]
+3535 passed in 127.26s (0:02:07)
+```
+
+執行後 `git status --short` 為空。全數通過；沒有 xfail、沒有 skip（`-rxs` 的摘要中沒有任何 xfail 或 skipped 列）。本 Ticket 的檔案單獨執行：`102 passed`。
+
+### E-2 AC 與 R-22-\* 對測試（全部 PASS，於 `f81e7be`）
+
+| 項目 | 測試 |
+| --- | --- |
+| AC(1) 合成的行程對照表、合成 GPX、E1-3 產生的合成凍結清單執行成功；封存檔含 IS-5 全部欄位；保留行程的列通過契約 1 私有版、公開版與成對驗證，`trip_role` 都是 `holdout` | `test_ac1_a_synthetic_run_writes_the_archive_with_every_is5_field`；`test_ac1_the_holdout_rows_pass_contract_1_private_public_and_pair`（列也等於以凍結 `IngestParams()` 對同一 GPX 呼叫 `build_rows` 的結果）；`test_ac1_familiarity_and_segments_are_e1_5_results_against_the_pace_trips`（IS-4 的熟悉度與路段等於 E1-5 的結果；路段的 RE-6 列通過契約 1 公開版）；`test_ac1_without_a_landmark_file_there_are_no_segments`；`test_ac1_route_id_of_the_trip_manifest_is_carried_into_the_rows` |
+| AC(2) 凍結清單不合格或任一核對不符（FM-8；含 S34 的 `user-`、S45／SB2-T12 的竄改） | `test_ac2_a_manifest_or_freeze_check_that_fails_refuses_before_any_gpx`（15 案例：清單多鍵、缺鍵、非 JSON、不存在、`pace_version = user-01`；研究用配速表與衍生路段表的一個位元組、換行、不存在；計畫檔一個位元組；程式指紋範圍內一個檔案改變、多一個檔案） |
+| AC(2) `IngestParams()` 的 `ingest_version` 與清單不同 | `test_ac2_ingest_version_differs_from_the_manifest` |
+| AC(2) 保留行程的趟數或雜湊不符 | `test_ac2_trip_manifest_checks_refuse_before_any_gpx[holdout_count]`、`[holdout_count_fewer]`、`[holdout_hash]`；`test_ac2_the_manifests_holdout_count_differs_from_the_entries` |
+| AC(2) 保留行程與配速表的 `trip_ids` 有交集 | `test_ac2_trip_manifest_checks_refuse_before_any_gpx[holdout_in_pace_table]` |
+| AC(2) 配速表的一趟在行程對照表中不是 `pace` | `…[pace_trip_excluded]`、`…[pace_trip_missing]` |
+| AC(2) 封存檔已存在 | `test_ac2_the_archive_exists_already`（既有位元組不變）；另有封存目錄的檢查 `test_ac2_the_archive_folder_must_exist_and_not_be_a_frozen_folder`（5 案例）、`test_ac2_the_real_experiments_freeze_folder_is_refused_without_touching_it` |
+| AC(2) 項目不是確切列出的名稱、是連結或有多個 hard link | `test_ac2_a_holdout_entry_not_named_exactly_as_listed`；`test_ac2_a_holdout_entry_in_a_sub_folder`；`test_ac2_a_missing_holdout_file`；`test_ac2_an_entry_with_a_second_hard_link_is_refused`（保留行程與配速行程各一，真實的 `os.link`）；`test_ac2_an_entry_that_is_a_link_or_not_a_regular_file_is_refused`（symlink、reparse point、目錄 × 保留與配速，以 `os.lstat` 替身）；`test_ac2_an_entry_to_open_named_by_an_entry_not_opened_is_refused`（大小寫、尾端空白、NTFS stream 字尾 × 被排除、其他角色、不在表中的 `pace`）；`test_ac2_two_entries_to_open_naming_one_file`；`test_ac2_a_short_name_of_an_entry_to_open_named_by_another_entry`；`test_ac2_a_missing_gpx_folder` |
+| AC(2) 的證明方式（開啟次數為 0） | 每一個拒絕案例都經 `refused()`：audit hook 記錄的 `open` 事件中 GPX 目錄的檔案數為 0、替換的 `read_gpx` 計數器為 0、封存檔不存在（或位元組不變）、例外訊息不含私有值 |
+| AC(2) 其他輸入的檢查 | 行程對照表：`…[duplicate_trip]`、`[entry_without_source]`、`[route_id_not_text]`、`[route_id_not_contract_1]`、`[not_a_list]`、`[trip_manifest_duplicate_key]`、`[trip_manifest_missing]` |
+| AC(3) 被排除的行程與其他角色的項目從不被開啟或 stat | `test_ac3_excluded_and_other_entries_are_never_opened_or_stat_ed`（`os.stat`、`os.lstat`、短名稱查詢的 spy、audit hook、`read_gpx` 計數器；含不在配速表中的 `pace` 項目；同時證明開啟順序與每個檔案只開啟一次）；`test_ac3_only_the_research_tables_pace_trips_are_references` |
+| AC(4) 第二次執行在開啟任何 GPX 之前拒絕，第一次的封存檔位元組不變 | `test_ac4_a_second_run_is_refused_before_any_gpx_and_the_archive_is_unchanged`；`test_ac4_the_command_line_refuses_the_second_run_too`；`test_ac4_an_archive_that_appears_during_the_run_is_not_overwritten` |
+| AC(5) 不匯入也不呼叫四個建表函式（AST）；凍結檔目錄的內容與位元組不變 | `test_ac5_the_module_neither_imports_nor_calls_the_pace_table_builders`；`test_ac5_a_run_calls_no_pace_table_builder`（D-22-13）；`test_ac5_the_frozen_folders_keep_their_content_and_bytes` |
+| AC(6) 標準輸出不含 `trip_id`、座標、日期時間或檔名；封存檔只寫到封存目錄 | `test_ac6_standard_output_has_counts_and_the_archive_hash_only`；`test_ac6_the_command_line_with_its_defaults_on_a_freeze_of_this_repository`；`test_ac6_a_refusal_on_the_command_line_shows_no_private_value`（3 案例）；`test_ac6_argument_errors_do_not_echo_values`（5 案例）；`test_ac6_a_failure_after_opening_writes_no_archive_and_says_so`；`test_ac6_rows_that_break_contract_1_write_no_archive`；只寫到封存目錄：`test_ac5_the_frozen_folders_keep_their_content_and_bytes`（整個工作目錄的前後快照只多出封存檔） |
+| AC(7) `data_origin` 由凍結清單帶入 | `test_ac7_data_origin_comes_from_the_manifest`（另見 E-3 最後一項） |
+| R-22-1 清單雜湊依規則 T；封存檔只用 LF；印出的雜湊依規則 B | `test_r22_1_archive_is_lf_only_and_the_printed_hash_is_rule_b`；`test_ac1_a_synthetic_run_writes_the_archive_with_every_is5_field` |
+| R-22-2 地標檔在開啟任何 GPX 之前核對 | `test_ac2_r22_2_no_landmark_file_given_when_the_manifest_records_one`；`test_ac2_r22_2_a_missing_landmark_file`；`test_ac2_r22_2_the_landmark_bytes_used_are_the_verified_bytes` |
+| R-22-3 CRLF 的凍結清單通過且雜湊相同；地標檔一個位元組改變、`null` 卻提供地標檔時拒絕 | `test_r22_3_a_crlf_manifest_still_passes_and_records_the_same_hash`；`test_ac2_r22_3_a_landmark_file_byte_change_refuses`；`test_ac2_r22_3_a_landmark_file_given_when_the_manifest_has_none` |
+| R-22-4 表頭與列只取自 `verify_freeze` | `test_r22_4_r22_6_the_frozen_files_are_read_once_through_e1_2`（兩張表各只被開啟一次，即 `verify_freeze` 那一次）；`test_r22_4_the_reference_trips_are_the_verified_headers_trip_ids` |
+| R-22-5 其他 JSON 用嚴格解析；`1e999` 在開啟任何 GPX 之前被拒；寫出 `allow_nan=False`、LF | `test_ac2_r22_5_a_manifest_with_1e999_is_refused_before_any_gpx`；`test_ac2_trip_manifest_checks_refuse_before_any_gpx[trip_manifest_1e999]`；`test_ac2_r22_5_landmark_content_is_checked_before_any_gpx`（9 案例，含 `1e999`、重複鍵；地標檔的雜湊由 E1-3 凍結，所以只有內容不合格）；AST：`test_ac5_the_module_neither_imports_nor_calls_the_pace_table_builders` 也證明模組沒有 `json.load`／`json.loads` |
+| R-22-6 清單只經 E1-2 的函式；FG-8；合成清單由 E1-3 產生 | `test_r22_4_r22_6_the_frozen_files_are_read_once_through_e1_2`（呼叫序列 `read_manifest` → `verify_freeze` → `verify_landmarks_file`；清單檔只被開啟一次）；`test_the_module_file_name_fits_fg_8`；全部的合成清單都由 `freeze.freeze` 產生（`base` fixture 與兩個測試內的凍結） |
+| R-22-7 `trip_ids` 為空即拒絕；每趟的熟悉度是兩個值之一 | `test_r22_7_an_empty_research_trip_ids_is_refused_before_any_gpx`（空的表頭無法通過 E1-2，所以以替身把核對過的表頭的 `trip_ids` 換成空清單）；`test_ac1_familiarity_and_segments_are_e1_5_results_against_the_pace_trips`；`test_cl_e1_16_a_null_familiarity_writes_no_archive` |
+
+### E-3 合成資料
+
+- **GPX**：測試以公式產生的折線軌跡（與 `test_e1_freeze.py` 的 `_track` 同一產生方式），起點 0°N、0°E，向東約 24 km，每秒一點，時間是 2000 年的佔位時刻；寫到 pytest 的 `tmp_path`。保留行程 T201、T203 重用配速行程 2、7 的幾何（時間平移），T202 是配速行程 5 的幾何向南移 20 km（使它不熟悉）。被排除的 T301、其他角色的 T401 的 GPX 存在於同一目錄，以證明它們不被開啟或 stat。
+- **行程代號**：T101～T109（配速）、T201～T203（保留）、T301、T401、T110、T204 都是捏造的，不是真實清單；沒有嘗試產生與真實保留清單雜湊相符的代號。
+- **地標**：兩個捏造的名稱（「Synthetic Landmark A／B」），位置是 T201 軌跡上約 3.5 km 與 20.5 km 的點向北 30 m，`source` 是「invented for the tests」；不是公開地標，也沒有任何地名查詢。
+- **凍結清單**：由 E1-3 `freeze.freeze` 以合成列（合成 GPX → `read_gpx` → `build_rows`）、合成的 repo（只有 FM-6 範圍的短字串與合成計畫）在 `tmp_path` 產生，`data_origin = synthetic`。一個 CLI 測試以本 repo 的計畫與程式指紋凍結合成列（`repo_root = REPO_ROOT`），輸出仍在 `tmp_path`。
+- **AC(7) 的一個案例**在 `tmp_path` 中把合成清單的副本改標為 `real`，只為證明值是帶入的而不是固定的；該副本的內容是合成的，測試結束即刪除，沒有發布。
+- diff 中沒有真實的軌跡、住家附近的座標、真實行程代號的對應或真實騎乘時間。測試中的任何數字都不是 E1 Lite 的結果。
+
+### E-4 沒有網路請求
+
+每個測試以 autouse fixture 把 `socket.socket` 與 `socket.create_connection` 換成會使測試失敗的函式。模組本身不匯入 `routing` 或任何網路模組。
+
+### E-5 修改的既有測試
+
+沒有修改任何既有測試。SPEC-B1、SPEC-R1 的既有測試（含 `test_integration_b1.py`、`test_integration_r1.py`）與 E1-2～E1-5 的測試在 E-1 中全數通過。
+
+### E-6 高風險類別 H-2、H-3 的 self-verification（高風險 record §5 的清單；不是 audit）
+
+**H-2**
+- `git ls-files` 中沒有 `data/`、`.gpx`、`.env`（計數 0）；`experiments/freeze/` 不存在；測試後 `git status --short` 只有本 Ticket 的兩個新檔（commit 後為空）。
+- 開啟範圍：只開啟保留行程與研究用配速表的配速行程（AC(3) 的 audit hook、`read_gpx` 計數器、stat spy）；未開啟的項目只以文字比較。所有拒絕都在開啟之前（每個 AC(2) 案例的開啟次數為 0）。
+- 輸出位置：封存檔只寫到呼叫者提供的已存在目錄，拒絕凍結檔所在的目錄與 `experiments/freeze/`，只寫一次（`"x"` 模式；競爭寫入的測試）；整個工作目錄的前後快照只多出封存檔。
+- 對外：沒有網路；標準輸出只有兩個趟數與一個雜湊；拒絕訊息、`argparse` 錯誤與開啟後的失敗訊息都經 `_no_private_text` 檢查（沒有 `trip_id`、`.gpx` 名稱、路徑、小數、日期、時刻）。
+- 封存檔含 `trip_id`、私有版的 `start_time` 與子軌跡的點：依 IS-4、IS-5 它是版控外的私有檔，內容不進任何追蹤檔。腳本不判斷封存目錄是否在版控外（C-22-2）。
+- 需要私有資料才能核對的項目：真實行程對照表與真實 GPX 上的行為（例如真實保留行程裁切後的長度、真實檔名的 8.3 短名稱）**NOT VERIFIED**，required authority = acceptor（RB-7）。
+
+**H-3**
+- 隔離：這是唯一會開啟保留行程的程式；IS-2 的全部檢查與 R-22-7 在開啟任何 GPX 之前；不建立、不修改任何配速表（AST＋執行期的測試）；凍結檔目錄的位元組不變。
+- 陳述：模組說明與本 worklog 寫明以真實資料執行就是解封，屬 acceptor（IS-7），且在 G-13 之前不得以真實資料執行（IS-6）；合成封存檔的 `title` 標明「SYNTHETIC — not an E1 Lite result」。沒有任何結果被寫成 E1 Lite 的結果；真實執行 NOT RUN。
+- 突變檢查（37 種，全部抓到）：去掉封存存在檢查、去掉封存位置檢查、以未核對的解析取代 `verify_freeze`、去掉 `verify_landmarks_file`、去掉地標檔的再雜湊、地標檔與行程對照表改用 `json.loads`、去掉 `ingest_version`／交集／`pace` 角色／雜湊／趟數／契約 1 代號的檢查、去掉 R-22-7、去掉整個 IS-3 檢查、去掉同檔檢查、去掉共用名稱檢查、去掉名稱檢查、去掉連結檢查、未開啟的項目鍵集合為空、先開啟保留行程、參考行程改為全部 `pace` 項目、保留行程的列標為 `pace`、丟掉 `route_id`、去掉列的契約 1 檢查、清單雜湊改用規則 B、`data_origin` 固定、`title` 固定、不產生路段、不存子軌跡的點、以平台換行寫出、覆寫封存檔、印出 `trip_id`、`argparse` 回顯值、錯誤訊息帶 `trip_id`、開啟後的例外不轉換、允許 `null` 熟悉度。第一輪漏網的 3 種（趟數檢查、覆寫封存檔、`null` 熟悉度）以 `test_ac2_the_manifests_holdout_count_differs_from_the_entries`、`test_ac4_an_archive_that_appears_during_the_run_is_not_overwritten`、`test_cl_e1_16_a_null_familiarity_writes_no_archive` 補上後抓到。突變腳本在 session scratchpad，不在 repo；每次執行後以 SHA-256 確認模組還原（`823014cb…3892`）。
+
+### E-7 用語
+
+模組說明、測試說明與本 worklog 沒有把保守估計稱為 P90、百分位數或覆蓋率（本 Ticket 不涉及保守估計）；沒有宣稱個人配速比 Google Maps 或一般導航準；100 m、50 m、3 點、50%、300 m、2 km、15 km 寫明是事前寫定、沒有驗證過的啟發式門檻，熟悉度是描述性的分層；沒有把 C2、試算或 Spike 的數字寫成 E1 Lite 的結果。
+
+### 其他核對
+
+- 模組檔名 `holdout_eval` 符合 FG-8；FM-6 的程式指紋範圍因此多一個檔案（凍結之前沒有影響，SPEC-E1 第 11 節）。
+- 新增的兩個檔案以 LF 寫入 working tree（git 的 `core.autocrlf` 會在 checkout 時改為 CRLF；FM-6 依規則 T，不受影響）。
+
+## 7. Concerns
+
+| # | 內容 | 建議的 owner／authority | 是否阻擋 |
+| --- | --- | --- | --- |
+| **C-22-1（Q-DA-22-1）** | **地標檔的 JSON 外形沒有寫定。** RE-1 只列地標檔的欄位（名稱、緯度、經度、出處），E1-3 依 R-19-9 只以位元組雜湊、不解析它；E1-6 與 E1-7（`pace-geometry`）都必須解析它，G-10 產生它。至少有兩種合理讀法：(a) 恰有 `landmarks` 一個鍵的物件（CL-E1-4 對公開版衍生路段表的範本），(b) 物件組成的頂層清單；另外每一項的鍵集合是否封閉、出處的鍵名也未寫。兩個 Ticket 各自選擇會不一致（真實執行時 fail closed，但只在解封時才發現）。**目前實作暫定 (a)**，每項恰有 `name`、`lat`、`lon`、`source`（D-22-9），集中在 `_landmarks` 與 `LANDMARK_CONTENT` 的測試；DA 若改定外形，只需修改這兩處 | **Design Authority**（跨 Ticket 的檔案外形，與 CL-E1-4 同類）；影響 #23 與 G-10 | 是（本 Ticket 的這一部分） |
+| C-22-2 | 「版控外」不由腳本判定：腳本拒絕凍結檔所在的目錄與 `experiments/freeze/`，但不檢查封存目錄是否被 git 忽略（例如不禁止 repo 中未忽略的目錄）。理由：IS-5 寫「呼叫者提供的版控外目錄」，IS-7 寫腳本不判斷授權；以 git 判定需要新的 tooling。若 DA 認為應由腳本判定，需另寫規則 | Design Authority（是否要求）；執行時的選擇屬 acceptor | 否 |
+| C-22-3 | 開啟之後的失敗（GPX 無法解析、保留行程裁切後少於 2 點使 AP-8 無法取樣、列不符契約 1）不寫封存檔，並回報「after opening GPX files」。此時保留行程已被讀過一次而沒有封存資料；Spec 沒有寫這種情形的處置（是否允許再讀一次）。真實資料上是否會發生 **NOT VERIFIED**（RB-7） | acceptor（是否允許再讀；屬「之後不再讀原始檔」的語義）；DA（若要事前規則） | 否 |
+| C-22-4 | IS-4／AC(5) 的「不匯入」讀作模組本身（AST 對象）。`geometry` → `metrics` 會把四個建表函式匯入記憶體；本 Ticket 以執行期的測試證明它們沒有被呼叫（D-22-13）。供 Reviewer 判斷這個讀法 | Reviewer（R1 的核對範圍）；有疑義時 DA | 否 |
+| C-22-5 | 參考行程（配速行程）的 GPX 沒有與凍結的衍生列綁定：腳本不檢查以這些 GPX 重建的列是否等於凍結表中的列。Spec 沒有要求；若要加，可在開啟任何保留行程之前進行（D-22-7 的順序已允許） | Design Authority（是否要求） | 否 |
+| C-22-6 | 封存檔的結構（D-22-8）是 #23 的輸入；#23 的 Executor 應以本模組說明與 D-22-8 為準，或由 DA 寫定 | #23 Executor／Orchestrator | 否 |
+
+## 8. Audit status
+
+Formal Ticket：independent audit **required**（每票 R1；高風險 H-2、H-3，最低核對範圍依高風險 record §5）。尚未進行；由 Orchestrator 依 Bindings 第 3.7 節派工。本 worklog 的 self-verification 不是 audit。
+
+## 9. Remaining work
+
+- Q-DA-22-1（C-22-1）待 Design Authority 裁決；裁決若改變地標檔的外形，修改 `_landmarks` 與對應測試，重跑 E-1 與突變檢查。
+- 之後：R1（Orchestrator 派工）；依 findings 作 targeted correction。
+- 不屬本 Ticket：以真實資料執行（解封，acceptor；G-13 之前不得執行）；封存資料中 E2 的部分（G-E2）；路線引擎時間的取得與報告（E1-7，#23）。
