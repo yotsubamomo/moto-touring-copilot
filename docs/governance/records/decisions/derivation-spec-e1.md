@@ -363,3 +363,11 @@ E1-1 的計畫檔 `E1-AP-v1` 不需要因本節修改（decision record `decisio
 | --- | --- | --- |
 | CL-E1-4 | FM-3、FM-8、DD-E1-5；E1-2、E1-3、E1-6、E1-7 | **凍結檔的檔案外形。** 公開版衍生路段表是 UTF-8 的 JSON 物件，恰有一個鍵 `derived_segments`，值是契約 1 公開版的列組成的陣列（與 `ingest` 寫出的私有版、`contracts` 的資料集同一外形）；研究用配速表維持 `pace.create_pace_table` 的外形（恰有 `pace_header`、`pace_categories`）。兩者寫在同一個輸出目錄。E1-6、E1-7 只使用 `verify_freeze` 回傳的表頭、類別與列，不另外解析這兩個檔案 |
 | CL-E1-5 | FM-4、FM-8 第 (3)、(4) 項；E1-2 | FM-8 第 (3) 項包含對衍生路段表的契約 1（公開版）驗證；FM-8 第 (4) 項包含 `derived_segments.n_rows` 等於檔案列數；FM-4 包含對生產者自由填寫的字串掃描形如 `trip_id`、日期、時刻、座標、`.gpx` 檔名與 `data/` 下路徑的值。三項都是既有條文的適用，不得由 Executor 自行放寬或刪除 |
+
+**Clarifications（2026-11-19）。** 由 Design Authority 依 FA ruling `ruling-20261119-issue18-c1.md` 第 3.2 節的 Q-DA-18-1、Q-DA-18-2 寫定；完整內容在 `docs/governance/records/decisions/decision-20261119-issue18-qda.md`。治理 §5.3 第 2 類，不改變 accepted 語義。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-E1-6 | CL-E1-4、FM-8；E1-2、E1-3、E1-6、E1-7 | **非有限數值。** CL-E1-4 與 E1-2 的嚴格 JSON 所說的「`NaN` 或無限大」，指解析後不是有限數的任何 JSON 數字，與寫法無關：包括 `NaN`、`Infinity`、`-Infinity` 字面，以及溢位成 ±`inf` 的數字字面（例如 `1e999`）。適用於 E1-2 解析的凍結清單檔、研究用配速表與公開版衍生路段表，以及 E1 其他程式解析、並據以核對或計算的 JSON 輸入；這些解析都使用 E1-2 提供的同一個公開嚴格解析函式 |
+
+Q-DA-18-1（FM-4「不含座標」對自由字串的範圍與保證方式）由本 DA 依 E-DA/D2 提請以 escalated mapping 裁決，本節沒有寫定；在 escalated DA 的 decision record 存在之前，CL-E1-5 中「形如座標」的範圍與保證方式視為未定。
