@@ -344,3 +344,15 @@ E1 Lite 的正式執行結果不是 AB-11 的完成條件（OC-1 AB-11、§4.2�
 沒有讀取、列出或搜尋 `data/`（含 `data/private/`），沒有讀 `.env` 或任何憑證，沒有執行 `experiments/` 下任何腳本，沒有讀保留行程；沒有呼叫 GitHub，沒有網路請求；沒有修改程式、測試、`DESIGN.md`、`docs/spec/` 或既有 records；沒有派工任何 subagent；沒有 commit。
 
 Decision: SPEC-E1 v1 derived — 在 OC-1 boundary 內；不改變 accepted 語義；E1-1～E1-7 implementation-ready（Issue 建立後）；12/5 凍結的真實資料步驟 BLOCKED（acceptor，RB-7、OC-1 §4.2）；沒有 escalation。
+
+## 13. Clarifications（2026-11-18）
+
+以下是 SPEC-E1 v1 的 clarifications（治理 §5.3 第 2 類，不改變 accepted 語義），由 Design Authority 依 #17（E1-1）Executor 的 concerns C-17-1～C-17-3 寫定。完整的裁決、依據與各 Ticket 的具體要求（R-18-\*、R-19-\*、R-22-\*、R-23-\*）在 `docs/governance/records/decisions/decision-20261118-issue17-c171.md`；本節只摘要。上文的既有文字沒有改動，與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-E1-1 | FM-3、FM-6、FM-8、IS-5、AP-12；E1-2、E1-3、E1-6、E1-7 | **SHA-256 的換行正規化。** 判準是檔案會不會經過 git。已追蹤或會進版控的檔案——`code.files`（FM-6，不變）、`analysis_plans.e1.sha256` 的計畫檔、凍結清單檔案自己的雜湊（IS-5、E1-7、AP-12）——依規則 T（`crlf-to-lf`：把每一個 `CR LF` 換成 `LF` 一次，其他位元組不變）。依契約不進版控的檔案——`research_pace`、`derived_segments`（FM-8 第 (2) 項，不變）、`landmarks`、封存檔、幾何檔——與路線快照（SPEC-R1）依原始位元組。所有核對點使用 E1-2 的同一組函式，規則不是參數，凍結清單的鍵集合不變。E1 新寫的檔案以 UTF-8、只用 LF 寫出。對規則 T 的檔案，「任一位元組改變」指改變正規化後內容的位元組。讀地標檔的腳本在使用前核對它的雜湊。`E1-AP-v1`（commit `17809df`）的規則 T 值是 `1465dbee84befbe847c450633f7c3239810ac0e7cd516541a9c63b2db71a79cf` |
+| CL-E1-2 | 第 4.2 節 RE-1 | 「記入凍結清單（FM-4）」讀作「記入凍結清單的 `landmarks` 段（FM-3；欄位的格式規則依 FM-4）」 |
+| CL-E1-3 | 第 4.1.2 節 AQ-2 | 「屬第 5.3 節的 contract change」讀作「屬治理 §5.3 的 contract change（第 1 類，須經 acceptor）」；本 record 沒有第 5.3 節 |
+
+E1-1 的計畫檔 `E1-AP-v1` 不需要因本節修改（decision record `decision-20261118-issue17-c171` 第 3、4 節）。
