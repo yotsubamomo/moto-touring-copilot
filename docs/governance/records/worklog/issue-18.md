@@ -4,8 +4,8 @@
 | --- | --- |
 | Work item | GitHub Issue #18（SPEC-E1 E1-2），OC-1 第三個 Formal run `run-20261118-oc1-run3` |
 | Lane | Formal（Spec＋Tickets＋Orchestrator） |
-| 狀態 | **cycle 1 R1 BLOCKING（`audit/issue-18-c1-r1.md`，R1-18-01～R1-18-04）→ Executor 的 targeted correction 完成，回報 `DONE`（第 10 節）**：四項 finding 都已修正並有 regression 測試，pytest `2722 passed`；等待 R2。C-18-1、C-18-2 已由 `decision-20261118-issue18-c181.md`（CL-E1-4、CL-E1-5）裁決，#18 不需要修改。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure。以下為先前狀態：**Executor 工作完成，回報 `DONE_WITH_CONCERNS`**：AC(1)～AC(9) 與 R-18-1～R-18-4 都有測試證據（第 6 節），pytest `2648 passed`；concerns 不阻擋本 Ticket（第 7 節）。Independent audit 尚未進行 |
-| Subject | branch `oc1-run3-e1-rte`；BASE `292150c`；cycle 1 實作 commit `ef73b0e4c0bef98bec5c4cd4ab24cfd4c85e7a15`（`ef73b0e`）；**R1 修正的實作 commit `626e0c0b195ed4f1c528fa909fe2d7ca0ae010e4`（`626e0c0`）**（第 10 節）。本 worklog 在另外的 record-only commit |
+| 狀態 | **cycle 1：R1 → R2 → Alternate（UNRESOLVED R1-18-01）→ FA `ruling-20261119-issue18-c1`（分支 (a)）；DA：CL-E1-6、CL-E1-7。cycle 2 的 rework 完成，Executor 回報 `DONE`（第 11 節）**：R-18-5～R-18-13 已實作並有測試，pytest `3113 passed`；等待 cycle 2 R1。以下為先前狀態：**cycle 1 R1 BLOCKING（`audit/issue-18-c1-r1.md`，R1-18-01～R1-18-04）→ Executor 的 targeted correction 完成，回報 `DONE`（第 10 節）**：四項 finding 都已修正並有 regression 測試，pytest `2722 passed`；等待 R2。C-18-1、C-18-2 已由 `decision-20261118-issue18-c181.md`（CL-E1-4、CL-E1-5）裁決，#18 不需要修改。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure。以下為先前狀態：**Executor 工作完成，回報 `DONE_WITH_CONCERNS`**：AC(1)～AC(9) 與 R-18-1～R-18-4 都有測試證據（第 6 節），pytest `2648 passed`；concerns 不阻擋本 Ticket（第 7 節）。Independent audit 尚未進行 |
+| Subject | **cycle 2 實作 commit `ade2d940dae1c308bd89f2853461c477cc02a6f3`（`ade2d94`）**（第 11 節）。以下為先前內容：branch `oc1-run3-e1-rte`；BASE `292150c`；cycle 1 實作 commit `ef73b0e4c0bef98bec5c4cd4ab24cfd4c85e7a15`（`ef73b0e`）；**R1 修正的實作 commit `626e0c0b195ed4f1c528fa909fe2d7ca0ae010e4`（`626e0c0`）**（第 10 節）。本 worklog 在另外的 record-only commit |
 | 日期 | 2026-11-18 |
 
 ## 1. Contract reference
@@ -437,3 +437,248 @@
 - **Audit status**：cycle 1 R1 BLOCKING；本次 targeted correction 之後需要 R2（Orchestrator 依 Bindings 第 3.3、3.7 節派工）。R2 的實作 subject 是 `626e0c0`；本 worklog 的 commit 是 record-only path。本節是 self-verification，不是 audit。
 - **R1 的 NV-1、NV-2**：屬 acceptor 與 dispatcher，本修正不涉及。
 - 本 Ticket 除了回應 R2 之外，沒有 Executor 的剩餘工作。
+
+## 11. Cycle 2 rework（2026-11-19）
+
+本節依 Orchestrator 的派工（cycle 2，HEAD `cdb511d`，即 `b3eed05` 的下一個 commit）追加。第 1～10 節保留原文，只在檔首的狀態與 Subject 兩列加註；與本節衝突時以本節為準。
+
+### 11.1 輸入、契約引用與授權
+
+- cycle 1 的流程：R1（BLOCKING）→ R2（BLOCKING，R1-18-01 殘餘）→ Alternate（`VERDICT: UNRESOLVED (R1-18-01)`）→ Final Adjudication `docs/governance/records/decisions/ruling-20261119-issue18-c1.md`。已全文讀過，特別是 §3.3（分支）、§3.4（cycle 2 的授權、實質改變、要達成的結果、可修改檔案的封閉清單、closure 證據 1～7、進展限制）與 §3.7（陳述超出證據）。
+- DA 裁決（全文讀過）：
+  - `decision-20261119-issue18-qda.md`：Q-DA-18-2 → **CL-E1-6**（嚴格 JSON 拒絕解析後不是有限數的任何數字，含 `1e999` 等溢位字面），要求 **R-18-5～R-18-8**；Q-DA-18-1 依 E-DA/D2 交 escalated DA。
+  - `decision-20261119-issue18-qda1-escalated.md`（E-DA，Fable 5.2／`xhigh`）：Q-DA-18-1 → **CL-E1-7**（每個字串欄位有封閉語法 FG-1～FG-9；CL-E1-5 的形狀掃描保留為有界補充；「形如座標」不是 FM-4 對座標的定義），要求 **R-18-9～R-18-13**。
+  - 兩者都已追加到 `derivation-spec-e1.md` 第 13 節。
+- 分支：兩份 record 都要求 #18 修改 → FA ruling 第 3.3 節 **(a)**，cycle 2 依第 3.4 節授權。
+- 修改的檔案只限 FA ruling 第 3.4 節的封閉清單：`src/moto_copilot/contracts/freeze_manifest.py`、`tests/test_freeze_manifest.py`、本 worklog。沒有需要改動其他檔案的地方，因此沒有回報 `NEEDS_DA`。`contracts/__init__.py`、`schemas.py`、`validate.py`、`CONTRACT_VERSION`（`0.3`）、`pace`、`ingest` 都沒有修改。
+
+### 11.2 Binding
+
+- 同一個 `gov-executor` assignment（agentId `a79072292b8a2a1ee`）以 SendMessage 續派；有效 mapping `claude-opus-5-5`／`high`（Bindings O-1；E-EX 不適用）。沒有 escalation、沒有替代。
+- Executor 自行觀測（`ade2d94` 之後、寫本節之前）：(`claude-opus-5-5`, `high`) 198 則，集合只有一個元素（含 cycle 1 的訊息）。**這是自我觀測，不是派工者的核對**。
+- 沒有使用 bounded assignment，沒有派工任何 subagent。
+
+### 11.3 實作（commit `ade2d94`）
+
+| 要求 | 實作（`freeze_manifest.py`） |
+| --- | --- |
+| R-18-5 | `parse_strict_json` 以 `parse_float` 把每一個帶小數或指數的數字轉成 float 後檢查 `math.isfinite`，不是有限數就拋 `ValueError`；`NaN`／`Infinity`／`-Infinity` 字面照舊由 `parse_constant` 拒絕。時點是解析當下。凍結清單檔經 `read_manifest`／`verify_manifest_file_sha256` 轉成 `FreezeManifestFormatError`；兩張凍結表經 `_parse_object` 轉成 `FreezeVerificationError("unreadable")`；訊息不帶值。超過 float 範圍的整數維持 R1-18-04 的處理 |
+| R-18-6 | 公開函式 `parse_strict_json(data: bytes)`：重複鍵、非有限數值、過深的巢狀、不是 UTF-8 或不是 JSON 都拋 `ValueError`，訊息不含輸入（`UnicodeDecodeError` 與 `JSONDecodeError` 轉成新的 `ValueError`，`from None`，因為後者的 `.doc` 保留整份輸入）。模組內三個解析點（`read_manifest`、`verify_manifest_file_sha256`、`_parse_object`）都呼叫它，`json.loads` 只出現在它裡面 |
+| R-18-8 | 模組說明與 `parse_strict_json` 的 docstring 寫明「任何解析後不是有限數的數字，含 `1e999` 這類溢位字面」 |
+| R-18-9 | `_field_grammar_violations`（由 `manifest_violations` 呼叫，與既有檢查並列）：FG-2 `research-[0-9]{2,}\.json` 且等於 `pace_version`＋`.json`；FG-3 `derived-public-[0-9]{2,}\.json` 且數字串等於 `<NN>`；FG-4 恰為 `landmarks.json`；FG-5 `curv-tercile-<a>-<b>`，`<a>`、`<b>` 為 `0` 或 `[1-9][0-9]{0,3}`、都是 5 的倍數、`<a>` ≤ `<b>`；FG-6 `ingest-[a-z][1-9]-[1-9][0-9]?`（兩個 `ingest_version`）；FG-7 路徑在 `plan_paths(plan_id)` 之內；FG-8 四個 `contracts` 檔之一，或三個前綴下每一段都是 `[a-z_]+([0-9][a-z_]*)?` 的 `.py`。全部以 `fullmatch` 與 ASCII 類別比對。補充 1（`pace_version` 不合格時只檢查樣式、不比較）與補充 2（`plan_id` 不合格時只接受第一種路徑）照原文實作。訊息只寫欄位與規則（FG-8 只寫個數），不重複值或比較的另一欄位的值。FG-1、FG-9、數值與雜湊欄位不變；既有的 `is_valid_file_name`、`is_valid_relative_path` 檢查保留。`manifest_text`／`write_manifest_once` 經同一個 `check_manifest` 拒絕且不建立檔案；`verify_freeze`、`read_manifest`、`verify_manifest_file_sha256`、`verify_landmarks_file` 以 `invalid_manifest` 停止 |
+| R-18-10 | 公開：`research_pace_file_name(pace_version)`、`derived_segments_file_name(pace_version)`（`pace_version` 不合格時 `ValueError`）、`LANDMARKS_FILE`、`PLAN_PATH`、`plan_paths(plan_id)`。結構檢查使用同一組定義 |
+| R-18-12 | 模組說明改為如實描述三件事：封閉的鍵集合與型別、各欄位的語法、有界的形狀掃描（列出它擋的形狀，寫明「not complete」），並寫明檢查不辨識座標、不宣稱清單不含位置，值是否如實由來源（E1-3、FM-8、G-11）承擔。更正第 85～90 行的註解（現在寫明是固定清單、不是座標的定義）與 `_private_content_violations` 的 docstring（原文「no trip id, coordinate, … in any free string」已刪除），`_free_strings` 的 docstring 同步 |
+| DD-E1-1 | 模組仍只匯入標準函式庫與 `.schemas`、`.validate`；語法以樣式與比較實作，不匯入 `pace` 或 `ingest`（`test_ac9_*` 通過） |
+
+### 11.4 Closure 證據對照（E-2；FA ruling 第 3.4 節 closure 證據 1～7）
+
+測試檔：`tests/test_freeze_manifest.py`。全部在 11.7 的 E-1 中 PASS。
+
+| 要求／證據 | 測試 | 結果 |
+| --- | --- | --- |
+| R-18-11 (a)；closure 1 | `test_r18_11a_out_of_grammar_content_is_refused_everywhere[...]`（**221** 個：CL-E1-7 列出的 17 個字串 × 8 個欄位，含三個檔名欄位加 `.json`、計畫路徑加 `experiments/e1_lite/<字串>.md`、程式路徑加 `src/moto_copilot/pace/<字串>.py` 的放法；`landmarks` 設為非 `null`）。每個案例證明：違反清單有該欄位的 FG 違反；違反訊息與例外訊息不含原字串；`manifest_text` 與 `write_manifest_once` 拒絕且沒有建立檔案；`verify_freeze` 以 `invalid_manifest` 停止，`_read_bytes` 與程式讀取次數都是 0。`test_cycle2_case_count`（17、8、221）。R2 的三個字串（`lat=24,lon=121`、`24,121`、`24N 121E`）都在其中，依 CL-E1-7 §3.3 的語法被拒 | PASS |
+| R-18-11 (b)；FG 的邊界 | FG-2 `test_r18_11b_fg2_research_pace_file[...]`（6）；FG-3 `test_r18_11b_fg3_derived_segments_file[...]`（6）、`test_r18_11b_fg2_fg3_follow_pace_version_digits_as_written`（`research-123` ↔ `derived-public-123.json` 合格；`0123` 不合格）；補充 1 `test_r18_11b_fg2_fg3_without_a_valid_pace_version_check_only_their_patterns`、`test_r18_11b_fg2_fg3_patterns_hold_without_the_comparison[...]`（3）；FG-4 `test_r18_11b_fg4_landmarks_file[...]`（4）；FG-5 `test_r18_11b_fg5_category_scheme_accepted[...]`（7，含 `0-0`、`5-5`、`25-120`、`20-120`、`120-450`、`9995-9995`）、`..._refused[...]`（18，含 `24-121`、`120-25`、`10000-10000`、`025-120`、多一段、少一段、`curv-spike0-80-250`、大寫開頭、結尾換行、內含空白、全形數字、正負號、小數）；FG-6 `test_r18_11b_fg6_ingest_version_accepted[...]`（10）、`..._refused[...]`（32：16 個值 × 兩個欄位，含 `ingest-test`、`ingest-b1`、`ingest-b1-0`、`ingest-b0-1`、`ingest-b1-01`、`ingest-b1-100`、`ingest-b12-345`、`ingest-b12-3`、`ingest-n24-1`、`ingest-n24-121`、`ingest-B1-1`、`ingest-0.3`、前後空白、結尾換行、全形數字）；FG-7 `test_r18_11b_fg7_plan_path[...]`（12，含補充 2）；FG-8 `test_r18_11b_fg8_code_files_key[...]`（20，含 CL-E1-7 列出的全部合格與不合格例） | PASS |
+| R-18-11 (c)；closure 2（不誤拒） | `test_r18_11c_this_repository_fm6_paths_and_plan_path_pass`（`code_fingerprint(REPO_ROOT)` 的全部鍵、`PLAN_PATH`）；`test_r18_11c_ingest_default_and_built_header_pass`（`IngestParams().ingest_version`，與以 `build_pace_table` 由合成列建立的表頭的 `category_scheme`、`ingest_version`）；`test_r18_11c_tercile_thresholds_always_give_an_fg5_scheme`（2000 組合成曲率，0～9000 度／km，經 `tercile_thresholds` 再 `category_scheme`，全部符合 FG-5）；`test_r18_10_names_from_the_functions_pass_the_check`；既有的 `test_synthetic_freeze_verifies_and_returns_the_frozen_tables`（完整的合成凍結照常通過 `verify_freeze`）；`test_r1_18_01_real_shapes_still_pass` | PASS |
+| R-18-11 (d)；語法內的值 | `test_r18_11d_in_grammar_values_pass[...]`（`curv-tercile-25-120`、兩個欄位的 `ingest-n2-41`）。依據：CL-E1-7 §3.4「語法內的值不是結構檢查的違反」 | PASS |
+| R-18-11 (e)；保留的掃描 | cycle 1 的 `test_r1_18_01_*`、`test_h2_*` 全部保留並通過；斷言沒有修改（11.5） | PASS |
+| R-18-9 的其他讀取點 | `test_r18_9_verify_landmarks_file_stops_before_reading`（讀取 0 次）；`test_r18_9_manifest_file_readers_refuse_out_of_grammar_values[read_manifest/verify_manifest_file_sha256]`（只讀清單檔本身，訊息不含值）；`test_r18_9_fg8_message_counts_keys_and_names_none`；`test_r18_9_messages_do_not_echo_the_compared_value` | PASS |
+| R-18-10 | `test_r18_10_canonical_names`；`test_r18_10_names_from_the_functions_pass_the_check` | PASS |
+| R-18-7 (a)；closure 3 | `test_r18_7a_non_finite_literal_in_a_frozen_table_is_refused[...]`（12：`1e999`、`-1e999`、`1E400`、`1.8e308` × 衍生列的 `length_m`、表頭的 `margin_coeff`、類別紀錄的 `speed_kmh`；以 `unreadable` 停止、訊息不含字面）；`test_r18_7a_non_finite_literal_in_the_manifest_file_is_refused[...]`（2：`read_manifest` 與 `verify_manifest_file_sha256` 都拋 `FreezeManifestFormatError`，訊息不含字面）；對照 `test_r18_7a_the_same_value_written_finitely_verifies` | PASS |
+| R-18-7 (b) | 同上 12 個案例以讀取計數器證明：配速表中的字面 → 只讀了配速表；衍生路段表中的字面 → 只讀了兩張表；兩者都沒有讀計畫檔或程式 | PASS |
+| R-18-7 (c) | `test_r18_7c_public_parser_accepts_finite_values[...]`（6，含 `1e308`、`1e-999`、30 位整數）；`test_r18_7c_public_parser_refuses[...]`（11，含 `NaN`、`Infinity`、`-Infinity`、重複鍵、BOM、過深巢狀）；`test_r18_7c_public_parser_refuses_non_utf8_without_echoing_bytes`；`test_r18_6_the_module_parses_every_file_with_the_public_parser`（AST：`json.loads` 只在 `parse_strict_json` 內） | PASS |
+| R-18-12；closure 6 | `test_r18_12_module_does_not_claim_to_exclude_coordinates`；陳述更正見 11.6 | PASS |
+| R-18-11 (f)、R-18-7 (d)；closure 4 | 突變，11.7 | 全部抓到 |
+| closure 7 | 實作 commit `ade2d94` 只含兩個程式與測試檔；worklog 另以 record-only commit | 完成 |
+
+**修正前的失敗證據**：把 `626e0c0`（cycle 1 的程式）的模組暫時放回工作目錄（Python 腳本，`finally` 寫回，寫回後 SHA-256 仍是 `914ede1f…6014`），只跑 cycle 2 的新測試：`351 failed, 40 passed`；R-18-11 (a) 的 221 個案例全部失敗。40 個通過的是舊碼本來就成立的情形（例如合格值、清單檔中的非有限數值已由 `_is_finite_number` 擋下）。
+
+### 11.5 修改的既有測試（E-5；R-18-13）
+
+只把語法外的合成值換成語法內的值，或改用仍能到達原斷言的做法；沒有刪除或弱化任何斷言。
+
+| 測試／常數 | 修改 | 理由 |
+| --- | --- | --- |
+| `INGEST_VERSION` | `"ingest-test"` → `"ingest-x1-1"` | FG-6。它同時是合成列與表頭的值，清單的兩個 `ingest_version` 取自它 |
+| `DERIVED_FILE` | `"derived_public.json"` → `"derived-public-01.json"` | FG-3（`research-01` 對應的名稱） |
+| `test_ac2_research_nn_is_accepted[...]` | 改 `pace_version` 時，兩個 `file` 同步改為該版本的名稱 | FG-2、FG-3 把檔名綁到 `pace_version`；斷言（違反清單為空）不變 |
+| `test_ac2_a_user_pace_table_behind_a_research_manifest_is_refused` | `user-` 表建在另一個暫存目錄，再把它的位元組放在 `research-01.json`（FG-2 的檔名）下並記錄雜湊；另加一個斷言確認清單仍指向 `research-01.json` | `file` 不能再指向 `user-01.json`；仍驗證 `not_research`（S34） |
+| `test_ac6_derived_rows_whose_ingest_version_differs_from_the_manifest_stop` | 清單的 `derived_segments.ingest_version` `"ingest-other"` → `"ingest-x1-2"` | FG-6 內、與列不同的值；斷言（`derived_rows_mismatch`）不變 |
+| `test_r1_18_01_real_shapes_still_pass` | `derived_segments.file` `"derived_public.json"` → `"derived-public-01.json"` | FG-3；斷言不變 |
+| `test_r1_18_02_no_verification_message_names_a_path` | 不再把檔名改成 `missing.json`，改為刪除 FG-3 名稱下的衍生路段表；斷言改為訊息不含該檔名（`DERIVED_FILE`）與凍結目錄路徑 | `missing.json` 不是合格檔名；仍驗證 `file_missing` 與「訊息不含路徑」 |
+| `test_r1_18_04_malformed_derived_value_raises_the_dedicated_exception[...]` | 參數 `["ingest-test"]` → `[INGEST_VERSION]`；「訊息不含 `ingest-test`」→「訊息不含 `INGEST_VERSION`」 | 跟隨常數的值；斷言對象與嚴格程度不變 |
+
+沒有改動：`test_ac6_header_value_that_differs_from_the_manifest_stops` 與 `test_ac6_derived_rows_with_two_ingest_versions_stop` 中的 `"ingest-other"`（它們是表頭與衍生列的值，不是清單欄位，不受語法限制，CL-E1-7 R-18-13 第一點）；`test_ac3_valid_names_and_paths_are_accepted` 對一般函式 `is_valid_file_name("derived_public.json")` 的測試（R-18-13 允許維持）。SPEC-B1、SPEC-R1 的既有測試沒有修改，照常通過。
+
+### 11.6 陳述的更正（R-18-8、R-18-12；FA ruling 第 3.7 節）
+
+- 第 10.3 節 R1-18-01 列「掃描的樣式放寬到『形狀』而不是特定寫法」與第 10.7 節末「以形狀而不是特定寫法判定」**超出證據**：cycle 1 的掃描只以十進位小數與度數符號辨識座標，是一份固定的形狀清單，沒有涵蓋其他寫法（R2、Alternate、FA ruling 第 2.3 節 A 列）。依 CL-E1-7 §3.4，這份掃描描述的是它會擋下什麼，**不是 FM-4 對座標的定義**。cycle 2 之後，結構檢查保證的是「每個字串值都在所屬欄位的封閉語法內」，而**不**保證清單不含任何可被解讀為座標的內容（CL-E1-7 §3.2 末段、F-8）。
+- 第 10.7 節 H-2 摘要「FM-4 的掃描涵蓋每一個自由字串欄位」：欄位的範圍成立，但「以形狀判定」的意義依上一點更正。
+- 第 10.5 節第 2 點「修正後的範圍見 10.3」：依上一點，10.3 的範圍是一份固定的形狀清單，不是座標的完整範圍。
+- 第 4 節 D-18-9、第 10.3 節 R1-18-04 列描述的嚴格 JSON 沒有寫明非有限數值的範圍：cycle 1 只拒絕 `NaN`／`Infinity`／`-Infinity` 三個字面，`1e999` 會被解析成無限大並通過（OBS-ALT-1）。cycle 2 依 CL-E1-6 修正（R-18-5、R-18-8）。
+- 第 10.8 節 C-18-4 依 CL-E1-7 §3.3 補充 4 處置：`ingest-0.3` 不在 FG-6 內，之後若需要依該條改名或 route 至 DA。
+
+既有文字保留，以本節為準（做法同第 10.5 節）。
+
+### 11.7 Verification
+
+**E-1**：`.venv/Scripts/python.exe -m pytest -q`，exit 0，完整輸出（`ade2d94` 的內容；commit 前的工作目錄與 commit 後相同）：
+
+```text
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+........................................................................ [  9%]
+........................................................................ [ 11%]
+........................................................................ [ 13%]
+........................................................................ [ 16%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 23%]
+........................................................................ [ 25%]
+........................................................................ [ 27%]
+........................................................................ [ 30%]
+........................................................................ [ 32%]
+........................................................................ [ 34%]
+........................................................................ [ 37%]
+........................................................................ [ 39%]
+........................................................................ [ 41%]
+........................................................................ [ 43%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 53%]
+........................................................................ [ 55%]
+........................................................................ [ 57%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+........................................................................ [ 67%]
+........................................................................ [ 69%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+........................................................................ [ 76%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 87%]
+........................................................................ [ 90%]
+........................................................................ [ 92%]
+........................................................................ [ 94%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+.................                                                        [100%]
+3113 passed in 76.01s (0:01:16)
+```
+
+`.venv/Scripts/python.exe -m pytest -q -rxX`，exit 0，完整輸出：
+
+```text
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+........................................................................ [  9%]
+........................................................................ [ 11%]
+........................................................................ [ 13%]
+........................................................................ [ 16%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 23%]
+........................................................................ [ 25%]
+........................................................................ [ 27%]
+........................................................................ [ 30%]
+........................................................................ [ 32%]
+........................................................................ [ 34%]
+........................................................................ [ 37%]
+........................................................................ [ 39%]
+........................................................................ [ 41%]
+........................................................................ [ 43%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 53%]
+........................................................................ [ 55%]
+........................................................................ [ 57%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+........................................................................ [ 67%]
+........................................................................ [ 69%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+........................................................................ [ 76%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 87%]
+........................................................................ [ 90%]
+........................................................................ [ 92%]
+........................................................................ [ 94%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+.................                                                        [100%]
+3113 passed in 80.54s (0:01:20)
+```
+
+兩次都沒有 xfail、xpass 或 skip 的摘要。`2722`（cycle 1）＋ `391`（新增案例）＝ `3113`。`grep -rnE "xfail|pytest\.mark\.skip" tests/`：0 筆。`tests/test_freeze_manifest.py` 單獨執行：`806 passed`。`git ls-files | grep -E '(^data/|\.gpx$|\.env$|\.fit$)'`：沒有輸出（exit 1）。commit 之後 `git status --short` 為空。
+
+**E-3**：新增測試的字串全部在測試中捏造，不指向任何真實位置、行程或檔案：CL-E1-7 列出的 17 個字串（R2、Alternate 探測 B、C 的寫法，原樣）、各 FG 的邊界值、合成的非有限字面（`1e999` 等）與替換用的哨兵值 `271828.5`、2000 組以固定種子（18）產生的 0～9000 合成曲率。`IngestParams().ingest_version` 與本 repo 的 FM-6 路徑來自已追蹤的程式，不是私有資料。
+
+**E-4**：新增測試同樣在 `no_network` autouse fixture 之下執行。
+
+**E-6 突變檢查**（session scratchpad 的 `mutate_fm_c2.py`，方式與第 10.7 節相同：替換模組中一段確切文字、跑 `tests/test_freeze_manifest.py -x`（兩個「cycle 1 行為」的突變跑整個檔案，其餘以 `-k` 選取相關測試）、在 `finally` 寫回；結束後模組的 SHA-256 仍是 `914ede1f0ccb98cdc3b3b8c76f6e41822687cc6dc32b062f9f5a75ee41ea6014`；輸出在同一目錄的 `mutate_fm_c2.out`）：
+
+| 突變 | 結果 |
+| --- | --- |
+| **cycle 1 行為：拿掉欄位語法（只有掃描）**（R-18-11 (f)；closure 4） | 抓到 |
+| **cycle 1 行為：解析只以 `parse_constant` 拒絕**（R-18-7 (d)） | 抓到 |
+| FG-2 樣式接受任何 `.json` | 抓到 |
+| FG-2 樣式接受一位數字 | 抓到（補測試後，見下） |
+| FG-2 不與 `pace_version` 比較 | 抓到 |
+| FG-3 樣式接受一位數字 | 第一次**漏網**（測試值同時被 `<NN>` 的比較擋下）；補 `test_r18_11b_fg2_fg3_patterns_hold_without_the_comparison` 後抓到 |
+| FG-3 不比較 `<NN>` | 抓到 |
+| FG-4 不檢查 | 抓到 |
+| FG-5 不檢查 5 的倍數 | 抓到 |
+| FG-5 不檢查 `<a>` ≤ `<b>` | 抓到 |
+| FG-5 不限位數 | 抓到 |
+| FG-5 允許前導零 | 抓到 |
+| FG-6 第二段不限位數 | 抓到 |
+| FG-6 字母後不限位數 | 第一次**漏網**（`ingest-b12-345` 同時被第二段的位數擋下）；把 `ingest-b12-3`、`ingest-n24-1` 加入 FG-6 的不合格例後抓到 |
+| FG-6 不分大小寫 | 抓到 |
+| FG-7 接受 `experiments/e1_lite/` 下任何路徑 | 抓到 |
+| FG-7 `plan_id` 不合格時也接受帶版本號的路徑 | 抓到 |
+| FG-8 名稱容許多個數字字元 | 抓到 |
+| FG-8 接受任何 `src/moto_copilot/` 前綴 | 抓到 |
+| FG-8 接受任何 `contracts/` 檔 | 抓到 |
+| FG-8 訊息重複鍵 | 抓到 |
+| 非有限的浮點數被接受（`_finite_float` 不檢查） | 抓到 |
+| 解析錯誤的訊息保留輸入 | 抓到 |
+
+最終 23 種全部抓到（第一次跑 22 種、20 種抓到；兩個漏網的補測試後重跑抓到，另加「FG-2 樣式接受一位數字」一種）。cycle 1 的 R1-18-01～04 修正與它們的回歸測試全部保留並通過（FA ruling 第 3.4 節結果 4）。突變腳本與輸出在 session scratchpad，不在受審 subject 內（同 R1 NV-3、FA ruling NV-4）；它們是附加的 self-verification，closure 證據是上列已提交的測試。
+
+**E-6 H-2／H-3 的 self-verification**（高風險 decision 第 5 節；這不是 audit）：
+
+- **H-2**：`git ls-files` 沒有 release gate 所列的路徑；diff 中的字串全部是合成的（E-3）。結構檢查的範圍依 CL-E1-7 §3.2 如實記錄：它保證每個字串值都在所屬欄位的封閉語法內（L2），加上封閉的鍵集合（L1）與有界的形狀掃描；它**不**辨識語法內的值是否由位置導出，也**不**宣稱清單不含任何可被解讀為座標的數字（數值欄位、雜湊、`curv-tercile-25-120`、`ingest-n2-41`、`research-24121` 都是語法內的值，CL-E1-7 §3.4）。那屬 FM-4 的實質義務，由來源承擔（L3：E1-3 的 R-19-9～R-19-11、FM-8 的綁定、G-11 的 acceptor 授權），不在 #18。所有違反與例外訊息只寫欄位、規則或計數。
+- **H-3**：語法外的清單在讀取任何凍結檔、計畫或程式之前以 `invalid_manifest` 停止；非有限數值在解析當下停止，之後不讀計畫或程式（R-18-7 (b)）；陳述依 11.6 更正。真實資料的核對仍是 NOT VERIFIED（required authority = acceptor，RB-7）；正式 E1 Lite NOT RUN。
+- **E-7**：新增的程式說明、測試與本節沒有把保守估計稱為 P90、百分位數或覆蓋率，沒有個人配速與 Google Maps 或導航的比較，沒有把啟發式門檻描述為已驗證，沒有把 C2 或 Spike 的數字寫成 E1 Lite 的結果。
+
+### 11.8 Artifacts
+
+| 檔案 | 變更（`cdb511d` → `ade2d94`） | 已提交內容的 SHA-256（`git show ade2d94:<path> \| sha256sum`，LF） |
+| --- | --- | --- |
+| `src/moto_copilot/contracts/freeze_manifest.py` | 修改（R-18-5、6、8、9、10、12） | `914ede1f0ccb98cdc3b3b8c76f6e41822687cc6dc32b062f9f5a75ee41ea6014` |
+| `tests/test_freeze_manifest.py` | 修改既有測試的合成值（11.5）；新增 391 個案例（共 806） | `7cde4c8ab407d7969e2a40e36d972d7c4d71da687eec48755681a13aee819925` |
+
+`git diff --stat cdb511d ade2d94`：2 files changed, 621 insertions(+), 32 deletions(-)。
+
+### 11.9 Concerns 與剩餘工作
+
+| # | 內容 | 建議的 owner／authority | 是否阻擋 |
+| --- | --- | --- | --- |
+| C-18-5 | FG-6 與 FG-8 之後會限制 `ingest` 的版本字串與 FM-6 範圍內的新檔名（例如 E1-3～E1-7 新增的 `.py`）。目前的值與 SPEC-E1 指定的模組名都在語法內；之後落在語法外時依 CL-E1-7 §3.3 補充 4 改名或 route 至 DA，不由 Executor 放寬 | Design Authority（知悉）；#19、#22、#23 的 Executor | 否 |
+| C-18-3 | 真實資料的核對（G-4、G-8～G-11）NOT VERIFIED；正式凍結 BLOCKED（不變） | acceptor（RB-7、OC-1 §4.2） | 否（不屬本 Ticket） |
+
+- **Audit status**：cycle 2 自 R1 開始（完整的 independent audit，FA ruling 第 3.4 節「起點與流程」），由 Orchestrator 派工。cycle 2 的實作 subject 是 `ade2d94`；本 worklog 的 commit 是 record-only path。本節是 self-verification，不是 audit。
+- 不屬 #18：R-19-8～R-19-11（#19）、R-22-5／R-22-6、R-23-5／R-23-6（#22、#23）；W-E1-FREEZE（acceptor）。
+- 本 Ticket 除了回應 cycle 2 的 audit 之外，沒有 Executor 的剩餘工作。
