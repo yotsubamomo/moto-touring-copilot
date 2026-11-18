@@ -1,7 +1,8 @@
 """E1-3 (Issue #19): the freeze script `experiments/e1_lite/freeze.py`.
 
 SPEC-E1 DD-E1-5, DD-E1-6, FM-1 to FM-6, E1-3 AC(1) to AC(7); CL-E1-1 (R-19-1 to R-19-3), CL-E1-4
-(R-19-4 to R-19-7), CL-E1-6 (R-19-8), CL-E1-7 (R-19-9 to R-19-11).
+(R-19-4 to R-19-7), CL-E1-6 (R-19-8), CL-E1-7 (R-19-9 to R-19-11), CL-E1-11 and CL-E1-12 (R-19-12 to
+R-19-15), CL-E1-13.
 
 Everything here is synthetic. The GPX files are generated zig-zag tracks near 0 deg N, 0 deg E with
 placeholder times in the year 2000; they are written to pytest's temporary directory, read by the
@@ -59,6 +60,13 @@ def no_network(monkeypatch):
         raise AssertionError("network access attempted")
     monkeypatch.setattr(socket, "socket", refuse)
     monkeypatch.setattr(socket, "create_connection", refuse)
+
+
+@pytest.fixture(autouse=True)
+def fixed_clock(monkeypatch):
+    """The command line reads the clock once (`freeze._now`); here it reads NOW, so that the
+    manifest_id dates of the tests do not depend on the day the tests run (R-19-13)."""
+    monkeypatch.setattr(freeze_mod, "_now", lambda: NOW)
 
 
 # --- synthetic GPX -> ingest.build_rows -----------------------------------------------------
@@ -336,12 +344,18 @@ def test_ac3_an_existing_manifest_is_refused_and_unchanged(setup):
 def test_ac3_a_second_run_with_the_same_number_changes_nothing(setup):
     setup.run()
     first = setup.outputs()
-    refused(setup, "already_exists", manifest_path=setup.manifests / "FM-20261119-02.json")
+    # R-19-15 (f): the second manifest is named after its own manifest_id, so the run reaches the
+    # research- version check (CL-E1-11).
+    refused(setup, "already_exists", manifest_id="FM-20261119-02",
+            manifest_path=setup.manifests / "FM-20261119-02.json")
     assert setup.outputs() == first
 
 
 def test_ac3_the_manifest_path_may_not_be_another_output(setup):
-    refused(setup, "already_exists", manifest_path=setup.out / "derived-public-01.json")
+    """R-19-15 (f): such a path can no longer be named <manifest_id>.json, so the file name rule refuses
+    it too; the same-path check stays as a second guard. Either way nothing is written."""
+    error = refused(setup, manifest_path=setup.out / "derived-public-01.json")
+    assert error.reason in ("already_exists", "manifest_name")
 
 
 # --- AC(4): holdout hash and no trip id in the manifest --------------------------------------
@@ -627,6 +641,10 @@ def test_r19_9_every_manifest_value_comes_from_its_source(setup):
     assert manifest["route_snapshots"] == []
     assert manifest["manifest_id"] == MANIFEST_ID and manifest["format"] == fm.FORMAT
     assert manifest["created_at"] == "2026-11-19T09:00:00+08:00"
+    # R-19-15 (d): the identity values agree with what they name (CL-E1-11, CL-E1-12)
+    assert manifest["manifest_id"] == setup.manifest_path.stem
+    assert manifest["manifest_id"][3:11] == manifest["created_at"][:10].replace("-", "")
+    assert manifest["analysis_plans"]["e1"]["plan_id"] == freeze_mod._declared_plan_id(setup.plan.read_bytes())
     fm.verify_landmarks_file(fm.read_manifest(setup.manifest_path).manifest, landmarks)
 
 
@@ -672,7 +690,8 @@ def test_r19_11b_a_plan_outside_the_fg7_path_writes_nothing(setup, capsys):
 def test_r19_9_a_versioned_plan_path_follows_its_plan_id(tmp_path, private_rows):
     s = Setup(tmp_path, private_rows)
     versioned = s.repo / "experiments" / "e1_lite" / "ANALYSIS_PLAN_v2.md"
-    versioned.write_text(PLAN_TEXT, encoding="utf-8")
+    # R-19-15 (f): the versioned plan now declares its own version (CL-E1-12)
+    versioned.write_text(PLAN_TEXT.replace("plan_id: E1-AP-v1", "plan_id: E1-AP-v2"), encoding="utf-8")
     plan = s.run(plan_id="E1-AP-v2", plan_path=versioned).manifest["analysis_plans"]["e1"]
     assert plan["plan_id"] == "E1-AP-v2" and plan["path"] == "experiments/e1_lite/ANALYSIS_PLAN_v2.md"
 
@@ -698,7 +717,7 @@ def test_r19_11b_rows_with_two_ingest_versions_write_nothing(setup, private_rows
                                          ("plan_id", "E1-AP-v0"), ("plan_id", "plan-T101")])
 def test_identifiers_outside_their_format_write_nothing(setup, field, value):
     error = refused(setup, **{field: value})
-    assert error.reason in ("manifest_format", "plan_location")
+    assert error.reason in ("manifest_format", "plan_location", "plan_declaration")  # R-19-15 (f)
     assert value not in str(error)
 
 
@@ -780,3 +799,144 @@ def test_h2_only_the_three_output_files_are_created(setup):
     assert sorted(set(after) - set(before)) == sorted([str(Path("manifests") / f"{MANIFEST_ID}.json"),
                                                        str(Path("out") / "derived-public-01.json"),
                                                        str(Path("out") / "research-01.json")])
+
+
+# --- R-19-12 to R-19-15 (CL-E1-11, CL-E1-12) ------------------------------------------------------
+@pytest.mark.parametrize("name", ["FM-20261119-02.json", "fm-20261119-01.json", "FM-20261119-01.json.json",
+                                  "x-FM-20261119-01.json", "FM-20261119-01"])
+def test_r19_12_the_manifest_file_name_must_be_exactly_manifest_id_json(setup, capsys, name):
+    path = setup.manifests / name
+    error = refused(setup, "manifest_name", manifest_path=path)
+    assert_message_is_clean(error, setup, name, MANIFEST_ID)
+    args = _cli_args(setup) + ["--no-landmarks"]
+    args[args.index("--manifest-out") + 1] = str(path)
+    assert freeze_mod.main(args) == 2
+    out, err = capsys.readouterr()
+    assert out == "" and name not in err and MANIFEST_ID not in err
+    assert setup.outputs() == {}
+
+
+def test_r19_12_the_rule_holds_for_data_origin_real_too(setup):
+    """Stops at the name rule before anything is written; nothing labelled real is produced."""
+    refused(setup, "manifest_name", data_origin="real", manifest_path=setup.manifests / "FM-20261119-02.json")
+
+
+def test_r19_13_a_manifest_id_date_other_than_created_at_is_refused(setup, capsys):
+    other = "FM-20261118-01"
+    error = refused(setup, "manifest_date", manifest_id=other, manifest_path=setup.manifests / f"{other}.json")
+    assert_message_is_clean(error, setup, other)
+    args = _cli_args(setup) + ["--no-landmarks"]
+    args[args.index("--manifest-id") + 1] = other
+    args[args.index("--manifest-out") + 1] = str(setup.manifests / f"{other}.json")
+    assert freeze_mod.main(args) == 2  # the clock reads NOW (fixed_clock): 2026-11-19 in +08:00
+    out, err = capsys.readouterr()
+    assert out == "" and other not in err
+
+
+def test_r19_13_the_date_is_taken_in_plus_0800(tmp_path, private_rows):
+    """2026-11-18T17:30:00+00:00 is 2026-11-19 01:30 in +08:00."""
+    utc_evening = dt.datetime(2026, 11, 18, 17, 30, tzinfo=dt.timezone.utc)
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    s = Setup(tmp_path / "a", private_rows)
+    manifest = s.run(now=utc_evening).manifest
+    assert manifest["manifest_id"] == "FM-20261119-01"
+    assert manifest["created_at"] == "2026-11-19T01:30:00+08:00"
+    s2 = Setup(tmp_path / "b", private_rows)
+    refused(s2, "manifest_date", now=utc_evening, manifest_id="FM-20261118-01",
+            manifest_path=s2.manifests / "FM-20261118-01.json")
+
+
+def test_r19_13_the_clock_is_read_once(setup, monkeypatch):
+    calls = []
+    monkeypatch.setattr(freeze_mod, "_now", lambda: calls.append(1) or NOW)
+    manifest = setup.run(now=None).manifest
+    assert calls == [1]
+    assert manifest["created_at"] == "2026-11-19T09:00:00+08:00"
+
+
+BAD_DECLARATIONS = {
+    "none": "# Synthetic plan\n\nNo identifier here.\n",
+    "two_same": "plan_id: E1-AP-v1\n\nplan_id: E1-AP-v1\n",
+    "two_different": "plan_id: E1-AP-v1\n\nplan_id: E1-AP-v2\n",
+    "inside_another_word": "plan_id: E1-AP-v1\n\nold_plan_id: E1-AP-v1\n",
+    "no_space": "# Synthetic plan\n\nplan_id:E1-AP-v1\n",
+    "two_spaces": "# Synthetic plan\n\nplan_id:  E1-AP-v1\n",
+    "v12": "plan_id: E1-AP-v12\n",
+    "v1x": "plan_id: E1-AP-v1x\n",
+    "v1_dash": "plan_id: E1-AP-v1-\n",
+    "v1_underscore": "plan_id: E1-AP-v1_\n",
+    "v0": "plan_id: E1-AP-v0\n",
+    "lower_case": "plan_id: e1-ap-v1\n",
+}
+
+
+@pytest.mark.parametrize("case", sorted(BAD_DECLARATIONS))
+def test_r19_14_a_plan_without_exactly_one_matching_declaration_writes_nothing(setup, case):
+    setup.plan.write_text(BAD_DECLARATIONS[case], encoding="utf-8")
+    error = refused(setup, "plan_declaration")
+    assert_message_is_clean(error, setup, PLAN_ID, setup.plan.name)
+
+
+def test_r19_14_a_plan_that_is_not_utf8_writes_nothing(setup):
+    setup.plan.write_bytes(b"plan_id: E1-AP-v1\n\xff\xfe\n")
+    refused(setup, "plan_declaration")
+
+
+def test_r19_14_the_declaration_must_equal_the_given_plan_id(tmp_path, private_rows):
+    """ANALYSIS_PLAN.md (any version) and ANALYSIS_PLAN_v2.md (F-4) both declaring E1-AP-v1, frozen as v2."""
+    s = Setup(tmp_path, private_rows)
+    error = refused(s, "plan_declaration", plan_id="E1-AP-v2")
+    assert_message_is_clean(error, s, "E1-AP-v2", PLAN_ID, s.plan.name)
+    versioned = s.repo / "experiments" / "e1_lite" / "ANALYSIS_PLAN_v2.md"
+    versioned.write_text(PLAN_TEXT, encoding="utf-8")
+    error = refused(s, "plan_declaration", plan_id="E1-AP-v2", plan_path=versioned)
+    assert_message_is_clean(error, s, "E1-AP-v2", versioned.name)
+
+
+@pytest.mark.parametrize("text", ["plan_id: E1-AP-v1", "x `plan_id: E1-AP-v1` y\n", "plan_id: E1-AP-v1.\n",
+                                  "plan_id: E1-AP-v1 (written 2026)\n"])
+def test_r19_14_a_declaration_followed_by_end_or_another_character_is_accepted(setup, text):
+    setup.plan.write_text(text, encoding="utf-8")
+    plan = setup.run().manifest["analysis_plans"]["e1"]
+    assert plan["plan_id"] == PLAN_ID
+    assert plan["sha256"] == hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def test_r19_14_lf_and_crlf_plans_are_both_accepted(tmp_path, private_rows):
+    for name, data in (("lf", PLAN_TEXT.encode()), ("crlf", PLAN_TEXT.encode().replace(b"\n", b"\r\n"))):
+        (tmp_path / name).mkdir()
+        s = Setup(tmp_path / name, private_rows)
+        s.plan.write_bytes(data)
+        plan = s.run().manifest["analysis_plans"]["e1"]
+        assert plan["plan_id"] == PLAN_ID
+        assert plan["sha256"] == hashlib.sha256(PLAN_TEXT.encode()).hexdigest()
+
+
+def test_r19_14_the_real_e1_ap_v1_declares_itself():
+    data = (REPO_ROOT / "experiments" / "e1_lite" / "ANALYSIS_PLAN.md").read_bytes()
+    assert freeze_mod._declared_plan_id(data) == PLAN_ID
+
+
+def test_r19_14_the_plan_is_read_once_for_hash_and_declaration(setup, monkeypatch):
+    """Before the self-check the plan file is opened once; E1-2's verify_freeze opens it once more."""
+    opened = []
+    real_open = io.open
+
+    def recording_open(file, mode="r", *args, **kwargs):
+        opened.append(Path(str(file)))
+        return real_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr(io, "open", recording_open)
+    verified_calls = []
+    real_verify = fm.verify_freeze
+
+    def verify(*args, **kwargs):
+        verified_calls.append(sum(1 for p in opened if p == setup.plan))
+        return real_verify(*args, **kwargs)
+
+    monkeypatch.setattr(freeze_mod.fm, "verify_freeze", verify)
+    setup.run()
+    monkeypatch.setattr(io, "open", real_open)
+    assert verified_calls == [1]
+    assert sum(1 for p in opened if p == setup.plan) == 2

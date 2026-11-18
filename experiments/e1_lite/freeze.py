@@ -4,11 +4,12 @@ segment table and the freeze manifest, once each.
     PYTHONPATH=src python experiments/e1_lite/freeze.py \
         --derived <private derived segment table> --trip-manifest <trip manifest> \
         --out-dir <existing folder> --research-number <N> --plan experiments/e1_lite/ANALYSIS_PLAN.md \
-        --plan-id E1-AP-v1 --manifest-id FM-<YYYYMMDD>-<NN> --manifest-out <file> \
+        --plan-id E1-AP-v1 --manifest-id FM-<YYYYMMDD>-<NN> --manifest-out <dir>/FM-<YYYYMMDD>-<NN>.json \
         (--landmarks <landmarks.json> --landmarks-basis public12|public12+c1 | --no-landmarks) \
         --data-origin real|synthetic
 
-What it does (SPEC-E1 DD-E1-5, DD-E1-6, FM-1 to FM-6; CL-E1-1, CL-E1-4, CL-E1-6, CL-E1-7):
+What it does (SPEC-E1 DD-E1-5, DD-E1-6, FM-1 to FM-6; CL-E1-1, CL-E1-4, CL-E1-6, CL-E1-7, CL-E1-11 to
+CL-E1-13):
 - It reads the private derived segment table that the `ingest` rebuild wrote (contract 1, private
   version, only pace trips) and the trip manifest, of which it uses only `trip_id` and `trip_role`.
   Both are parsed with the strict JSON parser of E1-2. It opens no GPX file, and it has no
@@ -19,6 +20,11 @@ What it does (SPEC-E1 DD-E1-5, DD-E1-6, FM-1 to FM-6; CL-E1-1, CL-E1-4, CL-E1-6,
   files exists, where the outputs go, the plan path and the landmark file's name, the pace table
   (built in memory with `pace.build_pace_table`, min_segments 30, and checked against contract 3)
   and the manifest's format. Any failure refuses before anything is written (fail closed).
+- Two identity checks belong to the same step (CL-E1-11, CL-E1-12). `manifest_id` is given by the
+  caller, never taken from a file name; the manifest's file name must be exactly
+  `<manifest_id>.json`, and its `<YYYYMMDD>` must be the date of the manifest's own `created_at` in
+  +08:00. `plan_id` is given by the caller too and must equal the one `plan_id: E1-AP-v<N>`
+  declaration of the plan file, read from the same bytes that are hashed (rule T).
 - Then it writes, in this order and each only if it does not exist: the public derived segment
   table `derived-public-<NN>.json` (`{"derived_segments": rows}`, UTF-8, LF only), the research
   pace table `research-<NN>.json` through `pace.create_pace_table(kind="research", min_segments=30)`,
@@ -30,8 +36,10 @@ What it does (SPEC-E1 DD-E1-5, DD-E1-6, FM-1 to FM-6; CL-E1-1, CL-E1-4, CL-E1-6,
 
 `min_segments` (30) and `method` (median_unweighted) are fixed (SPEC-E1 AP-4, E1-3 AC(1)); no
 parameter changes them. A synthetic manifest (`data_origin: synthetic`) is never written into
-`experiments/freeze/` (DD-E1-6). The holdout list hash is the FM-5 hash of the trip manifest's
-holdout entries; the holdout trips never enter the pace table.
+`experiments/freeze/`, nor are the two tables written with it (DD-E1-6, CL-E1-13). The holdout list
+hash is the FM-5 hash of the trip manifest's holdout entries; the holdout trips never enter the pace
+table. The script does not check that the trip roles have been confirmed, nor that the holdout list
+hash equals the value of the real list: both belong to SPEC-E1 G-4, which is the acceptor's.
 
 This script does not decide whether a real freeze may run: running it on real data is SPEC-E1 G-8
 to G-11, reserved for the acceptor (RB-7). Any number it produces from synthetic data is not an
@@ -60,6 +68,13 @@ PACE = "pace"
 HOLDOUT = "holdout"
 TAIPEI = dt.timezone(dt.timedelta(hours=8))
 _RESEARCH_FILE_ANY = re.compile(r"research-([0-9]{2,})\.json", re.IGNORECASE)
+PLAN_ID_MARK = "plan_id:"  # CL-E1-12: exactly one occurrence in the plan text
+_PLAN_DECLARATION = re.compile(r"plan_id: (E1-AP-v[1-9][0-9]*)(?![A-Za-z0-9_-])")
+
+
+def _now() -> dt.datetime:
+    """The clock, read once per freeze for created_at and built_at."""
+    return dt.datetime.now(TAIPEI)
 
 
 class FreezeRefused(Exception):
@@ -205,19 +220,39 @@ def _check_not_existing(out_dir: Path, number: int, research_name: str, derived_
         raise FreezeRefused("already_exists", "the manifest path is the path of another output file")
 
 
+def _declared_plan_id(data: bytes) -> str | None:
+    """CL-E1-12 item 2: the plan's own declaration, or None. The bytes are normalised as rule T does
+    (every CR LF to LF, once) and decoded as strict UTF-8; the ASCII text `plan_id:` must occur exactly
+    once in the whole text (an occurrence inside another word counts), followed by one space and
+    `E1-AP-v<N>`, and after `<N>` the end of the text or a character that is not an ASCII letter,
+    digit, `_` or `-`."""
+    try:
+        text = data.replace(b"\r\n", b"\n").decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    if text.count(PLAN_ID_MARK) != 1:
+        return None
+    match = _PLAN_DECLARATION.match(text, text.index(PLAN_ID_MARK))
+    return match.group(1) if match else None
+
+
 def _plan_record(plan_path: Path, plan_id: str, repo_root: Path) -> dict:
     """FG-7, R-19-9: the plan file must be at the analysis plan path allowed for plan_id, below
-    the repository root; its SHA-256 is rule T (R-19-1)."""
+    the repository root; its SHA-256 is rule T (R-19-1). Then R-19-14 (CL-E1-12): the plan's own
+    declaration, judged on the same bytes that are hashed, must equal plan_id."""
     allowed = [p for p in fm.plan_paths(plan_id) if _same_path(plan_path, repo_root.joinpath(*p.split("/")))]
     if not allowed:
         raise FreezeRefused("plan_location", "the analysis plan is not at the plan path allowed for its plan_id")
     if not plan_path.is_file():
         raise FreezeRefused("plan_location", "the analysis plan does not exist or is not a regular file")
     try:
-        digest = fm.rule_t_file_sha256(plan_path)
+        data = plan_path.read_bytes()  # read once: the hash and the declaration use these bytes
     except OSError:
         raise FreezeRefused("plan_location", "the analysis plan cannot be read") from None
-    return {"plan_id": plan_id, "path": allowed[0], "sha256": digest}
+    if _declared_plan_id(data) != plan_id:
+        raise FreezeRefused("plan_declaration", "the analysis plan does not declare exactly one plan_id equal to "
+                            "the given plan_id")
+    return {"plan_id": plan_id, "path": allowed[0], "sha256": fm.rule_t_sha256(data)}
 
 
 def _landmarks_record(landmarks_path: Path | None, landmarks_basis: str | None) -> dict | None:
@@ -297,7 +332,7 @@ def freeze(*, derived_path, trip_manifest_path, out_dir, research_number: int, p
         raise FreezeRefused("invalid_argument", f"data_origin is not one of {', '.join(fm.DATA_ORIGINS)}")
     if not isinstance(research_number, int) or isinstance(research_number, bool) or research_number < 0:
         raise FreezeRefused("invalid_argument", "the research- number is not a non-negative integer")
-    moment = (now or dt.datetime.now(TAIPEI))
+    moment = (now or _now())
     if moment.tzinfo is None:
         raise FreezeRefused("invalid_argument", "the time must be timezone-aware")
     moment = moment.astimezone(TAIPEI).replace(microsecond=0)
@@ -343,6 +378,11 @@ def freeze(*, derived_path, trip_manifest_path, out_dir, research_number: int, p
     if violations:
         raise FreezeRefused("manifest_format", f"the freeze manifest would not conform to format 1: "
                             f"{'; '.join(violations)}")
+    # CL-E1-11 (R-19-12, R-19-13): manifest_id is the caller's; it is checked, never derived.
+    if manifest_path.name != f"{manifest_id}.json":
+        raise FreezeRefused("manifest_name", "the manifest file name is not exactly <manifest_id>.json")
+    if manifest_id[len("FM-"):len("FM-") + 8] != draft["created_at"][:10].replace("-", ""):
+        raise FreezeRefused("manifest_date", "the manifest_id date is not the date of created_at in +08:00")
 
     # --- writes, each create-only ----------------------------------------------------------
     try:
@@ -388,7 +428,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--plan", type=Path, required=True, help="analysis plan file (FG-7 path)")
     parser.add_argument("--plan-id", required=True, help="E1-AP-v<N>")
     parser.add_argument("--manifest-id", required=True, help="FM-<YYYYMMDD>-<NN>")
-    parser.add_argument("--manifest-out", type=Path, required=True, help="freeze manifest file to create")
+    parser.add_argument("--manifest-out", type=Path, required=True,
+                        help="freeze manifest file to create, named exactly <manifest_id>.json")
     parser.add_argument("--data-origin", required=True, choices=fm.DATA_ORIGINS)
     landmarks = parser.add_mutually_exclusive_group(required=True)
     landmarks.add_argument("--landmarks", type=Path, help="landmark file, named landmarks.json")
