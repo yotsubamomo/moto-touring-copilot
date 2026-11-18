@@ -681,3 +681,57 @@ R1-19-01：`main()` 的 `_parser().parse_args(argv)` 在安全錯誤處理的 `t
 沒有新的 concern。C-19-4（acceptor）、C-19-5（G-DOC）不變。
 
 剩餘工作：R2（Orchestrator 派工；受審 subject 的實作 commit 是 `b8971e2`）。本 Ticket 沒有 Executor 的其他剩餘工作。
+
+## 13. Closure 前的紀錄更新（record-only，2026-11-19）
+
+本節是 record-only 的追加；第 1～12 節的既有文字保留。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure。
+
+### 13.1 Audit 與裁決歷程
+
+| # | 事件 | 紀錄 | 結果 |
+| --- | --- | --- | --- |
+| 1 | Executor 初次實作 | 本 worklog 第 1～9 節；commit `16a685d` | `NEEDS_DA`（C-19-1 → Q-DA-19-1） |
+| 2 | DA 裁決 Q-DA-19-1、C-19-2、C-19-3 | `decision-20261119-issue19-qda.md`；CL-E1-11、CL-E1-12、CL-E1-13（`derivation-spec-e1.md` 第 13 節） | R-19-12～R-19-16 |
+| 3 | Executor rework | 第 10 節；commit `06ba008` | `DONE`；新增 C-19-6 |
+| 4 | DA 裁決 C-19-6 | `decision-20261119-issue19-c196.md`；CL-E1-14 | R-19-17～R-19-19 |
+| 5 | Executor 修改 | 第 11 節；commit `2d6aa2e` | `DONE` |
+| 6 | Cycle 1 R1（Codex） | `docs/governance/records/audit/issue-19-c1-r1.md`（SHA-256 `75a8be655ae45f3f2e6676e568f49edb90dd1dba4e68a0da23c2f9fdbb89c215`） | `BLOCKING`：R1-19-01（High，H-2） |
+| 7 | Executor targeted correction | 第 12 節；commit `b8971e2` | `DONE` |
+| 8 | Cycle 1 R2（Codex） | `docs/governance/records/audit/issue-19-c1-r2.md`（SHA-256 `8ae42c2d15fb77790d9897033c7b643d233abb31f292d5e7a5e93b32bdd9473d`）；run record 事件 37 | `PASS`：R1-19-01 RESOLVED，沒有新 finding |
+
+兩份 audit record 的 SHA-256 由本 Executor 在寫本節時以 `sha256sum` 計算（工作目錄的位元組），只供引用核對；record 本身未修改。R2 的 binding 核對（R2 record 的 NV-R2-1）屬 dispatcher／Orchestrator，記在 run record，本 worklog 不代為陳述。
+
+### 13.2 最終實作 commits 與受審 subject
+
+| Commit | 內容 |
+| --- | --- |
+| `16a685dc49e97872fb7398b370d04ae3d3d76598`（`16a685d`） | 初次實作：`experiments/e1_lite/freeze.py`、`tests/test_e1_freeze.py` |
+| `06ba00856a9d4398ca856dd24196add51876bf72`（`06ba008`） | CL-E1-11、CL-E1-12（R-19-12～R-19-16） |
+| `2d6aa2e2243d2f2993fa70850d7eba47f7a39cb8`（`2d6aa2e`） | CL-E1-14（R-19-17～R-19-19） |
+| `b8971e2c00fa71e8a89cb7fd84528274acad0ed9`（`b8971e2`） | R1-19-01 的 correction |
+
+最終 audit subject（R2 record 的 Subject HEAD）：`dfa8db6bff921f0362d038c3f20bdacebe25d23d`。`b8971e2` 之後到 `dfa8db6` 只有 record-only 的 commit（R2 record 第 89 行：`git diff --exit-code b8971e2..dfa8db6 -- experiments tests` 為 exit 0）。本節的 commit 同樣只改本 worklog（record-only path）。
+
+### 13.3 Concerns 的最終狀態
+
+| # | 最終狀態 | Owner |
+| --- | --- | --- |
+| C-19-1（`manifest_id`、`plan_id` 的來源） | **已裁決**（CL-E1-11、CL-E1-12）；已實作（第 10 節） | — |
+| C-19-2（合成凍結時輸出目錄也受 `experiments/freeze/` 限制） | **已確認**（CL-E1-13） | — |
+| C-19-3（不讀 `role_status`） | **DA 知悉**（`decision-20261119-issue19-qda.md` 第 4.2 節）；角色是否已確認屬 G-4 | acceptor（G-4） |
+| C-19-4（真實資料的執行與核對） | **BLOCKED**；真實凍結（G-4、G-8～G-11）沒有執行 | acceptor（RB-7、OC-1 §4.2） |
+| C-19-5（`PYTHONPATH=src`；`DESIGN.md` §10 的指令） | 不屬本 Ticket | G-DOC |
+| C-19-6（唯一一次的 `old_plan_id:`） | **已裁決**（CL-E1-14）；已實作（第 11 節） | — |
+
+### 13.4 留下的 tracked items
+
+| ID（R2 record） | 內容 | Owner |
+| --- | --- | --- |
+| NV-R2-2 | 真實的 pace／holdout 角色、真實保留清單雜湊、真實 provenance、清單數值公開的授權、真實的三個檔與 G-4、G-8～G-11：**NOT VERIFIED**。需要私有資料，本 Ticket 排除，沒有嘗試取得。正式 E1 Lite 是 NOT RUN | acceptor（RB-7、OC-1 §4.2） |
+| NV-R2-3 | 突變檢查的原始 runner 與執行輸出不在受審 subject 中，在本 session 的 scratchpad：runner `mutate_freeze.py`（寫本節時 SHA-256 `4861e48e6a6a4f099fb00f719b8c814c46d30d5a123cfbab722ce54fcbc13d75`；它是第 6、10.7、11.6、12.6 節逐次擴充後的最終版本）；最後兩次執行的輸出 `mutate-c196.txt`（SHA-256 `664878684e8d2f44a1f6bc915b01a3b66689a53aaf72a4f2278e3f676cd3a2ed`，CL-E1-14 之後的 52 種）與 `mutate-r1.txt`（SHA-256 `8b48960c217371c1a2493f035c3cec463c4b6965ebe28bb2d460d0baad50426b`，R1-19-01 之後的 61 種，最後三行為 `caught: declaration: start of text refused`、`restored: True (dc111047…0a0b)`、`missed: 2 of 61`）。較早的執行輸出只在 session 的背景工作輸出檔中，沒有另存。scratchpad 會隨 session 清理而消失，所以它們不是持久的 evidence；R2 的獨立驗證以它自己的兩輪 pytest 與 probes 為直接 evidence | Executor／Orchestrator（若需查驗，提供 boundary 內的引用） |
+
+R2 record 的 NV-R2-1（R2 的 binding 核對）屬 dispatcher／Orchestrator，不在本表。
+
+### 13.5 執行紀錄
+
+寫本節時只讀了 R2 record 的相關列（Subject、Verdict、NV-R2-1～NV-R2-3、第 89 行），並計算兩份 audit record 與 scratchpad 三個檔的 SHA-256；沒有執行測試，沒有修改實作、測試或其他紀錄。沒有讀取、列出或搜尋 `data/`，沒有讀 `.env`，沒有網路請求，沒有碰 GitHub。
