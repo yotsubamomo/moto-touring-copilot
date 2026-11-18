@@ -4,8 +4,8 @@
 | --- | --- |
 | Work item | GitHub Issue #21（SPEC-E1 E1-5），OC-1 第三個 Formal run `run-20261118-oc1-run3` |
 | Lane | Formal（Spec＋Tickets＋Orchestrator） |
-| 狀態 | **Executor 回報 `NEEDS_DA`**：實作與測試完成，AC(1)～AC(7) 與 R-21-1 都有測試證據（第 6 節），pytest `3432 passed`。只有一項語義需要 Design Authority：AP-8「取整數百分比」的取整方式（Q-DA-21-1，第 7 節），目前的實作是暫定的「捨去小數」，隔離在一個函式中。其他 concerns 不阻擋本 Ticket。Independent audit 尚未進行。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
-| Subject | branch `oc1-run3-e1-rte`；BASE `86d5f1421325e867ad240cc86af77c01b35c2e57`（`86d5f14`）；實作 commit `06c63a23b4f35e677cf79259519a2c02020f9971`（`06c63a2`）。本 worklog 在另外的 record-only commit |
+| 狀態 | **Q-DA-21-1 已由 DA 裁決（CL-E1-15；`decision-20261119-issue21-qda.md`）→ R-21-2～R-21-4 的修正完成，回報 `DONE_WITH_CONCERNS`（第 10 節）**：pytest `3433 passed`；等待 R1。以下為先前狀態：**Executor 回報 `NEEDS_DA`**：實作與測試完成，AC(1)～AC(7) 與 R-21-1 都有測試證據（第 6 節），pytest `3432 passed`。只有一項語義需要 Design Authority：AP-8「取整數百分比」的取整方式（Q-DA-21-1，第 7 節），目前的實作是暫定的「捨去小數」，隔離在一個函式中。其他 concerns 不阻擋本 Ticket。Independent audit 尚未進行。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
+| Subject | **DA 裁決後的修正 commit `1a8637a65845117c89f9b8452e485c258c1f1479`（`1a8637a`），修正的 BASE `aec9ca2`**（第 10 節）。以下為先前內容：branch `oc1-run3-e1-rte`；BASE `86d5f1421325e867ad240cc86af77c01b35c2e57`（`86d5f14`）；實作 commit `06c63a23b4f35e677cf79259519a2c02020f9971`（`06c63a2`）。本 worklog 在另外的 record-only commit |
 | 日期 | 2026-11-19 |
 
 ## 1. Contract reference
@@ -45,7 +45,7 @@
 | D-21-2 | **沿軌跡的距離**：裁切後軌跡相鄰點的 haversine 距離累加（含停止時的點）。RE-2 的 2 km、RE-3 的 15 km、AP-8／RE-5 的取樣都用它 | RE-2、RE-3「沿軌跡的距離」的字面讀法。C1 先例以 `moving_path`（去掉停止時的點）計算；兩者只差停止時 GPS 漂移的距離。見 C-21-2 |
 | D-21-3 | **每 100 m 取樣**：從線的第一點開始，在 0、100、200…m（至線長）處沿線內插取一點；終點不另加（除非恰在 100 m 的倍數上）。與 `routes.catalog._sample` 的取樣間距相同 | AP-8、RE-5「每 100 m 取一點」；SPEC-001 7.11 第 10 項「沿用路線目錄既有的取樣」 |
 | D-21-4 | **AP-8 的接近**：取樣點與任一參考行程的裁切後**軌跡點**的 haversine 距離 ≤ 50 m。格網只用來縮小候選，判定一律用 haversine。連續接近的取樣點少於 3 個的片段不計入；比例的分子是計入的取樣點數，分母是全部取樣點數；`overlap_pct` ≥ 50 為 `familiar`，否則 `unfamiliar` | AP-8 原文（「軌跡點」、「50 m 內」、「連續接近少於 3 點的片段不算」、「≥ 50% 為熟悉」） |
-| D-21-5 | **整數百分比的取整**：**暫定**為捨去小數（`100 × 分子 // 分母`，整數運算）。隔離在 `_whole_pct` 一個函式；`test_overlap_pct_drops_the_fraction_pending_q_da_21_1` 記錄目前的行為 | AP-8「取整數百分比」沒有寫取整方式。**Q-DA-21-1，需要 Design Authority**（第 7 節） |
+| D-21-5 | **整數百分比的取整**：捨去小數（`100 × 接近的點數 // 全部取樣點數`，整數運算），在 `_whole_pct`；熟悉＝這個整數 ≥ 50，等價於「接近的點數 × 2 ≥ 全部取樣點數」；只有全部接近時才是 100。`test_overlap_pct_drops_the_fraction`、`test_overlap_pct_is_100_only_when_every_sample_is_near` 證明 | **CL-E1-15**（`decision-20261119-issue21-qda.md` 第 1.3 節；R-21-2）。原為暫定的 Q-DA-21-1（第 7 節），已裁決 |
 | D-21-6 | **沒有參考軌跡**時 `overlap_pct` 與 `familiarity` 是 `None`（`n_near` 也是 `None`，`n_samples` 照算）。行程本身的裁切後軌跡少於 2 點、或某一趟參考行程沒有任何點時報錯（`ValueError`），不回傳 `null` | AC(1)「沒有參考軌跡時是 `null`」；其他情形不補值（fail closed）。見 C-21-4 |
 | D-21-7 | **經過（RE-2）**：與地標的 haversine 距離 ≤ 300 m 的軌跡點屬於一次接近；同一地標相鄰兩個 300 m 內的點沿軌跡相隔 > 2 km 時分成兩次。每次接近取距離最小的點（相同時取第一個）。輸出 `{landmark, index, along_m}`，依（`index`，名稱）排序 | RE-2；C1 先例 `passes` 的寫法（相同常數、同一種分次方式） |
 | D-21-8 | **地標**：`{name, lat, lon}` 的 mapping（可另有欄位，如出處，不讀）；名稱必須非空且不重複，座標必須是範圍內的有限數，否則報錯 | RE-1 的地標檔欄位；名稱重複會使 RE-3 的「同一個地標」無法判定 |
@@ -135,7 +135,7 @@
 
 | AC | 測試 | 結果 |
 | --- | --- | --- |
-| (1) 重疊比例：相同的軌跡 100%；相距 200 m 的平行軌跡 0%；只有連續 2 個取樣點接近的片段不計入、3 個計入；反方向的相同軌跡 100%；沒有參考軌跡時是 `null`；結果是整數百分比；50% 為熟悉、49% 為不熟悉 | `test_ac1_the_same_track_is_100_percent_and_familiar`（100 個取樣點全部接近）；`test_ac1_a_parallel_track_200_m_away_is_0_percent`；`test_ac1_a_run_of_two_near_samples_does_not_count_and_three_do`（2 點→0、3 點→3%；兩趟參考各 2 點、接成 4 點的一段→4）；`test_ac1_the_same_track_in_reverse_is_100_percent`；`test_ac1_no_reference_trip_is_null`；`test_ac1_the_result_is_a_whole_percentage`（`int`，0～100）；`test_ac1_50_percent_is_familiar_and_49_unfamiliar`（100 個取樣點中 50 與 49 個接近，比例恰為整數，不受取整方式影響）；另 `test_overlap_near_is_within_50_m_of_a_reference_point`（49.9 m 接近、50.1 m 不接近）、`test_overlap_refuses_what_it_cannot_sample`、`test_overlap_pct_drops_the_fraction_pending_q_da_21_1`（**暫定行為**，Q-DA-21-1） | PASS（取整方式待 DA） |
+| (1) 重疊比例：相同的軌跡 100%；相距 200 m 的平行軌跡 0%；只有連續 2 個取樣點接近的片段不計入、3 個計入；反方向的相同軌跡 100%；沒有參考軌跡時是 `null`；結果是整數百分比；50% 為熟悉、49% 為不熟悉 | `test_ac1_the_same_track_is_100_percent_and_familiar`（100 個取樣點全部接近）；`test_ac1_a_parallel_track_200_m_away_is_0_percent`；`test_ac1_a_run_of_two_near_samples_does_not_count_and_three_do`（2 點→0、3 點→3%；兩趟參考各 2 點、接成 4 點的一段→4）；`test_ac1_the_same_track_in_reverse_is_100_percent`；`test_ac1_no_reference_trip_is_null`；`test_ac1_the_result_is_a_whole_percentage`（`int`，0～100）；`test_ac1_50_percent_is_familiar_and_49_unfamiliar`（100 個取樣點中 50 與 49 個接近，比例恰為整數，不受取整方式影響）；另 `test_overlap_near_is_within_50_m_of_a_reference_point`（49.9 m 接近、50.1 m 不接近）、`test_overlap_refuses_what_it_cannot_sample`。**取整（CL-E1-15，R-21-3）**：`test_overlap_pct_drops_the_fraction`（200 個取樣點中 99 個接近→49、不熟悉；兩種四捨五入都會得 50）；`test_overlap_pct_is_100_only_when_every_sample_is_near`（200 中 199 個接近→99、熟悉；兩種四捨五入都會得 100）。E-1 見第 10.4 節 | PASS |
 | (2) 經過：進入 300 m 內取最近點；301 m 不算；同一地標兩次接近相隔 2.1 km 算兩次、1.9 km 算一次 | `test_ac2_within_300_m_is_a_pass_at_the_closest_point`（以模組自己的距離剛好 ≤ 300 m 的地標得到一次經過，位置在最近點；斜向的地標取最近的點）；`test_ac2_301_m_is_not_a_pass`（301 m，以及剛好超過 300 m 一個浮點位數）；`test_ac2_two_approaches_2_1_km_apart_are_two_passes_and_1_9_km_one[1345.0-2/1245.0-1]`（U 形軌跡；先斷言兩次接近之間的沿軌跡距離恰為 2100／1900 m，再斷言經過數與最近點；相同距離時取第一個）；另 `test_passes_refuse_bad_landmarks` | PASS |
 | (3) 選取：A(0)、B(10)、C(16)、D(40) 得到 (A, C)、(C, D)；A(0)、B(5)、A(10)、C(30) 得到 (B, C)；結果確定、不受輸入地標清單順序影響 | `test_ac3_a_b_c_d_gives_a_c_and_c_d`（含索引與長度）；`test_ac3_a_repeated_within_range_gives_only_b_c`；`test_ac3_15_km_exactly_makes_a_segment`（15 km 成段、14.9999 km 不成段、沒有經過時是空的）；`test_ac3_the_result_does_not_depend_on_the_input_order`（經過以五種亂序輸入）；`test_ac3_end_to_end_the_landmark_list_order_does_not_matter`（41 km 的合成軌跡、四個合成地標，地標清單以四種順序輸入，經過與選取的結果相同）；`test_ac3_passes_at_the_same_index_are_ordered_by_name`；另 `test_select_segments_refuses_inconsistent_passes` | PASS |
 | (4) 相符：同一條線兩個方向都 100% 且同方向時相符；反方向不相符；一端偏離 300 m 的路線不足 95% 時不相符；邊界 95% 成立 | `test_ac4_the_same_line_matches_with_100_percent_both_ways`（20／20、20／20；另一條只有兩個頂點的路線也相符，證明量的是到線的距離）；`test_ac4_the_reverse_direction_does_not_match`（兩側都 100% 而方向相反）；`test_ac4_a_route_out_and_back_is_not_the_same_direction`（突變檢查後補：兩端最近的是同一個取樣點，「嚴格早於」不成立）；`test_ac4_a_route_whose_end_leaves_by_300_m_is_below_95_percent`（18／20）；`test_ac4_exactly_95_percent_matches`（兩側都恰為 19／20）；`test_ac4_95_percent_is_needed_on_the_trip_side_too`（路線側 100%、子軌跡側 18／20）；`test_ac4_only_the_segment_part_of_the_track_is_the_sub_track`；另 `test_route_match_refuses_bad_input` | PASS |
@@ -209,10 +209,10 @@ diff 中沒有真實的軌跡、住家附近的座標、行程代號的對應、
 
 | # | Concern | 建議的 owner／authority |
 | --- | --- | --- |
-| **Q-DA-21-1**（**`NEEDS_DA`**） | **AP-8「取整數百分比」的取整方式。** AP-8、`E1-AP-v1` 第 64 行與 SPEC-001 7.11 第 10 項都只寫「取整數（百分比）」，沒有寫是捨去小數、四捨五入（半數進位或 Python 的偶數進位）或其他。repo 中寫明取整方式的地方各有不同（`DESIGN.md` §6.1「四捨五入到 5 度／km」、§6.2 保留行程的選取規則「無條件進位」），沒有可沿用的 `ridden_share_pct` 實作（G-RTE 未實作）。後果：比例落在 49.5%～50% 之間的行程，捨去小數是不熟悉、四捨五入是熟悉；其他比例只差顯示的整數。本實作**暫定**為捨去小數（理由：使「≥ 50%」等於「至少一半的取樣點」，與 AP-8 依據欄「大多數取樣點接近」一致，也使 100% 只在全部接近時出現），隔離在 `_whole_pct`，以 `test_overlap_pct_drops_the_fraction_pending_q_da_21_1` 記錄。AC(1) 的 50%／49% 測試用的是恰為整數的比例，不受取整方式影響。**請 DA 裁決取整方式**；若裁決不同，修改只涉及 `_whole_pct` 與該測試。`ridden_share_pct`（G-RTE）用同一句話，建議一併寫定 | **Design Authority** |
+| **Q-DA-21-1**（**已裁決（CL-E1-15）**，`decision-20261119-issue21-qda.md`；行為不改，R-21-2～R-21-4 見第 10 節） | **AP-8「取整數百分比」的取整方式。** AP-8、`E1-AP-v1` 第 64 行與 SPEC-001 7.11 第 10 項都只寫「取整數（百分比）」，沒有寫是捨去小數、四捨五入（半數進位或 Python 的偶數進位）或其他。repo 中寫明取整方式的地方各有不同（`DESIGN.md` §6.1「四捨五入到 5 度／km」、§6.2 保留行程的選取規則「無條件進位」），沒有可沿用的 `ridden_share_pct` 實作（G-RTE 未實作）。後果：比例落在 49.5%～50% 之間的行程，捨去小數是不熟悉、四捨五入是熟悉；其他比例只差顯示的整數。本實作**暫定**為捨去小數（理由：使「≥ 50%」等於「至少一半的取樣點」，與 AP-8 依據欄「大多數取樣點接近」一致，也使 100% 只在全部接近時出現），隔離在 `_whole_pct`，以 `test_overlap_pct_drops_the_fraction_pending_q_da_21_1` 記錄。AC(1) 的 50%／49% 測試用的是恰為整數的比例，不受取整方式影響。**請 DA 裁決取整方式**；若裁決不同，修改只涉及 `_whole_pct` 與該測試。`ridden_share_pct`（G-RTE）用同一句話，建議一併寫定 | **Design Authority** |
 | C-21-2 | 兩項以字面讀法寫定、Reviewer 可能有不同看法的 HOW：(a) 「沿軌跡的距離」以裁切後軌跡全部相鄰點累加（D-21-2；C1 先例用去掉停止點的 `moving_path`，差異只在停止時的 GPS 漂移）；(b) RE-5 的「在…120 m 內」量到另一條線，不是到它的頂點或取樣點（D-21-10；量到頂點會使只在轉彎處有點的路線誤判） | Reviewer 知悉；有爭議時 Design Authority |
-| C-21-3 | RE-8 的彙總（段數、涵蓋的趟數、MAPE、平均帶符號誤差、沒有任何一段的趟數）不在本 Ticket（D-21-16）。E1-7 實作時，AP-9（少於 3 趟只列趟數）對「以段為單位」的格是以段數還是涵蓋的趟數判定，SPEC-E1 沒有寫明 | **E1-7（#23）Executor**；需要語義決定時 Design Authority |
-| C-21-4 | 承接 C-20-4：沒有參考軌跡時 `familiarity` 是 `None`（AC(1)），而 E1-4 的 `summarize` 對缺標籤或 `None` 報錯。正式流程中配速行程的留一趟有 15 趟參考、保留行程有 16 趟，不會出現 `None`；E1-7 的端到端合成測試若出現，要決定如何呈現（例如不分層或記為未分層），本模組不替它決定 | **E1-7（#23）Executor**；需要語義決定時 Design Authority |
+| C-21-3 | **已裁決（CL-E1-17）**：AP-9 對路線引擎欄位的格計涵蓋的趟數。原文：RE-8 的彙總（段數、涵蓋的趟數、MAPE、平均帶符號誤差、沒有任何一段的趟數）不在本 Ticket（D-21-16）。E1-7 實作時，AP-9（少於 3 趟只列趟數）對「以段為單位」的格是以段數還是涵蓋的趟數判定，SPEC-E1 沒有寫明 | **#23（R-23-14）** |
+| C-21-4 | **已裁決（CL-E1-16）**：正式流程不產生 `null`；E1-7 遇到 `null` 在任何輸出之前停止；E1-6 拒絕空的參考集合；#21 不改。原文：承接 C-20-4：沒有參考軌跡時 `familiarity` 是 `None`（AC(1)），而 E1-4 的 `summarize` 對缺標籤或 `None` 報錯。正式流程中配速行程的留一趟有 15 趟參考、保留行程有 16 趟，不會出現 `None`；E1-7 的端到端合成測試若出現，要決定如何呈現（例如不分層或記為未分層），本模組不替它決定 | **#23（R-23-12、R-23-13）**；#22（R-22-7） |
 | C-21-5 | RE-4 的路線錯誤代碼（不採用的路線）不是 `segment_comparison` 的輸入：沒有引擎時間的段由 E1-7 直接記為「未比較」並記錄代碼，不呼叫本函式。`segment_comparison` 只接受大於 0 的有限引擎時間 | **E1-7（#23）Executor** |
 | C-21-6 | 子軌跡交給 `build_rows` 時從它的第一點重新清理（D-21-11），所以起點之後幾個點的「時間抖動」判定所用的近期速度比整趟短；只有在子軌跡起點附近恰有一步超過 200 km/h 時才可能與整趟不同。與 RE-6 對邊界停等事件的「已知的近似」同類 | Reviewer 知悉 |
 | C-21-7 | M1 經 E1-4 的內部函式 `metrics._compare_trip`（D-21-13），沒有修改 `metrics.py`。E1-4 之後若改名或改介面，`test_f_m1_is_e1_4s_prediction_for_a_pace_trip_and_a_holdout_trip` 等測試會失敗，不會靜默改變結果 | Reviewer 知悉 |
@@ -224,7 +224,120 @@ Independent audit 尚未進行。依 Formal lane，本 Ticket 需要 R1（`prima
 
 ## 9. Remaining work
 
-- 本 Ticket：等待 Design Authority 對 Q-DA-21-1 的裁決（Orchestrator route）；依裁決作必要的修改（只涉及 `_whole_pct` 與其測試）；之後由 Orchestrator 派 R1，依 finding 作 targeted correction。
+- 本 Ticket：Q-DA-21-1 已裁決（CL-E1-15），修正見第 10 節；等待 Orchestrator 派 R1，依 finding 作 targeted correction。
 - 不屬本 Ticket：開啟 GPX 與產生裁切後軌跡的呼叫端（E1-6、E1-7）；路線引擎時間的取得（E1-7 的 `fetch-engine-times`）；RE-8 的彙總與報告（E1-7）；`ridden_share_pct` 的產品實作（G-RTE）；以真實資料執行的全部步驟（SPEC-E1 第 5 節 G-4～G-13、W-E1-RUN，required authority = acceptor）。
+
+以合成資料得到的任何數字都不是 E1 Lite 的結果。
+
+## 10. DA 裁決後的修正（R-21-2～R-21-4，2026-11-19）
+
+### 10.1 輸入、契約引用與授權
+
+- 派工：Orchestrator（run `run-20261118-oc1-run3`，事件 41）以同一 Executor 續派，R1 之前；BASE `aec9ca2`（branch `oc1-run3-e1-rte`）。
+- `docs/governance/records/decisions/decision-20261119-issue21-qda.md` 全文（`sha256sum` 重算為 `b23bae9180adaf593990e67b813450b909aff82f4b1d952468f94396cf28d13e`，與派工內容的 `b23bae91…d13e` 相符）：CL-E1-15（Q-DA-21-1）、CL-E1-16（C-21-4）、CL-E1-17（C-21-3）；R-21-2～R-21-4。`derivation-spec-e1.md` 第 13 節新增的 CL-E1-15～CL-E1-17。
+- 可修改的檔案：`tests/test_e1_geometry.py`、本 worklog，以及 `experiments/e1_lite/geometry.py` 的說明文字（不改行為）。沒有修改 `metrics.py`、`freeze.py`、`ANALYSIS_PLAN.md`、`src/moto_copilot/`、其他既有測試、`DESIGN.md`、`docs/spec/` 或任何 decision／audit／run record。
+- 沒有新的疑義：裁決寫定了全部需要的語義。
+
+### 10.2 Binding
+
+- 同一 agentId `a5b48e7c14b6b5c08`（`gov-executor`，`description`「Executor: implement Issue #21 E1-5」）。Executor 自行觀測（`1a8637a` 之後、寫本節之前，同第 2 節的掃描方式）：(`claude-opus-5-5`, `high`) 104 則，集合只有一個元素。**這是自我觀測**；Orchestrator 採用本 return 前須自行核對全部 assistant 訊息。
+- 沒有使用 bounded assignments，沒有派工任何 subagent。
+
+### 10.3 各項的處理（實作 commit `1a8637a`）
+
+| 要求 | 處理 | 測試／證據 |
+| --- | --- | --- |
+| **R-21-2**（行為） | 行為不改：`_whole_pct` 仍是 `100 * part // total`，熟悉仍依整數 ≥ 50。只改說明文字：模組說明的 AP-8 一項寫明「a whole percentage with the fraction dropped (CL-E1-15)」與「No reference trip: null (CL-E1-16)」；`_whole_pct` 與 `overlap` 的 docstring 引用 CL-E1-15（`overlap` 另引用 CL-E1-16）。兩個檔案中沒有「provisional」「pending」字樣（`grep -niE` 沒有輸出） | 行為不變的證據：把 `06c63a2` 與 `1a8637a` 的 `geometry.py` 各自去掉全部 docstring 後比較 AST（`ast.dump`），**完全相同**；`git diff` 只有 docstring 行 |
+| **R-21-3**（測試） | `test_overlap_pct_drops_the_fraction_pending_q_da_21_1` 改名為 `test_overlap_pct_drops_the_fraction`，docstring 引用 CL-E1-15 第 1、2 項，刪去「Provisional」；既有斷言（200 中 99 → 49、不熟悉）保留。新增 `test_overlap_pct_is_100_only_when_every_sample_is_near`（200 個取樣點的合成直線，參考行程覆蓋 0～19800 m，199 個接近 → 99、熟悉） | 兩個測試在 E-1 中 PASS。突變（10.5）：「取整改為 `round(100 * part / total)`」與新增的「取整改為半數進位」都被抓到 |
+| **R-21-4**（紀錄） | D-21-5 去掉「暫定」並引用 CL-E1-15 與 decision record；Q-DA-21-1 標為已裁決（CL-E1-15）；C-21-3 標為已裁決（CL-E1-17），owner 改為 #23（R-23-14）；C-21-4 標為已裁決（CL-E1-16），owner 改為 #23（R-23-12、R-23-13）與 #22（R-22-7）；E-2 的 AC(1) 一列去掉「取整方式待 DA」並列出 R-21-3 的兩個測試；E-1 重跑（10.4）。這些修改在各列中原地進行，第 1～9 節其餘文字不變 | 本節 |
+
+### 10.4 Verification（E-1，subject `1a8637a`）
+
+`.venv/Scripts/python.exe -m pytest -q`，exit 0，完整輸出（commit 之後執行）：
+
+```text
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 14%]
+........................................................................ [ 16%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 23%]
+........................................................................ [ 25%]
+........................................................................ [ 27%]
+........................................................................ [ 29%]
+........................................................................ [ 31%]
+........................................................................ [ 33%]
+........................................................................ [ 35%]
+........................................................................ [ 37%]
+........................................................................ [ 39%]
+........................................................................ [ 41%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+........................................................................ [ 56%]
+........................................................................ [ 58%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+........................................................................ [ 67%]
+........................................................................ [ 69%]
+........................................................................ [ 71%]
+........................................................................ [ 73%]
+........................................................................ [ 75%]
+........................................................................ [ 77%]
+........................................................................ [ 79%]
+........................................................................ [ 81%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+........................................................................ [ 92%]
+........................................................................ [ 94%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+.................................................                        [100%]
+3433 passed in 102.38s (0:01:42)
+```
+
+`3432`（`06c63a2`）＋ `1`（新增的 `test_overlap_pct_is_100_only_when_every_sample_is_near`；改名的測試數目不變）＝ `3433`；`tests/test_e1_geometry.py` 單獨執行 `55 passed`。`grep -rnE "xfail|pytest\.mark\.skip" tests/`：0 筆。`git ls-files | grep -E '(^data/|\.gpx$|\.env$|\.fit$)'`：沒有輸出（exit 1）。測試後 `git status --short` 為空。
+
+### 10.5 突變核對（R-21-3）
+
+session scratchpad 的 `mutate_e1_geometry.py`（第 6 節 E-6 的同一腳本，加入一種）：**47 種全部被抓到**；前後的 `geometry.py` SHA-256 都是 `33eb6002fbec40c7d073e1cc2b5fe3c2ea0c7ca07f4e29bdd802f130a00d3c66`（`1a8637a` 的內容）。與取整有關的兩種：
+
+| 突變 | 結果 |
+| --- | --- |
+| 取整改為 `round(100 * part / total)`（R-21-3 要求；第 6 節表中「取整改為四捨五入」即此項） | 抓到 |
+| 取整改為半數進位 `(200 * part + total) // (2 * total)`（新增） | 抓到 |
+
+其餘 45 種與第 6 節的表相同，全部抓到。
+
+### 10.6 Artifacts
+
+| 檔案 | 變更（`aec9ca2` → `1a8637a`） | 已提交內容的 SHA-256（`git show 1a8637a:<path> \| sha256sum`，LF） |
+| --- | --- | --- |
+| `experiments/e1_lite/geometry.py` | 只改說明文字 | `33eb6002fbec40c7d073e1cc2b5fe3c2ea0c7ca07f4e29bdd802f130a00d3c66` |
+| `tests/test_e1_geometry.py` | 改名一個測試、新增一個（55 個案例） | `749b889be13b4c31e2a92fe7f39206e20c69b38d1489d1ff46560eb7f76380d3` |
+
+`git ls-files --eol`：兩檔都是 `i/lf w/lf`。實作 commit 只含這 2 個檔案（`git diff --cached --name-only`）；本節在另外的 record-only commit。
+
+### 10.7 H-2／H-3 的追加（self-verification，不是 audit）
+
+- H-2：新增的測試只用公式產生的合成直線（0°N、0°E）；輸出的鍵與內容不變。
+- H-3：說明文字寫明取整依 CL-E1-15；50% 與取整都是事前寫定的描述性分界，模組說明維持「heuristic thresholds set before any result, not validated」。`ridden_share_pct` 的取整不在 CL-E1-15 內（TI-E1-RTE-1），本模組與本 worklog 沒有把它寫成已裁決。E1 Lite 的任何數字仍是 **NOT RUN**；真實資料的比例分布 **NOT VERIFIED**（RB-7，required authority = acceptor）。
+
+### 10.8 Concerns 與剩餘工作
+
+- Q-DA-21-1、C-21-3、C-21-4：已裁決（CL-E1-15、CL-E1-17、CL-E1-16）。C-21-2、C-21-5～C-21-8：DA 判定沒有契約問題（decision record 第 4 節），維持知悉。
+- 沒有新的 concern。
+- 剩餘：等待 R1（Orchestrator 派工）；R1 依 CL-E1-15～CL-E1-17 判定。
 
 以合成資料得到的任何數字都不是 E1 Lite 的結果。
