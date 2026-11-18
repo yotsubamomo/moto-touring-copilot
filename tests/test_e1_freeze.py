@@ -968,3 +968,102 @@ def test_r19_18_a_declaration_at_the_start_or_after_a_non_word_character_is_acce
     assert plan["plan_id"] == PLAN_ID
     assert plan["sha256"] == hashlib.sha256(text.encode("utf-8").replace(b"\r\n", b"\n")).hexdigest()
 
+
+# --- R1-19-01: command-line parsing errors never echo a value, an argument or a path ------------
+# Invented values shaped like a trip code and a coordinate pair; they are not ride data.
+TRIP_SHAPE = "T987"
+COORDINATE_SHAPE = "24.123,121.456"
+
+
+def _replace(args: list[str], option: str, value: str) -> list[str]:
+    out = list(args)
+    out[out.index(option) + 1] = value
+    return out
+
+
+def _parse_error_cases(s: Setup) -> dict[str, tuple[list[str], tuple[str, ...]]]:
+    """name -> (argv, values that must not appear on stderr)."""
+    base = _cli_args(s) + ["--no-landmarks"]
+    landmarks = s.inputs / "landmarks.json"
+    with_landmarks = _cli_args(s) + ["--landmarks", str(landmarks), "--landmarks-basis"]
+    return {
+        "int_trip_shape": (_replace(base, "--research-number", TRIP_SHAPE), (TRIP_SHAPE,)),
+        "int_coordinate_shape": (_replace(base, "--research-number", COORDINATE_SHAPE), (COORDINATE_SHAPE, "24.123")),
+        "choice_data_origin": (_replace(base, "--data-origin", TRIP_SHAPE), (TRIP_SHAPE,)),
+        "choice_landmarks_basis": (with_landmarks + [COORDINATE_SHAPE], (COORDINATE_SHAPE, "24.123")),
+        "unknown_option_with_value": (base + [f"--{TRIP_SHAPE}={COORDINATE_SHAPE}"], (TRIP_SHAPE, COORDINATE_SHAPE)),
+        "unknown_option_then_value": (base + ["--lat", COORDINATE_SHAPE], ("--lat", COORDINATE_SHAPE)),
+        "extra_positional_trip_shape": (base + [TRIP_SHAPE], (TRIP_SHAPE,)),
+        "extra_positional_coordinate_shape": (base + [COORDINATE_SHAPE], (COORDINATE_SHAPE,)),
+        "extra_positional_path": (base + [str(s.base / f"{TRIP_SHAPE}.gpx")], (TRIP_SHAPE, ".gpx")),
+        "abbreviated_option": ([a if a != "--research-number" else "--research" for a in base], ("--research ",)),
+        "option_without_value": (base[:-1] + ["--plan-id"], ()),
+        "conflicting_landmark_choice": (base + ["--landmarks", str(landmarks)], ()),
+        "nothing_given": ([], ()),
+    }
+
+
+CASE_NAMES = ["int_trip_shape", "int_coordinate_shape", "choice_data_origin", "choice_landmarks_basis",
+              "unknown_option_with_value", "unknown_option_then_value", "extra_positional_trip_shape",
+              "extra_positional_coordinate_shape", "extra_positional_path", "abbreviated_option",
+              "option_without_value", "conflicting_landmark_choice", "nothing_given"]
+
+
+@pytest.mark.parametrize("case", CASE_NAMES)
+def test_r1_19_01_parse_errors_report_the_rule_only(setup, capsys, monkeypatch, case):
+    argv, secrets = _parse_error_cases(setup)[case]
+    monkeypatch.setattr(sys, "argv", [str(setup.base / f"{TRIP_SHAPE}-{COORDINATE_SHAPE}.py")])  # argv[0] with a sensitive-shaped name
+    before = sorted(str(p) for p in setup.base.rglob("*"))
+    with pytest.raises(SystemExit) as caught:
+        freeze_mod.main(argv)
+    assert caught.value.code == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err.startswith("refused (invalid_arguments): ") and err.count("\n") == 1
+    for secret in secrets:
+        assert secret not in err, (secret, err)
+    assert TRIP_SHAPE not in err and "24.123" not in err and ".gpx" not in err
+    assert str(setup.base) not in err and setup.base.name not in err and "\\" not in err
+    assert not re.search(r"[Tt][0-9]{3}", err)
+    assert sorted(str(p) for p in setup.base.rglob("*")) == before
+    assert setup.outputs() == {}
+
+
+def test_r1_19_01_the_message_names_only_this_parsers_options(setup, capsys):
+    with pytest.raises(SystemExit):
+        freeze_mod.main(_replace(_cli_args(setup) + ["--no-landmarks"], "--research-number", TRIP_SHAPE))
+    assert capsys.readouterr().err == ("refused (invalid_arguments): argument --research-number: missing, invalid "
+                                       "or conflicting value (value not shown)\n")
+    with pytest.raises(SystemExit):
+        freeze_mod.main(["--derived", "x.json"])
+    err = capsys.readouterr().err
+    assert err.startswith("refused (invalid_arguments): the following arguments are required: --trip-manifest")
+    assert "x.json" not in err
+    with pytest.raises(SystemExit):
+        freeze_mod.main(_cli_args(setup) + ["--no-landmarks", "--", TRIP_SHAPE])
+    assert capsys.readouterr().err == ("refused (invalid_arguments): unrecognized or extra arguments (not shown); "
+                                       "see --help\n")
+
+
+def test_r1_19_01_an_argparse_message_with_unknown_names_falls_back_to_the_generic_rule():
+    parser = freeze_mod._parser()
+    for message in (f"argument {TRIP_SHAPE}: invalid", f"the following arguments are required: {COORDINATE_SHAPE}",
+                    f"one of the arguments {TRIP_SHAPE} --x is required", f"unrecognized arguments: {TRIP_SHAPE}"):
+        text = freeze_mod._safe_argument_error(parser, message)
+        assert TRIP_SHAPE not in text and COORDINATE_SHAPE not in text
+        assert text == "unrecognized or extra arguments (not shown); see --help"
+
+
+def test_r1_19_01_the_program_name_is_fixed(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", [f"C:/argv0-marker/{TRIP_SHAPE}-{COORDINATE_SHAPE}.py"])  # argparse would use this name
+    parser = freeze_mod._parser()
+    assert parser.prog == "freeze.py"
+    assert parser.allow_abbrev is False
+    assert TRIP_SHAPE not in parser.format_usage() and TRIP_SHAPE not in parser.format_help()
+    assert "24.123" not in parser.format_usage()
+    with pytest.raises(SystemExit) as caught:
+        freeze_mod.main(["--help"])
+    assert caught.value.code == 0
+    out, err = capsys.readouterr()
+    assert TRIP_SHAPE not in out and "argv0-marker" not in out and err == ""
+

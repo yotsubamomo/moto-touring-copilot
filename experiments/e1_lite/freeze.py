@@ -428,8 +428,48 @@ def freeze(*, derived_path, trip_manifest_path, out_dir, research_number: int, p
 
 
 # --- command line ---------------------------------------------------------------------------
+PROG = "freeze.py"  # fixed: argparse would otherwise derive it from sys.argv[0], which may hold a path
+_ARGUMENT_ERROR = re.compile(r"argument ([^:]+): .*", re.DOTALL)
+_REQUIRED_ERROR = "the following arguments are required: "
+_GROUP_REQUIRED_ERROR = "one of the arguments "
+
+
+class _SafeArgumentParser(argparse.ArgumentParser):
+    """An argparse parser whose errors never echo what was typed (R1-19-01).
+
+    argparse builds its error text from the offending value ("invalid int value: 'x'", "invalid
+    choice: 'x'", "unrecognized arguments: x ...") and prints it with the usage line. `error` is the
+    hook argparse calls before printing anything; here it prints only the option name and the kind
+    of problem, never a value, an unknown argument's text or a path, and exits with status 2."""
+
+    def error(self, message: str):
+        self.exit(2, f"refused (invalid_arguments): {_safe_argument_error(self, message)}\n")
+
+
+def _known_options(parser: argparse.ArgumentParser) -> set[str]:
+    return {option for action in parser._actions for option in action.option_strings}
+
+
+def _safe_argument_error(parser: argparse.ArgumentParser, message: str) -> str:
+    """The rule of an argparse error, using only this parser's own option names."""
+    known = _known_options(parser)
+    match = _ARGUMENT_ERROR.fullmatch(message)
+    if match and all(name in known for name in match.group(1).split("/")):
+        return f"argument {match.group(1)}: missing, invalid or conflicting value (value not shown)"
+    if message.startswith(_REQUIRED_ERROR):
+        names = message[len(_REQUIRED_ERROR):].split(", ")
+        if all(name in known for name in names):
+            return f"{_REQUIRED_ERROR}{', '.join(names)}"
+    if message.startswith(_GROUP_REQUIRED_ERROR) and message.endswith(" is required"):
+        names = message[len(_GROUP_REQUIRED_ERROR):-len(" is required")].split(" ")
+        if all(name in known for name in names):
+            return f"{_GROUP_REQUIRED_ERROR}{' '.join(names)} is required"
+    return "unrecognized or extra arguments (not shown); see --help"
+
+
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="E1 Lite freeze (SPEC-E1 E1-3). Prints counts and SHA-256 only.")
+    parser = _SafeArgumentParser(prog=PROG, allow_abbrev=False,
+                                 description="E1 Lite freeze (SPEC-E1 E1-3). Prints counts and SHA-256 only.")
     parser.add_argument("--derived", type=Path, required=True, help="private derived segment table (ingest output)")
     parser.add_argument("--trip-manifest", type=Path, required=True, help="trip manifest (trip_id and trip_role)")
     parser.add_argument("--out-dir", type=Path, required=True, help="existing folder for the two tables")
