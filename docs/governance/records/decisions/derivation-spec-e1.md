@@ -356,3 +356,10 @@ Decision: SPEC-E1 v1 derived — 在 OC-1 boundary 內；不改變 accepted 語�
 | CL-E1-3 | 第 4.1.2 節 AQ-2 | 「屬第 5.3 節的 contract change」讀作「屬治理 §5.3 的 contract change（第 1 類，須經 acceptor）」；本 record 沒有第 5.3 節 |
 
 E1-1 的計畫檔 `E1-AP-v1` 不需要因本節修改（decision record `decision-20261118-issue17-c171` 第 3、4 節）。
+
+**Clarifications（2026-11-18，續）。** 由 Design Authority 依 #18（E1-2）Executor 的 concerns C-18-1、C-18-2 寫定；完整的裁決、依據與各 Ticket 的具體要求（R-19-4～R-19-7、R-22-4、R-23-4）在 `docs/governance/records/decisions/decision-20261118-issue18-c181.md`。治理 §5.3 第 2 類，不改變 accepted 語義。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-E1-4 | FM-3、FM-8、DD-E1-5；E1-2、E1-3、E1-6、E1-7 | **凍結檔的檔案外形。** 公開版衍生路段表是 UTF-8 的 JSON 物件，恰有一個鍵 `derived_segments`，值是契約 1 公開版的列組成的陣列（與 `ingest` 寫出的私有版、`contracts` 的資料集同一外形）；研究用配速表維持 `pace.create_pace_table` 的外形（恰有 `pace_header`、`pace_categories`）。兩者寫在同一個輸出目錄。E1-6、E1-7 只使用 `verify_freeze` 回傳的表頭、類別與列，不另外解析這兩個檔案 |
+| CL-E1-5 | FM-4、FM-8 第 (3)、(4) 項；E1-2 | FM-8 第 (3) 項包含對衍生路段表的契約 1（公開版）驗證；FM-8 第 (4) 項包含 `derived_segments.n_rows` 等於檔案列數；FM-4 包含對生產者自由填寫的字串掃描形如 `trip_id`、日期、時刻、座標、`.gpx` 檔名與 `data/` 下路徑的值。三項都是既有條文的適用，不得由 Executor 自行放寬或刪除 |
