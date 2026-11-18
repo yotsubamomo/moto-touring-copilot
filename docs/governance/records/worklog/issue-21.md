@@ -341,3 +341,44 @@ session scratchpad 的 `mutate_e1_geometry.py`（第 6 節 E-6 的同一腳本�
 - 剩餘：等待 R1（Orchestrator 派工）；R1 依 CL-E1-15～CL-E1-17 判定。
 
 以合成資料得到的任何數字都不是 E1 Lite 的結果。
+
+## 11. Closure 紀錄（P8，2026-11-19）
+
+本節只記錄 audit 與裁決的歷程與最終狀態；既有各節不改。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure。
+
+### 11.1 Audit 與裁決歷程
+
+| 階段 | Record／commit | 結果 |
+| --- | --- | --- |
+| Executor 實作（BASE `86d5f14`） | 實作 commit `06c63a2`；worklog 第 1～9 節（commit `5972951`） | 回報 **`NEEDS_DA`**：Q-DA-21-1（AP-8 整數百分比的取整）；C-21-3、C-21-4 一併 route（run record 事件 40） |
+| DA | `docs/governance/records/decisions/decision-20261119-issue21-qda.md`；`derivation-spec-e1.md` 第 13 節 CL-E1-15～CL-E1-17（run record 事件 41） | **CL-E1-15**（捨去小數，熟悉＝整數 ≥ 50）、**CL-E1-16**（熟悉度為 `null` 的處理）、**CL-E1-17**（路線引擎欄位的小格計趟）；#21 行為不改，R-21-2～R-21-4 |
+| Targeted correction（BASE `aec9ca2`） | 實作 commit `1a8637a`；worklog 第 10 節（commit `88f0cec`） | 只改說明文字與測試；pytest `3433 passed`；47 種突變全部抓到；回報 `DONE_WITH_CONCERNS` |
+| cycle 1 R1（Codex，fresh，subject `8ad3b24`） | `docs/governance/records/audit/issue-21-c1-r1.md`（SHA-256 `4e1ca10c2efb3b002752cda7e7bcdefffba3be667419d3cbd604ae9ce92cb963`；run record 事件 43） | **`Verdict: PASS`**；沒有 blocking 或 non-blocking finding |
+
+- 最終的實作 commits：`06c63a23b4f35e677cf79259519a2c02020f9971`（`06c63a2`，實作）、`1a8637a65845117c89f9b8452e485c258c1f1479`（`1a8637a`，DA 裁決後的修正）。
+- 最終 audit subject：`8ad3b24b22fa46e8b79bc6658c08f762bfaec0c2`（`8ad3b24`）。
+
+### 11.2 Concerns 的最終狀態
+
+| # | 最終狀態 |
+| --- | --- |
+| Q-DA-21-1 | **已裁決（CL-E1-15）**：捨去小數，以整數運算 `100 × 接近 // 全部`；熟悉＝整數 ≥ 50。行為不改（R-21-2） |
+| C-21-2 | DA 判定屬 HOW、沒有契約問題（decision record 第 4 節）；R1 沒有 finding |
+| C-21-3 | **已裁決（CL-E1-17）**：AP-9 對路線引擎欄位的格計涵蓋的趟數；交 **#23（R-23-14）** |
+| C-21-4 | **已裁決（CL-E1-16）**：正式流程不產生 `null`；交 **#23（R-23-12、R-23-13）**、**#22（R-22-7）**；#21 不改 |
+| C-21-5 | DA 判定沒有契約問題；R1 沒有 finding（RE-4 的路線錯誤代碼由 #23 處理） |
+| C-21-6 | DA 判定沒有契約問題；R1 沒有 finding |
+| C-21-7 | DA 判定沒有契約問題；R1 沒有 finding |
+| C-21-8 | 真實資料規模的執行時間 **NOT VERIFIED**；required authority = **acceptor**（RB-7） |
+
+### 11.3 留下的 tracked items
+
+| ID | 內容 | Owner／required authority |
+| --- | --- | --- |
+| NV-2（R1） | 真實騎乘上的熟悉度分布、路段數與路線相符、GPS 品質的影響、真實規模的效能（C-21-8）：**NOT VERIFIED**；E1 Lite **NOT RUN** | **acceptor**（RB-7、OC-1 §4.2、W-E1-RUN） |
+| NV-3（R1） | Executor 的 46／47 種突變的原始腳本與輸出在 session scratchpad（`mutate_e1_geometry.py`），不在 repository；R1 獨立重現了必要的取整突變 | 原 evidence owner＝Executor；需要引用完整突變紀錄時由 **Orchestrator** 取得 |
+| NV-1、NV-4（R1） | R1 的 binding 核對與 Issue 原文的 bytes 層級雜湊核對；run record 事件 43 記錄 dispatcher 已核對（`turn_context` 符合；Issue 原文 SHA-256 等於第 4 節的值） | **Orchestrator**（已記錄於 run record） |
+| TI-E1-AP8 | 計畫之後若發布新版本，AP-8 一段寫明取整方式（CL-E1-15） | **Design Authority** |
+| TI-E1-RTE-1 | `ridden_share_pct` 的取整與 SPEC-001 5.5 的句子、S42 的一致性；CL-E1-15 不適用於它 | **G-RTE derivation 的 Design Authority** |
+
+以合成資料得到的任何數字都不是 E1 Lite 的結果。
