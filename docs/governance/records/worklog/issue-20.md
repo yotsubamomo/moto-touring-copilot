@@ -412,3 +412,42 @@ session scratchpad 的 `mutate_e1_metrics_c2.py`（cycle 1 腳本的擴充；方
 - **C-20-6（新）**：`conservative_count` 對 `pace_loo` 的一致性核對（R-20-6）以 `pace.margin_from_residuals` 判定 basis，因此 compared 的配速行程騎乘殘差必須是有限數；以 `loo_comparison` 產生的 comparison 一定如此（`timed_rows` 保證 `moving_time_s` > 0）。手寫的 comparison 若含 `m1_ride_s` 為 0 的值會在除法時報錯，不是靜默通過。只供 Reviewer 知悉。Owner：無需處置（Reviewer 知悉）。
 - **前提 B**（R-20-6 末項、R-23-9）：`pace_loo` 的 comparison 必須是該研究用配速表自己的留一趟；E1-4 只核對 compared 趟數與 basis 一致。Owner：#23 Executor。
 - 剩餘：等待 R2（Orchestrator 派工）；R2 依 CL-E1-8、CL-E1-9 判定。
+
+## 11. Closure 紀錄（P8，2026-11-19）
+
+本節只記錄 audit 歷程與最終狀態；既有各節不改。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure。
+
+### 11.1 Audit 歷程與最終結果
+
+| 階段 | Record | 結果 |
+| --- | --- | --- |
+| cycle 1 R1（Codex，subject `36adce4`） | `docs/governance/records/audit/issue-20-c1-r1.md` | **BLOCKING**：R1-20-01（AC(1) 留出行程沒有可計時路段的折缺 M1）、R1-20-02（`default` 餘裕被描述成由留一趟殘差導出，H-3）；routing signals Q-DA-20-1、Q-DA-20-2 |
+| DA（Q-DA-20-1） | `docs/governance/records/decisions/decision-20261119-issue20-qda.md` | **CL-E1-8**：可計時路段的輸入 domain；行為不改，R-20-1～R-20-3。Q-DA-20-2 依 E-DA/D2 escalate |
+| Escalated DA（Q-DA-20-2） | `docs/governance/records/decisions/decision-20261119-issue20-qda2-escalated.md` | **CL-E1-9**（AP-7 的標記與說明依 `margin_basis`）、**CL-E1-10**（`E1-AP-v1` 不改版）；R-20-4～R-20-9 |
+| Targeted correction | 本 worklog 第 10 節 | 實作 commit `86cac15`，pytest `3237 passed`，44 種突變全部抓到 |
+| cycle 1 R2 closure review（Codex，subject `9e1ec85`） | `docs/governance/records/audit/issue-20-c1-r2.md`（run record 第 6 節事件 27） | **PASS**：R1-20-01、R1-20-02 **RESOLVED**；沒有新的 blocking 或 non-blocking finding；C-20-6 不需修正 |
+
+- 最終的實作 commits：`9512c283ae9a17c8de7a97f4990a8bdde6aa76aa`（`9512c28`，cycle 1 實作）、`86cac157a609fd1310b4f266d97ee703854f63d6`（`86cac15`，R1 後的 correction）。
+- 最終 audit subject：`9e1ec85584ab7775710728de6b20aa25743a9c59`（`9e1ec85`）。
+
+### 11.2 Concerns 的最終狀態
+
+| # | 最終狀態 |
+| --- | --- |
+| C-20-1 | **已裁決（CL-E1-8）**：domain 外的形狀以錯誤拒絕是正確行為，#20 行為不改 |
+| C-20-2 | R1 判定**在契約內**（被排除路段的彙總層級與 AP-9 的適用範圍） |
+| C-20-3 | R1 判定**在契約內**（保留行程的五項 fail-closed 檢查） |
+| C-20-4 | 交 **#21／#23**（熟悉度標籤為 `null` 時的呈現） |
+| C-20-5 | R1 判定**在契約內**（HOW；匯入方式由 #21／#23 決定） |
+| C-20-6 | R2 判定**不構成 finding、不需要修正**（手寫 comparison 的 `m1_ride_s = 0` 會拋出例外，不會靜默算入結果） |
+| 前提 B | 交 **#23（R-23-9）**：`pace_loo` 的 comparison 必須是該研究用配速表自己的留一趟 |
+
+### 11.3 留下的 tracked items
+
+| ID | 內容 | Owner／required authority |
+| --- | --- | --- |
+| NV-R2-2 | 真實資料落在哪一個 margin 分支、真實 16／4 趟的來源與角色、研究用配速表與凍結雜湊、保留行程隔離的事實與正式成效：**NOT VERIFIED**；E1 Lite **NOT RUN** | **acceptor**（RB-7、OC-1 §4.2；W-E1-FREEZE／W-E1-RUN） |
+| NV-R2-3 | Executor 的 44 種突變的原始腳本與輸出在 session scratchpad（`mutate_e1_metrics_c2.py`），不在 repository；R2 以 11 種突變獨立核對了 R-20-8 (j) 要求的最低類型 | 原 evidence owner＝Executor；需要引用完整 44 種時由 **Orchestrator** 取得 |
+| NV-R2-5 | 前提 B 的正式接線、#23 的 JSON／Markdown 報告（R-23-8～R-23-11）與跨 Ticket 的 invariants 不是本 Ticket 的產物 | **#23 Executor**；之後 **SPEC-E1 SIA Reviewer／Design Authority** |
+
+以合成資料得到的任何數字都不是 E1 Lite 的結果。
