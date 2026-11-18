@@ -174,12 +174,19 @@ def test_ac1_50_percent_is_familiar_and_49_unfamiliar():
     assert (forty_nine["n_near"], forty_nine["overlap_pct"], forty_nine["familiarity"]) == (49, 49, "unfamiliar")
 
 
-def test_overlap_pct_drops_the_fraction_pending_q_da_21_1():
-    """Provisional (Q-DA-21-1 to the Design Authority): AP-8 says "a whole percentage" without the
-    rounding rule; the module drops the fraction. 99 of 200 samples is 49.5 % -> 49, unfamiliar."""
+def test_overlap_pct_drops_the_fraction():
+    """CL-E1-15 (1), (2): the whole percentage drops the fraction (100 x near // all); familiar is
+    that integer >= 50. 99 of 200 samples is 49.5 % -> 49, unfamiliar (rounding would give 50)."""
     trip = line(0, 19950)  # 200 samples
     out = geometry.overlap(track(trip), [track(line(0, 9800))])
     assert (out["n_samples"], out["n_near"], out["overlap_pct"], out["familiarity"]) == (200, 99, 49, "unfamiliar")
+
+
+def test_overlap_pct_is_100_only_when_every_sample_is_near():
+    """CL-E1-15 (1): 199 of 200 samples is 99.5 % -> 99 (both kinds of rounding would give 100)."""
+    trip = line(0, 19950)  # 200 samples
+    out = geometry.overlap(track(trip), [track(line(0, 19800))])
+    assert (out["n_samples"], out["n_near"], out["overlap_pct"], out["familiarity"]) == (200, 199, 99, "familiar")
 
 
 def test_overlap_near_is_within_50_m_of_a_reference_point():

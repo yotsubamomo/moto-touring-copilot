@@ -10,8 +10,8 @@ file, reads a GPX or uses the network. The rules are SPEC-E1 AP-8, RE-2, RE-3 an
   (`trimmed_track`).
 - Overlap and familiarity (AP-8): a sample every 100 m along the trip's trimmed track is near when
   a trimmed-track point of any reference trip lies within 50 m; runs of fewer than 3 near samples
-  do not count; the share is a whole percentage, direction is ignored; 50 % or more is familiar.
-  No reference trip: null.
+  do not count; the share is a whole percentage with the fraction dropped (CL-E1-15), direction
+  is ignored; 50 % or more is familiar. No reference trip: null (CL-E1-16).
 - Landmark passes (RE-2): the track comes within 300 m of a landmark; the closest point of that
   approach is the pass; two approaches more than 2 km of track apart are two passes.
 - Segments (RE-3): from a pass, the nearest later pass at least 15 km of track away with no
@@ -225,7 +225,8 @@ def _latlon(points) -> list[tuple[float, float]]:
 
 # --- (a) overlap and familiarity (AP-8) ----------------------------------------------------
 def _whole_pct(part: int, total: int) -> int:
-    """part / total x 100 as a whole percentage, by integer arithmetic (the fraction is dropped)."""
+    """part / total x 100 as a whole percentage by integer arithmetic: the fraction is dropped
+    (CL-E1-15), so 100 only when every sample is near and >= 50 exactly when part x 2 >= total."""
     return 100 * part // total
 
 
@@ -233,10 +234,10 @@ def overlap(track: TrimmedTrack, references) -> dict:
     """AP-8: the overlap of one trip with a set of reference trips (each a TrimmedTrack), and its
     familiarity. Samples every 100 m along the trip's trimmed track; a sample is near when a
     trimmed-track point of any reference lies within 50 m (direction ignored); runs of fewer than
-    3 consecutive near samples do not count. overlap_pct = counted samples / all samples as a whole
-    percentage; at least 50 is familiar. With no reference trip, overlap_pct and familiarity are
-    None. The caller chooses the references (the fold's other pace trips, or the 16 pace trips for
-    a holdout trip)."""
+    3 consecutive near samples do not count. overlap_pct = 100 x counted samples // all samples
+    (the fraction dropped, CL-E1-15); at least 50 is familiar. With no reference trip, overlap_pct
+    and familiarity are None (CL-E1-16). The caller chooses the references (the fold's other pace
+    trips, or the 16 pace trips for a holdout trip)."""
     _check_track(track)
     references = list(references)
     for ref in references:
