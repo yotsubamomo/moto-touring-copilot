@@ -4,7 +4,7 @@
 | --- | --- |
 | Work item | GitHub Issue #18（SPEC-E1 E1-2），OC-1 第三個 Formal run `run-20261118-oc1-run3` |
 | Lane | Formal（Spec＋Tickets＋Orchestrator） |
-| 狀態 | **cycle 1：R1 → R2 → Alternate（UNRESOLVED R1-18-01）→ FA `ruling-20261119-issue18-c1`（分支 (a)）；DA：CL-E1-6、CL-E1-7。cycle 2 的 rework 完成，Executor 回報 `DONE`（第 11 節）**：R-18-5～R-18-13 已實作並有測試，pytest `3113 passed`；等待 cycle 2 R1。以下為先前狀態：**cycle 1 R1 BLOCKING（`audit/issue-18-c1-r1.md`，R1-18-01～R1-18-04）→ Executor 的 targeted correction 完成，回報 `DONE`（第 10 節）**：四項 finding 都已修正並有 regression 測試，pytest `2722 passed`；等待 R2。C-18-1、C-18-2 已由 `decision-20261118-issue18-c181.md`（CL-E1-4、CL-E1-5）裁決，#18 不需要修改。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure。以下為先前狀態：**Executor 工作完成，回報 `DONE_WITH_CONCERNS`**：AC(1)～AC(9) 與 R-18-1～R-18-4 都有測試證據（第 6 節），pytest `2648 passed`；concerns 不阻擋本 Ticket（第 7 節）。Independent audit 尚未進行 |
+| 狀態 | **cycle 2 R1 PASS（`audit/issue-18-c2-r1.md`，最終受審 subject `534d267`）；audit 歷程與 tracked items 見第 12 節。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure。** 以下為先前狀態：**cycle 1：R1 → R2 → Alternate（UNRESOLVED R1-18-01）→ FA `ruling-20261119-issue18-c1`（分支 (a)）；DA：CL-E1-6、CL-E1-7。cycle 2 的 rework 完成，Executor 回報 `DONE`（第 11 節）**：R-18-5～R-18-13 已實作並有測試，pytest `3113 passed`；等待 cycle 2 R1。以下為先前狀態：**cycle 1 R1 BLOCKING（`audit/issue-18-c1-r1.md`，R1-18-01～R1-18-04）→ Executor 的 targeted correction 完成，回報 `DONE`（第 10 節）**：四項 finding 都已修正並有 regression 測試，pytest `2722 passed`；等待 R2。C-18-1、C-18-2 已由 `decision-20261118-issue18-c181.md`（CL-E1-4、CL-E1-5）裁決，#18 不需要修改。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure。以下為先前狀態：**Executor 工作完成，回報 `DONE_WITH_CONCERNS`**：AC(1)～AC(9) 與 R-18-1～R-18-4 都有測試證據（第 6 節），pytest `2648 passed`；concerns 不阻擋本 Ticket（第 7 節）。Independent audit 尚未進行 |
 | Subject | **cycle 2 實作 commit `ade2d940dae1c308bd89f2853461c477cc02a6f3`（`ade2d94`）**（第 11 節）。以下為先前內容：branch `oc1-run3-e1-rte`；BASE `292150c`；cycle 1 實作 commit `ef73b0e4c0bef98bec5c4cd4ab24cfd4c85e7a15`（`ef73b0e`）；**R1 修正的實作 commit `626e0c0b195ed4f1c528fa909fe2d7ca0ae010e4`（`626e0c0`）**（第 10 節）。本 worklog 在另外的 record-only commit |
 | 日期 | 2026-11-18 |
 
@@ -682,3 +682,104 @@
 - **Audit status**：cycle 2 自 R1 開始（完整的 independent audit，FA ruling 第 3.4 節「起點與流程」），由 Orchestrator 派工。cycle 2 的實作 subject 是 `ade2d94`；本 worklog 的 commit 是 record-only path。本節是 self-verification，不是 audit。
 - 不屬 #18：R-19-8～R-19-11（#19）、R-22-5／R-22-6、R-23-5／R-23-6（#22、#23）；W-E1-FREEZE（acceptor）。
 - 本 Ticket 除了回應 cycle 2 的 audit 之外，沒有 Executor 的剩餘工作。
+
+## 12. Closure 前的紀錄更新（record-only，2026-11-19）
+
+本節依 Orchestrator 的派工（HEAD `70dcb70`，即 `534d267` 的下一個 commit）追加，只修改本 worklog。實作、測試與其他檔案沒有修改；`git diff --stat 534d267 70dcb70 -- src tests` 為空。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure。
+
+### 12.1 Audit 歷程
+
+各 record 的 SHA-256 由本 Executor 以 `sha256sum` 重算，與 run record 第 6 節所記相同（事件 11、13～17、19）。
+
+| 階段 | Record | 角色 | 結果（record 的最後一行或結論） | SHA-256 |
+| --- | --- | --- | --- | --- |
+| cycle 1 R1 | `docs/governance/records/audit/issue-18-c1-r1.md` | `primary_reviewer`（Codex） | `Verdict: BLOCKING`：R1-18-01～R1-18-04 | `f51be95514c8f2a2a9853726dd2398792bbd098618bec453adb71b7990aec2ed` |
+| cycle 1 R2 | `docs/governance/records/audit/issue-18-c1-r2.md` | `primary_reviewer`（Codex） | `Verdict: BLOCKING`：R1-18-02～04 RESOLVED；R1-18-01 殘餘（沒有小數點或度數符號的座標寫法）NOT RESOLVED | `17643b0727242791d6383b71b44020b3518727dc447aadbd2180dbc80b10e3bf` |
+| cycle 1 Alternate | `docs/governance/records/audit/issue-18-c1-alt.md` | `alternate_reviewer` | `VERDICT: UNRESOLVED (R1-18-01)`；AQ-ALT-1 交 DA；OBS-ALT-1（`1e999`） | `8be2c8b256a2849d601d8b1656c7e9ee2ce3c98f928409c9371fca3357bc32e6` |
+| Final Adjudication | `docs/governance/records/decisions/ruling-20261119-issue18-c1.md` | `final_adjudicator` | R1-18-01 不 dismiss、不 defer，route DA（Q-DA-18-1、Q-DA-18-2）；分支 (a) 時授權 cycle 2（§3.4） | `43411f8b3711b04e2ae74f62b0a52fc457d05c74a5dc06105a48eecdcf278966` |
+| DA（Q-DA-18-2；Q-DA-18-1 依 E-DA/D2 升級） | `docs/governance/records/decisions/decision-20261119-issue18-qda.md` | `design_authority` | **CL-E1-6**：嚴格 JSON 拒絕解析後不是有限數的任何數字（含 `1e999`）；R-18-5～R-18-8 | `35358dfcb6619c542e5ad77fb76d9699fe1bc5ab1998770ae913405777b5d927` |
+| DA（Q-DA-18-1，escalated，Fable 5.2／`xhigh`） | `docs/governance/records/decisions/decision-20261119-issue18-qda1-escalated.md` | `design_authority`（E-DA） | **CL-E1-7**：各字串欄位的封閉語法 FG-1～FG-9，掃描保留為有界補充；R-18-9～R-18-13；FA ruling 分支 (a) 成立 | `b84fee6ccdfedbadf487f90bbe437b181f7cd93b315bedd0390c8fc5cc9f11e3` |
+| cycle 2 R1（完整 audit） | `docs/governance/records/audit/issue-18-c2-r1.md` | `primary_reviewer`（Codex） | `Verdict: PASS`：沒有新的 blocking 或 non-blocking finding；R1-18-01～04 與 OBS-ALT-1 都判為已處理 | `918f0d27597a252893b7588bb9434235762868e0318a9a23558ad4308fa2e2e0` |
+
+同一階段的 DA 先前紀錄：`decision-20261118-issue18-c181.md`（CL-E1-4、CL-E1-5，C-18-1、C-18-2）。Reviewer 與 DA 的 binding 核對由派工者記在 run record 第 6 節（cycle 2 R1 是事件 19）；本 worklog 不核對他人的 binding。
+
+### 12.2 最終受審 subject 與實作 commits
+
+- **最終受審 subject**：`534d2671a81af4cb6cb3dd1a81066c1c19cee2e2`（`534d267`，cycle 2 R1 的 detached HEAD），BASE `292150c`。
+- **實作 commits**：`ef73b0e4c0bef98bec5c4cd4ab24cfd4c85e7a15`（`ef73b0e`，cycle 1）、`626e0c0b195ed4f1c528fa909fe2d7ca0ae010e4`（`626e0c0`，cycle 1 R1 的 targeted correction）、`ade2d940dae1c308bd89f2853461c477cc02a6f3`（`ade2d94`，cycle 2 rework）。`ade2d94` 之後到 `534d267` 只有 record-only paths（`3722676` 的本 worklog、`534d267` 的 run record）；`534d267` 到 `70dcb70` 只有 cycle 2 R1 record 與 run record。
+- 受審程式的 SHA-256（`git show 534d267:<path> | sha256sum`）：`src/moto_copilot/contracts/freeze_manifest.py` `914ede1f0ccb98cdc3b3b8c76f6e41822687cc6dc32b062f9f5a75ee41ea6014`；`tests/test_freeze_manifest.py` `7cde4c8ab407d7969e2a40e36d972d7c4d71da687eec48755681a13aee819925`（與第 11.8 節相同）。
+
+### 12.3 Tracked items 與 owner
+
+| # | 內容 | Owner／authority | 是否阻擋 #18 |
+| --- | --- | --- | --- |
+| C-18-3 | 真實資料的核對（真實研究用配速表、公開版衍生路段表、保留清單雜湊、真實值的來源、真實凍結清單與其 commit；SPEC-E1 第 5 節 G-4、G-7～G-11）**NOT VERIFIED**；真實凍結（W-E1-FREEZE）**BLOCKED**；正式 E1 Lite／E2 **NOT RUN**。同 cycle 2 R1 的 NV-1 | **acceptor**（RB-7、OC-1 §4.2） | 否 |
+| C-18-4 | 掃描與 FG-6 會拒絕含小數點的版本字串（例如 `ingest-0.3`）；依 CL-E1-7 §3.3 補充 4，之後若需要，改用語法內的值或 route 至 DA，不由 Executor 放寬 | **Design Authority**（知悉） | 否 |
+| C-18-5 | FG-6、FG-8 約束之後的 `ingest` 版本字串與 FM-6 三個目錄下新增的 `.py` 名稱；目前的值與 SPEC-E1 指定的模組名都在語法內。cycle 2 R1 確認維持此處置（owner 另含 #19、#22、#23 的 Executor） | **Design Authority**（知悉）；#19／#22／#23 的 Executor | 否 |
+| R1 c2 NV-2 | cycle 2 R1 的 Codex binding 由 Reviewer 自己 NOT VERIFIED；派工者已在 run record 第 6 節事件 19 記錄核對（`turn_context` 集合 {(`gpt-6.1-sol`, `high`, `workspace-write`)}，符合；record SHA-256 相同） | **Orchestrator**（dispatcher） | 否（事件 19 已記錄） |
+| R1 c2 NV-3 | Executor 的突變（44＋23＋23）與以舊模組重跑的失敗數（51、351）：腳本與輸出在 session scratchpad，不在受審 subject 內，Reviewer 沒有重跑 | **Executor**（原始證據的提供者）；Orchestrator（引用） | 否（closure 不依賴它們） |
+| R1 c2 NV-4 | #19 的取值來源（R-19-8～R-19-11）、#22／#23 的 parser 重用與語法適用（R-22-5／R-22-6、R-23-5／R-23-6）、E2／routing 的使用端、SPEC-E1 跨 Ticket 的整合、其他平台的 Python 行為 | 各後續 Ticket 的 Executor／Reviewer；SPEC-E1 的 SIA 與 DA phase acceptance | 否（不屬 #18） |
+
+cycle 2 R1 沒有 non-blocking finding，沒有需要 deferral 的 finding。
+
+### 12.4 pytest（HEAD `70dcb70`，寫本節之前）
+
+`.venv/Scripts/python.exe -m pytest -q`，exit 0，完整輸出：
+
+```text
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+........................................................................ [  9%]
+........................................................................ [ 11%]
+........................................................................ [ 13%]
+........................................................................ [ 16%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 23%]
+........................................................................ [ 25%]
+........................................................................ [ 27%]
+........................................................................ [ 30%]
+........................................................................ [ 32%]
+........................................................................ [ 34%]
+........................................................................ [ 37%]
+........................................................................ [ 39%]
+........................................................................ [ 41%]
+........................................................................ [ 43%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 53%]
+........................................................................ [ 55%]
+........................................................................ [ 57%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+........................................................................ [ 67%]
+........................................................................ [ 69%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+........................................................................ [ 76%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 87%]
+........................................................................ [ 90%]
+........................................................................ [ 92%]
+........................................................................ [ 94%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+.................                                                        [100%]
+3113 passed in 132.67s (0:02:12)
+```
+
+與第 11.7 節相同的 3113 個案例；測試前後 `git status --short` 為空。
+
+### 12.5 其他核對
+
+- `git ls-files | grep -E '(^data/|\.gpx$|\.env$|\.fit$)'`：沒有輸出（exit 1）。
+- 沒有讀取、列出或搜尋 `data/`；沒有讀 `.env`；沒有執行 `experiments/` 下的腳本；沒有使用 `git status --ignored`；沒有網路請求；沒有派工任何 subagent；沒有 push、沒有開 PR、沒有碰 GitHub。
+- Binding（Executor 自我觀測，不是派工者的核對）：同一個 assignment agentId `a79072292b8a2a1ee`，有效 mapping `claude-opus-5-5`／`high`；寫本節之前觀測 (`claude-opus-5-5`, `high`) 214 則，集合只有一個元素。
+
+本 Ticket 沒有 Executor 的剩餘工作。
