@@ -2,7 +2,7 @@
 
 SPEC-E1 DD-E1-5, DD-E1-6, FM-1 to FM-6, E1-3 AC(1) to AC(7); CL-E1-1 (R-19-1 to R-19-3), CL-E1-4
 (R-19-4 to R-19-7), CL-E1-6 (R-19-8), CL-E1-7 (R-19-9 to R-19-11), CL-E1-11 and CL-E1-12 (R-19-12 to
-R-19-15), CL-E1-13.
+R-19-15), CL-E1-13, CL-E1-14 (R-19-17, R-19-18).
 
 Everything here is synthetic. The GPX files are generated zig-zag tracks near 0 deg N, 0 deg E with
 placeholder times in the year 2000; they are written to pytest's temporary directory, read by the
@@ -940,3 +940,31 @@ def test_r19_14_the_plan_is_read_once_for_hash_and_declaration(setup, monkeypatc
     monkeypatch.setattr(io, "open", real_open)
     assert verified_calls == [1]
     assert sum(1 for p in opened if p == setup.plan) == 2
+
+
+# --- R-19-17, R-19-18 (CL-E1-14): the one plan_id: must not sit inside another word ---------------
+@pytest.mark.parametrize("text", ["# Synthetic plan\n\nold_plan_id: E1-AP-v1\n",
+                                  "# Synthetic plan\n\nx-plan_id: E1-AP-v1\n",
+                                  "# Synthetic plan\n\n1plan_id: E1-AP-v1\n",
+                                  "# Synthetic plan\n\nmyplan_id: E1-AP-v1\n",
+                                  "# Synthetic plan\n\nA_plan_id: E1-AP-v1\n",
+                                  "# Synthetic plan\n\nAplan_id: E1-AP-v1\n"])
+def test_r19_17_a_sole_plan_id_inside_another_word_is_not_a_declaration(setup, text):
+    assert text.count("plan_id:") == 1
+    setup.plan.write_text(text, encoding="utf-8")
+    error = refused(setup, "plan_declaration")
+    assert_message_is_clean(error, setup, PLAN_ID, setup.plan.name)
+
+
+@pytest.mark.parametrize("text", ["plan_id: E1-AP-v1\n# Synthetic plan\n",
+                                  "# Synthetic plan\nplan_id: E1-AP-v1\n",
+                                  "# Synthetic plan\r\nplan_id: E1-AP-v1\r\n",
+                                  "# Synthetic plan\n\nThe id is plan_id: E1-AP-v1 here.\n",
+                                  "# Synthetic plan\n\n- `plan_id: E1-AP-v1`\n",
+                                  "# Synthetic plan\n\n(plan_id: E1-AP-v1)\n"])
+def test_r19_18_a_declaration_at_the_start_or_after_a_non_word_character_is_accepted(setup, text):
+    setup.plan.write_bytes(text.encode("utf-8"))
+    plan = setup.run().manifest["analysis_plans"]["e1"]
+    assert plan["plan_id"] == PLAN_ID
+    assert plan["sha256"] == hashlib.sha256(text.encode("utf-8").replace(b"\r\n", b"\n")).hexdigest()
+

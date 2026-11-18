@@ -9,7 +9,7 @@ segment table and the freeze manifest, once each.
         --data-origin real|synthetic
 
 What it does (SPEC-E1 DD-E1-5, DD-E1-6, FM-1 to FM-6; CL-E1-1, CL-E1-4, CL-E1-6, CL-E1-7, CL-E1-11 to
-CL-E1-13):
+CL-E1-14):
 - It reads the private derived segment table that the `ingest` rebuild wrote (contract 1, private
   version, only pace trips) and the trip manifest, of which it uses only `trip_id` and `trip_role`.
   Both are parsed with the strict JSON parser of E1-2. It opens no GPX file, and it has no
@@ -24,7 +24,10 @@ CL-E1-13):
   caller, never taken from a file name; the manifest's file name must be exactly
   `<manifest_id>.json`, and its `<YYYYMMDD>` must be the date of the manifest's own `created_at` in
   +08:00. `plan_id` is given by the caller too and must equal the one `plan_id: E1-AP-v<N>`
-  declaration of the plan file, read from the same bytes that are hashed (rule T).
+  declaration of the plan file, read from the same bytes that are hashed (rule T). The text
+  `plan_id:` must occur exactly once in the plan, and that occurrence is a declaration only at the
+  start of the text or after a character that is not an ASCII letter, digit, `_` or `-` (so
+  `old_plan_id:` is not one).
 - Then it writes, in this order and each only if it does not exist: the public derived segment
   table `derived-public-<NN>.json` (`{"derived_segments": rows}`, UTF-8, LF only), the research
   pace table `research-<NN>.json` through `pace.create_pace_table(kind="research", min_segments=30)`,
@@ -69,6 +72,7 @@ HOLDOUT = "holdout"
 TAIPEI = dt.timezone(dt.timedelta(hours=8))
 _RESEARCH_FILE_ANY = re.compile(r"research-([0-9]{2,})\.json", re.IGNORECASE)
 PLAN_ID_MARK = "plan_id:"  # CL-E1-12: exactly one occurrence in the plan text
+_WORD_CHARACTERS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")  # CL-E1-12, CL-E1-14
 _PLAN_DECLARATION = re.compile(r"plan_id: (E1-AP-v[1-9][0-9]*)(?![A-Za-z0-9_-])")
 
 
@@ -225,14 +229,19 @@ def _declared_plan_id(data: bytes) -> str | None:
     (every CR LF to LF, once) and decoded as strict UTF-8; the ASCII text `plan_id:` must occur exactly
     once in the whole text (an occurrence inside another word counts), followed by one space and
     `E1-AP-v<N>`, and after `<N>` the end of the text or a character that is not an ASCII letter,
-    digit, `_` or `-`."""
+    digit, `_` or `-`. CL-E1-14: that one occurrence is a declaration only at the start of the text
+    or after a character that is not an ASCII letter, digit, `_` or `-`; inside another word
+    (`old_plan_id:`, `x-plan_id:`, `1plan_id:`) it is not, and the plan has no declaration."""
     try:
         text = data.replace(b"\r\n", b"\n").decode("utf-8")
     except UnicodeDecodeError:
         return None
     if text.count(PLAN_ID_MARK) != 1:
         return None
-    match = _PLAN_DECLARATION.match(text, text.index(PLAN_ID_MARK))
+    at = text.index(PLAN_ID_MARK)
+    if at > 0 and text[at - 1] in _WORD_CHARACTERS:
+        return None
+    match = _PLAN_DECLARATION.match(text, at)
     return match.group(1) if match else None
 
 
