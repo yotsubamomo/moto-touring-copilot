@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 
-from moto_copilot.contracts import validate_derived_segments
-from moto_copilot.pace import build_pace_table, category_scheme, loo_folds
+from moto_copilot.contracts import validate_derived_segments, validate_pace_table
+from moto_copilot.pace import build_pace_table, category_scheme, loo_folds, margin_from_residuals
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / "experiments" / "e1_lite" / "metrics.py"
@@ -232,9 +232,23 @@ def test_ac3_metrics_are_computed_on_the_loo_output_too():
 MIN_SEGMENTS = [1, 10, 30, 34, 36, 38, 40, 200]
 
 
-@pytest.mark.parametrize("min_segments", MIN_SEGMENTS)
-def test_ac1_fold_pace_equals_build_pace_table_of_the_same_fold(min_segments):
+def pace_dataset_with_an_untimed_trip():
+    """R1 P2: pace_dataset() with T105 replaced by a suspect, an invalid and an ingest-shaped
+    unclassified row (curvature and seg_category both null). T105 has no timed segment; the other
+    trips can still build its fold's table."""
     rows, trip_ids = pace_dataset()
+    rows = [r for r in rows if r["trip_id"] != "T105"]
+    rows += [seg("T105", 0, 50.0, quality="suspect"), seg("T105", 1, None, quality="invalid"), seg("T105", 2, None)]
+    return rows, trip_ids
+
+
+DATASETS = {"all_trips_timed": pace_dataset, "one_trip_untimed": pace_dataset_with_an_untimed_trip}
+
+
+@pytest.mark.parametrize("dataset", list(DATASETS))
+@pytest.mark.parametrize("min_segments", MIN_SEGMENTS)
+def test_ac1_fold_pace_equals_build_pace_table_of_the_same_fold(min_segments, dataset):
+    rows, trip_ids = DATASETS[dataset]()
     out = metrics.loo_comparison(rows, trip_ids, min_segments=min_segments)
     assert out["min_segments"] == min_segments
     for trip_id in trip_ids:
@@ -247,9 +261,10 @@ def test_ac1_fold_pace_equals_build_pace_table_of_the_same_fold(min_segments):
                              for c in categories}
 
 
+@pytest.mark.parametrize("dataset", list(DATASETS))
 @pytest.mark.parametrize("min_segments", MIN_SEGMENTS)
-def test_ac2_counted_folds_and_ride_residuals_equal_loo_folds(min_segments):
-    rows, trip_ids = pace_dataset()
+def test_ac2_counted_folds_and_ride_residuals_equal_loo_folds(min_segments, dataset):
+    rows, trip_ids = DATASETS[dataset]()
     out = metrics.loo_comparison(rows, trip_ids, min_segments=min_segments)
     folds = loo_folds(rows, trip_ids, min_segments)
     assert [t["trip_id"] for t in out["trips"]] == [f["trip_id"] for f in folds]
@@ -260,6 +275,56 @@ def test_ac2_counted_folds_and_ride_residuals_equal_loo_folds(min_segments):
             whole = t["groups"]["all"]
             assert abs(whole["actual_ride_s"] / whole["m1_ride_s"] - 1 - fold["r"]) <= 1e-9
             assert whole["n_segments"] == t["n_timed_segments"]
+
+
+def test_r1_20_01_the_fold_of_a_trip_without_timed_segments_keeps_its_m1():
+    """R1-20-01: the left-out trip has no timed segment, the other trips can build a table. The
+    fold's category_scheme, speeds and stop ratios are those of build_pace_table; the trip stays not
+    compared with its reason."""
+    rows, trip_ids = pace_dataset_with_an_untimed_trip()
+    assert validate_derived_segments(rows) == []
+    out = metrics.loo_comparison(rows, trip_ids, min_segments=10)
+    t = trip_by_id(out, "T105")
+    assert (t["compared"], t["reason"], t["groups"]) == (False, "no_timed_segments", {})
+    others = [x for x in trip_ids if x != "T105"]
+    header, categories = build_pace_table(rows, others, pace_version="research-99", min_segments=10, built_at=NOW)
+    assert t["category_scheme"] == header["category_scheme"] is not None
+    assert t["pace"] == {c["seg_category"]: {"speed_kmh": c["speed_kmh"], "stop_ratio": c["stop_ratio"]}
+                         for c in categories}
+    assert all(t["pace"][c]["speed_kmh"] is not None for c in ("C1", "C2", "C3"))
+    fold = next(f for f in loo_folds(rows, trip_ids, 10) if f["trip_id"] == "T105")
+    assert fold["counted"] is False and t["category_scheme"] == category_scheme(*fold["thresholds"])
+    assert t["baselines"] is not None
+
+
+def test_r1_20_01_the_fold_metadata_does_not_change_counted_folds_or_the_summary():
+    rows, trip_ids = pace_dataset_with_an_untimed_trip()
+    out = metrics.loo_comparison(rows, trip_ids, min_segments=10)
+    blanked = copy.deepcopy(out)
+    trip_by_id(blanked, "T105").update(category_scheme=None, pace=None)
+    assert metrics.summarize(out) == metrics.summarize(blanked)
+    assert metrics.h1_verdict(out) == metrics.h1_verdict(blanked)
+    summary = metrics.summarize(out)["layers"]["all"]
+    assert summary["not_compared"] == {"n_trips": 1, "reasons": {"no_timed_segments": 1}}
+    assert summary["n_compared"] == len(trip_ids) - 1
+    counted = [f["trip_id"] for f in loo_folds(rows, trip_ids, 10) if f["counted"]]
+    assert [x["trip_id"] for x in out["trips"] if x["compared"]] == counted
+
+
+def test_a_fold_without_training_segments_has_no_m1():
+    """Without any timed segment in the other trips no table can be built (not invented)."""
+    rows, _ = pace_dataset()
+    solo = metrics.loo_comparison(rows, ["T101"], min_segments=1)["trips"][0]
+    assert (solo["compared"], solo["reason"], solo["category_scheme"], solo["pace"], solo["baselines"]) == \
+           (False, "no_training_segments", None, None, None)
+    pair = [r for r in rows if r["trip_id"] == "T101"] + [seg("T102", 0, 50.0, quality="suspect")]
+    out = metrics.loo_comparison(pair, ["T101", "T102"], min_segments=1)
+    assert trip_by_id(out, "T101")["reason"] == "no_training_segments"
+    assert trip_by_id(out, "T101")["pace"] is None
+    untimed = trip_by_id(out, "T102")
+    assert untimed["reason"] == "no_timed_segments" and untimed["pace"] is not None
+    header, _ = build_pace_table(pair, ["T101"], pace_version="research-99", min_segments=1, built_at=NOW)
+    assert untimed["category_scheme"] == header["category_scheme"]
 
 
 def test_ac2_the_parameters_cover_counted_and_not_counted_folds():
@@ -378,10 +443,20 @@ def test_ac4_an_ok_classified_row_without_curvature_is_an_error_as_in_pace():
     contract 1 as ingest produces it; pace.timed_rows refuses it, and E1 uses the same condition."""
     rows, trip_ids = pace_dataset()
     bad = rows + [seg("T101", 12, None, category="C2")]
+    # CL-E1-8 (5)(b): apart from this shape the input is valid; contract 1 does not reject it.
+    assert validate_derived_segments(bad) == []
     with pytest.raises(ValueError, match="curvature"):
         metrics.loo_comparison(bad, trip_ids, min_segments=10)
+    # R-20-1: still refused when that trip's fold could be built and when its other rows are untimed.
+    untimed_rows, _ = pace_dataset_with_an_untimed_trip()
+    bad_untimed = untimed_rows + [seg("T105", 3, None, category="C2")]
+    assert validate_derived_segments(bad_untimed) == []
+    with pytest.raises(ValueError, match="curvature"):
+        metrics.loo_comparison(bad_untimed, trip_ids, min_segments=10)
     header, categories = research_table(rows, trip_ids, 10)
     hold = holdout_rows_for(["T201"]) + [seg("T201", 8, None, category="C2", role="holdout")]
+    assert validate_derived_segments(hold) == []
+    assert validate_derived_segments(rows + hold) == []
     with pytest.raises(ValueError, match="curvature"):
         metrics.holdout_comparison(hold, header, categories, rows)
 
@@ -629,8 +704,9 @@ def test_summary_has_no_trip_id():
     rows, trip_ids = pace_dataset()
     labels = {t: ("familiar" if i % 2 else "unfamiliar") for i, t in enumerate(trip_ids)}
     out = metrics.loo_comparison(rows, trip_ids, min_segments=36)
-    text = json.dumps([metrics.summarize(out, familiarity=labels), metrics.conservative_count(out, margin_coeff=0.2),
-                       metrics.h1_verdict(out)], allow_nan=False)
+    header, _ = research_table(rows, trip_ids, 36)
+    ap7 = metrics.conservative_count(out, margin_coeff=header["margin_coeff"], margin_basis=header["margin_basis"])
+    text = json.dumps([metrics.summarize(out, familiarity=labels), ap7, metrics.h1_verdict(out)], allow_nan=False)
     assert not re.search(r"T\d{3}", text)
 
 
@@ -639,52 +715,189 @@ def test_summarize_refuses_an_unknown_dataset():
         metrics.summarize({"dataset": "other", "trips": []})
 
 
-# --- (d) AP-7 ------------------------------------------------------------------------
+# --- (d) AP-7 with CL-E1-9 ------------------------------------------------------------
 def ride_comparison(pairs, dataset="pace_loo"):
     trips = [hand_trip(f"T{101 + i}", {"all": values(a, m, m, actual_ride=a, m1_ride=m)}) for i, (a, m) in enumerate(pairs)]
     return {"dataset": dataset, "trips": trips}
 
 
+def count(comparison, margin_coeff, margin_basis):
+    return metrics.conservative_count(comparison, margin_coeff=margin_coeff, margin_basis=margin_basis)
+
+
+def independent_n_within(comparison, margin_coeff):
+    """The AP-7 condition written out separately: actual <= M1 ride prediction x (1 + margin_coeff)."""
+    n = 0
+    for t in comparison["trips"]:
+        if t["compared"]:
+            whole = t["groups"]["all"]
+            n += whole["actual_ride_s"] <= whole["m1_ride_s"] * (1 + margin_coeff)
+    return n
+
+
+def ride_residuals(comparison):
+    return [t["groups"]["all"]["actual_ride_s"] / t["groups"]["all"]["m1_ride_s"] - 1
+            for t in comparison["trips"] if t["compared"]]
+
+
+def default_basis_dataset():
+    """R1 P6: 16 pace trips, min_segments 30. Five trips have 30 ok rows of curvature 10 with
+    (length, moving) repeating (1000, 100), (1000, 100), (10000, 10000); the other eleven have one
+    suspect row. Five folds are counted, so the research table's margin_basis is default."""
+    trip_ids = [f"T{101 + i}" for i in range(16)]
+    rows = []
+    for trip_id in trip_ids[:5]:
+        pattern = [(1000.0, 100.0), (1000.0, 100.0), (10000.0, 10000.0)] * 10
+        rows += [seg(trip_id, i, 10.0, length=length, moving=moving) for i, (length, moving) in enumerate(pattern)]
+    for trip_id in trip_ids[5:]:
+        rows.append(seg(trip_id, 0, 10.0, quality="suspect"))
+    return rows, trip_ids
+
+
+def test_r20_8a_default_basis_on_a_built_research_table():
+    rows, trip_ids = default_basis_dataset()
+    assert validate_derived_segments(rows) == []
+    header, categories = research_table(rows, trip_ids, 30)
+    assert validate_pace_table(header, categories, rows) == []
+    assert (header["margin_coeff"], header["margin_basis"]) == (0.2, "default")
+    out = metrics.loo_comparison(rows, trip_ids, min_segments=30)
+    compared = [t for t in out["trips"] if t["compared"]]
+    assert len(compared) == 5
+    result = count(out, header["margin_coeff"], header["margin_basis"])
+    assert result["margin_basis"] == "default" and result["by_construction"] is False
+    assert result["note"] == metrics.AP7_NOTE_PACE_DEFAULT
+    assert result["n_trips"] == 5 and result["n_within"] == independent_n_within(out, 0.2)
+    assert result["n_trips"] - result["n_within"] > 2       # more than two outside: not an error
+
+
+def test_r20_8b_loo_rule_basis_on_a_built_research_table():
+    rows, trip_ids = pace_dataset(n_trips=10, n_segments=40)
+    header, categories = research_table(rows, trip_ids, 30)
+    assert validate_pace_table(header, categories, rows) == []
+    assert header["margin_basis"] == "loo_rule"
+    out = metrics.loo_comparison(rows, trip_ids, min_segments=header["min_segments"])
+    result = count(out, header["margin_coeff"], header["margin_basis"])
+    assert result["margin_basis"] == "loo_rule" and result["by_construction"] is True
+    assert result["note"] == metrics.AP7_NOTE_PACE_LOO_RULE
+    assert result["n_trips"] == sum(t["compared"] for t in out["trips"]) >= 8
+    assert result["n_within"] == independent_n_within(out, header["margin_coeff"])
+    # The same residuals: the table's coefficient and basis come back from E1-4's own residuals.
+    assert margin_from_residuals(ride_residuals(out)) == (header["margin_coeff"], header["margin_basis"])
+
+
+def test_r20_8c_loo_rule_boundary_can_leave_three_trips_outside():
+    comparison = ride_comparison([(150.0, 100.0), (140.0, 100.0), (110.000000004, 100.0)] + [(100.0, 100.0)] * 5)
+    coeff, basis = margin_from_residuals(ride_residuals(comparison))
+    assert (coeff, basis) == (0.1, "loo_rule")
+    result = count(comparison, coeff, basis)
+    assert result["n_trips"] == 8 and result["n_within"] == 5 and result["by_construction"] is True
+
+
+def test_r20_8d_margin_basis_must_match_the_compared_pace_trips():
+    assert margin_from_residuals([0.0] * 7)[1] == "default" and margin_from_residuals([0.0] * 8)[1] == "loo_rule"
+    seven, eight = ride_comparison([(100.0, 100.0)] * 7), ride_comparison([(100.0, 100.0)] * 8)
+    with pytest.raises(ValueError, match="margin_basis"):
+        count(seven, 0.05, "loo_rule")
+    assert count(eight, 0.05, "loo_rule")["by_construction"] is True
+    with pytest.raises(ValueError, match="margin_basis"):
+        count(eight, 0.2, "default")
+    assert count(seven, 0.2, "default")["n_within"] == 7
+    assert count(ride_comparison([]), 0.2, "default") == {
+        "dataset": "pace_loo", "margin_coeff": 0.2, "margin_basis": "default", "n_trips": 0,
+        "by_construction": False, "note": metrics.AP7_NOTE_PACE_DEFAULT}
+    # Holdout trips are not folds: no such check.
+    assert count(ride_comparison([(100.0, 100.0)] * 3, "holdout"), 0.15, "loo_rule")["n_within"] == 3
+    assert count(ride_comparison([(100.0, 100.0)] * 9, "holdout"), 0.2, "default")["n_within"] == 9
+
+
+@pytest.mark.parametrize("bad", [None, "", "LOO_RULE", "Default", "loo", "loo_rule ", 1, True, ["loo_rule"]])
+def test_r20_8e_a_bad_margin_basis_is_refused(bad):
+    with pytest.raises(ValueError, match="margin_basis"):
+        count(ride_comparison([(100.0, 100.0)] * 8), 0.1, bad)
+    with pytest.raises(ValueError, match="margin_basis"):
+        count(ride_comparison([(100.0, 100.0)] * 3, "holdout"), 0.1, bad)
+
+
+def test_r20_8e_margin_basis_and_margin_coeff_have_no_default():
+    comparison = ride_comparison([(100.0, 100.0)] * 3)
+    with pytest.raises(TypeError):
+        metrics.conservative_count(comparison, margin_coeff=0.2)
+    with pytest.raises(TypeError):
+        metrics.conservative_count(comparison, margin_basis="default")
+
+
+def test_r20_8f_the_basis_is_not_inferred_from_the_coefficient():
+    eight = count(ride_comparison([(100.0, 100.0)] * 8), 0.2, "loo_rule")
+    seven = count(ride_comparison([(100.0, 100.0)] * 7), 0.2, "default")
+    assert (eight["by_construction"], eight["note"]) == (True, metrics.AP7_NOTE_PACE_LOO_RULE)
+    assert (seven["by_construction"], seven["note"]) == (False, metrics.AP7_NOTE_PACE_DEFAULT)
+
+
+@pytest.mark.parametrize("basis", ["loo_rule", "default"])
+def test_r20_8g_holdout_counts_are_descriptive_under_both_bases(basis):
+    result = count(ride_comparison([(100.0, 100.0), (105.0, 100.0), (120.0, 100.0)], "holdout"), 0.25, basis)
+    assert result["by_construction"] is False and result["note"] == metrics.AP7_NOTE_HOLDOUT
+    assert result["margin_basis"] == basis and result["n_within"] == 3
+
+
+def test_r20_8h_the_two_pace_notes_differ_and_bound_nothing():
+    loo, default = metrics.AP7_NOTE_PACE_LOO_RULE, metrics.AP7_NOTE_PACE_DEFAULT
+    assert loo != default
+    assert "preset default value" in default and "not computed from" in default
+    assert "was computed" not in default and "derived from" not in default
+    assert "follows from how the coefficient was built" not in default.replace("does not follow", "")
+    assert "margin_basis is loo_rule" in loo and "not an independent check" in loo
+    assert "not guaranteed to leave at most two trips outside" in loo
+    # "at most two" appears only in the rule's selection condition and in that negated guarantee.
+    assert loo.count("at most two") == 2 and "all but at most two of those trips" in loo
+    assert "at most two" not in default and "nothing bounds" in default
+    for note in (loo, default, metrics.AP7_NOTE_HOLDOUT):
+        assert not re.search(r"\d+\.\d*e|1e-|±", note)      # no numeric tolerance
+
+
 def test_ap7_counts_trips_within_the_margin_on_pace_trips_with_the_by_construction_mark():
-    out = metrics.conservative_count(ride_comparison([(100.0, 100.0), (105.0, 100.0), (120.0, 100.0)]), margin_coeff=0.1)
-    assert out["n_trips"] == 3 and out["n_within"] == 2
+    # cycle 2 (R-20-8 (i)): eight trips so that loo_rule matches the compared trips.
+    pairs = [(100.0, 100.0), (105.0, 100.0), (120.0, 100.0)] + [(100.0, 100.0)] * 5
+    out = count(ride_comparison(pairs), 0.1, "loo_rule")
+    assert out["n_trips"] == 8 and out["n_within"] == 7
     assert out["by_construction"] is True and "not an independent check" in out["note"]
-    assert out["margin_coeff"] == 0.1
+    assert out["margin_coeff"] == 0.1 and out["margin_basis"] == "loo_rule"
+    three = count(ride_comparison(pairs[:3]), 0.1, "default")
+    assert three["n_within"] == 2 and three["by_construction"] is False
 
 
 def test_ap7_actual_equal_to_the_margin_limit_counts_as_within():
     # 100 x 1.25 is exactly 125.0 in binary floating point.
-    out = metrics.conservative_count(ride_comparison([(125.0, 100.0), (125.0, 100.0), (126.0, 100.0)]),
-                                     margin_coeff=0.25)
+    out = count(ride_comparison([(125.0, 100.0), (125.0, 100.0), (126.0, 100.0)]), 0.25, "default")
     assert out["n_within"] == 2
 
 
 def test_ap7_on_holdout_trips_is_descriptive():
-    out = metrics.conservative_count(ride_comparison([(100.0, 100.0), (105.0, 100.0), (120.0, 100.0)], "holdout"),
-                                     margin_coeff=0.25)
+    out = count(ride_comparison([(100.0, 100.0), (105.0, 100.0), (120.0, 100.0)], "holdout"), 0.25, "loo_rule")
     assert out["n_within"] == 3 and out["by_construction"] is False and "Descriptive" in out["note"]
 
 
 def test_ap7_fewer_than_three_trips_has_only_the_count():
-    out = metrics.conservative_count(ride_comparison([(100.0, 100.0), (105.0, 100.0)]), margin_coeff=0.1)
+    out = count(ride_comparison([(100.0, 100.0), (105.0, 100.0)]), 0.1, "default")
     assert "n_within" not in out and out["n_trips"] == 2
 
 
 @pytest.mark.parametrize("bad", [-0.05, math.nan, math.inf, True, None, "0.2"])
 def test_ap7_refuses_a_bad_margin(bad):
     with pytest.raises(ValueError, match="margin_coeff"):
-        metrics.conservative_count(ride_comparison([(100.0, 100.0)] * 3), margin_coeff=bad)
+        count(ride_comparison([(100.0, 100.0)] * 3), bad, "default")
 
 
 def test_ap7_uses_only_compared_trips():
     comparison = hand_comparison()
-    out = metrics.conservative_count(comparison, margin_coeff=0.2)
+    out = count(comparison, 0.2, "default")
     assert out["n_trips"] == 3
 
 
 def test_ap7_and_h1_wording_follow_the_term_rules():
     """E-7: no percentile name, no coverage claim, no comparison with Google Maps or navigation."""
-    for text in (metrics.AP7_NOTE_PACE, metrics.AP7_NOTE_HOLDOUT, metrics.H1_NOTE):
+    for text in (metrics.AP7_NOTE_PACE_LOO_RULE, metrics.AP7_NOTE_PACE_DEFAULT, metrics.AP7_NOTE_HOLDOUT,
+                 metrics.H1_NOTE):
         lowered = text.lower()
         assert "p90" not in lowered and "google" not in lowered and "validated" not in lowered
         assert "coverage" not in lowered or "no coverage guarantee" in lowered
@@ -798,5 +1011,6 @@ def test_ac8_functions_run_without_opening_any_file(monkeypatch):
     labels = {t: "familiar" for t in [*trip_ids, "T201", "T202", "T203"]}
     for comparison in (loo, held):
         metrics.summarize(comparison, familiarity=labels)
-        metrics.conservative_count(comparison, margin_coeff=header["margin_coeff"])
+        metrics.conservative_count(comparison, margin_coeff=header["margin_coeff"],
+                                   margin_basis=header["margin_basis"])
     metrics.h1_verdict(loo)
