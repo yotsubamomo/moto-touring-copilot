@@ -4,7 +4,7 @@
 | --- | --- |
 | Work item | GitHub Issue #17（SPEC-E1 E1-1），OC-1 第三個 Formal run `run-20261118-oc1-run3` |
 | Lane | Formal（Spec＋Tickets＋Orchestrator） |
-| 狀態 | **Executor 工作完成，回報 `DONE_WITH_CONCERNS`**：AC(1)～AC(4) 都有證據（第 6 節），pytest `2307 passed`；concerns 都不阻擋本 Ticket（第 7 節）。Independent audit 尚未進行（第 8 節）。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
+| 狀態 | **cycle 1 R1 PASS（`audit/issue-17-c1-r1.md`，受審 subject `b6a66a9`，implementation `17809df`），沒有 finding；C-17-1～C-17-3 已由 `decision-20261118-issue17-c171.md` 裁決，#17 不需要修改（第 10 節）。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure。** 以下為先前狀態：**Executor 工作完成，回報 `DONE_WITH_CONCERNS`**：AC(1)～AC(4) 都有證據（第 6 節），pytest `2307 passed`；concerns 都不阻擋本 Ticket（第 7 節）。Independent audit 尚未進行（第 8 節）。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
 | Subject | branch `oc1-run3-e1-rte`；BASE `a3ba372`（`a3ba3724245c54823da53b9900a18d50a708c37c`）；實作 commit **`17809df97753f9505325b172d45fab80f67af406`**（`17809df`）。本 worklog 在另外的 record-only commit |
 | 日期 | 2026-11-18 |
 
@@ -200,9 +200,9 @@
 
 | # | 內容 | 建議的 owner／authority | 是否阻擋 |
 | --- | --- | --- | --- |
-| C-17-1 | **計畫檔的 SHA-256 與換行。** FM-3 的 `analysis_plans.e1.sha256` 與 FM-8 第 (5) 項核對「計畫檔」的雜湊；FM-6 只對 `code.files` 規定「CRLF 換成 LF 之後的位元組」。本 repo 的 `core.autocrlf` 是 `true`，計畫檔在不同的 checkout 可能是 LF 或 CRLF，原始位元組的 SHA-256 會不同（已提交的 LF 內容是 `1465dbee…a79cf`）。若 E1-2／E1-3 以工作目錄的原始位元組計算，凍結清單的值會依 checkout 而變，核對可能在另一台機器上失敗。這不影響 E1-1 的內容 | Design Authority（E1-2、E1-3 是否對計畫檔套用與 FM-6 相同的正規化） | 否（E1-1） |
-| C-17-2 | **SPEC-E1 的兩處引用。** (a) RE-1 寫「記入凍結清單（FM-4）」，而 `landmarks` 段的內容由 FM-3 定義（FM-4 是格式規則）；計畫照原文轉寫。(b) 第 4.1.2 節 AQ-2 寫「屬第 5.3 節的 contract change」，SPEC-E1 沒有第 5.3 節（可能是指治理 §5.3）；計畫改為指向 SPEC-E1 AQ-2 本身（D-17-4），不自行解讀。兩者都不改變任何條件 | Design Authority（知悉；是否需要更正 SPEC-E1） | 否 |
-| C-17-3 | **AC(3) 與「逐字轉寫」的取捨。** D-17-2 (2) 以描述代替 RE-1 的私有路徑；D-17-3 不轉寫決定的日期、把「12/5」寫成「凍結本身」。這是 Executor 對 AC(1) 與 AC(3) 的一致讀法，條件與數值不變；若 DA 認為 RE-1 應保留路徑或日期應轉寫，只需修改計畫與 `EDITORIAL_SUBSTITUTIONS` | Design Authority（知悉）；R1 可核對 | 否 |
+| C-17-1 | **狀態：已裁決——CL-E1-1（`decision-20261118-issue17-c171.md` 第 2 節；`derivation-spec-e1.md` 第 13 節）：計畫檔以規則 T（`crlf-to-lf`）計算，`E1-AP-v1` 的值是 `1465dbee…a79cf`；要求落在 E1-2、E1-3、E1-6、E1-7（R-18-\*、R-19-\*、R-22-\*、R-23-\*），#17 不需要修改。** 原內容：**計畫檔的 SHA-256 與換行。** FM-3 的 `analysis_plans.e1.sha256` 與 FM-8 第 (5) 項核對「計畫檔」的雜湊；FM-6 只對 `code.files` 規定「CRLF 換成 LF 之後的位元組」。本 repo 的 `core.autocrlf` 是 `true`，計畫檔在不同的 checkout 可能是 LF 或 CRLF，原始位元組的 SHA-256 會不同（已提交的 LF 內容是 `1465dbee…a79cf`）。若 E1-2／E1-3 以工作目錄的原始位元組計算，凍結清單的值會依 checkout 而變，核對可能在另一台機器上失敗。這不影響 E1-1 的內容 | Design Authority（E1-2、E1-3 是否對計畫檔套用與 FM-6 相同的正規化） | 否（E1-1） |
+| C-17-2 | **狀態：已裁決——CL-E1-2（RE-1 的「（FM-4）」讀作 `landmarks` 段，FM-3；格式依 FM-4）、CL-E1-3（AQ-2 的「第 5.3 節」讀作治理 §5.3，第 1 類）（`decision-20261118-issue17-c171.md` 第 3 節；`derivation-spec-e1.md` 第 13 節）。#17 不需要修改，且不得為 CL-E1-2 修改計畫 RE-1 的轉寫。** 原內容：**SPEC-E1 的兩處引用。** (a) RE-1 寫「記入凍結清單（FM-4）」，而 `landmarks` 段的內容由 FM-3 定義（FM-4 是格式規則）；計畫照原文轉寫。(b) 第 4.1.2 節 AQ-2 寫「屬第 5.3 節的 contract change」，SPEC-E1 沒有第 5.3 節（可能是指治理 §5.3）；計畫改為指向 SPEC-E1 AQ-2 本身（D-17-4），不自行解讀。兩者都不改變任何條件 | Design Authority（知悉；是否需要更正 SPEC-E1） | 否 |
+| C-17-3 | **狀態：已確認——`decision-20261118-issue17-c171.md` 第 4 節：D-17-2 (2) 與 D-17-3 中日期與「12/5」的處理符合 AC(1)、AC(3)；#17 不需要修改。其餘決定由 R1 審查（R1 PASS）。** 原內容：**AC(3) 與「逐字轉寫」的取捨。** D-17-2 (2) 以描述代替 RE-1 的私有路徑；D-17-3 不轉寫決定的日期、把「12/5」寫成「凍結本身」。這是 Executor 對 AC(1) 與 AC(3) 的一致讀法，條件與數值不變；若 DA 認為 RE-1 應保留路徑或日期應轉寫，只需修改計畫與 `EDITORIAL_SUBSTITUTIONS` | Design Authority（知悉）；R1 可核對 | 否 |
 
 ## 8. Audit status
 
@@ -215,3 +215,92 @@
 - Independent audit（R1）與之後的流程：Orchestrator。
 - C-17-1、C-17-2、C-17-3：Design Authority 知悉或裁決（不阻擋本 Ticket）。
 - 不屬本 Ticket：AQ-1～AQ-3 的決定（acceptor）；以真實資料凍結計畫的 SHA-256（SPEC-E1 第 5 節 G-11，BLOCKED，acceptor）；`DESIGN.md` §6.2「其餘項目尚未寫定」的同步（G-DOC）。
+- 本節是 `0090e2f` 時的狀態；目前的剩餘工作見第 10.5 節。
+
+## 10. R1 結果與結案前的紀錄更新（record-only）
+
+本節依 Orchestrator 的派工（HEAD `91e0c6f`，即 `d879690` 的下一個 commit）追加，只修改本 worklog。計畫檔、測試與其他檔案沒有修改。
+
+### 10.1 R1
+
+- Record：`docs/governance/records/audit/issue-17-c1-r1.md`（cycle 1 R1，Ticket independent audit，**不是** Spec Integration Audit），角色 `primary_reviewer`（Codex，Bindings O-6）。主 checkout 中該檔的 SHA-256 `1de37d532cc48811fdc3323555b3fad1adea6ea4b10a9c49269b1f0d8238b5fb`，等於 run record 第 6 節事件 6 記錄的值。
+- 最後一行：`Verdict: PASS`。Blocking findings 0、non-blocking findings 0；不需要 Executor 修正。
+- **最終的受審 subject**：`b6a66a9fe3d7e965277d0ef192f83dc447c8606c`（`b6a66a9`），BASE `a3ba372`；**implementation commit `17809df97753f9505325b172d45fab80f67af406`**（`17809df`）。`17809df` → `b6a66a9` 之間只有 record-only paths（`0090e2f` 的本 worklog、`b6a66a9` 的 run record），R1 第 3 節已核對。
+- R1 的 binding：Executor 不核對 Reviewer 的 binding；run record 第 6 節事件 6 記錄 dispatcher 的核對（thread `01a1eea0-816f-7ee2-8a36-baac6588e1bb`，`turn_context` 集合 {(`gpt-6.1-sol`, `high`, `workspace-write`)}，符合）。R1 record 第 7 節 NV-1 寫的「dispatcher 核對 NOT VERIFIED」是受審 snapshot 中尚無事件 6 的情形；事件 6 是它要求的那一筆。
+- R1 的 NOT VERIFIED：NV-2（私有資料的事實、正式 E1／E2 NOT RUN；required authority = acceptor）；NV-3（本 worklog 第 6 節 E-6 的 32 次突變的原始執行過程：產生腳本與突變腳本在 session scratchpad，不在受審產物內，Reviewer 沒有重跑）。NV-3 是對附加證據的界限說明，R1 的結論不依賴它；本節不補提供或改寫第 6 節的突變表。
+
+### 10.2 C-17-1～C-17-3 的處置
+
+Decision record `docs/governance/records/decisions/decision-20261118-issue17-c171.md`（v1，Design Authority；run record 第 6 節事件 5），另在 `docs/governance/records/decisions/derivation-spec-e1.md` 追加第 13 節 CL-E1-1～CL-E1-3。第 7 節的表已在各列前加上狀態。
+
+| # | 處置 | #17 是否需要修改 |
+| --- | --- | --- |
+| C-17-1 | CL-E1-1（record 第 2 節）：已追蹤或會進版控的檔案（程式、計畫檔、凍結清單自身）以規則 T（`crlf-to-lf`）計算；依契約不進版控的檔案與路線快照以原始位元組（規則 B）；E1 新寫的檔案只用 LF。`E1-AP-v1` 的規則 T 值是 `1465dbee84befbe847c450633f7c3239810ac0e7cd516541a9c63b2db71a79cf`（等於第 5 節已提交內容的 SHA-256） | 否（record 第 2.3 節最後一段：計畫檔沒有雜湊的計算） |
+| C-17-2 | CL-E1-2（RE-1 的「（FM-4）」讀作 `landmarks` 段，FM-3；格式規則依 FM-4）、CL-E1-3（AQ-2 的「第 5.3 節」讀作治理 §5.3 的 contract change，第 1 類，須經 acceptor）（record 第 3 節） | 否；**不得為 CL-E1-2 修改計畫 RE-1 的轉寫**（record 第 3 節第 1 點）。計畫 RE-1 維持逐字轉寫 |
+| C-17-3 | 確認 D-17-2 (2) 與 D-17-3 中日期與「12/5」的處理符合 AC(1)、AC(3)（record 第 4 節） | 否 |
+
+`derivation-spec-e1.md` 第 13 節不含 `| AP-`、`| RE-` 開頭的列、4.1.1 節標題或 `凍結之後（M4` 開頭的段落，所以 `tests/test_e1_analysis_plan.py` 以 SPEC-E1 作 oracle 的比對不受影響（下方 pytest）。
+
+### 10.3 pytest（HEAD `91e0c6f`，寫本節之前）
+
+`.venv/Scripts/python.exe -m pytest -q`，exit 0，完整輸出：
+
+```text
+........................................................................ [  3%]
+........................................................................ [  6%]
+........................................................................ [  9%]
+........................................................................ [ 12%]
+........................................................................ [ 15%]
+........................................................................ [ 18%]
+........................................................................ [ 21%]
+........................................................................ [ 24%]
+........................................................................ [ 28%]
+........................................................................ [ 31%]
+........................................................................ [ 34%]
+........................................................................ [ 37%]
+........................................................................ [ 40%]
+........................................................................ [ 43%]
+........................................................................ [ 46%]
+........................................................................ [ 49%]
+........................................................................ [ 53%]
+........................................................................ [ 56%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+........................................................................ [ 68%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+........................................................................ [ 78%]
+........................................................................ [ 81%]
+........................................................................ [ 84%]
+........................................................................ [ 87%]
+........................................................................ [ 90%]
+........................................................................ [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 99%]
+...                                                                      [100%]
+2307 passed in 31.54s
+```
+
+與第 6 節相同的 2307 個案例；測試前後 `git status --short` 為空。
+
+### 10.4 Audit status（更新第 8 節）
+
+- Required（Formal，H-3）：cycle 1 R1 **PASS**（第 10.1 節）。沒有 R2 或 Alternate Review 的需要（沒有 finding）。
+- 本 R1 不兼作 Spec Integration Audit；SPEC-E1 的 SIA 與 Design Authority phase acceptance 在七張 Ticket 結案之後另行進行。
+- Ticket closure 由 Orchestrator 依 orch-default §7 判定；本 worklog 不宣告 closure。
+
+### 10.5 Tracked items 與 owner
+
+| 項目 | 內容 | Owner／authority |
+| --- | --- | --- |
+| AQ-1 | 正式 E1 Lite 之前的資料範圍檢查是否仍要執行；要執行時，排除規則在讀取保留行程之前定案，計畫改為新版本（AP-13） | **acceptor**（待決定；執行時 RB-7） |
+| AQ-2 | 被排除的那 1 趟是否在凍結前重新裁決；沒有新裁決時維持排除；凍結後改變屬治理 §5.3 的 contract change（CL-E1-3） | **acceptor**（待決定） |
+| AQ-3 | 地標清單是否納入私有的 C1 候選地標；地標座標的來源（SPEC-E1 G-10） | **acceptor**（待決定；RB-7 或網路請求的指示） |
+| CL-E1-1 的實作要求 | R-18-\*、R-19-\*、R-22-\*、R-23-\*（`decision-20261118-issue17-c171.md` 第 2.3 節）：E1-2（#18）、E1-3（#19）、E1-6（#22）、E1-7（#23） | 各 Ticket 的 Executor；派工時把該 record 與 `derivation-spec-e1.md` 第 13 節列為契約引用：Orchestrator |
+| SPEC-E1 SIA 的範圍 | SE1-AC2、SE1-AC4 包含 CL-E1-1；SE1-AC5 包含 E1-1 AC(1)（計畫與 SPEC-E1 一致） | Orchestrator（派工）、SIA reviewer |
+| R1 NV-2 | 私有資料的事實（真實行程對照表的角色與雜湊、C1 候選清單、正式凍結與正式執行）NOT VERIFIED／NOT RUN | **acceptor**（RB-7、OC-1 §4.2） |
+| W-E1-FREEZE（G-11） | 以真實資料產生凍結清單時，`analysis_plans.e1.sha256` 以規則 T 記錄 `E1-AP-v1` 的值；A-6 授權規則 B 的檔案進版控時的處理見 decision record 第 6 節 | **acceptor**（BLOCKED，RB-7、A-6）；commit 前派 DA 核對：Orchestrator |
+| G-DOC | `DESIGN.md` §6.2「其餘項目尚未寫定」與 §9.1、§10 的同步（建議 RV-E1-1～RV-E1-3） | SPEC-E1 phase acceptance 之後的 G-DOC 工作；Design Authority／Orchestrator |
+
+本 Ticket 沒有 Executor 的剩餘工作。
