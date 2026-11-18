@@ -6,9 +6,27 @@ landmark file (or none) and route snapshots. It is shared by E1 and E2 (FM-1, FM
 sections come with a new `format` version, not here.
 
 What this module provides (SPEC-E1 E1-2):
-- `manifest_violations`: the structure check of format 1 (FM-2 to FM-4, FM-7). It returns a list
-  of messages; an empty list means the manifest conforms. Messages name the field and the rule but
-  never echo a value, so they carry no trip id, path or other private content.
+- `manifest_violations`: the structure check of format 1 (FM-2 to FM-4, FM-7, CL-E1-7). It returns a
+  list of messages; an empty list means the manifest conforms. Messages name the field and the rule
+  but never echo a value, so they carry no trip id, path or other private content. The check has
+  three parts, and only these (CL-E1-7 §3.1, §3.2):
+  1. the closed key sets and types of FM-2 and FM-3 (no field means a position);
+  2. a closed grammar for every string field (FG-1 to FG-9): a value outside its field's grammar
+     is refused, whatever it looks like, so every string value can only be read as the quantity
+     its field declares;
+  3. a bounded shape scan kept as a supplement (CL-E1-5): it refuses strings that hold something
+     shaped like a trip id, a date or a time, a decimal number or a degree sign, a `.gpx` or `.fit`
+     name, a path character outside the path fields, a first path component `data` (Windows rules)
+     or a path component ending with a dot or a space. It is a fixed list of shapes, not complete.
+  The check does not tell whether a value is a coordinate and does not claim that a manifest holds
+  no position: numbers, hashes and in-grammar values may coincide with how some coordinate is
+  written. Whether a value is what its field says is up to its source (E1-3, FM-8, G-11).
+- `research_pace_file_name`, `derived_segments_file_name`, `LANDMARKS_FILE`, `PLAN_PATH`,
+  `plan_paths`: the canonical names of FG-2, FG-3, FG-4 and FG-7 (R-18-10), the same definitions
+  the structure check uses.
+- `parse_strict_json`: the strict JSON parser of E1-2 (CL-E1-4, CL-E1-6; R-18-6). Duplicate keys,
+  any number that is not finite once parsed (`NaN`, `Infinity`, `-Infinity`, and overflowing
+  literals such as `1e999`) and nesting too deep to parse are errors.
 - `holdout_list_sha256`: the holdout list hash of FM-5, the same algorithm as
   `experiments/cr01_checks/designate_holdout.py` (sorted trip ids joined with "," as UTF-8).
 - `code_fingerprint_paths` and `code_fingerprint`: the scope and hashes of FM-6.
@@ -82,12 +100,12 @@ _PLAN_ID = re.compile(r"E1-AP-v[1-9][0-9]*")  # AP-13: E1-AP-v1, E1-AP-v2, ...
 _SNAPSHOT_ID = re.compile(r"SN-([0-9a-f]{10})")  # SPEC-001 §2, as in contracts.schemas
 _ROUTE_ID = re.compile(r"RS-([0-9a-f]{10})")  # FM-7: RS- plus the 10 hex digits of the snapshot_id
 
-# FM-4: what a manifest must not carry. These scan every string a producer fills in freely
-# (`_free_strings`); every other string field is a fixed value, an enumeration or a strict format
-# (hashes, ids, created_at) and is checked as such. The shapes are deliberately broad (R1-18-01):
-# a trip id anywhere in a string, with any letters around it and in either case; any decimal
-# number or degree sign (a coordinate need not have four decimals); dates with any separator or
-# none; times. Strings that are not paths may not hold a path separator, a drive or a colon.
+# The bounded shape scan (CL-E1-5, kept as a supplement by CL-E1-7 §3.4). It covers the strings
+# listed in `_free_strings` and refuses exactly these shapes: a trip id anywhere in a string, with
+# any letters around it and in either case; a decimal number or a degree sign; a date with any
+# separator or none; a time; a `.gpx` or `.fit` name; a path separator, drive or colon in a string
+# that is not a path. It is a fixed list, not a definition of a coordinate: a coordinate written
+# another way is not caught here. That is what the field grammars below are for (CL-E1-7).
 _TRIP_ID_TOKEN = re.compile(r"[Tt][0-9]{3}")  # contract 1 trip_id, wherever it appears
 _DATE_TOKENS = (re.compile(r"[0-9]{4}[-/._][0-9]{1,2}[-/._][0-9]{1,2}"),
                 re.compile(r"(19|20)[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])"))
@@ -96,6 +114,46 @@ _COORDINATE_TOKENS = (re.compile(r"[0-9]+\.[0-9]+"), re.compile("\N{DEGREE SIGN}
 _PRIVATE_FILE_TYPE = re.compile(r"\.(gpx|fit)(?![A-Za-z0-9])", re.IGNORECASE)
 _PATH_CHARACTERS = ("/", "\\", ":")
 _PRIVATE_DIRECTORY = "data"
+
+# Field grammars (CL-E1-7 §3.3, FG-2 to FG-8). Each pattern is matched against the whole value with
+# fullmatch, in ASCII classes; no surrounding space or newline, no full-width digits.
+_RESEARCH_FILE = re.compile(r"research-([0-9]{2,})\.json")                     # FG-2
+_DERIVED_FILE = re.compile(r"derived-public-([0-9]{2,})\.json")                # FG-3
+LANDMARKS_FILE = "landmarks.json"                                              # FG-4
+_THRESHOLD = r"(0|[1-9][0-9]{0,3})"
+_CATEGORY_SCHEME = re.compile(rf"curv-tercile-{_THRESHOLD}-{_THRESHOLD}")      # FG-5
+_THRESHOLD_STEP = 5
+_INGEST_VERSION = re.compile(r"ingest-[a-z][1-9]-[1-9][0-9]?")                 # FG-6
+PLAN_PATH = "experiments/e1_lite/ANALYSIS_PLAN.md"                             # FG-7
+_PLAN_ID_NUMBER = re.compile(r"E1-AP-v([1-9][0-9]*)")
+_CODE_NAME = r"[a-z_]+([0-9][a-z_]*)?"                                         # FG-8
+_CODE_PATH = re.compile(r"(src/moto_copilot/ingest|src/moto_copilot/pace|experiments/e1_lite)"
+                        rf"(/{_CODE_NAME})*/{_CODE_NAME}\.py")
+
+
+def research_pace_file_name(pace_version: str) -> str:
+    """FG-2: the research pace table's file name, `<pace_version>.json` (as `create_pace_table` names it)."""
+    if not isinstance(pace_version, str) or _RESEARCH_VERSION.fullmatch(pace_version) is None:
+        raise ValueError("pace_version is not research- followed by two or more digits")
+    return f"{pace_version}.json"
+
+
+def derived_segments_file_name(pace_version: str) -> str:
+    """FG-3: the public derived segment table's file name, `derived-public-<NN>.json`, where `<NN>` is
+    the digit string of `pace_version` as written (leading zeros kept)."""
+    if not isinstance(pace_version, str) or _RESEARCH_VERSION.fullmatch(pace_version) is None:
+        raise ValueError("pace_version is not research- followed by two or more digits")
+    return f"derived-public-{pace_version[len('research-'):]}.json"
+
+
+def plan_paths(plan_id: Any) -> tuple[str, ...]:
+    """FG-7: the plan paths allowed for `plan_id`. `PLAN_PATH` always; `ANALYSIS_PLAN_v<N>.md` too
+    when `plan_id` is a valid `E1-AP-v<N>` (with the same `<N>`). An invalid or missing plan_id
+    allows only `PLAN_PATH`."""
+    match = _PLAN_ID_NUMBER.fullmatch(plan_id) if isinstance(plan_id, str) else None
+    if match is None:
+        return (PLAN_PATH,)
+    return (PLAN_PATH, f"experiments/e1_lite/ANALYSIS_PLAN_v{match.group(1)}.md")
 
 
 class FreezeVerificationError(Exception):
@@ -406,6 +464,66 @@ def _route_snapshots_violations(section: Any) -> list[str]:
     return out
 
 
+def _is_category_scheme(value: Any) -> bool:
+    """FG-5: `curv-tercile-<a>-<b>`, each 0 or up to four digits without a leading zero, both
+    multiples of 5, and a <= b."""
+    match = _CATEGORY_SCHEME.fullmatch(value) if isinstance(value, str) else None
+    if match is None:
+        return False
+    a, b = int(match.group(1)), int(match.group(2))
+    return a % _THRESHOLD_STEP == 0 and b % _THRESHOLD_STEP == 0 and a <= b
+
+
+def _is_code_path(value: Any) -> bool:
+    """FG-8: one of the four FM-6 contracts files, or a `.py` under the three FM-6 directories whose
+    every component is lower-case letters and underscores with at most one digit, not first."""
+    return isinstance(value, str) and (value in CODE_CONTRACT_FILES or _CODE_PATH.fullmatch(value) is not None)
+
+
+def _field_grammar_violations(manifest: dict) -> list[str]:
+    """CL-E1-7, FG-2 to FG-8 (R-18-9). A value outside its field's grammar is a violation. Messages
+    name the field and the rule; they never echo the value or the value it was compared with."""
+    out = []
+    research = manifest.get("research_pace") if isinstance(manifest.get("research_pace"), dict) else {}
+    derived = manifest.get("derived_segments") if isinstance(manifest.get("derived_segments"), dict) else {}
+    version = research.get("pace_version")
+    version_ok = isinstance(version, str) and _RESEARCH_VERSION.fullmatch(version) is not None
+
+    if "file" in research:                                                         # FG-2
+        value = research["file"]
+        if not (isinstance(value, str) and _RESEARCH_FILE.fullmatch(value)):
+            out.append("research_pace.file is not research-<digits>.json (FG-2)")
+        elif version_ok and value != research_pace_file_name(version):
+            out.append("research_pace.file is not research_pace.pace_version followed by .json (FG-2)")
+    if "file" in derived:                                                          # FG-3
+        value = derived["file"]
+        if not (isinstance(value, str) and _DERIVED_FILE.fullmatch(value)):
+            out.append("derived_segments.file is not derived-public-<digits>.json (FG-3)")
+        elif version_ok and value != derived_segments_file_name(version):
+            out.append("derived_segments.file does not carry the digits of research_pace.pace_version (FG-3)")
+    landmarks = manifest.get("landmarks")
+    if isinstance(landmarks, dict) and "file" in landmarks and landmarks["file"] != LANDMARKS_FILE:  # FG-4
+        out.append(f"landmarks.file is not {LANDMARKS_FILE} (FG-4)")
+    if "category_scheme" in research and not _is_category_scheme(research["category_scheme"]):    # FG-5
+        out.append("research_pace.category_scheme is not curv-tercile-<a>-<b> with a <= b, both multiples "
+                   "of 5 written as 0 or one to four digits without a leading zero (FG-5)")
+    for label, section in (("research_pace", research), ("derived_segments", derived)):          # FG-6
+        if "ingest_version" in section and not (isinstance(section["ingest_version"], str)
+                                                and _INGEST_VERSION.fullmatch(section["ingest_version"])):
+            out.append(f"{label}.ingest_version is not ingest-<letter><digit 1-9>-<1 to 99> (FG-6)")
+    plans = manifest.get("analysis_plans")
+    plan = plans.get("e1") if isinstance(plans, dict) else None
+    if isinstance(plan, dict) and "path" in plan and plan["path"] not in plan_paths(plan.get("plan_id")):  # FG-7
+        out.append("analysis_plans.e1.path is not the analysis plan path allowed for its plan_id (FG-7)")
+    code = manifest.get("code")
+    files = code.get("files") if isinstance(code, dict) else None
+    if isinstance(files, dict):                                                    # FG-8
+        outside = sum(1 for path in files if not _is_code_path(path))
+        if outside:
+            out.append(f"code.files has {outside} key(s) outside the FM-6 file names (FG-8)")
+    return out
+
+
 # The string fields of format 1 that FM-4's scan does not cover, because their whole value is fixed,
 # an enumeration or a strict format checked above: format, manifest_id, created_at, holdout.rule,
 # code.normalization, every sha256 / list_sha256 / request_key / snapshot_id / route_id, and the
@@ -417,7 +535,8 @@ _FREE_FIELDS = (("research_pace", ("pace_version", "file", "category_scheme", "m
 
 
 def _free_strings(manifest: dict) -> list[tuple[str, str, bool]]:
-    """(field, value, is_path) for every string a producer fills in freely (FM-4)."""
+    """(field, value, is_path) for every string the bounded shape scan covers (CL-E1-5). Since
+    CL-E1-7 each of these fields also has a closed grammar (FG-1 to FG-9); the scan is the supplement."""
     out = []
     if isinstance(manifest.get("data_origin"), str):
         out.append(("data_origin", manifest["data_origin"], False))
@@ -445,8 +564,12 @@ def _windows_component(part: str) -> str:
 
 
 def _private_content_violations(manifest: dict) -> list[str]:
-    """FM-4 (CL-E1-5): no trip id, coordinate, date or time (created_at aside), GPX or FIT file, or
-    private path in any free string. Messages name the field and the rule, never the value."""
+    """The bounded shape scan of CL-E1-5 over `_free_strings`: something shaped like a trip id, a date
+    or a time, a decimal number or a degree sign, a `.gpx` or `.fit` name, a path character outside a
+    path field, a first path component `data` under Windows rules, or a path component ending with a
+    dot or a space. Only these shapes; it does not recognise every way a coordinate can be written,
+    and it is not what keeps positions out of a manifest (CL-E1-7 §3.2, §3.4). Messages name the
+    field and the rule, never the value."""
     out = []
     for field, value, is_path in _free_strings(manifest):
         if _TRIP_ID_TOKEN.search(value):
@@ -469,7 +592,8 @@ def _private_content_violations(manifest: dict) -> list[str]:
 
 
 def manifest_violations(manifest: Any) -> list[str]:
-    """(a) The structure check of format 1 (FM-2 to FM-4, FM-7). An empty list means it conforms."""
+    """(a) The structure check of format 1 (FM-2 to FM-4, FM-7, CL-E1-7): key sets and types, the
+    field grammars FG-1 to FG-9, and the bounded shape scan. An empty list means it conforms."""
     if not isinstance(manifest, dict):
         return ["the manifest must be a JSON object"]
     out = _key_violations("manifest", manifest, TOP_LEVEL_KEYS)
@@ -496,6 +620,7 @@ def manifest_violations(manifest: Any) -> list[str]:
         out += _landmarks_violations(manifest["landmarks"])
     if "route_snapshots" in manifest:
         out += _route_snapshots_violations(manifest["route_snapshots"])
+    out += _field_grammar_violations(manifest)
     out += _private_content_violations(manifest)
     return out
 
@@ -521,12 +646,33 @@ def _reject_constant(_name):
     raise ValueError("NaN and infinities are not JSON")
 
 
-def _strict_json(data: bytes) -> Any:
-    """Parse UTF-8 JSON; duplicate keys, NaN, infinities and nesting too deep to parse are errors
-    (ValueError)."""
+def _finite_float(text: str) -> float:
+    """CL-E1-6: a JSON number with a fraction or an exponent must be finite once parsed. Overflowing
+    literals such as `1e999` parse to an infinity and are refused; `1e308` and underflow to 0.0 are not."""
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError("a number is not finite once parsed")
+    return value
+
+
+def parse_strict_json(data: bytes) -> Any:
+    """The strict JSON parser of E1-2 (CL-E1-4, CL-E1-6; R-18-6), for E1-3, E1-6 and E1-7 to reuse.
+
+    Parses UTF-8 bytes. Raises ValueError, whose message never carries the input, for: bytes that
+    are not UTF-8 or not JSON (a BOM included); a duplicate key in any object; any number that is not
+    finite once parsed, that is the literals `NaN`, `Infinity`, `-Infinity` and any literal that
+    overflows to an infinity (`1e999`, `-1e999`, `1.8e308`); nesting too deep to parse. An integer
+    literal too long for Python's int conversion is refused by `json` itself; integers too large for
+    a float are left to the callers' range checks (R1-18-04)."""
     try:
-        return json.loads(data.decode("utf-8"), object_pairs_hook=_reject_duplicate_keys,
-                          parse_constant=_reject_constant)
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError("the bytes are not UTF-8") from None
+    try:
+        return json.loads(text, object_pairs_hook=_reject_duplicate_keys,
+                          parse_constant=_reject_constant, parse_float=_finite_float)
+    except json.JSONDecodeError as error:  # a fresh error: the original keeps the whole input in `.doc`
+        raise ValueError(f"not JSON: {error.msg} at line {error.lineno} column {error.colno}") from None
     except RecursionError:
         raise ValueError("the JSON is nested too deeply") from None
 
@@ -544,7 +690,7 @@ def read_manifest(path) -> LoadedManifest:
     """Read a manifest file once: its format-1 content and the rule-T SHA-256 of the same bytes."""
     data = _read_bytes(Path(path), "manifest file")
     try:
-        manifest = _strict_json(data)
+        manifest = parse_strict_json(data)
     except ValueError:
         raise FreezeManifestFormatError(["the manifest file is not strict UTF-8 JSON"]) from None
     check_manifest(manifest)
@@ -560,7 +706,7 @@ def verify_manifest_file_sha256(path, expected_sha256: str) -> LoadedManifest:
     if rule_t_sha256(data) != expected_sha256:
         raise FreezeVerificationError("manifest_hash_mismatch", "the manifest file's SHA-256 (rule T) differs")
     try:
-        manifest = _strict_json(data)
+        manifest = parse_strict_json(data)
     except ValueError:
         raise FreezeManifestFormatError(["the manifest file is not strict UTF-8 JSON"]) from None
     check_manifest(manifest)
@@ -587,7 +733,7 @@ def _frozen_file(frozen_dir: Path, section: dict, what: str) -> bytes:
 
 def _parse_object(data: bytes, keys: tuple[str, ...], what: str) -> dict:
     try:
-        parsed = _strict_json(data)
+        parsed = parse_strict_json(data)
     except ValueError:
         raise FreezeVerificationError("unreadable", f"the {what} is not strict UTF-8 JSON") from None
     if not isinstance(parsed, dict) or set(parsed) != set(keys):

@@ -33,10 +33,10 @@ MODULE_PATH = REPO_ROOT / "src" / "moto_copilot" / "contracts" / "freeze_manifes
 DESIGNATE_HOLDOUT = REPO_ROOT / "experiments" / "cr01_checks" / "designate_holdout.py"
 TAIPEI = dt.timezone(dt.timedelta(hours=8))
 BUILT_AT = dt.datetime(2026, 11, 18, 9, 0, tzinfo=TAIPEI)
-INGEST_VERSION = "ingest-test"
+INGEST_VERSION = "ingest-x1-1"  # synthetic, inside FG-6 (CL-E1-7; R-18-13)
 PLAN_PATH = "experiments/e1_lite/ANALYSIS_PLAN.md"
 PLAN_TEXT = "# Synthetic plan\n\nplan_id: E1-AP-v1\n\nA synthetic analysis plan for the tests.\n"
-DERIVED_FILE = "derived_public.json"
+DERIVED_FILE = "derived-public-01.json"  # FG-3 for research-01 (R-18-13)
 HEX = "0123456789"  # 10 hex digits of the synthetic snapshot
 
 
@@ -305,15 +305,23 @@ def test_ac2_pace_version_other_than_research_nn_is_rejected(freeze, version):
 def test_ac2_research_nn_is_accepted(freeze, version):
     manifest = copy.deepcopy(freeze.manifest)
     manifest["research_pace"]["pace_version"] = version
+    # R-18-13: FG-2 and FG-3 tie both file names to pace_version, so they follow it here.
+    manifest["research_pace"]["file"] = f"{version}.json"
+    manifest["derived_segments"]["file"] = f"derived-public-{version[len('research-'):]}.json"
     assert fm.manifest_violations(manifest) == []
 
 
 def test_ac2_a_user_pace_table_behind_a_research_manifest_is_refused(freeze):
-    """S34: the frozen file is a user- table, the manifest claims research-01 with its hash."""
-    path, header, _ = create_pace_table(freeze.frozen, freeze.rows, sorted({r["trip_id"] for r in freeze.rows}),
+    """S34: the frozen file is a user- table, the manifest claims research-01 with its hash.
+    R-18-13: FG-2 fixes the file name to research-01.json, so the user- table's bytes are put there."""
+    user_dir = freeze.frozen.parent / "user"
+    user_dir.mkdir()
+    path, header, _ = create_pace_table(user_dir, freeze.rows, sorted({r["trip_id"] for r in freeze.rows}),
                                         kind="user", min_segments=1, built_at=BUILT_AT)
     assert header["pace_version"] == "user-01"
-    freeze.manifest["research_pace"].update(file=path.name, sha256=fm.rule_b_file_sha256(path))
+    freeze.pace_path.write_bytes(path.read_bytes())
+    freeze.manifest["research_pace"]["sha256"] = fm.rule_b_file_sha256(freeze.pace_path)
+    assert freeze.manifest["research_pace"]["file"] == "research-01.json"
     assert_raises_without_result(freeze.verify, "not_research")
 
 
@@ -567,7 +575,7 @@ def test_ac6_derived_rows_with_two_ingest_versions_stop(freeze):
 
 
 def test_ac6_derived_rows_whose_ingest_version_differs_from_the_manifest_stop(freeze):
-    freeze.manifest["derived_segments"]["ingest_version"] = "ingest-other"
+    freeze.manifest["derived_segments"]["ingest_version"] = "ingest-x1-2"  # R-18-13: another value inside FG-6
     assert_raises_without_result(freeze.verify, "derived_rows_mismatch")
 
 
@@ -1078,7 +1086,7 @@ def test_r1_18_01_real_shapes_still_pass(freeze):
     manifest = copy.deepcopy(freeze.manifest)
     manifest["research_pace"].update(ingest_version="ingest-b1-1", category_scheme="curv-tercile-120-450",
                                      pace_version="research-01", file="research-01.json")
-    manifest["derived_segments"].update(ingest_version="ingest-b1-1", file="derived_public.json")
+    manifest["derived_segments"].update(ingest_version="ingest-b1-1", file="derived-public-01.json")
     manifest["analysis_plans"]["e1"].update(path="experiments/e1_lite/ANALYSIS_PLAN.md")
     manifest["code"]["files"] = fm.code_fingerprint(REPO_ROOT)
     manifest["landmarks"] = {"file": "landmarks.json", "sha256": "c" * 64, "list_basis": "public12+c1"}
@@ -1113,9 +1121,9 @@ def test_r1_18_02_added_missing_and_changed_files_echo_no_path(freeze):
 
 def test_r1_18_02_no_verification_message_names_a_path(freeze, tmp_path):
     """The other failure messages of verify_freeze name the file's role, not its path."""
-    freeze.manifest["derived_segments"]["file"] = "missing.json"
+    freeze.derived_path.unlink()  # R-18-13: the FG-3 name stays, the file is gone
     error = assert_raises_without_result(freeze.verify, "file_missing")
-    assert "missing.json" not in str(error) and str(freeze.frozen) not in str(error)
+    assert DERIVED_FILE not in str(error) and str(freeze.frozen) not in str(error)
 
 
 # R1-18-03 (H-3): the first mismatch stops before any further file is read.
@@ -1224,7 +1232,7 @@ def test_r1_18_04_deeply_nested_manifest_file_is_refused(tmp_path):
 
 
 @pytest.mark.parametrize("field,value", [("trip_id", ["T101"]), ("seg_index", {}), ("length_m", 10 ** 400),
-                                         ("ingest_version", ["ingest-test"]), ("quality", {"ok": True}),
+                                         ("ingest_version", [INGEST_VERSION]), ("quality", {"ok": True}),
                                          ("short_stop_time_s", 10 ** 400)])
 def test_r1_18_04_malformed_derived_value_raises_the_dedicated_exception(freeze, monkeypatch, field, value):
     """The reviewer's counter-example (trip_id ["T101"]) and others, with the recorded hash correct."""
@@ -1234,7 +1242,7 @@ def test_r1_18_04_malformed_derived_value_raises_the_dedicated_exception(freeze,
     reads = counting(monkeypatch, "_read_bytes")
     code_reads = counting(monkeypatch, "rule_t_file_sha256")
     error = assert_raises_without_result(freeze.verify, "contract_violation")
-    assert "T101" not in str(error) and "ingest-test" not in str(error)
+    assert "T101" not in str(error) and INGEST_VERSION not in str(error)
     assert read_whats(reads) == ["research pace table", "derived segment table"] and code_reads == []
 
 
@@ -1274,3 +1282,438 @@ def test_r1_18_01_the_date_and_time_rule_itself_fires(freeze, value):
     manifest = copy.deepcopy(freeze.manifest)
     manifest["research_pace"]["ingest_version"] = value
     assert "research_pace.ingest_version contains a date or a time (FM-4)" in fm.manifest_violations(manifest)
+
+
+# --- Cycle 2 (ruling-20261119-issue18-c1; CL-E1-6, CL-E1-7) --------------------------------------
+# Every string below is invented; none points at a real place, trip or file (R-18-11, E-3).
+from moto_copilot.pace import build_pace_table, category_scheme, tercile_thresholds  # noqa: E402
+
+
+def landmarked(manifest: dict) -> dict:
+    manifest = copy.deepcopy(manifest)
+    manifest["landmarks"] = {"file": "landmarks.json", "sha256": "c" * 64, "list_basis": "public12"}
+    return manifest
+
+
+def grammar_violations(manifest: dict, rule: str) -> list[str]:
+    return [v for v in fm.manifest_violations(manifest) if f"({rule})" in v]
+
+
+# R-18-11 (a): the 17 strings of R2 and of the Alternate's probes B and C, in the 8 open fields.
+CYCLE2_STRINGS = [
+    "lat=24,lon=121", "24,121", "24N 121E",                                              # R2
+    "N24E121", "lat24lon121", "24n121e", "x24y121", "24 121", "24_121", "24;121",       # probe C
+    "geo-u4pruyd", "8FVC2222+22", "twentyfour-north",
+    "curv-tercile-24-121", "curv-tercile-500000-5000000", "curv-tercile-100000000-200000000",  # probe B
+    "ingest-b1-24121",
+]
+OPEN_FIELDS = [  # (where, label, placements)
+    (("research_pace", "category_scheme"), "research_pace.category_scheme", ("{}",)),
+    (("research_pace", "ingest_version"), "research_pace.ingest_version", ("{}",)),
+    (("derived_segments", "ingest_version"), "derived_segments.ingest_version", ("{}",)),
+    (("research_pace", "file"), "research_pace.file", ("{}", "{}.json")),
+    (("derived_segments", "file"), "derived_segments.file", ("{}", "{}.json")),
+    (("landmarks", "file"), "landmarks.file", ("{}", "{}.json")),
+    (("analysis_plans", "e1", "path"), "analysis_plans.e1.path", ("{}", "experiments/e1_lite/{}.md")),
+    (("code", "files"), "code.files", ("{}", "src/moto_copilot/pace/{}.py")),
+]
+CYCLE2_CASES = [(s, where, label, placement.format(s))
+                for s in CYCLE2_STRINGS for where, label, placements in OPEN_FIELDS for placement in placements]
+
+
+def test_cycle2_case_count():
+    assert len(CYCLE2_STRINGS) == 17 and len(OPEN_FIELDS) == 8 and len(CYCLE2_CASES) == 17 * 13
+
+
+@pytest.mark.parametrize("original,where,label,value", CYCLE2_CASES)
+def test_r18_11a_out_of_grammar_content_is_refused_everywhere(freeze, tmp_path, monkeypatch, original, where, label,
+                                                              value):
+    manifest = landmarked(freeze.manifest)
+    if where == ("code", "files"):
+        manifest["code"]["files"][value] = "d" * 64
+    else:
+        set_field(manifest, where, value)
+    violations = fm.manifest_violations(manifest)
+    assert any(v.startswith(label) and "(FG-" in v for v in violations)   # the field's grammar refuses it
+    text = " ".join(violations)
+    assert original not in text and value not in text
+    with pytest.raises(fm.FreezeManifestFormatError) as info:
+        fm.manifest_text(manifest)
+    assert original not in str(info.value)
+    path = tmp_path / "FM-20261119-01.json"
+    with pytest.raises(fm.FreezeManifestFormatError):
+        fm.write_manifest_once(path, manifest)
+    assert not path.exists()
+    reads = counting(monkeypatch, "_read_bytes")
+    code_reads = counting(monkeypatch, "rule_t_file_sha256")
+    assert_raises_without_result(lambda: fm.verify_freeze(manifest, freeze.frozen, freeze.repo), "invalid_manifest")
+    assert reads == [] and code_reads == []
+
+
+def test_r18_11a_cycle1_scan_alone_would_accept_most_of_these(freeze):
+    """Why the grammars are needed: with only the cycle 1 checks (no FG-* messages), many of the
+    cases above produce no violation. Shown on the scan's output, without changing the module."""
+    passed_scan = 0
+    for original, where, label, value in CYCLE2_CASES:
+        manifest = landmarked(freeze.manifest)
+        if where == ("code", "files"):
+            manifest["code"]["files"][value] = "d" * 64
+        else:
+            set_field(manifest, where, value)
+        if not [v for v in fm.manifest_violations(manifest) if "(FG-" not in v]:
+            passed_scan += 1
+    assert passed_scan > 0
+
+
+# R-18-11 (b): the boundaries of each rule.
+@pytest.mark.parametrize("value,ok", [("research-01.json", True), ("research-02.json", False),
+                                      ("user-01.json", False), ("research-01.JSON", False),
+                                      ("research-1.json", False), (" research-01.json", False)])
+def test_r18_11b_fg2_research_pace_file(freeze, value, ok):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["research_pace"]["file"] = value
+    assert (grammar_violations(manifest, "FG-2") == []) is ok
+
+
+@pytest.mark.parametrize("value,ok", [("derived-public-01.json", True), ("derived_public.json", False),
+                                      ("derived-public-02.json", False), ("derived-public-1.json", False),
+                                      ("derived-public-001.json", False), ("derived-public-01.JSON", False)])
+def test_r18_11b_fg3_derived_segments_file(freeze, value, ok):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["derived_segments"]["file"] = value
+    assert (grammar_violations(manifest, "FG-3") == []) is ok
+
+
+def test_r18_11b_fg2_fg3_follow_pace_version_digits_as_written(freeze):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["research_pace"].update(pace_version="research-123", file="research-123.json")
+    manifest["derived_segments"]["file"] = "derived-public-123.json"
+    assert fm.manifest_violations(manifest) == []
+    manifest["derived_segments"]["file"] = "derived-public-0123.json"
+    assert grammar_violations(manifest, "FG-3") != []
+
+
+def test_r18_11b_fg2_fg3_without_a_valid_pace_version_check_only_their_patterns(freeze):
+    """Supplement 1: the comparison cannot be made; the pattern still applies."""
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["research_pace"]["pace_version"] = "user-01"
+    violations = fm.manifest_violations(manifest)
+    assert any(v.startswith("research_pace.pace_version") for v in violations)
+    assert grammar_violations(manifest, "FG-2") == [] and grammar_violations(manifest, "FG-3") == []
+    manifest["research_pace"]["file"] = "user-01.json"
+    manifest["derived_segments"]["file"] = "derived_public.json"
+    assert grammar_violations(manifest, "FG-2") != [] and grammar_violations(manifest, "FG-3") != []
+
+
+@pytest.mark.parametrize("value,ok", [("landmarks.json", True), ("landmarks-home.json", False),
+                                      ("Landmarks.json", False), ("landmarks.json ", False)])
+def test_r18_11b_fg4_landmarks_file(freeze, value, ok):
+    manifest = landmarked(freeze.manifest)
+    manifest["landmarks"]["file"] = value
+    assert (grammar_violations(manifest, "FG-4") == []) is ok
+
+
+FG5_OK = ["curv-tercile-0-0", "curv-tercile-5-5", "curv-tercile-25-120", "curv-tercile-20-120",
+          "curv-tercile-120-450", "curv-tercile-9995-9995", "curv-tercile-0-9995"]
+FG5_BAD = ["curv-tercile-24-121", "curv-tercile-120-25", "curv-tercile-10000-10000", "curv-tercile-025-120",
+           "curv-tercile-25-120-5", "curv-tercile-25", "curv-spike0-80-250", "Curv-tercile-25-120",
+           "curv-tercile-25-120\n", "curv-tercile-25 -120", "curv-tercile- 25-120",
+           "curv-tercile-\uff12\uff15-120", "curv-tercile-+25-120", "curv-tercile--25-120", "curv-tercile-25.0-120",
+           "curv-tercile-00-120", "", "curv-tercile-25-12O"]
+
+
+@pytest.mark.parametrize("value", FG5_OK)
+def test_r18_11b_fg5_category_scheme_accepted(freeze, value):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["research_pace"]["category_scheme"] = value
+    assert grammar_violations(manifest, "FG-5") == []
+
+
+@pytest.mark.parametrize("value", FG5_BAD)
+def test_r18_11b_fg5_category_scheme_refused(freeze, value):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["research_pace"]["category_scheme"] = value
+    assert grammar_violations(manifest, "FG-5") != []
+
+
+FG6_OK = ["ingest-b1-1", "ingest-b1-99", "ingest-b2-10", "ingest-n2-41", "ingest-x1-1"]
+FG6_BAD = ["ingest-test", "ingest-b1", "ingest-b1-0", "ingest-b0-1", "ingest-b1-01", "ingest-b1-100",
+           "ingest-b12-345", "ingest-b12-3", "ingest-n24-1", "ingest-n24-121", "ingest-B1-1", "ingest-0.3", "ingest-b1-1 ", "ingest-b1-1\n",
+           " ingest-b1-1", "ingest-b1-\uff11"]
+
+
+@pytest.mark.parametrize("field", ["research_pace", "derived_segments"])
+@pytest.mark.parametrize("value", FG6_OK)
+def test_r18_11b_fg6_ingest_version_accepted(freeze, field, value):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest[field]["ingest_version"] = value
+    assert grammar_violations(manifest, "FG-6") == []
+
+
+@pytest.mark.parametrize("field", ["research_pace", "derived_segments"])
+@pytest.mark.parametrize("value", FG6_BAD)
+def test_r18_11b_fg6_ingest_version_refused(freeze, field, value):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest[field]["ingest_version"] = value
+    assert any(v.startswith(f"{field}.ingest_version") for v in grammar_violations(manifest, "FG-6"))
+
+
+@pytest.mark.parametrize("plan_id,path,ok", [
+    ("E1-AP-v1", "experiments/e1_lite/ANALYSIS_PLAN.md", True),
+    ("E1-AP-v2", "experiments/e1_lite/ANALYSIS_PLAN.md", True),
+    ("E1-AP-v2", "experiments/e1_lite/ANALYSIS_PLAN_v2.md", True),
+    ("E1-AP-v1", "experiments/e1_lite/ANALYSIS_PLAN_v1.md", True),
+    ("E1-AP-v1", "experiments/e1_lite/ANALYSIS_PLAN_v2.md", False),
+    ("E1-AP-v2", "experiments/e1_lite/ANALYSIS_PLAN_v02.md", False),
+    ("E1-AP-v2", "experiments/e1_lite/plan.md", False),
+    ("E1-AP-v2", "experiments/e1_lite/sub/ANALYSIS_PLAN.md", False),
+    ("E1-AP-v2", "docs/ANALYSIS_PLAN.md", False),
+    ("E1-AP-v2", "experiments/e1_lite/analysis_plan.md", False),
+    ("E1-AP-v0", "experiments/e1_lite/ANALYSIS_PLAN_v0.md", False),   # supplement 2: invalid plan_id
+    ("E1-AP-v0", "experiments/e1_lite/ANALYSIS_PLAN.md", True),       # only the first path then
+])
+def test_r18_11b_fg7_plan_path(freeze, plan_id, path, ok):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["analysis_plans"]["e1"].update(plan_id=plan_id, path=path)
+    assert (grammar_violations(manifest, "FG-7") == []) is ok
+
+
+@pytest.mark.parametrize("path,ok", [
+    ("experiments/e1_lite/run_e1.py", True), ("src/moto_copilot/pace/__init__.py", True),
+    ("src/moto_copilot/ingest/sub/deep.py", True), ("experiments/e1_lite/holdout_eval.py", True),
+    ("src/moto_copilot/contracts/freeze_manifest.py", True),
+    ("src/moto_copilot/routing/engine.py", False), ("src/moto_copilot/contracts/other.py", False),
+    ("data/private/x.py", False), ("src/moto_copilot/pace/notes.txt", False), ("src/moto_copilot/pace/x.PY", False),
+    ("src/moto_copilot/pace/a-b.py", False), ("src/moto_copilot/pace/.hidden.py", False),
+    ("src/moto_copilot/pace/X.py", False), ("src/moto_copilot/pace/a12.py", False),
+    ("src/moto_copilot/pace/n2e1.py", False), ("src/moto_copilot/pace/1a.py", False),
+    ("src/moto_copilot/pace/t101.py", False), ("src/moto_copilot/pace/sub24/x.py", False),
+    ("src/moto_copilot/pace", False), ("src/moto_copilot/pace/.py", False),
+])
+def test_r18_11b_fg8_code_files_key(freeze, path, ok):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["code"]["files"][path] = "d" * 64
+    assert (grammar_violations(manifest, "FG-8") == []) is ok
+
+
+def test_r18_9_fg8_message_counts_keys_and_names_none(freeze):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["code"]["files"]["src/moto_copilot/pace/lat24lon121.py"] = "d" * 64
+    manifest["code"]["files"]["src/moto_copilot/pace/x24y121.py"] = "d" * 64
+    [message] = grammar_violations(manifest, "FG-8")
+    assert "2 key(s)" in message and "24" not in message
+
+
+def test_r18_9_messages_do_not_echo_the_compared_value(freeze):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["research_pace"].update(pace_version="research-77", file="research-01.json")
+    manifest["derived_segments"]["file"] = "derived-public-01.json"
+    text = " ".join(fm.manifest_violations(manifest))
+    assert "(FG-2)" in text and "(FG-3)" in text
+    assert "77" not in text and "research-01" not in text and "derived-public-01" not in text
+
+
+# R-18-11 (c): legitimate values are not refused.
+def test_r18_11c_this_repository_fm6_paths_and_plan_path_pass(freeze):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["code"]["files"] = fm.code_fingerprint(REPO_ROOT)
+    manifest["analysis_plans"]["e1"]["path"] = fm.PLAN_PATH
+    assert grammar_violations(manifest, "FG-7") == [] and grammar_violations(manifest, "FG-8") == []
+    assert fm.manifest_violations(manifest) == []
+
+
+def test_r18_11c_ingest_default_and_built_header_pass(freeze):
+    manifest = copy.deepcopy(freeze.manifest)
+    real_version = IngestParams().ingest_version
+    rows = [dict(r, ingest_version=real_version) for r in freeze.rows]
+    header, _ = build_pace_table(rows, sorted({r["trip_id"] for r in rows}), pace_version="research-01",
+                                 min_segments=1, built_at=BUILT_AT)
+    manifest["research_pace"].update(ingest_version=header["ingest_version"], category_scheme=header["category_scheme"])
+    manifest["derived_segments"]["ingest_version"] = real_version
+    assert fm.manifest_violations(manifest) == []
+    assert freeze.header["category_scheme"] == freeze.manifest["research_pace"]["category_scheme"]
+
+
+def test_r18_11c_tercile_thresholds_always_give_an_fg5_scheme(freeze):
+    """Synthetic curvatures over the whole range of the curvature measure (0 to 9000 deg/km)."""
+    import random
+    rng = random.Random(18)
+    manifest = copy.deepcopy(freeze.manifest)
+    for _ in range(2000):
+        curvatures = [rng.uniform(0, 9000) for _ in range(rng.randint(1, 40))]
+        if rng.random() < 0.3:
+            curvatures = [rng.choice([0.0, 2.4, 2.6, 8999.9, 9000.0]) for _ in curvatures]
+        manifest["research_pace"]["category_scheme"] = category_scheme(*tercile_thresholds(curvatures))
+        assert grammar_violations(manifest, "FG-5") == []
+
+
+def test_r18_10_canonical_names():
+    assert fm.research_pace_file_name("research-01") == "research-01.json"
+    assert fm.derived_segments_file_name("research-01") == "derived-public-01.json"
+    assert fm.derived_segments_file_name("research-123") == "derived-public-123.json"
+    assert fm.LANDMARKS_FILE == "landmarks.json"
+    assert fm.PLAN_PATH == "experiments/e1_lite/ANALYSIS_PLAN.md"
+    assert fm.plan_paths("E1-AP-v2") == ("experiments/e1_lite/ANALYSIS_PLAN.md",
+                                         "experiments/e1_lite/ANALYSIS_PLAN_v2.md")
+    assert fm.plan_paths("E1-AP-v0") == fm.plan_paths(None) == ("experiments/e1_lite/ANALYSIS_PLAN.md",)
+    for bad in ("user-01", "research-1", None, "research-01\n"):
+        with pytest.raises(ValueError):
+            fm.research_pace_file_name(bad)
+        with pytest.raises(ValueError):
+            fm.derived_segments_file_name(bad)
+
+
+def test_r18_10_names_from_the_functions_pass_the_check(freeze):
+    manifest = landmarked(freeze.manifest)
+    for version in ("research-01", "research-42", "research-007"):
+        manifest["research_pace"].update(pace_version=version, file=fm.research_pace_file_name(version))
+        manifest["derived_segments"]["file"] = fm.derived_segments_file_name(version)
+        manifest["landmarks"]["file"] = fm.LANDMARKS_FILE
+        for path in fm.plan_paths("E1-AP-v3"):
+            manifest["analysis_plans"]["e1"].update(plan_id="E1-AP-v3", path=path)
+            assert fm.manifest_violations(manifest) == []
+
+
+# R-18-11 (d): values inside a grammar pass, by CL-E1-7 §3.4 (not a violation of the structure check).
+@pytest.mark.parametrize("where,value", [(("research_pace", "category_scheme"), "curv-tercile-25-120"),
+                                         (("research_pace", "ingest_version"), "ingest-n2-41"),
+                                         (("derived_segments", "ingest_version"), "ingest-n2-41")])
+def test_r18_11d_in_grammar_values_pass(freeze, where, value):
+    manifest = copy.deepcopy(freeze.manifest)
+    set_field(manifest, where, value)
+    assert fm.manifest_violations(manifest) == []
+
+
+# R-18-9: the other readers stop with invalid_manifest before reading anything else.
+def test_r18_9_verify_landmarks_file_stops_before_reading(freeze, monkeypatch, tmp_path):
+    manifest = landmarked(freeze.manifest)
+    manifest["landmarks"]["file"] = "lat24lon121.json"
+    landmark = tmp_path / "landmarks.json"
+    landmark.write_bytes(b"{}\n")
+    reads = counting(monkeypatch, "_read_bytes")
+    assert_raises_without_result(lambda: fm.verify_landmarks_file(manifest, landmark), "invalid_manifest")
+    assert reads == []
+
+
+@pytest.mark.parametrize("reader", ["read_manifest", "verify_manifest_file_sha256"])
+def test_r18_9_manifest_file_readers_refuse_out_of_grammar_values(freeze, tmp_path, monkeypatch, reader):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["research_pace"]["category_scheme"] = "lat=24,lon=121"
+    path = tmp_path / "bad.json"
+    path.write_bytes((json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    reads = counting(monkeypatch, "_read_bytes")
+    call = (lambda: fm.read_manifest(path)) if reader == "read_manifest" else \
+        (lambda: fm.verify_manifest_file_sha256(path, fm.rule_t_file_sha256(path)))
+    error = assert_raises_without_result(call, "invalid_manifest")
+    assert "lat=24" not in str(error)
+    assert read_whats(reads) == ["manifest file"]  # only the manifest itself was read
+
+
+# CL-E1-6, R-18-5 to R-18-7: numbers that are not finite once parsed.
+SENTINEL = 271828.5  # a synthetic number written into the JSON, then replaced by the literal under test
+
+
+def with_literal(text: str, literal: str) -> bytes:
+    assert text.count(repr(SENTINEL)) == 1
+    return text.replace(repr(SENTINEL), literal).encode("utf-8")
+
+
+@pytest.mark.parametrize("literal", ["1e999", "-1e999", "1E400", "1.8e308"])
+@pytest.mark.parametrize("where", ["derived length_m", "header margin_coeff", "category speed_kmh"])
+def test_r18_7a_non_finite_literal_in_a_frozen_table_is_refused(freeze, monkeypatch, literal, where):
+    if where == "derived length_m":
+        rows = [dict(r) for r in freeze.rows]
+        rows[0]["length_m"] = SENTINEL
+        freeze.derived_path.write_bytes(with_literal(derived_text(rows), literal))
+        freeze.manifest["derived_segments"]["sha256"] = fm.rule_b_file_sha256(freeze.derived_path)
+        expected_reads = ["research pace table", "derived segment table"]
+    else:
+        data = json.loads(freeze.pace_path.read_text(encoding="utf-8"))
+        if where == "header margin_coeff":
+            data["pace_header"]["margin_coeff"] = SENTINEL
+        else:
+            data["pace_categories"][0]["speed_kmh"] = SENTINEL
+        freeze.pace_path.write_bytes(with_literal(json.dumps(data, indent=2) + "\n", literal))
+        freeze.manifest["research_pace"]["sha256"] = fm.rule_b_file_sha256(freeze.pace_path)
+        expected_reads = ["research pace table"]
+    reads = counting(monkeypatch, "_read_bytes")
+    code_reads = counting(monkeypatch, "rule_t_file_sha256")
+    error = assert_raises_without_result(freeze.verify, "unreadable")
+    assert literal not in str(error) and literal.lower() not in str(error).lower().replace("unreadable", "")
+    assert read_whats(reads) == expected_reads and code_reads == []  # R-18-7 (b): no plan, no code read
+
+
+@pytest.mark.parametrize("literal", ["1e999", "-1e999"])
+def test_r18_7a_non_finite_literal_in_the_manifest_file_is_refused(freeze, tmp_path, literal):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["research_pace"]["margin_coeff"] = SENTINEL
+    path = tmp_path / "FM-20261119-01.json"
+    path.write_bytes(with_literal(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", literal))
+    with pytest.raises(fm.FreezeManifestFormatError) as info:
+        fm.read_manifest(path)
+    assert literal not in str(info.value)
+    with pytest.raises(fm.FreezeManifestFormatError) as info:
+        fm.verify_manifest_file_sha256(path, fm.rule_t_file_sha256(path))
+    assert literal not in str(info.value)
+
+
+def test_r18_7a_the_same_value_written_finitely_verifies(freeze):
+    """Control: the sentinel replaced by a finite literal goes through."""
+    rows = [dict(r) for r in freeze.rows]
+    rows[0]["length_m"] = SENTINEL
+    freeze.derived_path.write_bytes(with_literal(derived_text(rows), "1000.0"))
+    freeze.manifest["derived_segments"]["sha256"] = fm.rule_b_file_sha256(freeze.derived_path)
+    assert isinstance(freeze.verify(), fm.VerifiedFreeze)
+
+
+@pytest.mark.parametrize("text,expected", [("1e308", 1e308), ("1e-999", 0.0), ("-0.0", -0.0), ("[1.5, 2]", [1.5, 2]),
+                                           ('{"a": 1e308}', {"a": 1e308}), ("123456789012345678901234567890",
+                                                                            123456789012345678901234567890)])
+def test_r18_7c_public_parser_accepts_finite_values(text, expected):
+    assert fm.parse_strict_json(text.encode("utf-8")) == expected
+
+
+@pytest.mark.parametrize("text", ["1e999", "-1e999", "1.8e308", '{"a": [1e400]}', "NaN", "Infinity", "-Infinity",
+                                  '{"a": 1, "a": 2}', "\ufeff{}", "not json", "[" * 100000 + "]" * 100000])
+def test_r18_7c_public_parser_refuses(text):
+    with pytest.raises(ValueError) as info:
+        fm.parse_strict_json(text.encode("utf-8"))
+    message = str(info.value)
+    assert len(message) < 120 and "1e999" not in message and "not json" not in message
+
+
+def test_r18_7c_public_parser_refuses_non_utf8_without_echoing_bytes():
+    with pytest.raises(ValueError) as info:
+        fm.parse_strict_json(b'{"a": "\xff\xfe"}')
+    assert "xff" not in str(info.value) and "0xff" not in str(info.value)
+
+
+def test_r18_6_the_module_parses_every_file_with_the_public_parser():
+    """One parser for every check (R-18-6): json.loads appears only inside parse_strict_json."""
+    tree = ast.parse(MODULE_PATH.read_text(encoding="utf-8"))
+    callers = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+               for inner in ast.walk(node) if isinstance(inner, ast.Attribute) and inner.attr == "loads"}
+    assert callers == {"parse_strict_json"}
+    users = {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+             for inner in ast.walk(node) if isinstance(inner, ast.Name) and inner.id == "parse_strict_json"}
+    assert {"read_manifest", "verify_manifest_file_sha256", "_parse_object"} <= users
+
+
+# R-18-12: the module's statements match the checks.
+def test_r18_12_module_does_not_claim_to_exclude_coordinates():
+    source = MODULE_PATH.read_text(encoding="utf-8")
+    assert "coordinate ... in any free string" not in source
+    assert not re.search(r"no trip id, coordinate", source)
+    assert "does not claim that a manifest holds" in source and "not complete" in source
+
+
+@pytest.mark.parametrize("field,value", [("research_pace", "research-1.json"), ("derived_segments", "derived-public-1.json"),
+                                         ("derived_segments", "derived-public-.json")])
+def test_r18_11b_fg2_fg3_patterns_hold_without_the_comparison(freeze, field, value):
+    """With pace_version invalid there is nothing to compare with; the digit count of the pattern
+    (two or more) still decides (supplement 1)."""
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["research_pace"]["pace_version"] = "user-01"
+    manifest[field]["file"] = value
+    rule = "FG-2" if field == "research_pace" else "FG-3"
+    assert any(v.startswith(f"{field}.file") for v in grammar_violations(manifest, rule))
