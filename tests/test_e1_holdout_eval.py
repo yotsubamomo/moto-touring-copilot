@@ -1,0 +1,1024 @@
+"""E1-6 (Issue #22): the isolated holdout evaluation `experiments/e1_lite/holdout_eval.py`.
+
+SPEC-E1 IS-1 to IS-7, E1-6 AC(1) to AC(7); CL-E1-1 (R-22-1 to R-22-3), CL-E1-4 (R-22-4), CL-E1-6
+(R-22-5), CL-E1-7 (R-22-6), CL-E1-16 (R-22-7).
+
+Everything here is synthetic. The GPX files are generated zig-zag tracks near 0 deg N, 0 deg E with
+placeholder times in the year 2000, written to pytest's temporary directory. Trip codes (T1xx pace,
+T2xx holdout, T301 excluded, T401 another role) are invented and are not the real holdout list. The
+holdout tracks reuse the generated pace geometry (T201, T203) or that geometry moved 20 km south
+(T202), so that one is unfamiliar. The two "landmarks" are invented names at invented positions next
+to one generated track. The freeze manifest is produced by E1-3 (`freeze.py`) from rows that
+`ingest.build_rows` built from the synthetic GPX; the "repository" (plan and FM-6 code) is synthetic
+too. Every input and output lives in pytest's temporary directory; nothing is written to
+`experiments/freeze/`. No test opens a network connection. Which files are opened is observed with a
+Python audit hook on the "open" event and with a counting `read_gpx`; which entries are stat-ed with
+spies on `os.stat`, `os.lstat` and the short-name lookup. Any number seen here is not an E1 Lite result.
+"""
+from __future__ import annotations
+
+import ast
+import dataclasses
+import datetime as dt
+import importlib.util
+import io
+import json
+import math
+import os
+import re
+import shutil
+import socket
+import stat
+import sys
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+import pytest
+
+from moto_copilot.contracts import freeze_manifest as fm
+from moto_copilot.contracts import validate_derived_segments, validate_public_private_pair
+from moto_copilot.ingest import IngestParams, build_rows, read_gpx, to_public
+from moto_copilot.ingest import __main__ as ingest_cli
+import moto_copilot.pace.table as pace_table
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+E1_DIR = REPO_ROOT / "experiments" / "e1_lite"
+MODULE_PATH = E1_DIR / "holdout_eval.py"
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses look the module up
+    spec.loader.exec_module(module)
+    return module
+
+
+# holdout_eval.py imports its sibling geometry.py (E1-5) by name, as a script in experiments/e1_lite/ would.
+sys.path.insert(0, str(E1_DIR))
+try:
+    he = _load("e1_lite_holdout_eval", MODULE_PATH)
+finally:
+    sys.path.remove(str(E1_DIR))
+freeze_mod = _load("e1_lite_freeze_for_holdout", E1_DIR / "freeze.py")
+REAL_EVALUATE = he.evaluate
+
+TAIPEI = dt.timezone(dt.timedelta(hours=8))
+NOW = dt.datetime(2026, 11, 19, 9, 0, tzinfo=TAIPEI)
+EVAL_NOW = dt.datetime(2026, 11, 19, 10, 0, tzinfo=TAIPEI)
+EARTH_RADIUS_M = 6_371_000.0
+M_PER_DEG = EARTH_RADIUS_M * math.pi / 180.0
+PACE_IDS = [f"T1{n:02d}" for n in range(1, 10)]   # nine synthetic pace trips
+HOLDOUT_IDS = ["T201", "T202", "T203"]
+EXCLUDED_ID, OTHER_ID = "T301", "T401"
+ALL_IDS = PACE_IDS + HOLDOUT_IDS + [EXCLUDED_ID, OTHER_ID]
+MANIFEST_ID = "FM-20261119-01"
+PLAN_ID = "E1-AP-v1"
+PLAN_TEXT = "# Synthetic plan\n\nplan_id: E1-AP-v1\n\nA synthetic analysis plan for the tests.\n"
+GPX_NAME = {t: f"synthetic-{t.lower()}.gpx" for t in ALL_IDS}
+NOT_OPENED = {GPX_NAME[EXCLUDED_ID], GPX_NAME[OTHER_ID]}
+# holdout trip -> (pace geometry it reuses, metres moved north)
+HOLDOUT_GEOMETRY = {"T201": (2, 0.0), "T202": (5, -20000.0), "T203": (7, 0.0)}
+
+
+# --- isolation of every test ---------------------------------------------------------------
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """E-4: any socket use fails the test."""
+    def refuse(*args, **kwargs):
+        raise AssertionError("network access attempted")
+    monkeypatch.setattr(socket, "socket", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+
+
+_OPENED: list[str] | None = None
+
+
+def _audit(event: str, args: tuple) -> None:
+    if event == "open" and _OPENED is not None and isinstance(args[0], (str, bytes, os.PathLike)):
+        _OPENED.append(os.path.normcase(os.path.abspath(os.fsdecode(args[0]))))
+
+
+sys.addaudithook(_audit)
+
+
+@pytest.fixture
+def opened():
+    """The absolute paths of every file opened while the fixture is active."""
+    global _OPENED
+    _OPENED = []
+    try:
+        yield _OPENED
+    finally:
+        _OPENED = None
+
+
+@pytest.fixture
+def gpx_reads(monkeypatch):
+    """The paths `holdout_eval` passes to `read_gpx` (the counter of AC(2))."""
+    seen: list[str] = []
+    real = he.read_gpx
+
+    def counting(path):
+        seen.append(Path(path).name)
+        return real(path)
+
+    monkeypatch.setattr(he, "read_gpx", counting)
+    return seen
+
+
+# --- synthetic tracks and GPX -----------------------------------------------------------------
+def _track(trip_no: int) -> list[tuple[float, float, dt.datetime]]:
+    """A zig-zag track of about 24 km near 0 N 0 E, one point per second (as in test_e1_freeze.py)."""
+    speed = 14.0 + (trip_no % 5) * 1.5
+    turns = [0.4, 2.0, 6.0, 1.0, 4.0, 9.0]
+    start = dt.datetime(2000, 1, 1, tzinfo=dt.timezone.utc) + dt.timedelta(days=trip_no)
+    x = y = dist = 0.0
+    heading, sign, second, stopped = 90.0, 1, 0, False
+    points = [(0.0, 0.0, start)]
+    while dist < 24000.0:
+        if not stopped and dist >= 10000.0:
+            for _ in range(20 + trip_no):
+                second += 1
+                points.append((x, y, start + dt.timedelta(seconds=second)))
+            stopped = True
+        turn = turns[(int(dist // 1000) + trip_no) % len(turns)]
+        sign = -sign
+        heading += sign * turn
+        x += speed * math.sin(math.radians(heading))
+        y += speed * math.cos(math.radians(heading))
+        dist += speed
+        second += 1
+        points.append((x, y, start + dt.timedelta(seconds=second)))
+    return [(math.degrees(py / EARTH_RADIUS_M), math.degrees(px / EARTH_RADIUS_M), t) for px, py, t in points]
+
+
+def _holdout_track(trip_id: str) -> list[tuple[float, float, dt.datetime]]:
+    pace_no, north_m = HOLDOUT_GEOMETRY[trip_id]
+    shift = dt.timedelta(days=100 + int(trip_id[1:]))
+    return [(lat + north_m / M_PER_DEG, lon, t + shift) for lat, lon, t in _track(pace_no)]
+
+
+def _gpx_text(points) -> str:
+    body = "".join(f'<trkpt lat="{lat:.7f}" lon="{lon:.7f}"><time>{t.strftime("%Y-%m-%dT%H:%M:%SZ")}</time></trkpt>'
+                   for lat, lon, t in points)
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<gpx version="1.1" creator="synthetic-test" xmlns="http://www.topografix.com/GPX/1/1">'
+            f"<trk><trkseg>{body}</trkseg></trk></gpx>\n")
+
+
+def _landmarks_bytes() -> bytes:
+    """Two invented landmarks 30 m north of T201's track at about 3.5 km and 20.5 km along it."""
+    points = _holdout_track("T201")
+    cum = [0.0]
+    for (a_lat, a_lon, _), (b_lat, b_lon, _) in zip(points, points[1:]):
+        cum.append(cum[-1] + math.hypot((b_lat - a_lat) * M_PER_DEG, (b_lon - a_lon) * M_PER_DEG))
+    marks = []
+    for name, at in (("Synthetic Landmark A", 3500.0), ("Synthetic Landmark B", 20500.0)):
+        i = min(range(len(points)), key=lambda k: abs(cum[k] - at))
+        marks.append({"name": name, "lat": points[i][0] + 30.0 / M_PER_DEG, "lon": points[i][1],
+                      "source": "invented for the tests"})
+    return (json.dumps({"landmarks": marks}, indent=2) + "\n").encode("utf-8")
+
+
+def _trip_manifest(entries=None) -> dict:
+    trips = [{"trip_id": t, "source_file": GPX_NAME[t], "trip_role": "pace"} for t in PACE_IDS]
+    trips += [{"trip_id": t, "source_file": GPX_NAME[t], "trip_role": "holdout"} for t in HOLDOUT_IDS]
+    trips += [{"trip_id": EXCLUDED_ID, "source_file": GPX_NAME[EXCLUDED_ID], "trip_role": "excluded"},
+              {"trip_id": OTHER_ID, "source_file": GPX_NAME[OTHER_ID], "trip_role": "candidate"}]
+    return {"trips": trips if entries is None else entries}
+
+
+def _make_repo(root: Path) -> None:
+    """A synthetic repository: only the FM-6 scope (all names inside FG-8) and a plan file."""
+    files = {
+        "src/moto_copilot/ingest/__init__.py": b"x = 1\n",
+        "src/moto_copilot/pace/__init__.py": b"z = 4\n",
+        "src/moto_copilot/contracts/__init__.py": b"a = 5\n",
+        "src/moto_copilot/contracts/schemas.py": b"b = 6\n",
+        "src/moto_copilot/contracts/validate.py": b"c = 7\n",
+        "src/moto_copilot/contracts/freeze_manifest.py": b"d = 8\n",
+        "experiments/e1_lite/holdout_eval.py": b"e = 9\n",
+        fm.PLAN_PATH: PLAN_TEXT.encode("utf-8"),
+    }
+    for relative, data in files.items():
+        path = root.joinpath(*relative.split("/"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+
+def _freeze(base: Path, out: str, manifest_id: str, landmarks: Path | None, *, rows_path: Path) -> Path:
+    """E1-3 writes the two tables into base/out and the manifest into base/manifests."""
+    (base / out).mkdir()
+    manifest_path = base / "manifests" / f"{manifest_id}.json"
+    freeze_mod.freeze(derived_path=rows_path, trip_manifest_path=base / "trips.json", out_dir=base / out,
+                      research_number=1, plan_path=base.joinpath("repo", *fm.PLAN_PATH.split("/")),
+                      plan_id=PLAN_ID, manifest_id=manifest_id, manifest_path=manifest_path,
+                      landmarks_path=landmarks, landmarks_basis=None if landmarks is None else "public12",
+                      data_origin="synthetic", repo_root=base / "repo", now=NOW)
+    return manifest_path
+
+
+@pytest.fixture(scope="module")
+def base(tmp_path_factory) -> Path:
+    """Built once: synthetic GPX, trip manifest, repository, landmark file and two E1-3 freezes (with
+    and without a landmark file). Each test works on its own copy."""
+    root = tmp_path_factory.mktemp("holdout_base")
+    gpx = root / "gpx"
+    gpx.mkdir()
+    rows: list[dict] = []
+    for n, trip_id in enumerate(PACE_IDS, start=1):
+        (gpx / GPX_NAME[trip_id]).write_text(_gpx_text(_track(n)), encoding="utf-8")
+        points, without_time = read_gpx(gpx / GPX_NAME[trip_id])
+        assert without_time == 0
+        trip_rows, _ = build_rows(points, trip_id=trip_id, trip_role="pace", route_id=None)
+        assert trip_rows
+        rows += trip_rows
+    for trip_id in HOLDOUT_IDS:
+        (gpx / GPX_NAME[trip_id]).write_text(_gpx_text(_holdout_track(trip_id)), encoding="utf-8")
+    for n, trip_id in ((8, EXCLUDED_ID), (9, OTHER_ID)):
+        (gpx / GPX_NAME[trip_id]).write_text(_gpx_text(_track(n)), encoding="utf-8")
+    (root / "trips.json").write_text(json.dumps(_trip_manifest()) + "\n", encoding="utf-8")
+    rows_path = root / "rebuild" / "derived_segments_private.json"
+    rows_path.parent.mkdir()
+    rows_path.write_text(json.dumps({"derived_segments": rows}) + "\n", encoding="utf-8")
+    _make_repo(root / "repo")
+    (root / "landmarks").mkdir()
+    (root / "landmarks" / "landmarks.json").write_bytes(_landmarks_bytes())
+    (root / "manifests").mkdir()
+    _freeze(root, "frozen", MANIFEST_ID, root / "landmarks" / "landmarks.json", rows_path=rows_path)
+    _freeze(root, "frozen_nolm", "FM-20261119-02", None, rows_path=rows_path)
+    return root
+
+
+class Workspace:
+    """A copy of the base under tmp_path, and an empty archive folder."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self.gpx = root / "gpx"
+        self.trips = root / "trips.json"
+        self.repo = root / "repo"
+        self.frozen = root / "frozen"
+        self.frozen_nolm = root / "frozen_nolm"
+        self.manifest = root / "manifests" / f"{MANIFEST_ID}.json"
+        self.manifest_nolm = root / "manifests" / "FM-20261119-02.json"
+        self.landmarks = root / "landmarks" / "landmarks.json"
+        self.archive_dir = root / "archive"
+        self.archive_dir.mkdir()
+        self.archive = self.archive_dir / he.ARCHIVE_FILE
+
+    def kwargs(self, **overrides) -> dict:
+        args = dict(manifest_path=self.manifest, frozen_dir=self.frozen, gpx_dir=self.gpx,
+                    trip_manifest_path=self.trips, landmarks_path=self.landmarks, archive_dir=self.archive_dir,
+                    repo_root=self.repo, now=EVAL_NOW)
+        args.update(overrides)
+        return args
+
+    def run(self, **overrides) -> "he.HoldoutResult":
+        return REAL_EVALUATE(**self.kwargs(**overrides))
+
+    def argv(self) -> list[str]:
+        return ["--manifest", str(self.manifest), "--frozen-dir", str(self.frozen), "--gpx-dir", str(self.gpx),
+                "--trip-manifest", str(self.trips), "--landmarks", str(self.landmarks),
+                "--archive-dir", str(self.archive_dir)]
+
+    def write_trips(self, obj) -> None:
+        self.trips.write_text(json.dumps(obj) + "\n", encoding="utf-8")
+
+    def trip_entries(self) -> list[dict]:
+        return json.loads(self.trips.read_text(encoding="utf-8"))["trips"]
+
+    def manifest_obj(self) -> dict:
+        return json.loads(self.manifest.read_text(encoding="utf-8"))
+
+    def snapshot(self) -> dict[str, bytes]:
+        return {p.relative_to(self.root).as_posix(): p.read_bytes() for p in sorted(self.root.rglob("*"))
+                if p.is_file()}
+
+
+@pytest.fixture
+def ws(base, tmp_path, monkeypatch) -> Workspace:
+    """The copy; the command line (`main`) resolves the plan and the FM-6 code in the synthetic
+    repository of the copy and records EVAL_NOW (the API default would be this repository)."""
+    root = tmp_path / "ws"
+    shutil.copytree(base, root)
+    workspace = Workspace(root)
+    real = REAL_EVALUATE
+    monkeypatch.setattr(he, "evaluate", lambda **kw: real(**{"repo_root": workspace.repo, "now": EVAL_NOW, **kw}))
+    return workspace
+
+
+def _gpx_opened(opened: list[str], ws: Workspace) -> list[str]:
+    gpx = os.path.normcase(str(ws.gpx.resolve()))
+    return [Path(p).name for p in opened if os.path.dirname(p) == gpx]
+
+
+def _no_private_text(text: str, ws: Workspace) -> None:
+    """No trip id, file name, path, coordinate, date or time in a message or an output."""
+    assert re.search(r"T[0-9]{3}", text) is None
+    assert ".gpx" not in text.lower() and "landmarks.json" not in text and "trips.json" not in text
+    assert str(ws.root) not in text and str(ws.root.parent) not in text
+    assert re.search(r"[0-9]+\.[0-9]+", text) is None          # no decimal number (no coordinate)
+    assert re.search(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text) is None and re.search(r"[0-9]{1,2}:[0-9]{2}", text) is None
+
+
+def refused(ws: Workspace, opened, gpx_reads, reason: str, *, archive_before: bytes | None = None,
+            **overrides) -> "he.HoldoutRefused":
+    """AC(2): refused before any GPX file is opened, and no archive is written."""
+    opened.clear()
+    with pytest.raises(he.HoldoutRefused) as info:
+        ws.run(**overrides)
+    error = info.value
+    assert error.reason == reason, str(error)
+    assert error.opened is False
+    assert _gpx_opened(opened, ws) == []
+    assert gpx_reads == []
+    if archive_before is None:
+        assert not ws.archive.exists()
+    else:
+        assert ws.archive.read_bytes() == archive_before
+    _no_private_text(str(error), ws)
+    return error
+
+
+# --- AC (1): a synthetic run ----------------------------------------------------------------
+def test_ac1_a_synthetic_run_writes_the_archive_with_every_is5_field(ws, opened, gpx_reads):
+    result = ws.run()
+    archive_bytes = ws.archive.read_bytes()
+    archive = fm.parse_strict_json(archive_bytes)
+    manifest = ws.manifest_obj()
+    assert set(archive) == {"format", "title", "manifest_id", "manifest_sha256", "ingest_version", "holdout",
+                            "created_at", "data_origin", "derived_segments", "trips"}
+    assert archive["format"] == "e1-holdout-archive/1"
+    assert archive["manifest_id"] == manifest["manifest_id"] == MANIFEST_ID
+    assert archive["manifest_sha256"] == fm.rule_t_file_sha256(ws.manifest)
+    assert archive["ingest_version"] == IngestParams().ingest_version == manifest["derived_segments"]["ingest_version"]
+    assert archive["holdout"] == {"count": 3, "list_sha256": fm.holdout_list_sha256(HOLDOUT_IDS)}
+    assert archive["holdout"]["list_sha256"] == manifest["holdout"]["list_sha256"]
+    assert archive["created_at"] == "2026-11-19T10:00:00+08:00"
+    assert archive["data_origin"] == "synthetic"
+    assert archive["title"] == "SYNTHETIC \N{EM DASH} not an E1 Lite result"
+    assert result.archive == archive
+    assert (result.holdout_trips, result.reference_trips) == (3, 9)
+
+
+def test_ac1_the_holdout_rows_pass_contract_1_private_public_and_pair(ws):
+    ws.run()
+    rows = fm.parse_strict_json(ws.archive.read_bytes())["derived_segments"]
+    assert rows and {r["trip_id"] for r in rows} == set(HOLDOUT_IDS)
+    assert {r["trip_role"] for r in rows} == {"holdout"}
+    public = to_public(rows)
+    assert validate_derived_segments(rows, "private") == []
+    assert validate_derived_segments(public, "public") == []
+    assert validate_public_private_pair(public, rows) == []
+    # the rows are the frozen IngestParams() rows of the synthetic GPX
+    for trip_id in HOLDOUT_IDS:
+        points, _ = read_gpx(ws.gpx / GPX_NAME[trip_id])
+        expected, _ = build_rows(points, trip_id=trip_id, trip_role="holdout", route_id=None)
+        assert [r for r in rows if r["trip_id"] == trip_id] == expected
+
+
+def test_ac1_familiarity_and_segments_are_e1_5_results_against_the_pace_trips(ws):
+    ws.run()
+    archive = fm.parse_strict_json(ws.archive.read_bytes())
+    trips = {t["trip_id"]: t for t in archive["trips"]}
+    assert [t["trip_id"] for t in archive["trips"]] == sorted(HOLDOUT_IDS)
+    params = IngestParams()
+    references = [he.geometry.trimmed_track(read_gpx(ws.gpx / GPX_NAME[t])[0], params) for t in PACE_IDS]
+    for trip_id in HOLDOUT_IDS:
+        track = he.geometry.trimmed_track(read_gpx(ws.gpx / GPX_NAME[trip_id])[0], params)
+        assert trips[trip_id]["overlap"] == he.geometry.overlap(track, references)
+        assert trips[trip_id]["overlap"]["familiarity"] in ("familiar", "unfamiliar")  # R-22-7, CL-E1-16
+    assert trips["T201"]["overlap"]["familiarity"] == "familiar"
+    assert trips["T202"]["overlap"]["familiarity"] == "unfamiliar"
+    # RE-2, RE-3: T201 passes both invented landmarks, more than 15 km apart; the others pass none
+    assert trips["T202"]["segments"] == [] and trips["T203"]["segments"] == []
+    (segment,) = trips["T201"]["segments"]
+    assert (segment["from"], segment["to"]) == ("Synthetic Landmark A", "Synthetic Landmark B")
+    assert segment["along_m"] >= 15000.0
+    track = he.geometry.trimmed_track(read_gpx(ws.gpx / GPX_NAME["T201"])[0], params)
+    sub = track.points[segment["start_index"]:segment["end_index"] + 1]
+    assert [(p["lat"], p["lon"]) for p in segment["points"]] == [(p.lat, p.lon) for p in sub]
+    assert all(p["time"].endswith("+08:00") for p in segment["points"])
+    expected = he.geometry.segment_rows(track, {k: segment[k] for k in ("from", "to", "start_index", "end_index")},
+                                        trip_id="T201", trip_role="holdout", route_id=None)
+    assert {k: segment[k] for k in expected} == expected   # RE-6 rows and actual times
+    assert validate_derived_segments(segment["rows"], "public") == []
+    assert {r["trip_role"] for r in segment["rows"]} == {"holdout"}
+
+
+def test_ac1_without_a_landmark_file_there_are_no_segments(ws):
+    ws.run(manifest_path=ws.manifest_nolm, frozen_dir=ws.frozen_nolm, landmarks_path=None)
+    archive = fm.parse_strict_json(ws.archive.read_bytes())
+    assert all(t["segments"] == [] for t in archive["trips"])
+    assert archive["manifest_id"] == "FM-20261119-02"
+
+
+def test_ac1_route_id_of_the_trip_manifest_is_carried_into_the_rows(ws):
+    entries = ws.trip_entries()
+    for e in entries:
+        if e["trip_id"] == "T201":
+            e["route_id"] = "R07"
+    ws.write_trips({"trips": entries})
+    ws.run()
+    rows = fm.parse_strict_json(ws.archive.read_bytes())["derived_segments"]
+    assert {r["route_id"] for r in rows if r["trip_id"] == "T201"} == {"R07"}
+    assert {r["route_id"] for r in rows if r["trip_id"] != "T201"} == {None}
+
+
+# --- R-22-1, R-22-3: the hash rules ------------------------------------------------------------
+def test_r22_1_archive_is_lf_only_and_the_printed_hash_is_rule_b(ws, capsys):
+    capsys.readouterr()
+    assert he.main(ws.argv()) == 0
+    out = capsys.readouterr().out
+    data = ws.archive.read_bytes()
+    assert b"\r" not in data
+    assert f"archive sha256: {fm.rule_b_sha256(data)}" in out.splitlines()
+    assert fm.parse_strict_json(data)["manifest_sha256"] == fm.rule_t_file_sha256(ws.manifest)
+
+
+def test_r22_3_a_crlf_manifest_still_passes_and_records_the_same_hash(ws, base, tmp_path):
+    ws.run()
+    lf_hash = fm.parse_strict_json(ws.archive.read_bytes())["manifest_sha256"]
+    other = tmp_path / "ws_crlf"
+    shutil.copytree(base, other)
+    crlf = Workspace(other)
+    data = crlf.manifest.read_bytes()
+    assert b"\r\n" not in data
+    crlf.manifest.write_bytes(data.replace(b"\n", b"\r\n"))
+    crlf.run()
+    assert fm.parse_strict_json(crlf.archive.read_bytes())["manifest_sha256"] == lf_hash == fm.rule_t_sha256(data)
+
+
+# --- AC (2): every refusal before any GPX file is opened ----------------------------------
+def _rewrite_manifest(ws: Workspace, change) -> None:
+    obj = ws.manifest_obj()
+    change(obj)
+    ws.manifest.write_text(json.dumps(obj, indent=2) + "\n", encoding="utf-8")
+
+
+def _append(path: Path, data: bytes) -> None:
+    path.write_bytes(path.read_bytes() + data)
+
+
+def _flip_newlines(path: Path) -> None:
+    """LF to CR LF, or CR LF to LF (create_pace_table writes the platform's newline)."""
+    data = path.read_bytes()
+    path.write_bytes(data.replace(b"\r\n", b"\n") if b"\r\n" in data else data.replace(b"\n", b"\r\n"))
+
+
+FREEZE_TAMPERING = {
+    "manifest_extra_key": lambda ws: _rewrite_manifest(ws, lambda m: m.update(extra=1)),
+    "manifest_missing_key": lambda ws: _rewrite_manifest(ws, lambda m: m.pop("holdout")),
+    "manifest_not_json": lambda ws: ws.manifest.write_bytes(b"{not json"),
+    "manifest_missing": lambda ws: ws.manifest.unlink(),
+    "research_table_byte": lambda ws: _append(ws.frozen / "research-01.json", b" "),
+    "research_table_newlines": lambda ws: _flip_newlines(ws.frozen / "research-01.json"),
+    "derived_table_newlines": lambda ws: _flip_newlines(ws.frozen / "derived-public-01.json"),
+    "research_table_missing": lambda ws: (ws.frozen / "research-01.json").unlink(),
+    "derived_table_byte": lambda ws: _append(ws.frozen / "derived-public-01.json", b" "),
+    "derived_table_missing": lambda ws: (ws.frozen / "derived-public-01.json").unlink(),
+    "plan_byte": lambda ws: _append(ws.repo.joinpath(*fm.PLAN_PATH.split("/")), b"x"),
+    "code_byte": lambda ws: _append(ws.repo / "experiments" / "e1_lite" / "holdout_eval.py", b"#"),
+    "code_extra_file": lambda ws: (ws.repo / "experiments" / "e1_lite" / "extra.py").write_bytes(b"f = 1\n"),
+    "manifest_pace_version_user": lambda ws: _rewrite_manifest(
+        ws, lambda m: m["research_pace"].update(pace_version="user-01")),
+}
+
+
+@pytest.mark.parametrize("case", sorted(FREEZE_TAMPERING))
+def test_ac2_a_manifest_or_freeze_check_that_fails_refuses_before_any_gpx(ws, opened, gpx_reads, case):
+    FREEZE_TAMPERING[case](ws)
+    refused(ws, opened, gpx_reads, "freeze_verification")
+
+
+def test_ac2_r22_5_a_manifest_with_1e999_is_refused_before_any_gpx(ws, opened, gpx_reads):
+    text = ws.manifest.read_text(encoding="utf-8")
+    changed, n = re.subn(r'("margin_coeff": )[0-9.]+', r"\g<1>1e999", text)
+    assert n == 1
+    ws.manifest.write_text(changed, encoding="utf-8")
+    refused(ws, opened, gpx_reads, "freeze_verification")
+
+
+def test_ac2_ingest_version_differs_from_the_manifest(ws, opened, gpx_reads, monkeypatch):
+    monkeypatch.setattr(he, "IngestParams", lambda: dataclasses.replace(IngestParams(), ingest_version="ingest-b1-2"))
+    refused(ws, opened, gpx_reads, "ingest_version")
+
+
+def _with_trip(ws: Workspace, which: str, **changes) -> None:
+    entries = ws.trip_entries()
+    for e in entries:
+        if e["trip_id"] == which:
+            e.update(changes)
+    ws.write_trips({"trips": entries})
+
+
+TRIP_MANIFEST_CASES = {
+    "holdout_count": ("holdout_list", lambda ws: ws.write_trips({"trips": ws.trip_entries() + [
+        {"trip_id": "T204", "source_file": "synthetic-t204.gpx", "trip_role": "holdout"}]})),
+    "holdout_count_fewer": ("holdout_list", lambda ws: ws.write_trips(
+        {"trips": [e for e in ws.trip_entries() if e["trip_id"] != "T203"]})),
+    "holdout_hash": ("holdout_list", lambda ws: _with_trip(ws, "T203", trip_id="T204")),
+    "holdout_in_pace_table": ("holdout_in_pace_table", lambda ws: _with_trip(ws, "T101", trip_role="holdout")),
+    "pace_trip_excluded": ("pace_trip_not_pace", lambda ws: _with_trip(ws, "T101", trip_role="excluded")),
+    "pace_trip_missing": ("pace_trip_not_pace", lambda ws: ws.write_trips(
+        {"trips": [e for e in ws.trip_entries() if e["trip_id"] != "T101"]})),
+    "duplicate_trip": ("trip_manifest", lambda ws: ws.write_trips({"trips": ws.trip_entries() + [
+        {"trip_id": "T101", "source_file": "synthetic-t101.gpx", "trip_role": "pace"}]})),
+    "entry_without_source": ("trip_manifest", lambda ws: _with_trip(ws, "T301", source_file="")),
+    "route_id_not_text": ("trip_manifest", lambda ws: _with_trip(ws, "T201", route_id=7)),
+    "route_id_not_contract_1": ("trip_manifest", lambda ws: _with_trip(ws, "T201", route_id="route-7")),
+    "not_a_list": ("trip_manifest", lambda ws: ws.write_trips({"trips": {}})),
+    "trip_manifest_1e999": ("input_unreadable", lambda ws: ws.trips.write_text(
+        ws.trips.read_text(encoding="utf-8")[:-2] + ', "x": 1e999}\n', encoding="utf-8")),
+    "trip_manifest_duplicate_key": ("input_unreadable", lambda ws: ws.trips.write_text(
+        ws.trips.read_text(encoding="utf-8")[:-2] + ', "trips": []}\n', encoding="utf-8")),
+    "trip_manifest_missing": ("input_missing", lambda ws: ws.trips.unlink()),
+}
+
+
+@pytest.mark.parametrize("case", sorted(TRIP_MANIFEST_CASES))
+def test_ac2_trip_manifest_checks_refuse_before_any_gpx(ws, opened, gpx_reads, case):
+    reason, change = TRIP_MANIFEST_CASES[case]
+    change(ws)
+    refused(ws, opened, gpx_reads, reason)
+
+
+def test_ac2_the_manifests_holdout_count_differs_from_the_entries(ws, opened, gpx_reads):
+    """The list hash still matches; only the manifest's count is off."""
+    _rewrite_manifest(ws, lambda m: m["holdout"].update(count=2))
+    refused(ws, opened, gpx_reads, "holdout_list")
+
+
+def test_ac4_an_archive_that_appears_during_the_run_is_not_overwritten(ws, monkeypatch):
+    """The archive is created with create-only semantics, not only checked beforehand."""
+    real = he.geometry.overlap
+
+    def overlap_then_race(track, references):
+        if not ws.archive.exists():
+            ws.archive.write_bytes(b"written by someone else")
+        return real(track, references)
+
+    monkeypatch.setattr(he.geometry, "overlap", overlap_then_race)
+    with pytest.raises(he.HoldoutRefused) as info:
+        ws.run()
+    assert info.value.reason == "write_failed" and info.value.opened is True
+    assert ws.archive.read_bytes() == b"written by someone else"
+
+
+def test_cl_e1_16_a_null_familiarity_writes_no_archive(ws, monkeypatch):
+    """Defensive: with references the overlap is never null; if it were, nothing is written."""
+    monkeypatch.setattr(he.geometry, "overlap", lambda track, references: {
+        "n_samples": 1, "n_near": None, "overlap_pct": None, "familiarity": None})
+    with pytest.raises(he.HoldoutRefused) as info:
+        ws.run()
+    assert info.value.reason == "evaluation_failed" and info.value.opened is True
+    assert not ws.archive.exists()
+
+
+def test_ac2_the_archive_exists_already(ws, opened, gpx_reads):
+    ws.archive.write_bytes(b"earlier")
+    refused(ws, opened, gpx_reads, "archive_exists", archive_before=b"earlier")
+
+
+@pytest.mark.parametrize("where", ["missing", "frozen", "frozen_child", "manifests", "experiments_freeze"])
+def test_ac2_the_archive_folder_must_exist_and_not_be_a_frozen_folder(ws, opened, gpx_reads, where):
+    places = {"missing": ws.root / "nowhere", "frozen": ws.frozen, "frozen_child": ws.frozen / "sub",
+              "manifests": ws.manifest.parent, "experiments_freeze": ws.repo / "experiments" / "freeze"}
+    target = places[where]
+    if where in ("frozen_child", "experiments_freeze"):
+        target.mkdir(parents=True)
+    before = ws.snapshot()
+    opened.clear()
+    with pytest.raises(he.HoldoutRefused) as info:
+        ws.run(archive_dir=target)
+    assert info.value.reason == "archive_directory" and info.value.opened is False
+    assert _gpx_opened(opened, ws) == [] and gpx_reads == []
+    assert ws.snapshot() == before
+
+
+def test_ac2_the_real_experiments_freeze_folder_is_refused_without_touching_it(ws, opened, gpx_reads):
+    target = REPO_ROOT / "experiments" / "freeze"
+    existed = target.exists()
+    with pytest.raises(he.HoldoutRefused) as info:
+        ws.run(archive_dir=target)
+    assert info.value.reason in ("archive_directory",) and info.value.opened is False
+    assert target.exists() == existed and gpx_reads == []
+
+
+# R-22-2, R-22-3, R-22-5: the landmark file
+def test_ac2_r22_3_a_landmark_file_byte_change_refuses(ws, opened, gpx_reads):
+    _append(ws.landmarks, b" ")
+    refused(ws, opened, gpx_reads, "landmarks")
+
+
+def test_ac2_r22_3_a_landmark_file_given_when_the_manifest_has_none(ws, opened, gpx_reads):
+    refused(ws, opened, gpx_reads, "landmarks", manifest_path=ws.manifest_nolm, frozen_dir=ws.frozen_nolm)
+
+
+def test_ac2_r22_2_no_landmark_file_given_when_the_manifest_records_one(ws, opened, gpx_reads):
+    refused(ws, opened, gpx_reads, "landmarks", landmarks_path=None)
+
+
+def test_ac2_r22_2_the_landmark_bytes_used_are_the_verified_bytes(ws, opened, gpx_reads, monkeypatch):
+    """The file changes right after verify_landmarks_file passed: the parsed bytes are hashed again."""
+    real = fm.verify_landmarks_file
+
+    def verify_then_change(manifest, path):
+        real(manifest, path)
+        if path is not None:
+            _append(Path(path), b" ")
+
+    monkeypatch.setattr(fm, "verify_landmarks_file", verify_then_change)
+    refused(ws, opened, gpx_reads, "landmarks")
+
+
+def test_ac2_r22_2_a_missing_landmark_file(ws, opened, gpx_reads):
+    ws.landmarks.unlink()
+    refused(ws, opened, gpx_reads, "landmarks")
+
+
+LANDMARK_CONTENT = {
+    "overflowing_number": ("input_unreadable",
+                           b'{"landmarks": [{"name": "A", "lat": 1e999, "lon": 0.0, "source": "x"}]}\n'),
+    "duplicate_key": ("input_unreadable",
+                      b'{"landmarks": [], "landmarks": []}\n'),
+    "not_an_object": ("landmarks", b"[]\n"),
+    "extra_top_key": ("landmarks", b'{"landmarks": [], "other": 1}\n'),
+    "missing_source": ("landmarks", b'{"landmarks": [{"name": "A", "lat": 0.0, "lon": 0.0}]}\n'),
+    "empty_name": ("landmarks", b'{"landmarks": [{"name": "", "lat": 0.0, "lon": 0.0, "source": "x"}]}\n'),
+    "same_name": ("landmarks", b'{"landmarks": [{"name": "A", "lat": 0.0, "lon": 0.0, "source": "x"},'
+                               b' {"name": "A", "lat": 0.1, "lon": 0.0, "source": "x"}]}\n'),
+    "latitude_out_of_range": ("landmarks", b'{"landmarks": [{"name": "A", "lat": 91, "lon": 0.0, "source": "x"}]}\n'),
+    "latitude_is_bool": ("landmarks", b'{"landmarks": [{"name": "A", "lat": true, "lon": 0.0, "source": "x"}]}\n'),
+}
+
+
+@pytest.mark.parametrize("case", sorted(LANDMARK_CONTENT))
+def test_ac2_r22_5_landmark_content_is_checked_before_any_gpx(ws, opened, gpx_reads, case):
+    """The landmark file's hash matches (E1-3 froze these very bytes), but its content is refused."""
+    reason, content = LANDMARK_CONTENT[case]
+    folder = ws.root / f"lm_{case}"
+    folder.mkdir()
+    (folder / "landmarks.json").write_bytes(content)
+    manifest = _freeze(ws.root, "frozen_lm", "FM-20261119-03", folder / "landmarks.json",
+                       rows_path=ws.root / "rebuild" / "derived_segments_private.json")
+    refused(ws, opened, gpx_reads, reason, manifest_path=manifest, frozen_dir=ws.root / "frozen_lm",
+            landmarks_path=folder / "landmarks.json")
+
+
+def test_r22_7_an_empty_research_trip_ids_is_refused_before_any_gpx(ws, opened, gpx_reads, monkeypatch):
+    """CL-E1-16 item 3. A research pace table with no trip does not pass E1-2 (contract 3 and the
+    derived rows' trip set), so the verified header is replaced here by one whose trip_ids is empty."""
+    real = fm.verify_freeze
+
+    def empty_trips(manifest, frozen_dir, repo_root):
+        verified = real(manifest, frozen_dir, repo_root)
+        return dataclasses.replace(verified, pace_header=dict(verified.pace_header, trip_ids=[]))
+
+    monkeypatch.setattr(fm, "verify_freeze", empty_trips)
+    refused(ws, opened, gpx_reads, "no_reference_trips")
+
+
+# IS-3 / CL-B1-11: the entries to open
+def test_ac2_a_holdout_entry_not_named_exactly_as_listed(ws, opened, gpx_reads):
+    _with_trip(ws, "T201", source_file=GPX_NAME["T201"].upper())
+    refused(ws, opened, gpx_reads, "gpx_entries")
+
+
+def test_ac2_a_holdout_entry_in_a_sub_folder(ws, opened, gpx_reads):
+    (ws.gpx / "sub").mkdir()
+    shutil.move(ws.gpx / GPX_NAME["T201"], ws.gpx / "sub" / GPX_NAME["T201"])
+    _with_trip(ws, "T201", source_file=f"sub/{GPX_NAME['T201']}")
+    refused(ws, opened, gpx_reads, "gpx_entries")
+
+
+def test_ac2_a_missing_holdout_file(ws, opened, gpx_reads):
+    (ws.gpx / GPX_NAME["T202"]).unlink()
+    refused(ws, opened, gpx_reads, "gpx_entries")
+
+
+@pytest.mark.parametrize("trip_id", ["T201", "T105"])
+def test_ac2_an_entry_with_a_second_hard_link_is_refused(ws, opened, gpx_reads, trip_id):
+    os.link(ws.gpx / GPX_NAME[trip_id], ws.root / "alias-elsewhere.gpx")
+    refused(ws, opened, gpx_reads, "gpx_entries")
+
+
+@pytest.mark.parametrize("trip_id", ["T202", "T103"])
+@pytest.mark.parametrize("kind", ["symlink", "reparse_point", "directory"])
+def test_ac2_an_entry_that_is_a_link_or_not_a_regular_file_is_refused(ws, opened, gpx_reads, monkeypatch,
+                                                                      trip_id, kind):
+    """Creating a symbolic link needs a privilege this machine may lack, so os.lstat's answer for the
+    entry is replaced; every other path gets the real answer."""
+    real_lstat = os.lstat
+    target = os.path.normcase(str((ws.gpx / GPX_NAME[trip_id]).resolve()))
+
+    def fake_lstat(path, *args, **kwargs):
+        if os.path.normcase(str(Path(path).resolve())) != target:
+            return real_lstat(path, *args, **kwargs)
+        if kind == "symlink":
+            return os.stat_result((stat.S_IFLNK | 0o777, 0, 0, 1, 0, 0, 0, 0, 0, 0))
+        if kind == "directory":
+            return os.stat_result((stat.S_IFDIR | 0o755, 0, 0, 1, 0, 0, 0, 0, 0, 0), {"st_file_attributes": 0})
+        return os.stat_result((stat.S_IFREG | 0o644, 0, 0, 1, 0, 0, 0, 0, 0, 0), {"st_file_attributes": 0x400})
+
+    monkeypatch.setattr(os, "lstat", fake_lstat)
+    refused(ws, opened, gpx_reads, "gpx_entries")
+
+
+@pytest.mark.parametrize("other", [EXCLUDED_ID, OTHER_ID, "pace_outside_the_table"])
+def test_ac2_an_entry_to_open_named_by_an_entry_not_opened_is_refused(ws, opened, gpx_reads, other):
+    """Another spelling of a holdout file (letter case, trailing space, NTFS stream suffix) named by the
+    excluded entry, an entry of another role, or a pace entry (T110) that is not in the research table."""
+    if other == "pace_outside_the_table":
+        ws.write_trips({"trips": ws.trip_entries() + [
+            {"trip_id": "T110", "source_file": GPX_NAME["T201"].upper() + " ", "trip_role": "pace"}]})
+    else:
+        _with_trip(ws, other, source_file=GPX_NAME["T201"] + "::$DATA")
+    refused(ws, opened, gpx_reads, "gpx_entries")
+
+
+def test_ac2_two_entries_to_open_naming_one_file(ws, opened, gpx_reads):
+    _with_trip(ws, "T203", source_file=GPX_NAME["T201"])
+    refused(ws, opened, gpx_reads, "gpx_entries")
+
+
+def test_ac2_a_short_name_of_an_entry_to_open_named_by_another_entry(ws, opened, gpx_reads, monkeypatch):
+    target = GPX_NAME["T201"]
+    monkeypatch.setattr(ingest_cli, "short_name", lambda path: "SYNTHE~1.GPX" if Path(path).name == target else None)
+    _with_trip(ws, EXCLUDED_ID, source_file="synthe~1.gpx")
+    refused(ws, opened, gpx_reads, "gpx_entries")
+
+
+def test_ac2_a_missing_gpx_folder(ws, opened, gpx_reads):
+    refused(ws, opened, gpx_reads, "gpx_entries", gpx_dir=ws.root / "no_gpx_here")
+
+
+# --- AC (3): entries that are not opened are never opened or stat-ed ---------------------------
+def test_ac3_excluded_and_other_entries_are_never_opened_or_stat_ed(ws, opened, gpx_reads, monkeypatch):
+    ws.write_trips({"trips": ws.trip_entries() + [
+        {"trip_id": "T110", "source_file": "synthetic-t110.gpx", "trip_role": "pace"}]})  # pace, not in the table
+    (ws.gpx / "synthetic-t110.gpx").write_text(_gpx_text(_track(4)), encoding="utf-8")
+    asked: list[str] = []
+    real_stat, real_lstat, real_short = os.stat, os.lstat, ingest_cli.short_name
+
+    def spy_stat(path, *args, **kwargs):
+        asked.append(Path(os.fsdecode(path)).name if not isinstance(path, int) else "")
+        return real_stat(path, *args, **kwargs)
+
+    def spy_lstat(path, *args, **kwargs):
+        asked.append(Path(os.fsdecode(path)).name)
+        return real_lstat(path, *args, **kwargs)
+
+    def spy_short(path):
+        asked.append(Path(path).name)
+        return real_short(path)
+
+    monkeypatch.setattr(os, "stat", spy_stat)
+    monkeypatch.setattr(os, "lstat", spy_lstat)
+    monkeypatch.setattr(ingest_cli, "short_name", spy_short)
+    opened.clear()
+    ws.run()
+    never = NOT_OPENED | {"synthetic-t110.gpx"}
+    assert never.isdisjoint(asked)
+    assert never.isdisjoint(_gpx_opened(opened, ws))
+    assert never.isdisjoint(gpx_reads)
+    expected = [GPX_NAME[t] for t in PACE_IDS] + [GPX_NAME[t] for t in HOLDOUT_IDS]
+    assert gpx_reads == expected                 # IS-3: the reference trips first, then the holdout trips
+    assert sorted(_gpx_opened(opened, ws)) == sorted(expected)  # each opened exactly once
+
+
+def test_ac3_only_the_research_tables_pace_trips_are_references(ws, gpx_reads, monkeypatch):
+    """A pace entry that is not in the research pace table is not opened and is not a reference."""
+    seen = []
+    real = he.geometry.overlap
+
+    def spy(track, references):
+        references = list(references)
+        seen.append(len(references))
+        return real(track, references)
+
+    monkeypatch.setattr(he.geometry, "overlap", spy)
+    ws.write_trips({"trips": ws.trip_entries() + [
+        {"trip_id": "T110", "source_file": "synthetic-t110.gpx", "trip_role": "pace"}]})
+    ws.run()
+    assert seen == [9, 9, 9]
+    assert "synthetic-t110.gpx" not in gpx_reads
+
+
+# --- AC (4): the second run --------------------------------------------------------------
+def test_ac4_a_second_run_is_refused_before_any_gpx_and_the_archive_is_unchanged(ws, opened, gpx_reads):
+    ws.run()
+    first = ws.archive.read_bytes()
+    gpx_reads.clear()
+    opened.clear()
+    with pytest.raises(he.HoldoutRefused) as info:
+        ws.run(now=EVAL_NOW + dt.timedelta(hours=1))
+    refused_error = info.value
+    assert refused_error.reason == "archive_exists" and refused_error.opened is False
+    assert _gpx_opened(opened, ws) == [] and gpx_reads == []
+    assert ws.archive.read_bytes() == first
+
+
+def test_ac4_the_command_line_refuses_the_second_run_too(ws, capsys):
+    assert he.main(ws.argv()) == 0
+    first = ws.archive.read_bytes()
+    capsys.readouterr()
+    assert he.main(ws.argv()) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "archive_exists" in captured.err
+    _no_private_text(captured.err, ws)
+    assert ws.archive.read_bytes() == first
+
+
+# --- AC (5): no pace table, frozen folders unchanged ----------------------------------------------
+FORBIDDEN = {"create_pace_table", "build_pace_table", "loo_folds", "margin_from_residuals"}
+
+
+def test_ac5_the_module_neither_imports_nor_calls_the_pace_table_builders():
+    tree = ast.parse(MODULE_PATH.read_text(encoding="utf-8"))
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            names |= {alias.name for alias in node.names} | {alias.asname for alias in node.names if alias.asname}
+            assert not (node.module or "").startswith("moto_copilot.pace")
+        elif isinstance(node, ast.Import):
+            names |= {alias.name.split(".")[-1] for alias in node.names}
+            assert not any(alias.name.startswith("moto_copilot.pace") for alias in node.names)
+        elif isinstance(node, ast.Name):
+            names.add(node.id)
+        elif isinstance(node, ast.Attribute):
+            names.add(node.attr)
+    assert FORBIDDEN.isdisjoint(names)
+    assert "metrics" not in names     # E1-4 is used only through E1-5
+    assert {"json.load", "json.loads"}.isdisjoint(
+        {f"{n.value.id}.{n.attr}" for n in ast.walk(tree) if isinstance(n, ast.Attribute)
+         and isinstance(n.value, ast.Name)})                       # R-22-5, R-22-6: no other JSON parser
+
+
+def test_ac5_a_run_calls_no_pace_table_builder(ws, monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("a pace table builder was called")
+
+    for name in FORBIDDEN:
+        monkeypatch.setattr(pace_table, name, forbidden)
+        if hasattr(he.geometry.metrics, name):
+            monkeypatch.setattr(he.geometry.metrics, name, forbidden)
+    ws.run()
+    assert ws.archive.exists()
+
+
+def test_ac5_the_frozen_folders_keep_their_content_and_bytes(ws):
+    before = ws.snapshot()
+    ws.run()
+    after = ws.snapshot()
+    assert set(after) - set(before) == {f"archive/{he.ARCHIVE_FILE}"}   # AC(6): only the archive is new
+    assert {k: v for k, v in after.items() if k in before} == before   # frozen folders, GPX, inputs unchanged
+
+
+# --- AC (6): standard output and where the archive goes --------------------------------------------
+def test_ac6_standard_output_has_counts_and_the_archive_hash_only(ws, capsys):
+    capsys.readouterr()
+    assert he.main(ws.argv()) == 0
+    captured = capsys.readouterr()
+    lines = captured.out.splitlines()
+    assert lines == ["holdout trips: 3", "reference pace trips: 9",
+                     f"archive sha256: {fm.rule_b_file_sha256(ws.archive)}"]
+    assert captured.err == ""
+    _no_private_text("\n".join(lines[:2]), ws)
+    assert re.fullmatch(r"archive sha256: [0-9a-f]{64}", lines[2])
+
+
+def test_ac6_the_command_line_with_its_defaults_on_a_freeze_of_this_repository(ws, capsys, monkeypatch):
+    """`main` unpatched: the plan path and the FM-6 code resolve in this repository (the API default).
+    E1-3 freezes the synthetic rows with this repository's plan and code into pytest's temporary
+    directory; the holdout evaluation then verifies the same plan and code."""
+    monkeypatch.setattr(he, "evaluate", REAL_EVALUATE)
+    (ws.root / "frozen_here").mkdir()
+    manifest = ws.root / "manifests" / "FM-20261119-04.json"
+    freeze_mod.freeze(derived_path=ws.root / "rebuild" / "derived_segments_private.json", trip_manifest_path=ws.trips,
+                      out_dir=ws.root / "frozen_here", research_number=1,
+                      plan_path=REPO_ROOT.joinpath(*fm.PLAN_PATH.split("/")), plan_id=PLAN_ID,
+                      manifest_id="FM-20261119-04", manifest_path=manifest, landmarks_path=None,
+                      landmarks_basis=None, data_origin="synthetic", repo_root=REPO_ROOT, now=NOW)
+    argv = ["--manifest", str(manifest), "--frozen-dir", str(ws.root / "frozen_here"), "--gpx-dir", str(ws.gpx),
+            "--trip-manifest", str(ws.trips), "--no-landmarks", "--archive-dir", str(ws.archive_dir)]
+    capsys.readouterr()
+    assert he.main(argv) == 0
+    captured = capsys.readouterr()
+    assert captured.out.splitlines() == ["holdout trips: 3", "reference pace trips: 9",
+                                         f"archive sha256: {fm.rule_b_file_sha256(ws.archive)}"]
+    archive = fm.parse_strict_json(ws.archive.read_bytes())
+    assert archive["manifest_id"] == "FM-20261119-04" and archive["data_origin"] == "synthetic"
+    assert re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+08:00", archive["created_at"])
+
+
+@pytest.mark.parametrize("case", ["holdout_hash", "pace_trip_excluded", "trip_manifest_1e999"])
+def test_ac6_a_refusal_on_the_command_line_shows_no_private_value(ws, capsys, case):
+    TRIP_MANIFEST_CASES[case][1](ws)
+    capsys.readouterr()
+    assert he.main(ws.argv()) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("refused: holdout evaluation refused (")
+    _no_private_text(captured.err, ws)
+
+
+@pytest.mark.parametrize("argv_change", [
+    lambda a: a + ["--trips", "T201"],                          # an unknown option and a trip id
+    lambda a: a + ["T201"],                                     # an extra value
+    lambda a: [x for x in a if x != "--landmarks" and not x.endswith("landmarks.json")],  # neither landmark option
+    lambda a: a + ["--no-landmarks"],                           # both landmark options
+    lambda a: a[2:],                                            # --manifest missing
+])
+def test_ac6_argument_errors_do_not_echo_values(ws, argv_change):
+    err, out = io.StringIO(), io.StringIO()
+    with redirect_stderr(err), redirect_stdout(out), pytest.raises(SystemExit) as info:
+        he.main(argv_change(ws.argv()))
+    assert info.value.code == 2
+    assert out.getvalue() == ""
+    assert err.getvalue().startswith("refused (invalid_arguments): ")
+    _no_private_text(err.getvalue(), ws)
+    assert not ws.archive.exists()
+
+
+def test_ac6_a_failure_after_opening_writes_no_archive_and_says_so(ws, capsys):
+    (ws.gpx / GPX_NAME["T203"]).write_bytes(b"<gpx><trk><trkseg><trkpt lat=")  # unreadable synthetic GPX
+    with pytest.raises(he.HoldoutRefused) as info:
+        ws.run()
+    assert info.value.reason == "evaluation_failed" and info.value.opened is True
+    _no_private_text(str(info.value), ws)
+    assert not ws.archive.exists()
+    capsys.readouterr()
+    assert he.main(ws.argv()) == 2
+    captured = capsys.readouterr()
+    assert captured.err.startswith("refused after opening GPX files: ")
+    _no_private_text(captured.err, ws)
+    assert not ws.archive.exists()
+
+
+def test_ac6_rows_that_break_contract_1_write_no_archive(ws, monkeypatch):
+    real = he.build_rows
+
+    def broken(points, **kwargs):
+        rows, report = real(points, **kwargs)
+        return [dict(r, length_m=-1.0) for r in rows], report
+
+    monkeypatch.setattr(he, "build_rows", broken)
+    with pytest.raises(he.HoldoutRefused) as info:
+        ws.run()
+    assert info.value.reason == "contract_violation" and info.value.opened is True
+    _no_private_text(str(info.value), ws)
+    assert not ws.archive.exists()
+
+
+# --- AC (7): data_origin ------------------------------------------------------------------------
+def test_ac7_data_origin_comes_from_the_manifest(ws):
+    """The archive's data_origin and title follow the verified manifest. Here a test-only copy of the
+    synthetic manifest is relabelled `real` inside pytest's temporary directory to show that the value
+    is carried, not fixed; that copy is never published and its content is synthetic."""
+    ws.run()
+    assert fm.parse_strict_json(ws.archive.read_bytes())["data_origin"] == ws.manifest_obj()["data_origin"]
+    ws.archive.unlink()
+    _rewrite_manifest(ws, lambda m: m.update(data_origin="real"))
+    ws.run()
+    archive = fm.parse_strict_json(ws.archive.read_bytes())
+    assert archive["data_origin"] == "real" and archive["title"] == "E1 Lite holdout archive"
+
+
+# --- R-22-4, R-22-6: the frozen files and the manifest only through E1-2 ---------------------------
+def test_r22_4_r22_6_the_frozen_files_are_read_once_through_e1_2(ws, opened, monkeypatch):
+    calls: list[str] = []
+    for name in ("read_manifest", "verify_freeze", "verify_landmarks_file"):
+        real = getattr(fm, name)
+
+        def spy(*args, _real=real, _name=name, **kwargs):
+            calls.append(_name)
+            return _real(*args, **kwargs)
+
+        monkeypatch.setattr(fm, name, spy)
+    opened.clear()
+    ws.run()
+    assert calls == ["read_manifest", "verify_freeze", "verify_landmarks_file"]
+    counts = {name: sum(1 for p in opened if Path(p).name == os.path.normcase(name))
+              for name in (ws.manifest.name, "research-01.json", "derived-public-01.json")}
+    assert counts == {ws.manifest.name: 1, "research-01.json": 1, "derived-public-01.json": 1}
+
+
+def test_r22_4_the_reference_trips_are_the_verified_headers_trip_ids(ws, gpx_reads, monkeypatch):
+    real = fm.verify_freeze
+
+    def fewer(manifest, frozen_dir, repo_root):
+        verified = real(manifest, frozen_dir, repo_root)
+        return dataclasses.replace(verified, pace_header=dict(verified.pace_header, trip_ids=PACE_IDS[:4]))
+
+    monkeypatch.setattr(fm, "verify_freeze", fewer)
+    ws.run()
+    assert gpx_reads[:4] == [GPX_NAME[t] for t in PACE_IDS[:4]]
+    assert len(gpx_reads) == 4 + len(HOLDOUT_IDS)
+
+
+def test_the_module_file_name_fits_fg_8():
+    assert re.fullmatch(r"[a-z_]+([0-9][a-z_]*)?", MODULE_PATH.stem)
