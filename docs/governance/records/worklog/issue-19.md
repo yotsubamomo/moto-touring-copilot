@@ -4,8 +4,8 @@
 | --- | --- |
 | Work item | GitHub Issue #19（SPEC-E1 E1-3），OC-1 第三個 Formal run `run-20261118-oc1-run3` |
 | Lane | Formal（Spec＋Tickets＋Orchestrator） |
-| 狀態 | **依 C-19-6 的裁決（`decision-20261119-issue19-c196.md`，CL-E1-14）完成修改，Executor 回報 `DONE`（第 11 節）**：R-19-17～R-19-19 已實作並有測試，pytest `3362 passed`；等待 R1。Ticket closure 由 Orchestrator 判定。以下為先前狀態：**依 DA 裁決（`decision-20261119-issue19-qda.md`，CL-E1-11～CL-E1-13）完成 rework，Executor 回報 `DONE`（第 10 節）**：R-19-12～R-19-16 已實作並有測試，pytest `3350 passed`；等待 R1。Ticket closure 由 Orchestrator 判定。以下為先前狀態：**Executor 回報 `NEEDS_DA`**：實作與測試完成，AC(1)～AC(7)、R-19-1～R-19-11 都有測試證據，pytest `3320 passed`（第 6 節）。有一項契約缺口需要 Design Authority 裁決：凍結清單 `manifest_id` 與 `analysis_plans.e1.plan_id` 的取值來源（Q-DA-19-1，第 7 節 C-19-1）。目前以「呼叫者明確提供、只經 E1-2 的結構檢查」的方式暫時實作；裁決若不同，修改集中在 `freeze()` 的兩個參數與一個檢查。Independent audit 尚未進行；Ticket closure 由 Orchestrator 判定 |
-| Subject | **CL-E1-14 的實作 commit `2d6aa2e2243d2f2993fa70850d7eba47f7a39cb8`（`2d6aa2e`），BASE `eb6ac04`**（第 11 節）。以下為先前內容：**rework 實作 commit `06ba00856a9d4398ca856dd24196add51876bf72`（`06ba008`），rework BASE `2cbd0a4`**（第 10 節）。以下為先前內容：branch `oc1-run3-e1-rte`；BASE `255c79f`；**實作 commit `16a685dc49e97872fb7398b370d04ae3d3d76598`（`16a685d`）**。本 worklog 在另外的 record-only commit |
+| 狀態 | **cycle 1 R1 BLOCKING（`audit/issue-19-c1-r1.md`，R1-19-01）→ Executor 的 targeted correction 完成，回報 `DONE`（第 12 節）**：pytest `3378 passed`；等待 R2。Ticket closure 由 Orchestrator 判定。以下為先前狀態：**依 C-19-6 的裁決（`decision-20261119-issue19-c196.md`，CL-E1-14）完成修改，Executor 回報 `DONE`（第 11 節）**：R-19-17～R-19-19 已實作並有測試，pytest `3362 passed`；等待 R1。Ticket closure 由 Orchestrator 判定。以下為先前狀態：**依 DA 裁決（`decision-20261119-issue19-qda.md`，CL-E1-11～CL-E1-13）完成 rework，Executor 回報 `DONE`（第 10 節）**：R-19-12～R-19-16 已實作並有測試，pytest `3350 passed`；等待 R1。Ticket closure 由 Orchestrator 判定。以下為先前狀態：**Executor 回報 `NEEDS_DA`**：實作與測試完成，AC(1)～AC(7)、R-19-1～R-19-11 都有測試證據，pytest `3320 passed`（第 6 節）。有一項契約缺口需要 Design Authority 裁決：凍結清單 `manifest_id` 與 `analysis_plans.e1.plan_id` 的取值來源（Q-DA-19-1，第 7 節 C-19-1）。目前以「呼叫者明確提供、只經 E1-2 的結構檢查」的方式暫時實作；裁決若不同，修改集中在 `freeze()` 的兩個參數與一個檢查。Independent audit 尚未進行；Ticket closure 由 Orchestrator 判定 |
+| Subject | **R1 修正的實作 commit `b8971e2c00fa71e8a89cb7fd84528274acad0ed9`（`b8971e2`），BASE `a1a2981`**（第 12 節）。以下為先前內容：**CL-E1-14 的實作 commit `2d6aa2e2243d2f2993fa70850d7eba47f7a39cb8`（`2d6aa2e`），BASE `eb6ac04`**（第 11 節）。以下為先前內容：**rework 實作 commit `06ba00856a9d4398ca856dd24196add51876bf72`（`06ba008`），rework BASE `2cbd0a4`**（第 10 節）。以下為先前內容：branch `oc1-run3-e1-rte`；BASE `255c79f`；**實作 commit `16a685dc49e97872fb7398b370d04ae3d3d76598`（`16a685d`）**。本 worklog 在另外的 record-only commit |
 | 日期 | 2026-11-19 |
 
 ## 1. Contract reference
@@ -550,3 +550,134 @@
 沒有新的 concern。真實資料的執行仍 **NOT VERIFIED／BLOCKED**（acceptor，RB-7；G-4、G-8～G-11）。
 
 剩餘工作：R1（Orchestrator 派工；pack 加入 `decision-20261119-issue19-qda.md` 與 `decision-20261119-issue19-c196.md`）。本 Ticket 沒有 Executor 的其他剩餘工作。
+
+## 12. Cycle 1 R1 的 targeted correction：R1-19-01（2026-11-19）
+
+本節是追加；第 1～11 節的既有文字保留，與本節衝突時以本節為準。
+
+### 12.1 輸入與 binding
+
+- Orchestrator 以同一 Executor 續派（R1 後，cycle 1），BASE `a1a2981`。輸入：Codex R1 record `docs/governance/records/audit/issue-19-c1-r1.md`（`Verdict: BLOCKING`），第 2 節全文讀過。只有一項 finding：**R1-19-01（High，H-2）**。
+- 只修改 `experiments/e1_lite/freeze.py`、`tests/test_e1_freeze.py` 與本 worklog；只修 R1-19-01。
+- Binding：同一 agent `a285159dc8ceae1f5`（`gov-executor`）。Executor 自行觀測（`b8971e2` 之後、寫本節之前）：(`claude-opus-5-5`, `high`) 227 則，集合只有一個元素。這是自我觀測，不是派工者的核對。沒有使用 bounded assignment，沒有派工任何 subagent。
+
+### 12.2 Finding 與先前陳述的更正
+
+R1-19-01：`main()` 的 `_parser().parse_args(argv)` 在安全錯誤處理的 `try` 之前；`--research-number`（`type=int`）、`--data-origin`、`--landmarks-basis`（`choices`）與未知引數的錯誤由 `argparse` 自行印出原始值（例如 `invalid int value: 'T987'`），程式名稱也由 `sys.argv[0]` 取得。
+
+**更正。** 第 4 節 D-19-11 與第 6 節 E-6 的「拒絕時……標準錯誤只寫 `FreezeRefused` 的原因與訊息」、「拒絕訊息只寫規則」只涵蓋 `freeze()` 的拒絕與其他例外，**沒有涵蓋命令列解析錯誤**；在 `b8971e2` 之前，解析錯誤會在標準錯誤回顯輸入的值。既有文字保留，自本節起以本節為準。AC(7)（標準輸出）原本就成立；失敗的是標準錯誤。
+
+### 12.3 修正（commit `b8971e2`）
+
+- `_parser()` 改用 `_SafeArgumentParser`（`argparse.ArgumentParser` 的子類別），覆寫 `error()`。`argparse` 對所有解析錯誤（型別轉換、`choices`、未知引數、多餘的位置引數、缺少值、互斥衝突、缺少必要引數）都先呼叫 `error()` 才印出任何內容；預設的 `error()` 會印 usage 與含值的訊息。新的 `error()` 不使用 `argparse` 的訊息原文，只印一行 `refused (invalid_arguments): <規則>` 到標準錯誤，以 status 2 結束（`SystemExit(2)`，與先前相同的 exit code；標準輸出為空）。
+- `<規則>` 由 `_safe_argument_error` 決定，只使用本 parser 自己定義的 option 名稱：
+  - `argument <option>: …` 而且 `<option>` 是本 parser 的 option → `argument <option>: missing, invalid or conflicting value (value not shown)`；
+  - `the following arguments are required: …`，全部是本 parser 的 option → 原樣列出這些 option 名稱；
+  - `one of the arguments … is required`，全部是本 parser 的 option → 原樣列出；
+  - 其他一律（包括未知引數、多餘引數，以及名稱不是本 parser option 的任何訊息）→ `unrecognized or extra arguments (not shown); see --help`。
+- `prog` 固定為 `freeze.py`，不由 `sys.argv[0]` 取得（`--help` 與 usage 也不含呼叫路徑）。
+- `allow_abbrev=False`：關閉 option 縮寫，使 `argparse` 的「ambiguous option」訊息（會引用輸入的文字）不會出現；縮寫的 option 改為未知引數處理。完整的 option 名稱照舊可用，既有的成功與拒絕測試都不需要修改。
+- `freeze()` 與其他行為沒有改變。
+
+| Artifact | SHA-256（工作目錄，LF） |
+| --- | --- |
+| `experiments/e1_lite/freeze.py` | `dc11104715f6586e9b3c78710bb6e8f68e4a8d75f9c838bddfb27be23e370a0b` |
+| `tests/test_e1_freeze.py`（141 個案例） | `e5eb7a4beda2c5cfc468735c670bc4b87407fb8218c578845460d7d8f2d8a362` |
+
+### 12.4 Regression 測試（E-2 的追加）
+
+測試用的值都是捏造的：`T987`（行程代號的形狀）與 `24.123,121.456`（座標對的形狀），不指向任何真實行程或位置。全部在 12.5 的 E-1 中 PASS。
+
+| 證據 | 測試 | 結果 |
+| --- | --- | --- |
+| 解析錯誤只報規則：每一個案例都證明 exit code 2、標準輸出為空、標準錯誤恰一行且以 `refused (invalid_arguments): ` 開頭、不含該值（`T987`、`24.123`、`.gpx`）、不含 `tmp_path` 或任何 `\`、不含 `[Tt][0-9]{3}`、`tmp_path` 下沒有任何檔案被建立或改變。`sys.argv[0]` 換成名稱為 `T987-24.123,121.456.py` 的路徑 | `test_r1_19_01_parse_errors_report_the_rule_only[...]`（13：`int_trip_shape`、`int_coordinate_shape`（型別轉換）；`choice_data_origin`、`choice_landmarks_basis`（`choices`）；`unknown_option_with_value`（`--T987=24.123,121.456`）、`unknown_option_then_value`（`--lat 24.123,121.456`）（未知引數）；`extra_positional_trip_shape`、`extra_positional_coordinate_shape`、`extra_positional_path`（多餘的位置引數，含 `.gpx` 路徑）；`abbreviated_option`；`option_without_value`；`conflicting_landmark_choice`；`nothing_given`） | PASS |
+| 訊息的確切內容只用本 parser 的 option 名稱 | `test_r1_19_01_the_message_names_only_this_parsers_options`（型別錯誤的整行文字；缺少必要引數時只列 option 名稱、不含輸入的 `x.json`；`--` 之後的多餘引數為通用訊息） | PASS |
+| 名稱不是本 parser option 的 argparse 訊息改用通用訊息 | `test_r1_19_01_an_argparse_message_with_unknown_names_falls_back_to_the_generic_rule` | PASS |
+| 程式名稱固定、縮寫關閉、`--help` 不含呼叫路徑 | `test_r1_19_01_the_program_name_is_fixed` | PASS |
+| 原有的成功與拒絕測試 | 第 6、10、11 節列出的全部測試（未修改），含 `test_ac1_min_segments_and_method_are_not_parameters`、`test_cli_requires_an_explicit_landmark_choice`（仍以 `SystemExit` 拒絕）、`test_ac7_*` | PASS |
+
+### 12.5 E-1 pytest（subject `b8971e2`）
+
+`.venv/Scripts/python.exe -m pytest -q`，exit 0，完整輸出（commit 之後執行）：
+
+```text
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 14%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+........................................................................ [ 21%]
+........................................................................ [ 23%]
+........................................................................ [ 25%]
+........................................................................ [ 27%]
+........................................................................ [ 29%]
+........................................................................ [ 31%]
+........................................................................ [ 34%]
+........................................................................ [ 36%]
+........................................................................ [ 38%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 49%]
+........................................................................ [ 51%]
+........................................................................ [ 53%]
+........................................................................ [ 55%]
+........................................................................ [ 57%]
+........................................................................ [ 59%]
+........................................................................ [ 61%]
+........................................................................ [ 63%]
+........................................................................ [ 66%]
+........................................................................ [ 68%]
+........................................................................ [ 70%]
+........................................................................ [ 72%]
+........................................................................ [ 74%]
+........................................................................ [ 76%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 87%]
+........................................................................ [ 89%]
+........................................................................ [ 91%]
+........................................................................ [ 93%]
+........................................................................ [ 95%]
+........................................................................ [ 98%]
+..................................................................       [100%]
+3378 passed in 91.38s (0:01:31)
+```
+
+`3362`（第 11 節）＋ `16`（本次新增的案例）＝ `3378`。`tests/test_e1_freeze.py` 單獨執行：`141 passed`。`grep -rnE "xfail|pytest\.mark\.skip" tests/`：0 筆。`git ls-files | grep -E '(^data/|\.gpx$|\.env$|\.fit$)'`：沒有輸出（exit 1）。`experiments/` 下沒有 `freeze/`。測試後 `git status --short` 為空。`freeze.py` 與測試以 `grep -i` 搜尋 `P90|percentile|coverage|Google|validated|accurate`：0 筆（E-7）。沒有修改任何既有測試（E-5）。
+
+### 12.6 突變檢查（E-6 的 self-verification）
+
+方式同第 6、10.7、11.6 節（session scratchpad 的 `mutate_freeze.py`；結束後 `freeze.py` 的 SHA-256 仍是 `dc111047…0a0b`）。第 11.6 節的 52 種照舊執行，另加 9 種，共 61 種：
+
+| 突變（新增） | 結果 |
+| --- | --- |
+| parser 改回一般的 `argparse.ArgumentParser` | 抓到 |
+| 程式名稱由 `sys.argv[0]` 取得 | 第一次**漏網**：測試把 `sys.argv[0]` 設為 `.../T987/freeze.py`，`argparse` 只取最後一段 `freeze.py`。測試改為最後一段本身含捏造值（`T987-24.123,121.456.py`）後抓到 |
+| 允許縮寫 | 抓到 |
+| `error()` 印出 argparse 的訊息原文 | 抓到 |
+| `argument …` 分支回傳訊息原文 | 抓到 |
+| `argument …` 分支不核對 option 名稱 | 抓到 |
+| 必要引數分支不核對 option 名稱 | 抓到 |
+| 互斥群組分支不核對 option 名稱 | 抓到 |
+| 通用分支回傳訊息原文 | 抓到 |
+
+61 種中 59 種抓到；另 2 種是第 10.7 節已說明的等價突變。
+
+### 12.7 H-2 self-verification 的追加
+
+- 命令列的所有輸出路徑現在都只含計數、SHA-256，或規則與本 parser 的 option 名稱：成功時的標準輸出（AC(7)）、`freeze()` 的拒絕（D-19-11）、其他例外（只有型別名稱）、解析錯誤（本節）。`--help` 只有固定的說明文字。
+- 真實資料的執行仍 **NOT VERIFIED／BLOCKED**（acceptor，RB-7；G-4、G-8～G-11）。R1 record 寫明沒有實際外洩的主張；本 correction 也沒有以真實資料執行。
+
+### 12.8 Concerns 與剩餘工作
+
+沒有新的 concern。C-19-4（acceptor）、C-19-5（G-DOC）不變。
+
+剩餘工作：R2（Orchestrator 派工；受審 subject 的實作 commit 是 `b8971e2`）。本 Ticket 沒有 Executor 的其他剩餘工作。
