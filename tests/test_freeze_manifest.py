@@ -671,7 +671,10 @@ def test_ac7_one_more_file_in_scope_fails(freeze, relative):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"w = 0\n")
     error = assert_raises_without_result(freeze.verify, "code_mismatch")
-    assert relative in str(error)
+    # R1-18-02: the message gives counts only; the unrecorded path is never echoed.
+    assert relative not in str(error) and relative.rsplit("/", 1)[-1] not in str(error)
+    assert "1 file(s) not recorded, 0 recorded file(s) missing" in str(error)
+    assert error.details == []
 
 
 @pytest.mark.parametrize("relative", ["src/moto_copilot/ingest/segments.py", "experiments/e1_lite/freeze.py",
@@ -946,3 +949,328 @@ def test_ac9_module_has_no_network_or_gpx_reading():
     source = MODULE_PATH.read_text(encoding="utf-8")
     for word in ("socket", "urllib", "http", "requests", "read_gpx"):
         assert re.search(rf"\b{word}\b", source) is None, word
+
+
+# --- Correction of cycle 1 R1 (audit/issue-18-c1-r1.md) --------------------------------------
+# Every value below is invented for the test: the trip ids, paths, dates and numbers name nothing.
+def counting(monkeypatch, name: str) -> list:
+    """Replace fm.<name> by a wrapper that records each call's first argument (or `what`)."""
+    calls, original = [], getattr(fm, name)
+
+    def wrapper(*args, **kwargs):
+        calls.append(args[1] if name == "_read_bytes" else args[0])
+        return original(*args, **kwargs)
+    monkeypatch.setattr(fm, name, wrapper)
+    return calls
+
+
+def read_whats(calls: list) -> list:
+    return [c for c in calls if isinstance(c, str)]
+
+
+# R1-18-01 (H-2): FM-4 content in any free field is refused and never serialized.
+R1_COUNTER_EXAMPLES = [  # the reviewer's four, verbatim
+    (("research_pace", "ingest_version"), r"C:\synthetic-private\ride.json", ["synthetic-private", "ride.json"]),
+    (("research_pace", "category_scheme"), "24.1,121.1", ["24.1", "121.1"]),
+    (("research_pace", "file"), "rideT101.json", ["T101"]),
+    (("analysis_plans", "e1", "path"), "Data/private/plan.md", ["private/plan", "Data/"]),
+]
+MORE_FM4_CASES = [
+    (("research_pace", "ingest_version"), "ingest-t101", ["t101"]),
+    (("research_pace", "ingest_version"), "ingest-T1012", ["T1012"]),
+    (("research_pace", "ingest_version"), "ingest-2026/11/15", ["2026/11/15"]),
+    (("research_pace", "ingest_version"), "ingest-2026.11.15", ["2026.11.15"]),
+    (("research_pace", "ingest_version"), "ingest-20261115", ["20261115"]),
+    (("research_pace", "ingest_version"), "ingest-9:30", ["9:30"]),
+    (("research_pace", "category_scheme"), "near-24N-121E-24\N{DEGREE SIGN}", ["24\N{DEGREE SIGN}"]),
+    (("research_pace", "category_scheme"), "curv-tercile-12.5-30", ["12.5"]),
+    (("derived_segments", "ingest_version"), "ingest/b1", ["ingest/b1"]),
+    (("derived_segments", "ingest_version"), "home:ride", ["home:ride"]),
+    (("derived_segments", "file"), "ride.FIT", ["ride.FIT"]),
+    (("derived_segments", "file"), "ride.gpx.json", ["ride.gpx"]),
+    (("analysis_plans", "e1", "path"), "DATA/plan.md", ["DATA/"]),
+    (("analysis_plans", "e1", "path"), "data./plan.md", ["data./"]),
+    (("analysis_plans", "e1", "path"), "data /plan.md", ["data /"]),
+    (("analysis_plans", "e1", "path"), "experiments/e1_lite/T101.md", ["T101"]),
+    (("analysis_plans", "e1", "path"), "experiments/e1_lite/plan.md.", ["plan.md."]),
+]
+
+
+def set_field(manifest: dict, where: tuple, value) -> None:
+    record = manifest
+    for step in where[:-1]:
+        record = record[step]
+    record[where[-1]] = value
+
+
+@pytest.mark.parametrize("where,value,secrets", R1_COUNTER_EXAMPLES + MORE_FM4_CASES)
+def test_r1_18_01_fm4_content_is_refused_in_check_and_write(freeze, tmp_path, where, value, secrets):
+    manifest = copy.deepcopy(freeze.manifest)
+    set_field(manifest, where, value)
+    violations = fm.manifest_violations(manifest)
+    assert any("(FM-4)" in v for v in violations)
+    text = " ".join(violations)
+    assert all(s not in text for s in secrets)  # no value is echoed
+    with pytest.raises(fm.FreezeManifestFormatError) as info:
+        fm.manifest_text(manifest)
+    assert all(s not in str(info.value) for s in secrets)
+    path = tmp_path / "FM-20261118-02.json"
+    with pytest.raises(fm.FreezeManifestFormatError):
+        fm.write_manifest_once(path, manifest)
+    assert not path.exists()
+    assert_raises_without_result(lambda: fm.verify_freeze(manifest, freeze.frozen, freeze.repo), "invalid_manifest")
+
+
+FREE_FIELDS = [("data_origin",), ("research_pace", "pace_version"), ("research_pace", "file"),
+               ("research_pace", "category_scheme"), ("research_pace", "margin_basis"), ("research_pace", "method"),
+               ("research_pace", "ingest_version"), ("derived_segments", "file"), ("derived_segments", "version"),
+               ("derived_segments", "ingest_version"), ("landmarks", "file"), ("landmarks", "list_basis"),
+               ("analysis_plans", "e1", "plan_id"), ("analysis_plans", "e1", "path"), ("code", "files")]
+
+
+@pytest.mark.parametrize("where", FREE_FIELDS)
+def test_r1_18_01_every_string_field_refuses_an_embedded_trip_id(freeze, where):
+    """Every string field of format 1 that is not a hash, id, timestamp or fixed value is covered."""
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["landmarks"] = {"file": "landmarks.json", "sha256": "c" * 64, "list_basis": "public12"}
+    if where == ("code", "files"):
+        manifest["code"]["files"]["src/moto_copilot/pace/rideT101.py"] = "d" * 64
+    elif where == ("analysis_plans", "e1", "path"):
+        set_field(manifest, where, "experiments/e1_lite/rideT101.md")
+    else:
+        set_field(manifest, where, "rideT101")
+    assert fm.manifest_violations(manifest) != []
+    with pytest.raises(fm.FreezeManifestFormatError):
+        fm.manifest_text(manifest)
+
+
+def test_r1_18_01_free_string_fields_are_all_the_string_fields(freeze):
+    """Structural completeness: the scanned fields plus the fixed/format-checked ones are every
+    string-valued field of a format-1 manifest."""
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["landmarks"] = {"file": "landmarks.json", "sha256": "c" * 64, "list_basis": "public12"}
+    manifest["route_snapshots"] = [route_item()]
+    strings = set()
+    for key, value in manifest.items():
+        if isinstance(value, str):
+            strings.add((key,))
+        elif isinstance(value, dict):
+            for sub, inner in value.items():
+                if isinstance(inner, str):
+                    strings.add((key, sub))
+                elif isinstance(inner, dict) and key == "analysis_plans":
+                    strings |= {(key, sub, f) for f, v in inner.items() if isinstance(v, str)}
+        elif isinstance(value, list):
+            strings |= {(key, f) for item in value for f, v in item.items() if isinstance(v, str)}
+    scanned = {tuple(f) for f in FREE_FIELDS if f != ("code", "files")}
+    fixed_or_format = {("format",), ("manifest_id",), ("created_at",), ("holdout", "rule"), ("code", "normalization"),
+                       ("research_pace", "sha256"), ("derived_segments", "sha256"), ("holdout", "list_sha256"),
+                       ("landmarks", "sha256"), ("analysis_plans", "e1", "sha256"), ("route_snapshots", "route_id"),
+                       ("route_snapshots", "request_key"), ("route_snapshots", "snapshot_id"),
+                       ("route_snapshots", "sha256")}
+    assert strings == scanned | fixed_or_format
+    scanned_labels = {label for label, _, _ in fm._free_strings(manifest)}
+    assert scanned_labels == {".".join(f) for f in scanned} | {"code.files (a path)"}
+
+
+def test_r1_18_01_real_shapes_still_pass(freeze):
+    """The real value shapes (CL-E1-5's table) and this repository's FM-6 paths are not refused."""
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["research_pace"].update(ingest_version="ingest-b1-1", category_scheme="curv-tercile-120-450",
+                                     pace_version="research-01", file="research-01.json")
+    manifest["derived_segments"].update(ingest_version="ingest-b1-1", file="derived_public.json")
+    manifest["analysis_plans"]["e1"].update(path="experiments/e1_lite/ANALYSIS_PLAN.md")
+    manifest["code"]["files"] = fm.code_fingerprint(REPO_ROOT)
+    manifest["landmarks"] = {"file": "landmarks.json", "sha256": "c" * 64, "list_basis": "public12+c1"}
+    assert fm.manifest_violations(manifest) == []
+
+
+# R1-18-02 (H-2): code mismatch messages carry counts, never paths.
+def test_r1_18_02_reviewer_counter_example_echoes_no_path(monkeypatch, tmp_path):
+    monkeypatch.setattr(fm, "code_fingerprint_paths", lambda root: ["src/moto_copilot/pace/T101.py"])
+    error = assert_raises_without_result(lambda: fm.verify_code_fingerprint(
+        {"src/moto_copilot/pace/table.py": "d" * 64}, tmp_path), "code_mismatch")
+    assert "T101" not in str(error) and "table.py" not in str(error) and "src/" not in str(error)
+    assert "1 file(s) not recorded, 1 recorded file(s) missing" in str(error)
+
+
+def test_r1_18_02_added_missing_and_changed_files_echo_no_path(freeze):
+    added = freeze.repo / "src/moto_copilot/pace/T101.py"
+    added.write_bytes(b"x = 0\n")
+    error = assert_raises_without_result(freeze.verify, "code_mismatch")
+    assert "T101" not in str(error) and "src/" not in str(error)
+    added.unlink()
+    freeze.manifest["code"]["files"]["src/moto_copilot/pace/T202-2026-11-15.py"] = "d" * 64
+    error = assert_raises_without_result(
+        lambda: fm.verify_code_fingerprint(freeze.manifest["code"]["files"], freeze.repo), "code_mismatch")
+    assert "T202" not in str(error) and "2026" not in str(error)
+    del freeze.manifest["code"]["files"]["src/moto_copilot/pace/T202-2026-11-15.py"]
+    changed = freeze.repo / "src/moto_copilot/ingest/segments.py"
+    changed.write_bytes(changed.read_bytes() + b"# T303\n")
+    error = assert_raises_without_result(freeze.verify, "code_mismatch")
+    assert "segments" not in str(error) and "T303" not in str(error) and error.details == []
+
+
+def test_r1_18_02_no_verification_message_names_a_path(freeze, tmp_path):
+    """The other failure messages of verify_freeze name the file's role, not its path."""
+    freeze.manifest["derived_segments"]["file"] = "missing.json"
+    error = assert_raises_without_result(freeze.verify, "file_missing")
+    assert "missing.json" not in str(error) and str(freeze.frozen) not in str(error)
+
+
+# R1-18-03 (H-3): the first mismatch stops before any further file is read.
+def test_r1_18_03_set_mismatch_reads_no_code_file(freeze, monkeypatch):
+    (freeze.repo / "src/moto_copilot/pace/extra.py").write_bytes(b"x = 0\n")
+    reads = counting(monkeypatch, "rule_t_file_sha256")
+    assert_raises_without_result(lambda: fm.verify_code_fingerprint(freeze.manifest["code"]["files"], freeze.repo),
+                                 "code_mismatch")
+    assert reads == []
+
+
+def test_r1_18_03_recorded_file_missing_reads_no_code_file(freeze, monkeypatch):
+    (freeze.repo / "src/moto_copilot/pace/__init__.py").unlink()
+    reads = counting(monkeypatch, "rule_t_file_sha256")
+    assert_raises_without_result(lambda: fm.verify_code_fingerprint(freeze.manifest["code"]["files"], freeze.repo),
+                                 "code_mismatch")
+    assert reads == []
+
+
+def test_r1_18_03_first_hash_mismatch_stops_after_that_file(freeze, monkeypatch):
+    first = fm.code_fingerprint_paths(freeze.repo)[0]
+    path = freeze.repo / first
+    path.write_bytes(path.read_bytes() + b"# changed\n")
+    reads = counting(monkeypatch, "rule_t_file_sha256")
+    assert_raises_without_result(lambda: fm.verify_code_fingerprint(freeze.manifest["code"]["files"], freeze.repo),
+                                 "code_mismatch")
+    assert [Path(p) for p in reads] == [freeze.repo / first]
+
+
+def test_r1_18_03_matching_scope_reads_each_file_once_in_order(freeze, monkeypatch):
+    reads = counting(monkeypatch, "rule_t_file_sha256")
+    fm.verify_code_fingerprint(freeze.manifest["code"]["files"], freeze.repo)
+    assert [Path(p) for p in reads] == [freeze.repo / p for p in fm.code_fingerprint_paths(freeze.repo)]
+
+
+def test_r1_18_03_real_scope_counter_examples(monkeypatch):
+    """The reviewer's real-scope probes: the true FM-6 listing of this repository, with the
+    hash-read replaced by a recorder (no file content is read in the mismatch cases)."""
+    expected = fm.code_fingerprint(REPO_ROOT)
+    calls = []
+    monkeypatch.setattr(fm, "rule_t_file_sha256", lambda path: calls.append(path) or "0" * 64)
+    assert_raises_without_result(lambda: fm.verify_code_fingerprint(expected, REPO_ROOT), "code_mismatch")
+    assert len(calls) == 1 and len(expected) > 1  # the first file differs: nothing after it is read
+    calls.clear()
+    real_paths = fm.code_fingerprint_paths(REPO_ROOT)
+    monkeypatch.setattr(fm, "code_fingerprint_paths", lambda root: real_paths + ["src/moto_copilot/pace/T101.py"])
+    error = assert_raises_without_result(lambda: fm.verify_code_fingerprint(expected, REPO_ROOT), "code_mismatch")
+    assert calls == [] and "T101" not in str(error)
+
+
+def test_r1_18_03_pace_hash_mismatch_reads_nothing_after_it(freeze, monkeypatch):
+    freeze.pace_path.write_bytes(freeze.pace_path.read_bytes() + b" ")
+    reads = counting(monkeypatch, "_read_bytes")
+    code_reads = counting(monkeypatch, "rule_t_file_sha256")
+    assert_raises_without_result(freeze.verify, "hash_mismatch")
+    assert read_whats(reads) == ["research pace table"] and code_reads == []
+
+
+def test_r1_18_03_header_mismatch_reads_nothing_after_the_pace_table(freeze, monkeypatch):
+    freeze.manifest["research_pace"]["min_segments"] = 2
+    reads = counting(monkeypatch, "_read_bytes")
+    assert_raises_without_result(freeze.verify, "header_mismatch")
+    assert read_whats(reads) == ["research pace table"]
+
+
+def test_r1_18_03_contract_violation_reads_no_plan_or_code(freeze, monkeypatch):
+    freeze.rewrite_pace(lambda data: data["pace_categories"][0].__setitem__("n_segments", 99))
+    reads = counting(monkeypatch, "_read_bytes")
+    code_reads = counting(monkeypatch, "rule_t_file_sha256")
+    assert_raises_without_result(freeze.verify, "contract_violation")
+    assert read_whats(reads) == ["research pace table", "derived segment table"] and code_reads == []
+
+
+def test_r1_18_03_plan_mismatch_reads_no_code(freeze, monkeypatch):
+    plan = freeze.repo / PLAN_PATH
+    plan.write_bytes(plan.read_bytes() + b"x")
+    code_reads = counting(monkeypatch, "rule_t_file_sha256")
+    assert_raises_without_result(freeze.verify, "plan_mismatch")
+    assert code_reads == []
+
+
+# R1-18-04 (H-3): malformed JSON values go through the dedicated exception or the violation list.
+def test_r1_18_04_huge_integer_is_a_violation_not_an_overflow(freeze):
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["research_pace"]["margin_coeff"] = 10 ** 400
+    violations = fm.manifest_violations(manifest)
+    assert violations == ["research_pace.margin_coeff is not a finite number"]
+    with pytest.raises(fm.FreezeManifestFormatError):
+        fm.check_manifest(manifest)
+
+
+def test_r1_18_04_huge_integer_in_a_manifest_file_is_refused(freeze, tmp_path):
+    path = tmp_path / "huge.json"
+    text = fm.manifest_text(freeze.manifest).replace('"margin_coeff": 0.2', '"margin_coeff": 1' + "0" * 400)
+    assert ("1" + "0" * 400) in text
+    path.write_bytes(text.encode("utf-8"))
+    with pytest.raises(fm.FreezeManifestFormatError):
+        fm.read_manifest(path)
+
+
+def test_r1_18_04_deeply_nested_manifest_file_is_refused(tmp_path):
+    path = tmp_path / "deep.json"
+    path.write_bytes(b"[" * 100000 + b"]" * 100000)
+    with pytest.raises(fm.FreezeManifestFormatError):
+        fm.read_manifest(path)
+
+
+@pytest.mark.parametrize("field,value", [("trip_id", ["T101"]), ("seg_index", {}), ("length_m", 10 ** 400),
+                                         ("ingest_version", ["ingest-test"]), ("quality", {"ok": True}),
+                                         ("short_stop_time_s", 10 ** 400)])
+def test_r1_18_04_malformed_derived_value_raises_the_dedicated_exception(freeze, monkeypatch, field, value):
+    """The reviewer's counter-example (trip_id ["T101"]) and others, with the recorded hash correct."""
+    rows = [dict(r) for r in freeze.rows]
+    rows[0][field] = value
+    freeze.rewrite_derived(rows)
+    reads = counting(monkeypatch, "_read_bytes")
+    code_reads = counting(monkeypatch, "rule_t_file_sha256")
+    error = assert_raises_without_result(freeze.verify, "contract_violation")
+    assert "T101" not in str(error) and "ingest-test" not in str(error)
+    assert read_whats(reads) == ["research pace table", "derived segment table"] and code_reads == []
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda d: d["pace_header"].__setitem__("trip_ids", [["T101"], "T102", "T103"]),
+    lambda d: d["pace_header"].__setitem__("trip_ids", "T101"),
+    lambda d: d["pace_header"].__setitem__("built_at", {"t": 1}),
+    lambda d: d["pace_categories"][0].__setitem__("n_segments", [1]),
+    lambda d: d["pace_categories"].append("C4"),
+])
+def test_r1_18_04_malformed_pace_value_raises_the_dedicated_exception(freeze, monkeypatch, mutate):
+    freeze.rewrite_pace(mutate)
+    reads = counting(monkeypatch, "_read_bytes")
+    error = assert_raises_without_result(freeze.verify)
+    assert error.reason in ("contract_violation", "unreadable")
+    assert read_whats(reads) == ["research pace table"]  # stopped before the derived table
+
+
+def test_r1_18_04_huge_integer_in_the_pace_header_is_refused(freeze):
+    freeze.rewrite_pace(lambda d: d["pace_header"].__setitem__("n_trips", 10 ** 400))
+    assert_raises_without_result(freeze.verify, "contract_violation")
+
+
+def test_r1_18_04_validator_failure_becomes_the_dedicated_exception(freeze, monkeypatch):
+    """Should an existing validator still raise on some value, the caller sees FreezeVerificationError."""
+    def broken(*args, **kwargs):
+        raise TypeError("unhashable type: 'list' (synthetic)")
+    monkeypatch.setattr(fm, "validate_derived_segments", broken)
+    error = assert_raises_without_result(freeze.verify, "contract_violation")
+    assert error.__cause__ is None and "synthetic" not in str(error)
+
+
+@pytest.mark.parametrize("value", ["ingest-2026-11-15", "ingest-2026/11/15", "ingest-2026.11.15", "ingest-2026_11_15",
+                                   "ingest-2026-1-5", "ingest-20261115", "ingest-9:30", "ingest-09:30"])
+def test_r1_18_01_the_date_and_time_rule_itself_fires(freeze, value):
+    """The date/time rule on its own (other FM-4 rules may also fire for some of these)."""
+    manifest = copy.deepcopy(freeze.manifest)
+    manifest["research_pace"]["ingest_version"] = value
+    assert "research_pace.ingest_version contains a date or a time (FM-4)" in fm.manifest_violations(manifest)

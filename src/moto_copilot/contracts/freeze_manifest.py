@@ -82,12 +82,19 @@ _PLAN_ID = re.compile(r"E1-AP-v[1-9][0-9]*")  # AP-13: E1-AP-v1, E1-AP-v2, ...
 _SNAPSHOT_ID = re.compile(r"SN-([0-9a-f]{10})")  # SPEC-001 §2, as in contracts.schemas
 _ROUTE_ID = re.compile(r"RS-([0-9a-f]{10})")  # FM-7: RS- plus the 10 hex digits of the snapshot_id
 
-# FM-4: what a manifest must not carry. These scan the free-form strings of a manifest; the fixed
-# values (format, holdout.rule, created_at) are checked for equality or format instead.
-_TRIP_ID_TOKEN = re.compile(r"(?<![A-Za-z0-9])T[0-9]{3}(?![0-9])")  # contract 1 trip_id
-_DATE_TOKEN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-_TIME_TOKEN = re.compile(r"[0-9]{2}:[0-9]{2}")
-_COORDINATE_TOKEN = re.compile(r"[0-9]{1,3}\.[0-9]{4,}")
+# FM-4: what a manifest must not carry. These scan every string a producer fills in freely
+# (`_free_strings`); every other string field is a fixed value, an enumeration or a strict format
+# (hashes, ids, created_at) and is checked as such. The shapes are deliberately broad (R1-18-01):
+# a trip id anywhere in a string, with any letters around it and in either case; any decimal
+# number or degree sign (a coordinate need not have four decimals); dates with any separator or
+# none; times. Strings that are not paths may not hold a path separator, a drive or a colon.
+_TRIP_ID_TOKEN = re.compile(r"[Tt][0-9]{3}")  # contract 1 trip_id, wherever it appears
+_DATE_TOKENS = (re.compile(r"[0-9]{4}[-/._][0-9]{1,2}[-/._][0-9]{1,2}"),
+                re.compile(r"(19|20)[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])"))
+_TIME_TOKEN = re.compile(r"[0-9]{1,2}:[0-9]{2}")
+_COORDINATE_TOKENS = (re.compile(r"[0-9]+\.[0-9]+"), re.compile("\N{DEGREE SIGN}"))
+_PRIVATE_FILE_TYPE = re.compile(r"\.(gpx|fit)(?![A-Za-z0-9])", re.IGNORECASE)
+_PATH_CHARACTERS = ("/", "\\", ":")
 _PRIVATE_DIRECTORY = "data"
 
 
@@ -206,7 +213,14 @@ def _is_int(value: Any) -> bool:
 
 
 def _is_finite_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    """A JSON number that is finite as a float. An integer too large for a float (10**400 is valid
+    JSON) is not one: it is reported as a violation instead of raising OverflowError (R1-18-04)."""
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
 
 
 def _is_sha256(value: Any) -> bool:
@@ -392,51 +406,65 @@ def _route_snapshots_violations(section: Any) -> list[str]:
     return out
 
 
-def _free_strings(manifest: dict) -> list[tuple[str, str]]:
-    """(field, value) for every string a producer chooses freely; fixed or format-checked values
-    (format, manifest_id, created_at, data_origin, holdout.rule, hashes, ids) are left out."""
+# The string fields of format 1 that FM-4's scan does not cover, because their whole value is fixed,
+# an enumeration or a strict format checked above: format, manifest_id, created_at, holdout.rule,
+# code.normalization, every sha256 / list_sha256 / request_key / snapshot_id / route_id, and the
+# code.files hashes. Every other string field is listed in `_free_strings`.
+_FREE_FIELDS = (("research_pace", ("pace_version", "file", "category_scheme", "margin_basis", "method",
+                                   "ingest_version")),
+                ("derived_segments", ("file", "version", "ingest_version")),
+                ("landmarks", ("file", "list_basis")))
+
+
+def _free_strings(manifest: dict) -> list[tuple[str, str, bool]]:
+    """(field, value, is_path) for every string a producer fills in freely (FM-4)."""
     out = []
-    for section, fields in (("research_pace", ("pace_version", "file", "category_scheme", "margin_basis", "method",
-                                                "ingest_version")),
-                            ("derived_segments", ("file", "version", "ingest_version")),
-                            ("landmarks", ("file", "list_basis"))):
+    if isinstance(manifest.get("data_origin"), str):
+        out.append(("data_origin", manifest["data_origin"], False))
+    for section, fields in _FREE_FIELDS:
         record = manifest.get(section)
         if isinstance(record, dict):
-            out += [(f"{section}.{f}", record[f]) for f in fields if isinstance(record.get(f), str)]
+            out += [(f"{section}.{f}", record[f], False) for f in fields if isinstance(record.get(f), str)]
     plans = manifest.get("analysis_plans")
     plan = plans.get("e1") if isinstance(plans, dict) else None
     if isinstance(plan, dict):
-        out += [(f"analysis_plans.e1.{f}", plan[f]) for f in ("plan_id", "path") if isinstance(plan.get(f), str)]
+        if isinstance(plan.get("plan_id"), str):
+            out.append(("analysis_plans.e1.plan_id", plan["plan_id"], False))
+        if isinstance(plan.get("path"), str):
+            out.append(("analysis_plans.e1.path", plan["path"], True))
     code = manifest.get("code")
     files = code.get("files") if isinstance(code, dict) else None
     if isinstance(files, dict):
-        out += [("code.files (a path)", path) for path in files if isinstance(path, str)]
+        out += [("code.files (a path)", path, True) for path in files if isinstance(path, str)]
     return out
 
 
+def _windows_component(part: str) -> str:
+    """How Windows resolves a path component: case-insensitive, trailing dots and spaces dropped."""
+    return part.rstrip(" .").casefold()
+
+
 def _private_content_violations(manifest: dict) -> list[str]:
-    """FM-4: no trip id, coordinate, date or time (created_at aside), GPX file or private path."""
+    """FM-4 (CL-E1-5): no trip id, coordinate, date or time (created_at aside), GPX or FIT file, or
+    private path in any free string. Messages name the field and the rule, never the value."""
     out = []
-    for field, value in _free_strings(manifest):
+    for field, value, is_path in _free_strings(manifest):
         if _TRIP_ID_TOKEN.search(value):
             out.append(f"{field} contains something shaped like a trip_id (FM-4)")
-        if _DATE_TOKEN.search(value) or _TIME_TOKEN.search(value):
+        if any(p.search(value) for p in _DATE_TOKENS) or _TIME_TOKEN.search(value):
             out.append(f"{field} contains a date or a time (FM-4)")
-        if _COORDINATE_TOKEN.search(value):
-            out.append(f"{field} contains something shaped like a coordinate (FM-4)")
-        if value.lower().endswith(".gpx"):
-            out.append(f"{field} names a GPX file (FM-4)")
-    paths = []
-    plans = manifest.get("analysis_plans")
-    plan = plans.get("e1") if isinstance(plans, dict) else None
-    if isinstance(plan, dict) and isinstance(plan.get("path"), str):
-        paths.append(("analysis_plans.e1.path", plan["path"]))
-    code = manifest.get("code")
-    if isinstance(code, dict) and isinstance(code.get("files"), dict):
-        paths += [("code.files (a path)", p) for p in code["files"] if isinstance(p, str)]
-    for field, path in paths:
-        if path.split("/")[0] == _PRIVATE_DIRECTORY:
-            out.append(f"{field} is under the private {_PRIVATE_DIRECTORY}/ directory (FM-4)")
+        if any(p.search(value) for p in _COORDINATE_TOKENS):
+            out.append(f"{field} contains a decimal number or a degree sign, the shape of a coordinate (FM-4)")
+        if _PRIVATE_FILE_TYPE.search(value):
+            out.append(f"{field} names a GPX or FIT file (FM-4)")
+        if is_path:
+            parts = value.split("/")
+            if _windows_component(parts[0]) == _PRIVATE_DIRECTORY:
+                out.append(f"{field} is under the private {_PRIVATE_DIRECTORY}/ directory (FM-4)")
+            if any(part != part.rstrip(" .") for part in parts):
+                out.append(f"{field} has a component that ends with a dot or a space (FM-4)")
+        elif any(c in value for c in _PATH_CHARACTERS):
+            out.append(f"{field} contains a path separator, a drive or a colon (FM-4)")
     return out
 
 
@@ -494,9 +522,13 @@ def _reject_constant(_name):
 
 
 def _strict_json(data: bytes) -> Any:
-    """Parse UTF-8 JSON; duplicate keys, NaN and infinities are errors (ValueError)."""
-    return json.loads(data.decode("utf-8"), object_pairs_hook=_reject_duplicate_keys,
-                      parse_constant=_reject_constant)
+    """Parse UTF-8 JSON; duplicate keys, NaN, infinities and nesting too deep to parse are errors
+    (ValueError)."""
+    try:
+        return json.loads(data.decode("utf-8"), object_pairs_hook=_reject_duplicate_keys,
+                          parse_constant=_reject_constant)
+    except RecursionError:
+        raise ValueError("the JSON is nested too deeply") from None
 
 
 def _read_bytes(path: Path, what: str) -> bytes:
@@ -563,11 +595,49 @@ def _parse_object(data: bytes, keys: tuple[str, ...], what: str) -> dict:
     return parsed
 
 
-def _check_pace_table(research: dict, header: Any, categories: Any, rows: list[dict]) -> None:
-    """FM-8 item 3."""
-    if not isinstance(header, dict) or not isinstance(categories, list) or \
-            not all(isinstance(c, dict) for c in categories):
+def _is_safe_scalar(value: Any) -> bool:
+    """A JSON scalar the existing contract validators can handle: a string, a bool, null, or a number
+    that fits in a float (R1-18-04: lists, objects and integers like 10**400 are not)."""
+    if value is None or isinstance(value, (str, bool)):
+        return True
+    if isinstance(value, float):
+        return True
+    if isinstance(value, int):
+        try:
+            float(value)
+        except OverflowError:
+            return False
+        return True
+    return False
+
+
+def _is_scalar_record(record: Any) -> bool:
+    return isinstance(record, dict) and all(_is_safe_scalar(v) for v in record.values())
+
+
+def _check_pace_shape(header: Any, categories: Any) -> None:
+    """The research pace table's header and categories hold only values the checks below can take.
+    `trip_ids` is the one list: of scalars."""
+    if not isinstance(header, dict) or not isinstance(categories, list):
         raise FreezeVerificationError("unreadable", "the research pace table has no header object or category list")
+    trip_ids = header.get("trip_ids")
+    if not (isinstance(trip_ids, list) and all(_is_safe_scalar(t) for t in trip_ids)) or \
+            not _is_scalar_record({k: v for k, v in header.items() if k != "trip_ids"}) or \
+            not all(_is_scalar_record(c) for c in categories):
+        raise FreezeVerificationError("contract_violation", "the research pace table has a value that is not a "
+                                      "JSON scalar of a supported range where contract 3 needs one")
+
+
+def _check_derived_shape(rows: Any) -> None:
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise FreezeVerificationError("unreadable", "the derived segment table is not a list of records")
+    if not all(_is_scalar_record(row) for row in rows):
+        raise FreezeVerificationError("contract_violation", "the derived segment table has a value that is not a "
+                                      "JSON scalar of a supported range (contract 1)")
+
+
+def _check_header(research: dict, header: dict) -> None:
+    """FM-8 item 3, the header: a research- table whose values are the manifest's."""
     version = header.get("pace_version")
     if not isinstance(version, str) or _RESEARCH_VERSION.fullmatch(version) is None:
         raise FreezeVerificationError("not_research", "the pace table is not a research- table (SB2-T10, S34)")
@@ -575,11 +645,21 @@ def _check_pace_table(research: dict, header: Any, categories: Any, rows: list[d
     if differing:
         raise FreezeVerificationError("header_mismatch", "the pace table header differs from research_pace in "
                                       + ", ".join(differing))
-    derived_violations = validate_derived_segments(rows, "public")
+
+
+def _check_contracts(header: dict, categories: list, rows: list) -> None:
+    """FM-8 item 3, the contracts (CL-E1-5): contract 1 (public) on the rows, then contract 3 with them.
+    The shapes were checked first; should an existing validator still fail on some value, that is a
+    contract violation too, reported through the dedicated exception (R1-18-04)."""
+    try:
+        derived_violations = validate_derived_segments(rows, "public")
+        pace_violations = [] if derived_violations else validate_pace_table(header, categories, rows)
+    except (TypeError, ValueError, KeyError, AttributeError, OverflowError, RecursionError):
+        raise FreezeVerificationError("contract_violation", "the contract validation could not complete on the "
+                                      "values of the frozen tables") from None
     if derived_violations:
         raise FreezeVerificationError("contract_violation", f"the derived segment table breaks contract 1 "
                                       f"({len(derived_violations)} violation(s))", derived_violations)
-    pace_violations = validate_pace_table(header, categories, rows)
     if pace_violations:
         raise FreezeVerificationError("contract_violation", f"the research pace table breaks contract 3 with the "
                                       f"derived segment table ({len(pace_violations)} violation(s))", pace_violations)
@@ -612,19 +692,28 @@ def _check_plan(plan: dict, root: Path) -> None:
 
 
 def verify_code_fingerprint(files: Mapping[str, str], repo_root) -> None:
-    """FM-8 item 5, the code: the FM-6 scope listed now must be exactly the recorded set of paths,
-    and every rule-T hash must be the same."""
+    """FM-8 item 5, the code (R1-18-03): first the FM-6 paths listed now are compared with the recorded
+    set, without reading any file's content; a different set stops there. Then the files are hashed
+    one at a time in sorted order (rule T), and the first hash that differs stops before any further
+    file is read. Messages give counts only, never a path (R1-18-02)."""
+    root = Path(repo_root)
     try:
-        current = code_fingerprint(repo_root)
+        paths = code_fingerprint_paths(root)
     except OSError:
-        raise FreezeVerificationError("code_mismatch", "the FM-6 code scope cannot be listed or read") from None
-    added = sorted(set(current) - set(files))
-    removed = sorted(set(files) - set(current))
-    changed = sorted(p for p in set(current) & set(files) if current[p] != files[p])
-    if added or removed or changed:
-        parts = [f"{label}: {', '.join(paths)}" for label, paths in
-                 (("not in the manifest", added), ("missing", removed), ("changed", changed)) if paths]
-        raise FreezeVerificationError("code_mismatch", "the code fingerprint differs; " + "; ".join(parts))
+        raise FreezeVerificationError("code_mismatch", "the FM-6 code scope cannot be listed") from None
+    listed, recorded = set(paths), set(files)
+    if listed != recorded:
+        raise FreezeVerificationError("code_mismatch", f"the FM-6 file set differs from the manifest: "
+                                      f"{len(listed - recorded)} file(s) not recorded, "
+                                      f"{len(recorded - listed)} recorded file(s) missing")
+    for relative in paths:
+        try:
+            digest = rule_t_file_sha256(root / relative)
+        except OSError:
+            raise FreezeVerificationError("code_mismatch", "a file of the FM-6 scope cannot be read") from None
+        if digest != files[relative]:
+            raise FreezeVerificationError("code_mismatch", "a file of the FM-6 scope differs from the manifest "
+                                          "(rule T)")
 
 
 def verify_freeze(manifest: Any, frozen_dir, repo_root) -> VerifiedFreeze:
@@ -632,18 +721,22 @@ def verify_freeze(manifest: Any, frozen_dir, repo_root) -> VerifiedFreeze:
 
     `frozen_dir` holds the research pace table and the derived segment table under the file names
     the manifest records; `repo_root` is where the plan's path and the FM-6 scope are resolved.
-    The returned tables are parsed from the very bytes whose hashes were checked."""
+    The returned tables are parsed from the very bytes whose hashes were checked. Each check runs
+    as soon as its input is there, so the first mismatch stops before the next file is read: the
+    pace table is read, hashed, parsed and its header compared before the derived table is read,
+    and both tables pass before the plan and the code are read (R1-18-03)."""
     check_manifest(manifest)                                                     # item 1
     frozen, root = Path(frozen_dir), Path(repo_root)
     research, derived = manifest["research_pace"], manifest["derived_segments"]
     pace_bytes = _frozen_file(frozen, research, "research pace table")         # item 2
-    derived_bytes = _frozen_file(frozen, derived, "derived segment table")
     pace = _parse_object(pace_bytes, ("pace_header", "pace_categories"), "research pace table")
-    rows = _parse_object(derived_bytes, ("derived_segments",), "derived segment table")["derived_segments"]
-    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
-        raise FreezeVerificationError("unreadable", "the derived segment table is not a list of records")
     header, categories = pace["pace_header"], pace["pace_categories"]
-    _check_pace_table(research, header, categories, rows)                       # item 3
+    _check_pace_shape(header, categories)
+    _check_header(research, header)                                              # item 3, header
+    derived_bytes = _frozen_file(frozen, derived, "derived segment table")     # item 2
+    rows = _parse_object(derived_bytes, ("derived_segments",), "derived segment table")["derived_segments"]
+    _check_derived_shape(rows)
+    _check_contracts(header, categories, rows)                                   # item 3, contracts 1 and 3
     _check_derived_rows(derived, header, rows)                                   # item 4
     _check_plan(manifest["analysis_plans"]["e1"], root)                          # item 5
     verify_code_fingerprint(manifest["code"]["files"], root)
