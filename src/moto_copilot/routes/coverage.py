@@ -29,7 +29,25 @@ does not stand for every road the rider has ridden. The 100 m spacing, the 50 m 
 3-sample run are MVP settings that have not been checked against real data. The value is for
 information only: it does not change any rule result and is not graded.
 
+"Without regard to direction" means: whether a sample is near does not use the direction of travel
+of a trip or of the route, the order of the points or their time. Reversing or reordering the
+points of a listed track does not change the result.
+
+Known limits of the algorithm (SPEC-RTE CL-RTE-2). They follow from RS-3 to RS-5 and are not
+defects; the value can differ from what a reader might expect in these cases:
+
+- Sampling starts at the first point of each leg. The same polyline ridden the other way is
+  sampled at other positions, so its value can differ.
+- Only track points are compared, not the lines between them. Where track points are more than
+  about 100 m apart (a recording gap, a sparse recording), the same road is under-counted, down to 0.
+- A leg shorter than 200 m has fewer than 3 samples and is never counted.
+- A road that crosses the route at a small angle can be counted.
+
 Every failure raises `CoverageError` before anything is returned; there is no partial result.
+An exception raised by an object the caller supplied (`trip_ids`, `tracks`, a track, a track
+point, the route) while it is read or checked is replaced by a `CoverageError` with a fixed
+reason (CL-RTE-1); the original exception is not chained (`__cause__` and `__context__` are
+`None`). Exceptions that are not `Exception` subclasses (for example `KeyboardInterrupt`) pass.
 
 Privacy (DD-RTE-3): the tracks come from the rider's private rides and the route may start next to
 the rider's home. This module opens no file, sends no request and does not log; the result carries
@@ -93,6 +111,7 @@ def share_pct(n: int, total: int) -> int:
     for value in (n, total):
         if not isinstance(value, int) or isinstance(value, bool):
             raise CoverageError(INVALID_COUNTS, "the counts must be integers")
+    n, total = int.__int__(n), int.__int__(total)  # plain ints: no caller code runs below
     if total < 1 or n < 0 or n > total:
         raise CoverageError(INVALID_COUNTS, "the counts need 0 <= n <= N and N >= 1")
     if n == 0:
@@ -100,10 +119,44 @@ def share_pct(n: int, total: int) -> int:
     return max(1, 100 * n // total)
 
 
-# --- input checks --------------------------------------------------------------------------------
+# --- reading what the caller supplied (CL-RTE-1) -------------------------------------------------
 
-def _is_number(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+def _guarded(reason: str, detail: str, read, *args):
+    """Run `read(*args)`. A CoverageError it raises is passed on as it is; any other `Exception`
+    (raised by an object the caller supplied) is replaced by CoverageError(reason, detail).
+
+    The replacement is raised by the caller of this function, outside any `except` block, so
+    neither `__cause__` nor `__context__` refers to the original exception. `BaseException`s that
+    are not `Exception`s are not caught.
+    """
+    try:
+        return read(*args), None
+    except CoverageError as error:
+        return None, error
+    except Exception:
+        return None, CoverageError(reason, detail)
+
+
+def _read(reason: str, detail: str, read, *args):
+    value, error = _guarded(reason, detail, read, *args)
+    if error is not None:
+        raise error
+    return value
+
+
+def _coordinate(value: object, what: str) -> float:
+    """A finite, plain float from an int or float (never a bool); only built-in operations run on it."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise CoverageError(INVALID_POINT, f"a {what} point has a non-numeric coordinate")
+    if isinstance(value, float):
+        plain = float.__float__(value)
+        if not math.isfinite(plain):
+            raise CoverageError(INVALID_POINT, f"a {what} point has a non-finite coordinate")
+        return plain
+    whole = int.__int__(value)
+    if not -1000 <= whole <= 1000:  # far out of range; checked before the float conversion
+        raise CoverageError(INVALID_POINT, f"a {what} point has a coordinate out of range")
+    return float(whole)
 
 
 def _position(point: object, what: str) -> tuple[float, float]:
@@ -111,49 +164,66 @@ def _position(point: object, what: str) -> tuple[float, float]:
     lat, lon = getattr(point, "lat", _MISSING), getattr(point, "lon", _MISSING)
     if lat is _MISSING or lon is _MISSING:
         raise CoverageError(INVALID_POINT, f"every {what} point needs lat and lon")
-    if not (_is_number(lat) and _is_number(lon)):
-        raise CoverageError(INVALID_POINT, f"a {what} point has a non-numeric coordinate")
-    if (isinstance(lat, float) and not math.isfinite(lat)) or (isinstance(lon, float) and not math.isfinite(lon)):
-        raise CoverageError(INVALID_POINT, f"a {what} point has a non-finite coordinate")
-    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+    lat, lon = _coordinate(lat, what), _coordinate(lon, what)
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
         raise CoverageError(INVALID_POINT, f"a {what} point has a coordinate out of range")
-    return float(lat), float(lon)
+    return lat, lon
 
 
 def _points(points: object, what: str) -> list[tuple[float, float]]:
     if isinstance(points, (str, bytes)) or not isinstance(points, Sequence):
         raise CoverageError(INVALID_TRACK if what == "track" else INVALID_LEG, f"a {what} must be a sequence of points")
-    return [_position(point, what) for point in points]
+    return [_position(point, what) for point in list(points)]
 
 
 def _route_legs(route: object) -> list[tuple[str, list[tuple[float, float]]]]:
-    """The legs of the route in order, as (direction, positions); the layout must match trip_type."""
+    """The legs of the route in order, as (direction, positions); the layout must match trip_type.
+    The directions returned are the module's own strings, not the caller's objects."""
     if not isinstance(route, AdoptedRoute):
         raise CoverageError(INVALID_ROUTE, "route must be an AdoptedRoute")
-    expected = LEG_DIRECTIONS.get(route.trip_type) if isinstance(route.trip_type, str) else None
+    trip_type = route.trip_type
+    expected = LEG_DIRECTIONS.get(str.__str__(trip_type)) if isinstance(trip_type, str) else None
     legs = route.legs
-    if (expected is None or not isinstance(legs, (tuple, list)) or len(legs) != len(expected)
+    legs = list(legs) if isinstance(legs, (tuple, list)) else None
+    if (expected is None or legs is None or len(legs) != len(expected)
             or any(not isinstance(leg, AdoptedLeg) for leg in legs)
-            or tuple(leg.direction for leg in legs) != expected):
+            or any(not isinstance(leg.direction, str) or str.__str__(leg.direction) != direction
+                   for leg, direction in zip(legs, expected))):
         raise CoverageError(LEGS_DO_NOT_MATCH_TRIP_TYPE, "one_way needs the leg outbound; "
                                                          "round_trip needs outbound then return")
     out = []
-    for leg in legs:
+    for leg, direction in zip(legs, expected):
         positions = _points(leg.points, "route")
         if len(positions) < 2:
-            raise CoverageError(INVALID_LEG, f"the {leg.direction} leg needs at least two points")
-        out.append((leg.direction, positions))
+            raise CoverageError(INVALID_LEG, f"the {direction} leg needs at least two points")
+        out.append((direction, positions))
     return out
 
 
 def _trip_ids(trip_ids: object) -> list[str]:
+    """The listed trip ids as plain strings (copies; the caller's objects are not kept)."""
     if isinstance(trip_ids, (str, bytes)) or not isinstance(trip_ids, (tuple, list)):
         raise CoverageError(INVALID_TRIP_IDS, "trip_ids must be a list of trip ids")
-    if any(not isinstance(trip_id, str) or not trip_id for trip_id in trip_ids):
+    items = list(trip_ids)
+    if any(not isinstance(trip_id, str) for trip_id in items):
         raise CoverageError(INVALID_TRIP_IDS, "every trip id must be a non-empty string")
-    if len(set(trip_ids)) != len(trip_ids):
+    plain = [str.__str__(trip_id) for trip_id in items]
+    if any(not trip_id for trip_id in plain):
+        raise CoverageError(INVALID_TRIP_IDS, "every trip id must be a non-empty string")
+    if len(set(plain)) != len(plain):
         raise CoverageError(DUPLICATE_TRIP_ID, "trip_ids has a trip more than once")
-    return list(trip_ids)
+    return plain
+
+
+def _is_mapping(tracks: object) -> bool:
+    return isinstance(tracks, Mapping)
+
+
+def _lookup(tracks: Mapping, trip_id: str):
+    """(present, track) for one listed trip; only `in` and `[]` with that key are used."""
+    if not bool(trip_id in tracks):
+        return False, None
+    return True, tracks[trip_id]
 
 
 # --- geometry ------------------------------------------------------------------------------------
@@ -239,9 +309,9 @@ def compute_ridden_share(route: AdoptedRoute, trip_ids: Sequence[str],
     is not a mapping, or a listed track with a broken point is an error even when the result would
     otherwise be `None`. Only the keys listed in `trip_ids` are looked up in `tracks`.
     """
-    legs = _route_legs(route)
-    listed = _trip_ids(trip_ids)
-    if not isinstance(tracks, Mapping):
+    legs = _read(INVALID_ROUTE, "the route could not be read", _route_legs, route)
+    listed = _read(INVALID_TRIP_IDS, "trip_ids could not be read", _trip_ids, trip_ids)
+    if not _read(INVALID_TRACKS, "tracks could not be read", _is_mapping, tracks):
         raise CoverageError(INVALID_TRACKS, "tracks must be a mapping from trip id to track points")
 
     leg_samples = []
@@ -255,10 +325,11 @@ def compute_ridden_share(route: AdoptedRoute, trip_ids: Sequence[str],
     track_positions: list[tuple[float, float]] = []
     comparable = bool(listed)
     for trip_id in listed:  # RS-1: only the listed keys are ever looked up
-        if trip_id not in tracks:
+        present, track = _read(INVALID_TRACKS, "a listed trip could not be looked up in tracks", _lookup, tracks, trip_id)
+        if not present:
             comparable = False
             continue
-        positions = _points(tracks[trip_id], "track")
+        positions = _read(INVALID_TRACK, "a listed track could not be read", _points, track, "track")
         if not positions:
             comparable = False
         track_positions.extend(positions)

@@ -14,9 +14,12 @@ import dataclasses
 import datetime as dt
 import math
 import os
+import random
 import socket
 import subprocess
 import sys
+import traceback
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -104,23 +107,94 @@ def expected(n: int, total: int) -> int:
     return 0 if n == 0 else max(1, 100 * n // total)
 
 
+# --- CL-RTE-2 conditions, checked in the tests before the results are asserted ---------------------
+# "Near" here is always a full scan with haversine_m over every listed track point; it never uses
+# coverage._NearIndex, coverage._counted or compute_ridden_share.
+
+def positions_of(points) -> list[tuple[float, float]]:
+    return [(p.lat, p.lon) for p in points]
+
+
+def listed_positions(tracks: dict, trip_ids=None) -> list[tuple[float, float]]:
+    ids = list(tracks) if trip_ids is None else trip_ids
+    return [pos for trip_id in ids for pos in positions_of(tracks[trip_id])]
+
+
+def near_full_scan(lat: float, lon: float, track_positions, within: float = 50.0) -> bool:
+    return any(haversine_m(lat, lon, a, b) <= within for a, b in track_positions)
+
+
+def condition_p(route: AdoptedRoute, track_positions) -> bool:
+    """P: for every leg, the forward samples p_0 .. p_K and the samples q_0 .. q_K' of the reversed leg
+    satisfy K' = K and near(p_k) == near(q_{K-k}) for every k (the samples come from RS-3's own
+    sampling, which AC(4) checks separately)."""
+    for leg_ in route.legs:
+        pos = positions_of(leg_.points)
+        forward = [near_full_scan(lat, lon, track_positions) for lat, lon in coverage._sample_leg(pos)]
+        backward = [near_full_scan(lat, lon, track_positions) for lat, lon in coverage._sample_leg(pos[::-1])]
+        if len(forward) != len(backward) or forward != backward[::-1]:
+            return False
+    return True
+
+
+def positions_every_10_m(points) -> list[tuple[float, float]]:
+    """Positions along the polyline at most 10 m apart, both ends included."""
+    pos = positions_of(points)
+    out = [pos[0]]
+    for (a_lat, a_lon), (b_lat, b_lon) in zip(pos, pos[1:]):
+        steps = max(1, math.ceil(haversine_m(a_lat, a_lon, b_lat, b_lon) / 10.0))
+        out.extend((a_lat + (b_lat - a_lat) * i / steps, a_lon + (b_lon - a_lon) * i / steps)
+                   for i in range(1, steps + 1))
+    return out
+
+
+def condition_d(leg_: AdoptedLeg, track_positions) -> bool:
+    """D (checked as R-26-5 (a) asks): every position at most 10 m apart along the leg is within 45 m of
+    a listed track point, so every position of the leg is within 50 m."""
+    return all(near_full_scan(lat, lon, track_positions, within=45.0) for lat, lon in positions_every_10_m(leg_.points))
+
+
+def leg_length(leg_: AdoptedLeg) -> float:
+    pos = positions_of(leg_.points)
+    return sum(haversine_m(a, b, c, d) for (a, b), (c, d) in zip(pos, pos[1:]))
+
+
+def condition_l(leg_: AdoptedLeg) -> bool:
+    """L: at least 3 samples, with the length kept clear of 200 m."""
+    return leg_length(leg_) >= 205.0
+
+
+def assert_d_and_l(route: AdoptedRoute, track_positions) -> None:
+    for leg_ in route.legs:
+        assert condition_l(leg_), leg_.direction
+        assert condition_d(leg_, track_positions), leg_.direction
+
+
 # --- AC(1) S42 ------------------------------------------------------------------------------------
 
 def test_ac1_s42_a_route_equal_to_a_listed_track_is_100():
+    # CL-RTE-2: 100 when every leg meets D and L (checked first); equal points alone are not enough
     points = xs(0, 3000.5)
-    result = share(one_way(points), {PACE: track(points)})
+    tracks = {PACE: track(points)}
+    assert_d_and_l(one_way(points), listed_positions(tracks))
+    result = share(one_way(points), tracks)
     assert result == RouteCoverage(ridden_share_pct=100, n_counted=31, n_samples=31)
+    assert share(reverse(one_way(points)), tracks) == result
     back = tuple(reversed(points))
-    result = share(round_trip(points, back), {PACE: track(points)})
+    assert_d_and_l(round_trip(points, back), listed_positions(tracks))
+    result = share(round_trip(points, back), tracks)
     assert result == RouteCoverage(ridden_share_pct=100, n_counted=62, n_samples=62)
 
 
 def test_ac1_s42_a_track_parallel_30_m_away_is_100():
+    # CL-RTE-2: 100 when every leg meets D and L (checked first)
     route = one_way(xs(0, 3000.5))
-    result = share(route, {PACE: track(xs(0, 3000.5, step=10.0, y=30.0))})
-    assert result.ridden_share_pct == 100 and result.n_counted == result.n_samples == 31
-    result = share(route, {PACE: track(xs(0, 3000.5, step=10.0, y=-30.0))})
-    assert result.ridden_share_pct == 100
+    for offset in (30.0, -30.0):
+        tracks = {PACE: track(xs(0, 3000.5, step=10.0, y=offset))}
+        assert_d_and_l(route, listed_positions(tracks))
+        result = share(route, tracks)
+        assert result.ridden_share_pct == 100 and result.n_counted == result.n_samples == 31
+        assert share(reverse(route), tracks) == result
 
 
 def test_ac1_s42_a_route_96_percent_along_the_track_is_at_least_95_and_follows_rs6():
@@ -157,13 +231,35 @@ ROUTE_CASES = {
 
 @pytest.mark.parametrize("case", sorted(ROUTE_CASES))
 def test_ac1_s42_a_reversed_route_gives_the_same_value(case):
+    # CL-RTE-2: the same value after reversing holds when condition P holds; P is checked first
     points, near = ROUTE_CASES[case]
     tracks = {PACE: track(near)}
+    assert condition_p(one_way(points), listed_positions(tracks))
     forward = share(one_way(points), tracks)
-    assert share(reverse(one_way(points)), tracks).ridden_share_pct == forward.ridden_share_pct
+    assert share(reverse(one_way(points)), tracks) == forward
     trip = round_trip(points, tuple(reversed(points)))
-    assert share(trip, tracks).ridden_share_pct == forward.ridden_share_pct
-    assert share(reverse(trip), tracks).ridden_share_pct == forward.ridden_share_pct
+    assert condition_p(trip, listed_positions(tracks))
+    both = share(trip, tracks)
+    assert (both.n_counted, both.n_samples) == (2 * forward.n_counted, 2 * forward.n_samples)
+    assert both.ridden_share_pct == forward.ridden_share_pct
+    assert share(reverse(trip), tracks) == both
+
+
+def different_legs_round_trip() -> AdoptedRoute:
+    """Outbound east along y = 0 (3000.5 m); return north 400 m, west 3000.5 m, south 400 m (3800.5 m)."""
+    back = ys(3000.5, 0.0, 400.0, step=50.0) + xs(3000.5, 0.0, step=50.0, y=400.0)[1:] + ys(0.0, 400.0, 0.0, step=50.0)[1:]
+    return round_trip(xs(0, 3000.5), back)
+
+
+def test_ac1_s42_a_round_trip_with_different_legs_and_its_reverse_give_the_same_value():
+    route = different_legs_round_trip()
+    assert route.legs[0].points != tuple(reversed(route.legs[1].points))
+    tracks = {PACE: track(xs(1000, 2000, step=10.0)), PACE2: track(xs(500, 2500, step=10.0, y=400.0))}
+    assert condition_p(route, listed_positions(tracks))
+    result = share(route, tracks)
+    assert result.n_counted > 0 and result.n_counted < result.n_samples
+    assert result.n_samples == 31 + 39
+    assert share(reverse(route), tracks) == result
 
 
 def test_ac1_s42_a_route_ridden_only_by_a_trip_not_in_trip_ids_is_0():
@@ -667,6 +763,21 @@ def test_ac8_the_module_docstring_states_the_rs8_limits():
     lowered = doc.lower()
     for claim in ("p90", "percentile", "google", "validated", "proven", "accurate"):
         assert claim not in lowered
+    # R-26-6 (CL-RTE-2): "without regard to direction" and the four known limits
+    assert ("whether a sample is near does not use the direction of travel of a trip or of the route, "
+            "the order of the points or their time") in doc
+    assert "Reversing or reordering the points of a listed track does not change the result" in doc
+    assert "Sampling starts at the first point of each leg" in doc
+    assert "The same polyline ridden the other way is sampled at other positions, so its value can differ" in doc
+    assert "Only track points are compared, not the lines between them" in doc
+    assert "more than about 100 m apart" in doc and "the same road is under-counted, down to 0" in doc
+    assert "A leg shorter than 200 m has fewer than 3 samples and is never counted" in doc
+    assert "A road that crosses the route at a small angle can be counted" in doc
+    assert "not defects" in doc
+    # no general claim that reversing keeps the value or that the same road gives 100
+    for claim in ("same value both ways", "reversing the route does not change", "always 100",
+                  "the same road gives 100", "is invariant", "at least 95"):
+        assert claim not in lowered
 
 
 # --- routes from get_route (E-4) ------------------------------------------------------------------
@@ -677,6 +788,7 @@ def test_a_synthetic_target_gpx_round_trip_through_get_route():
                       client=ValhallaClient(eng.refusing_transport))
     assert isinstance(route, AdoptedRoute) and route.trip_type == "round_trip"
     outbound_only = [Bare(lat, lon) for lat, lon in eng.line(0, 0, 3000.0, 0, step=10.0)]
+    assert_d_and_l(route, positions_of(outbound_only))
     result = compute_ridden_share(route, [PACE], {PACE: outbound_only})
     assert result.ridden_share_pct == 100 and result.n_counted == result.n_samples
     apart = [Bare(lat, lon) for lat, lon in eng.line(0, 400.0, 3000.0, 400.0, step=10.0)]
@@ -689,10 +801,15 @@ def test_a_synthetic_route_snapshot_through_snapshot_mode(tmp_path):
     route = get_route(eng.engine_request("round_trip"), store=store, client=ValhallaClient(eng.refusing_transport),
                       snapshot_mode=True)
     assert route == stored and route.route_source == "routing"
-    own = [Bare(p.lat, p.lon) for p in route.legs[0].points + route.legs[1].points]
-    result = compute_ridden_share(route, [PACE], {PACE: own})
-    assert result.ridden_share_pct == 100
-    assert compute_ridden_share(route, [], {PACE: own}).ridden_share_pct is None
+    # The snapshot's own points are about 100 m apart, which does not meet condition D (CL-RTE-2);
+    # the track is the same polyline with a position at most 10 m apart.
+    sparse = [Bare(p.lat, p.lon) for p in route.legs[0].points + route.legs[1].points]
+    assert not all(condition_d(leg_, positions_of(sparse)) for leg_ in route.legs)
+    dense = [Bare(lat, lon) for leg_ in route.legs for lat, lon in positions_every_10_m(leg_.points)]
+    assert_d_and_l(route, positions_of(dense))
+    result = compute_ridden_share(route, [PACE], {PACE: dense})
+    assert result.ridden_share_pct == 100 and result.n_counted == result.n_samples
+    assert compute_ridden_share(route, [], {PACE: dense}).ridden_share_pct is None
 
 
 # --- other ----------------------------------------------------------------------------------------
@@ -716,3 +833,268 @@ def test_the_routes_package_exports_the_new_names_and_keeps_the_others():
                  "CoverageError", "RouteCoverage", "compute_ridden_share", "share_pct"):
         assert name in routes.__all__ and hasattr(routes, name)
     assert issubclass(CoverageError, ValueError)
+
+
+# --- CL-RTE-2 / R-26-5 (c): U-1, the result does not depend on direction or order -----------------
+
+def adopted_one_way(points) -> AdoptedRoute:
+    """A one-way route obtained through get_route from synthetic target GPX bytes (no network)."""
+    route = get_route(TargetGpxRequest("one_way", data=eng.gpx([(p.lat, p.lon) for p in points])),
+                      store=eng.Untouchable(), client=ValhallaClient(eng.refusing_transport))
+    assert isinstance(route, AdoptedRoute)
+    return route
+
+
+def _u1_variants(trip_ids: list, tracks: dict):
+    """(trip_ids, tracks) with every listed track reversed, shuffled with fixed seeds, and with the
+    order of trip_ids and of the mapping swapped; each variant has the same set of points."""
+    yield trip_ids, {k: list(reversed(v)) for k, v in tracks.items()}
+    for seed in (1, 7, 2026):
+        rng = random.Random(seed)
+        shuffled = {}
+        for k, v in tracks.items():
+            copy = list(v)
+            rng.shuffle(copy)
+            shuffled[k] = copy
+        yield trip_ids, shuffled
+    yield list(reversed(trip_ids)), dict(reversed(list(tracks.items())))
+    yield list(reversed(trip_ids)), {k: list(reversed(v)) for k, v in reversed(list(tracks.items()))}
+
+
+def _u1_cases():
+    partial = {PACE: track(xs(700, 1930, step=10.0, y=20.0)), PACE2: track(ys(2600.0, -300.0, 300.0))}
+    yield "partly_near_one_way", one_way(xs(0, 3000.5)), [PACE, PACE2], partial
+    r1_track = {PACE: track(xs(0, 180, step=10.0))}
+    forward = adopted_one_way(xs(0, 1250.5, step=10.0))
+    yield "r1_route_forward", forward, [PACE], r1_track
+    yield "r1_route_reversed", adopted_one_way(tuple(reversed(xs(0, 1250.5, step=10.0)))), [PACE], r1_track
+    two = {PACE: track(xs(1000, 2000, step=10.0)), PACE2: track(xs(500, 2500, step=10.0, y=400.0))}
+    yield "round_trip_two_trips", different_legs_round_trip(), [PACE, PACE2], two
+
+
+@pytest.mark.parametrize("case", ["partly_near_one_way", "r1_route_forward", "r1_route_reversed", "round_trip_two_trips"])
+def test_u1_reversing_or_reordering_the_listed_tracks_or_trip_ids_changes_nothing(case):
+    name, route, trip_ids, tracks = next(c for c in _u1_cases() if c[0] == case)
+    base = compute_ridden_share(route, trip_ids, tracks)
+    assert base.n_counted is not None
+    for ids, variant in _u1_variants(trip_ids, tracks):
+        assert sorted(map(positions_of_bare, variant.values())) == sorted(map(positions_of_bare, tracks.values()))
+        assert compute_ridden_share(route, ids, variant) == base
+
+
+def positions_of_bare(points) -> list:
+    return sorted((p.lat, p.lon) for p in points)
+
+
+# --- CL-RTE-2 / R-26-5 (d): equal and parallel tracks at several leg-length remainders --------------
+
+@pytest.mark.parametrize("length", [3000.5, 3037.0, 3099.0])
+def test_d_and_l_give_100_both_ways_at_several_length_remainders(length):
+    route = one_way(xs(0, length, step=10.0))
+    for tracks in ({PACE: track(xs(0, length, step=50.0))}, {PACE: track(xs(0, length, step=10.0, y=30.0))}):
+        assert_d_and_l(route, listed_positions(tracks))
+        assert_d_and_l(reverse(route), listed_positions(tracks))
+        forward, backward = share(route, tracks), share(reverse(route), tracks)
+        assert forward.ridden_share_pct == backward.ridden_share_pct == 100
+        assert forward.n_counted == forward.n_samples and backward.n_counted == backward.n_samples
+
+
+def test_d_and_l_with_track_points_between_50_and_80_m_apart_give_100():
+    points = xs(0, 3037.0, step=75.0)  # 41 steps of about 74.1 m
+    gaps = [haversine_m(a.lat, a.lon, b.lat, b.lon) for a, b in zip(points, points[1:])]
+    assert 50.0 < min(gaps) and max(gaps) < 80.0
+    route = one_way(xs(0, 3037.0, step=10.0))
+    tracks = {PACE: track(points)}
+    assert_d_and_l(route, listed_positions(tracks))
+    result = share(route, tracks)
+    assert result.ridden_share_pct == 100 and result.n_counted == result.n_samples == 31
+    assert share(reverse(route), tracks).ridden_share_pct == 100
+
+
+# --- CL-RTE-2 / R-26-5 (e): outside the CL-RTE-2 conditions; known limits, not guarantees -----------
+
+def test_outside_cl_rte_2_condition_p_the_reverse_of_a_route_can_differ():
+    """Outside the CL-RTE-2 conditions (P does not hold); a known limit, not a guarantee."""
+    points = xs(0, 1250.5, step=10.0)
+    forward, backward = adopted_one_way(points), adopted_one_way(tuple(reversed(points)))
+    tracks = {PACE: track(xs(0, 180, step=10.0))}
+    assert not condition_p(forward, listed_positions(tracks))
+    assert share(forward, tracks) == RouteCoverage(ridden_share_pct=23, n_counted=3, n_samples=13)
+    assert share(backward, tracks) == RouteCoverage(ridden_share_pct=0, n_counted=0, n_samples=13)
+
+
+def test_outside_cl_rte_2_condition_d_sparse_equal_points_give_0():
+    """Outside the CL-RTE-2 conditions (D does not hold); a known limit, not a guarantee."""
+    route = adopted_one_way((at(0), at(600), at(1250.5)))
+    tracks = {PACE: track(route.legs[0].points)}
+    assert condition_l(route.legs[0]) and not condition_d(route.legs[0], listed_positions(tracks))
+    assert share(route, tracks) == RouteCoverage(ridden_share_pct=0, n_counted=0, n_samples=13)
+
+
+def test_outside_cl_rte_2_condition_l_a_leg_under_200_m_is_never_counted():
+    """Outside the CL-RTE-2 conditions (L does not hold); a known limit, not a guarantee."""
+    short = xs(0, 150.5, step=10.0)
+    assert not condition_l(one_way(short).legs[0])
+    assert share(one_way(short), {PACE: track(short)}) == RouteCoverage(ridden_share_pct=0, n_counted=0, n_samples=2)
+    just = xs(0, 200.5, step=10.0)  # 3 samples: counted (close to the 200 m edge, so not a D-and-L case)
+    assert share(one_way(just), {PACE: track(just)}) == RouteCoverage(ridden_share_pct=100, n_counted=3, n_samples=3)
+
+
+def test_outside_cl_rte_2_condition_x_a_road_crossing_at_10_degrees_can_be_counted():
+    """Outside the CL-RTE-2 conditions (X does not hold); a known limit, not a guarantee."""
+    route = one_way(xs(0, 3000.5))
+    a = math.radians(10.0)
+    slanted = [at(1500.0 + t * math.cos(a), t * math.sin(a)) for t in range(-2000, 2001, 10)]
+    result = share(route, {PACE: track(slanted)})
+    assert result.n_counted >= 3 and result.ridden_share_pct >= 1
+    square = share(route, {PACE: track(ys(1500.0, -2000.0, 2000.0))})
+    assert (square.ridden_share_pct, square.n_counted) == (0, 0)
+
+
+# --- CL-RTE-1 / R-26-2: exceptions from caller-supplied objects ------------------------------------
+
+SYNTHETIC = "0.0123456"  # a synthetic coordinate string that must never reach the caller
+
+
+class LatRaises:
+    @property
+    def lat(self):
+        raise ValueError(f"synthetic coordinate {SYNTHETIC}")
+
+    lon = 0.0
+
+
+class LonRaises:
+    lat = 0.0
+
+    @property
+    def lon(self):
+        raise RuntimeError(f"synthetic coordinate {SYNTHETIC}")
+
+
+class LookupRaises(Mapping):
+    def __init__(self, on: str):
+        self.on = on
+
+    def __getitem__(self, key):
+        if self.on == "getitem":
+            raise KeyError(f"synthetic coordinate {SYNTHETIC}")
+        return [Bare(0.0, 0.0)]
+
+    def __contains__(self, key):
+        if self.on == "contains":
+            raise LookupError(f"synthetic coordinate {SYNTHETIC}")
+        return True
+
+    def __iter__(self):
+        raise AssertionError("the tracks mapping must not be iterated")
+
+    def __len__(self):
+        return 1
+
+
+class IterRaises(list):
+    def __iter__(self):
+        raise ValueError(f"synthetic coordinate {SYNTHETIC}")
+
+
+class LenRaises(Sequence):
+    def __len__(self):
+        raise OverflowError(f"synthetic coordinate {SYNTHETIC}")
+
+    def __getitem__(self, index):
+        raise IndexError(index)
+
+
+class EqRaises(str):
+    __hash__ = str.__hash__
+
+    def __eq__(self, other):
+        raise TypeError(f"synthetic coordinate {SYNTHETIC}")
+
+
+class Stop(BaseException):
+    """Not an Exception: must not be intercepted."""
+
+
+class LatStops:
+    lon = 0.0
+
+    @property
+    def lat(self):
+        raise Stop(SYNTHETIC)
+
+
+CALLER_FAILURES = {
+    "lat_property": ((GOOD_ROUTE, [PACE], {PACE: GOOD_TRACK[:3] + [LatRaises()]}), coverage.INVALID_TRACK),
+    "lon_property": ((GOOD_ROUTE, [PACE], {PACE: [LonRaises()]}), coverage.INVALID_TRACK),
+    "lat_property_with_a_missing_listed_track": ((GOOD_ROUTE, [PACE2, PACE], {PACE: [LatRaises()]}),
+                                                 coverage.INVALID_TRACK),
+    "tracks_getitem": ((GOOD_ROUTE, [PACE], LookupRaises("getitem")), coverage.INVALID_TRACKS),
+    "tracks_contains": ((GOOD_ROUTE, [PACE], LookupRaises("contains")), coverage.INVALID_TRACKS),
+    "tracks_key_equality": ((GOOD_ROUTE, [PACE], {EqRaises(PACE): GOOD_TRACK}), coverage.INVALID_TRACKS),
+    "track_iteration": ((GOOD_ROUTE, [PACE], {PACE: IterRaises(GOOD_TRACK)}), coverage.INVALID_TRACK),
+    "track_length": ((GOOD_ROUTE, [PACE], {PACE: LenRaises()}), coverage.INVALID_TRACK),
+    "trip_ids_iteration": ((GOOD_ROUTE, IterRaises([PACE]), {PACE: GOOD_TRACK}), coverage.INVALID_TRIP_IDS),
+    "route_point_property": ((one_way((at(0), LatRaises(), at(500))), [PACE], {PACE: GOOD_TRACK}),
+                             coverage.INVALID_ROUTE),
+}
+
+
+@pytest.mark.parametrize("case", sorted(CALLER_FAILURES))
+def test_cl_rte_1_a_caller_object_that_raises_becomes_a_coverage_error_without_its_values(case):
+    (route, trip_ids, tracks), reason = CALLER_FAILURES[case]
+    with pytest.raises(CoverageError) as caught:
+        compute_ridden_share(route, trip_ids, tracks)
+    error = caught.value
+    assert type(error) is CoverageError and error.reason == reason
+    assert error.__cause__ is None and error.__context__ is None
+    text = str(error) + repr(error) + "".join(traceback.format_exception(error))
+    assert SYNTHETIC not in text and "synthetic coordinate" not in text
+
+
+def test_cl_rte_1_only_exceptions_are_converted_not_other_base_exceptions():
+    with pytest.raises(Stop):
+        compute_ridden_share(GOOD_ROUTE, [PACE], {PACE: [LatStops()]})
+
+
+class StrangeFloat(float):
+    """A float whose own methods raise; only built-in float operations may run on it."""
+
+    def _boom(self, *args):
+        raise ValueError(f"synthetic coordinate {SYNTHETIC}")
+
+    __float__ = __lt__ = __le__ = __gt__ = __ge__ = __eq__ = __ne__ = __bool__ = __hash__ = __repr__ = _boom
+
+
+class StrangeInt(int):
+    def _boom(self, *args):
+        raise ValueError(f"synthetic coordinate {SYNTHETIC}")
+
+    __int__ = __float__ = __index__ = __lt__ = __le__ = __gt__ = __ge__ = __eq__ = __ne__ = __hash__ = _boom
+
+
+class StrangeId(str):
+    def _boom(self, *args):
+        raise ValueError(f"synthetic coordinate {SYNTHETIC}")
+
+    __hash__ = __eq__ = __ne__ = __str__ = __repr__ = __len__ = __bool__ = _boom
+
+
+def test_cl_rte_1_number_and_id_subclasses_are_read_by_value_without_running_their_methods():
+    points = xs(0, 1000.5)
+    plain = share(one_way(points), {PACE: track(points)})
+    strange_points = [Bare(StrangeFloat(p.lat), StrangeFloat(p.lon)) for p in points]
+    assert compute_ridden_share(one_way(points), [PACE], {PACE: strange_points}) == plain
+    whole = [Bare(StrangeInt(0), StrangeInt(0))]
+    assert compute_ridden_share(one_way(points), [PACE], {PACE: whole}) == share(one_way(points), {PACE: [Bare(0, 0)]})
+    assert compute_ridden_share(one_way(points), [StrangeId(PACE)], {PACE: track(points)}) == plain
+    assert share_pct(StrangeInt(3), StrangeInt(1000)) == 1
+
+
+def test_cl_rte_1_plain_points_of_every_kind_still_work_and_unlisted_trips_stay_untouched():
+    points = xs(0, 1000.5)
+    t0 = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
+    kinds = [list(points), track(points), [TrackPoint(p.lat, p.lon, t0) for p in points]]
+    results = {compute_ridden_share(one_way(points), [PACE], {PACE: kind, HOLDOUT: Untouchable()}) for kind in kinds}
+    assert results == {RouteCoverage(ridden_share_pct=100, n_counted=11, n_samples=11)}
