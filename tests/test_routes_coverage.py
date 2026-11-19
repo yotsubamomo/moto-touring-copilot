@@ -1098,3 +1098,255 @@ def test_cl_rte_1_plain_points_of_every_kind_still_work_and_unlisted_trips_stay_
     kinds = [list(points), track(points), [TrackPoint(p.lat, p.lon, t0) for p in points]]
     results = {compute_ridden_share(one_way(points), [PACE], {PACE: kind, HOLDOUT: Untouchable()}) for kind in kinds}
     assert results == {RouteCoverage(ridden_share_pct=100, n_counted=11, n_samples=11)}
+
+
+# --- Cycle 2 (ruling-20261119-issue26-c1; R1-26-01 residual (A) and (B)) --------------------------
+# The caller's code raises at every reading entry point, with every kind of exception the ruling
+# lists: a CoverageError with the caller's own reason, a CoverageError with one of this module's
+# reasons, a CoverageError chained with `raise ... from`, one with an implicit `__context__`, and a
+# CoverageError subclass carrying the value in an attribute (plus an ordinary ValueError). The
+# module must not use any of these properties to decide that an error is its own.
+
+class CallerCoverageError(CoverageError):
+    """A caller-defined subclass that keeps the synthetic value in an attribute."""
+
+    def __init__(self):
+        super().__init__(coverage.INVALID_POINT, "fixed text")
+        self.payload = f"synthetic coordinate {SYNTHETIC}"
+
+
+def _caller_raises(kind: str):
+    if kind == "value_error":
+        raise ValueError(f"synthetic coordinate {SYNTHETIC}")
+    if kind == "caller_reason":
+        raise CoverageError("caller_reason", f"synthetic coordinate {SYNTHETIC}")
+    if kind == "module_reason":
+        raise CoverageError(coverage.INVALID_TRACK, f"synthetic coordinate {SYNTHETIC}")
+    if kind == "chained_cause":
+        try:
+            raise ValueError(f"synthetic coordinate {SYNTHETIC}")
+        except ValueError as exc:
+            raise CoverageError(coverage.INVALID_POINT, "fixed text") from exc
+    if kind == "implicit_context":
+        try:
+            raise ValueError(f"synthetic coordinate {SYNTHETIC}")
+        except ValueError:
+            raise CoverageError(coverage.INVALID_POINT, "fixed text")
+    if kind == "subclass_attribute":
+        raise CallerCoverageError()
+    raise AssertionError(kind)
+
+
+RAISE_KINDS = ["value_error", "caller_reason", "module_reason", "chained_cause", "implicit_context",
+               "subclass_attribute"]
+
+
+def _entry(entry: str, kind: str):
+    """(route, trip_ids, tracks, the module's fixed reason for that stage) for one reading entry point."""
+    boom = lambda *args: _caller_raises(kind)  # noqa: E731
+
+    class Point:
+        def __init__(self, lat_raises: bool):
+            self.lat_raises = lat_raises
+
+        @property
+        def lat(self):
+            return boom() if self.lat_raises else 0.0
+
+        @property
+        def lon(self):
+            return 0.0 if self.lat_raises else boom()
+
+    class Iterates(list):
+        __iter__ = boom
+
+    class Sized(list):
+        __len__ = boom
+
+    class LooksUp(Mapping):
+        def __init__(self, on):
+            self.on = on
+
+        def __getitem__(self, key):
+            return boom() if self.on == "getitem" else GOOD_TRACK
+
+        def __contains__(self, key):
+            return boom() if self.on == "contains" else True
+
+        def __iter__(self):
+            raise AssertionError("the tracks mapping must not be iterated")
+
+        def __len__(self):
+            return 1
+
+    class Key(str):
+        __hash__ = str.__hash__
+        __eq__ = boom
+
+    class LengthOnly(Sequence):
+        __len__ = boom
+
+        def __getitem__(self, index):
+            raise IndexError(index)
+
+    class ClassBoom:
+        """An object whose `__class__` raises, so even isinstance() runs the caller's code."""
+
+        @property
+        def __class__(self):
+            return boom()
+
+    class FloatClassBoom(float):
+        @property
+        def __class__(self):
+            return boom()
+
+    class RouteAttributeBoom(AdoptedRoute):
+        """An AdoptedRoute whose attributes raise (built without the dataclass __init__)."""
+
+        @property
+        def trip_type(self):
+            return "one_way"
+
+        @property
+        def legs(self):
+            return boom()
+
+    cases = {
+        "route_class": (ClassBoom(), [PACE], {PACE: GOOD_TRACK}, coverage.INVALID_ROUTE),
+        "route_attribute": (RouteAttributeBoom.__new__(RouteAttributeBoom), [PACE], {PACE: GOOD_TRACK},
+                            coverage.INVALID_ROUTE),
+        "trip_ids_class": (GOOD_ROUTE, ClassBoom(), {PACE: GOOD_TRACK}, coverage.INVALID_TRIP_IDS),
+        "tracks_class": (GOOD_ROUTE, [PACE], ClassBoom(), coverage.INVALID_TRACKS),
+        "track_class": (GOOD_ROUTE, [PACE], {PACE: ClassBoom()}, coverage.INVALID_TRACK),
+        "coordinate_class": (GOOD_ROUTE, [PACE], {PACE: [Bare(FloatClassBoom(0.0), 0.0)]}, coverage.INVALID_TRACK),
+        "lat": (GOOD_ROUTE, [PACE], {PACE: GOOD_TRACK[:3] + [Point(True)]}, coverage.INVALID_TRACK),
+        "lon": (GOOD_ROUTE, [PACE], {PACE: [Point(False)]}, coverage.INVALID_TRACK),
+        "track_iteration": (GOOD_ROUTE, [PACE], {PACE: Iterates(GOOD_TRACK)}, coverage.INVALID_TRACK),
+        "track_len": (GOOD_ROUTE, [PACE], {PACE: LengthOnly()}, coverage.INVALID_TRACK),
+        "track_list_len": (GOOD_ROUTE, [PACE], {PACE: Sized(GOOD_TRACK)}, coverage.INVALID_TRACK),
+        "trip_ids_iteration": (GOOD_ROUTE, Iterates([PACE]), {PACE: GOOD_TRACK}, coverage.INVALID_TRIP_IDS),
+        "trip_ids_len": (GOOD_ROUTE, Sized([PACE]), {PACE: GOOD_TRACK}, coverage.INVALID_TRIP_IDS),
+        "tracks_contains": (GOOD_ROUTE, [PACE], LooksUp("contains"), coverage.INVALID_TRACKS),
+        "tracks_getitem": (GOOD_ROUTE, [PACE], LooksUp("getitem"), coverage.INVALID_TRACKS),
+        "tracks_key_equality": (GOOD_ROUTE, [PACE], {Key(PACE): GOOD_TRACK}, coverage.INVALID_TRACKS),
+        "route_point": (one_way((at(0), Point(True), at(500))), [PACE], {PACE: GOOD_TRACK}, coverage.INVALID_ROUTE),
+        "missing_listed_track_and_bad_point": (GOOD_ROUTE, [PACE2, PACE], {PACE: [Point(True)]}, coverage.INVALID_TRACK),
+    }
+    return cases[entry]
+
+
+ENTRIES = ["route_class", "route_attribute", "trip_ids_class", "tracks_class", "track_class", "coordinate_class",
+           "lat", "lon", "track_iteration", "track_len", "track_list_len", "trip_ids_iteration", "trip_ids_len",
+           "tracks_contains", "tracks_getitem", "tracks_key_equality", "route_point",
+           "missing_listed_track_and_bad_point"]
+
+
+def assert_clean_coverage_error(error: BaseException, reason: str) -> None:
+    """Result 1 of the ruling: exactly CoverageError, the stage's reason, no value anywhere, no chain."""
+    assert type(error) is CoverageError
+    assert error.reason == reason
+    assert error.__cause__ is None and error.__context__ is None
+    text = (str(error) + repr(error) + "".join(traceback.format_exception(error)) + repr(vars(error))
+            + repr(error.args))
+    assert SYNTHETIC not in text and "synthetic coordinate" not in text and "caller_reason" not in text
+    assert set(vars(error)) == {"reason"}
+
+
+@pytest.mark.parametrize("kind", RAISE_KINDS)
+@pytest.mark.parametrize("entry", ENTRIES)
+def test_cycle2_any_exception_from_caller_code_becomes_a_clean_coverage_error(entry, kind):
+    route, trip_ids, tracks, reason = _entry(entry, kind)
+    with pytest.raises(Exception) as caught:
+        compute_ridden_share(route, trip_ids, tracks)
+    assert_clean_coverage_error(caught.value, reason)
+
+
+def test_cycle2_the_reason_does_not_depend_on_what_the_caller_raised():
+    for entry in ENTRIES:
+        reasons = set()
+        for kind in RAISE_KINDS:
+            route, trip_ids, tracks, _ = _entry(entry, kind)
+            with pytest.raises(CoverageError) as caught:
+                compute_ridden_share(route, trip_ids, tracks)
+            reasons.add((caught.value.reason, str(caught.value)))
+        assert len(reasons) == 1, entry
+
+
+class ClassRaises(int):
+    """A count whose `__class__` raises (residual (B))."""
+
+    @property
+    def __class__(self):
+        _caller_raises(self.kind)
+
+    def __new__(cls, value, kind):
+        obj = super().__new__(cls, value)
+        obj.kind = kind
+        return obj
+
+
+class NotAnIntClassRaises:
+    def __init__(self, kind):
+        self.kind = kind
+
+    @property
+    def __class__(self):
+        _caller_raises(self.kind)
+
+
+@pytest.mark.parametrize("kind", RAISE_KINDS)
+@pytest.mark.parametrize("position", ["n", "total"])
+@pytest.mark.parametrize("maker", ["int_subclass", "not_an_int"])
+def test_cycle2_share_pct_turns_a_count_that_raises_into_a_clean_invalid_counts(maker, position, kind):
+    bad = ClassRaises(3, kind) if maker == "int_subclass" else NotAnIntClassRaises(kind)
+    args = (bad, 1000) if position == "n" else (3, bad)
+    with pytest.raises(Exception) as caught:
+        share_pct(*args)
+    assert_clean_coverage_error(caught.value, coverage.INVALID_COUNTS)
+
+
+def test_cycle2_share_pct_still_takes_ints_and_int_subclasses_and_refuses_bools():
+    assert share_pct(3, 1000) == 1 and share_pct(StrangeInt(3), StrangeInt(1000)) == 1
+    assert share_pct(StrangeInt(949), 1000) == 94 and share_pct(0, StrangeInt(7)) == 0
+    for args in ((True, 10), (1, False), (1.0, 10), ("1", 10)):
+        with pytest.raises(CoverageError) as caught:
+            share_pct(*args)
+        assert type(caught.value) is CoverageError and caught.value.reason == coverage.INVALID_COUNTS
+
+
+def test_cycle2_the_modules_own_validation_errors_keep_their_reasons_and_messages():
+    messages = {}
+    for case, ((route, trip_ids, tracks), reason) in ERROR_CASES.items():
+        with pytest.raises(CoverageError) as caught:
+            compute_ridden_share(route, trip_ids, tracks)
+        assert type(caught.value) is CoverageError and caught.value.reason == reason, case
+        assert caught.value.__cause__ is None and caught.value.__context__ is None, case
+        messages[case] = str(caught.value)
+    assert messages["duplicate_trip_id"] == "duplicate_trip_id: trip_ids has a trip more than once"
+    assert messages["track_nan_lat"] == "invalid_point: a track point has a non-finite coordinate"
+    assert messages["track_lat_over_90"] == "invalid_point: a track point has a coordinate out of range"
+    assert messages["track_bool"] == "invalid_point: a track point has a non-numeric coordinate"
+    assert messages["track_point_without_lat"] == "invalid_point: every track point needs lat and lon"
+    assert messages["track_is_a_string"] == "invalid_track: a track must be a sequence of points"
+    assert messages["route_one_point_leg"] == "invalid_leg: the outbound leg needs at least two points"
+    assert messages["route_zero_length_leg"] == "zero_length_leg: the outbound leg has no length"
+    assert messages["route_not_adopted"] == "invalid_route: route must be an AdoptedRoute"
+    assert messages["tracks_not_a_mapping"] == ("invalid_tracks: tracks must be a mapping from trip id to "
+                                                "track points")
+    assert messages["trip_ids_is_a_string"] == "invalid_trip_ids: trip_ids must be a list of trip ids"
+    assert messages["trip_id_empty"] == "invalid_trip_ids: every trip id must be a non-empty string"
+    assert messages["one_way_with_two_legs"] == ("legs_do_not_match_trip_type: one_way needs the leg outbound; "
+                                                 "round_trip needs outbound then return")
+
+
+def test_cycle2_base_exceptions_from_caller_code_still_pass_through():
+    class Count(int):
+        @property
+        def __class__(self):
+            raise Stop("not an Exception")
+
+    with pytest.raises(Stop):
+        share_pct(Count(3), 1000)
+    with pytest.raises(Stop):
+        compute_ridden_share(GOOD_ROUTE, [PACE], {PACE: [LatStops()]})
