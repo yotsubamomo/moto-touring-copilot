@@ -833,3 +833,72 @@ RS-8 的段落（同一條路、所有道路、100 m／50 m／3 點是 MVP 設�
 - Cycle 2 R2 尚未進行；依 FA ruling 第 3.5 節，R1-26-01 的 root cause 在 cycle 2 R2 之後仍未解時不得以 rework 授權 cycle 3。本節的 self-verification 不是 audit。
 - 真實路線與真實配速行程上的表現（NV-RTE-2）：NOT VERIFIED（required authority：acceptor，RB-7）。
 - 沒有需要 acceptor 或 Design Authority 才能繼續的事項。
+
+## 13. R-26-11 與 audit／裁決歷史（P8 紀錄，record-only；2026-11-20）
+
+本節是 record-only 的更新（Bindings 第 7 節），沒有修改程式或測試；第 1～12 節保留原文，與本節衝突的陳述以本節為準。本節**不是結案宣告**：#26 的結案由 Orchestrator 依 orch-default §7 判定。派工：同一 Executor（agentId `a7e73a6bdba7423be`）以 SendMessage 續派，HEAD `11fc7f0`。
+
+### 13.1 R-26-11（`decision-20261120-issue26-qda4.md`，CL-RTE-4）
+
+- **(a) Q-DA-26-4：已裁決（CL-RTE-4）。** `docs/governance/records/decisions/decision-20261120-issue26-qda4.md`（SHA-256 `09e76fe11affe49a4b5b0c1864c0690a965f2e6298d7363dd7fbaa52c6a471e6`，以 `sha256sum` 重算）與 `derivation-spec-rte.md` 第 13 節 CL-RTE-4：CL-RTE-1 的「固定原因」是不取自、也不隨呼叫者例外任何性質改變的模組常數，不規定 reason 代碼的分類；`invalid_point` 合乎 CL-RTE-1。程式與測試不需要修改，不授權新的 cycle。
+- **(b) Alternate N-1 的限制（記載）。** `_attribute` 在 getter 拋出例外**之後**才以 `_absent` 看物件的靜態結構。getter 在拋出前改變了自身類別的結構，或點是在 C 層轉送屬性讀取的代理物件（例如 `weakref.proxy`）時，讀取之後的結構上找不到該屬性，getter 的失敗由本模組自己的驗證回報為 `invalid_point`（「every … point needs lat and lon」），而不是軌跡或路線的讀取失敗。這時向外的錯誤仍是型別恰為 `CoverageError`、固定原因、不含值、`__cause__` 與 `__context__` 都是 `None` 的錯誤（cycle 2 Alternate `audit/issue-26-c2-alt.md` 第 3.3 節）。Severity：Low／non-blocking（Alternate）。
+- **(c) §12.3、§12.8 的更正。** §12.3「否則原例外繼續傳給 `_call`」所隱含的完整性，以及 §12.8 E-6 H-2「呼叫者的物件拋出的任何 `Exception` 都在 `_call` 中被取代」都不精確。更正為：**呼叫者的物件拋出的 `Exception`，或者在 `_call` 中被取代，或者在 `_attribute` 中被捨棄後由本模組自己的驗證報錯；兩種情形向外都是固定原因、不含值、沒有 chain 的 `CoverageError`。** 模組說明 `coverage.py` 第 53～55 行的一句依 CL-RTE-4 第 3 項讀（「defines」指讀取失敗之後以靜態查找在點或其類別上找得到，或類別有動態屬性 hook），不要求改寫（TI-RTE-26-1，可選）。
+
+### 13.2 Audit 與裁決歷史
+
+| 順序 | 紀錄 | 結果 |
+| --- | --- | --- |
+| Cycle 1 實作 | `516a0f4`（worklog `d187b06`） | RTE-3 首次實作 |
+| Cycle 1 R1 | `audit/issue-26-c1-r1.md`（Codex） | `Verdict: BLOCKING`：R1-26-01（High，H-2：軌跡點 getter 的例外原樣傳出）；Q-DA-26-1（S42 與 RS-3～RS-5）交 DA |
+| DA | `decisions/decision-20261119-issue26-qda.md` | CL-RTE-1（呼叫者物件的例外一律轉為固定原因、不含值、沒有 chain 的錯誤；R-26-1～R-26-3）；Q-DA-26-1 依 E-DA/D2 escalate |
+| Escalated DA | `decisions/decision-20261119-issue26-qda-escalated.md` | CL-RTE-2（S42／AC(1) 是有適用條件的驗收案例，算法不改；R-26-4～R-26-7） |
+| Cycle 1 correction | `e772d3f`（worklog §10，`14c3998`） | CL-RTE-1、CL-RTE-2 的修正 |
+| Cycle 1 R2 | `audit/issue-26-c1-r2.md`（Codex） | `Verdict: BLOCKING`：R1-26-01 NOT RESOLVED（殘餘 (A)：依型別放行呼叫者的 `CoverageError`；(B)：`share_pct` 複製前的型別檢查） |
+| Cycle 1 Alternate | `audit/issue-26-c1-alt.md` | `VERDICT: UNRESOLVED (R1-26-01)`：(A) High／blocking；(B) 改判 Low；CL-RTE-2 已滿足 |
+| Final Adjudication | `decisions/ruling-20261119-issue26-c1.md` | R1-26-01 的 targeted rework，授權 cycle 2（自 R1 起）；(B) 一併處理；progress limit（第 3.5 節） |
+| Cycle 2 rework | `9edea76`（worklog §11，`aa3f43c`） | reader／`_call` 的分離；`share_pct` 的計數受保護 |
+| Cycle 2 R1 | `audit/issue-26-c2-r1.md`（Codex） | `Verdict: BLOCKING`：§2.1（呼叫端正在處理例外時的帶值 `__context__`）、§2.2（`getattr` 預設值依 `AttributeError` 判斷缺欄位）；Q-DA-26-3（C-26-9）交 DA |
+| DA | `decisions/decision-20261119-issue26-qda3.md` | CL-RTE-3（`trip_id in tracks` 的結果為準；行為不改；R-26-8～R-26-10） |
+| Cycle 2 correction | `dba8937`（worklog §12，`994ff19`） | 公開函式的 `_detached`；以結構判斷缺屬性的 `_attribute`；R-26-8 的測試 |
+| Cycle 2 R2 | `audit/issue-26-c2-r2.md`（Codex） | `Verdict: BLOCKING`：§2.1 RESOLVED；§2.2 的原反例已解，但讀取之後的結構檢查使特定 getter 失敗成為 `invalid_point`；Q-DA-26-4 交 DA |
+| Cycle 2 Alternate | `audit/issue-26-c2-alt.md` | `VERDICT: CLOSURE`：cycle 2 R1 §2.1、§2.2 的原反例 RESOLVED；R2 的剩餘行為改判 Low／non-blocking（N-1）；FA ruling §3.5 的 progress limit 沒有被觸發 |
+| DA | `decisions/decision-20261120-issue26-qda4.md` | CL-RTE-4（固定原因的範圍；`invalid_point` 合乎 CL-RTE-1；程式與測試不改；R-26-11、可選的 TI-RTE-26-1） |
+
+- **最終實作 commits**：`516a0f4`、`e772d3f`、`9edea76`、`dba8937`（各自只含 `src/moto_copilot/routes/coverage.py`、`tests/test_routes_coverage.py`，`516a0f4` 另有 `src/moto_copilot/routes/__init__.py` 的 +5 行匯出）。
+- **最終 audit subject**：`e6e0de2`（cycle 2 R2 與 Alternate 的受審 subject；`git diff --name-only dba8937 e6e0de2 -- src tests experiments` 沒有輸出，程式與測試和 `dba8937` 相同）。之後到 `11fc7f0` 只有 record-only 的 commit。
+- **最終 pytest**：§12.7（`dba8937` 的內容，`4411 passed`）。本節沒有修改程式或測試，沒有重跑。
+
+### 13.3 Concerns 的最終狀態
+
+| # | 內容（摘要） | 最終狀態 | Owner／承接 |
+| --- | --- | --- | --- |
+| C-26-1 | 「無法比對」與「輸入損壞」同時出現時回報錯誤 | Cycle 1 R1 判為契約內；維持 | — |
+| C-26-2 | RS-\* 字面以外的輸入檢查（leg 點數與長度、leg 配置、`trip_id` 型別、mapping、序列） | Cycle 1 R1 判為契約內的 HOW；維持 | — |
+| C-26-3 | `null` 時 `n_counted` 為 `None`、`n_samples` 為 N | Cycle 1 R1 判為可接受；序列化留給 TI-RTE-CON-1 | DA（G-CON，TI-RTE-CON-1） |
+| C-26-4 | 呼叫者物件的例外原樣傳出 | 成為 R1-26-01；依 CL-RTE-1 處置，cycle 1 不完整，cycle 2 的原反例 RESOLVED（cycle 2 Alternate）；剩餘的 N-1 是 Low／non-blocking（13.1 (b)） | 呼叫端的軌跡點宜為單純的資料物件：DA（G-ING，TI-RTE-ING-1） |
+| C-26-5 | `_NearIndex` 沒有以真實規模量測 | NOT VERIFIED（NV-RTE-2） | acceptor（RB-7） |
+| C-26-6 | 路線同樣受保護（CL-RTE-1 第 4 項沒有要求） | Cycle 1 R2 判為修正範圍內；維持 | — |
+| C-26-7 | 讀取階段之後的程式錯誤不被轉換 | Cycle 1 R2：不豁免讀取階段；讀取階段都已在 `_call` 或 `_attribute` 之內；維持 | — |
+| C-26-8 | `getattr` 預設值吞掉 getter 的 `AttributeError` | Cycle 2 R1 判為 blocking（§2.2），依 `dba8937` 修正，原反例 RESOLVED；剩餘的 N-1 依 CL-RTE-4 不是契約違反 | 13.1 |
+| C-26-9 | `Mapping.__contains__` 內部處理掉的 `KeyError` | 已裁決（CL-RTE-3）；R-26-8 的測試在 `dba8937` | — |
+| C-26-10 | `__slots__` 宣告而未賦值的 `lat` 是讀取失敗 | Cycle 2 R2 接受，沒有新 finding（cycle 2 Alternate：不另作判斷） | — |
+| C-26-11 | 讀取之後的程式錯誤在呼叫端正在處理例外時帶外層 `__context__` | Cycle 2 R2 維持（不是呼叫者讀取的例外；FA ruling §3.5 與 cycle 2 R1 已排除這類內部程式錯誤） | — |
+
+### 13.4 留下的 tracked items
+
+| ID | 事項 | Owner／authority |
+| --- | --- | --- |
+| N-1 | 13.1 (b) 的限制：讀取之後的結構上找不到屬性時，getter 的失敗回報為 `invalid_point`（仍是固定原因、不含值、沒有 chain） | 記載於本節；依 CL-RTE-4 不需要程式修改 |
+| TI-RTE-26-1（可選） | `coverage.py` 模組說明第 53～55 行依 CL-RTE-4 第 3 項寫得更精確；不是 #26 的結案條件 | DA（可併入 G-DOC，或另有授權的單點修正） |
+| TI-RTE-CON-1 | `ridden_share_pct`（含 C-26-3 的 `null` 計數）在 Plan Schema 中的序列化 | DA（G-CON） |
+| TI-RTE-ING-1 | G-ING 提供配速表 `trip_ids` 各行程的裁切後軌跡給 RTE-3，不開啟保留行程與被排除行程的檔案；軌跡點宜為單純的資料物件（C-26-4） | DA（G-ING derivation） |
+| TI-RTE-ING-2 | G-ING 交給 RTE-3 的是全部的裁切後軌跡點，不抽稀；紀錄缺口使 CL-RTE-2 的條件 D 在缺口處不成立 | DA（G-ING derivation） |
+| NV-RTE-2 | 真實路線、真實配速行程上的 `ridden_share_pct`、真實軌跡的點距與紀錄缺口、真實規模的效能（C-26-5）：**NOT VERIFIED** | acceptor（RB-7） |
+| A-5（acceptor 知悉） | CL-RTE-2：`ridden_share_pct` 沒有「反向後數值相同」的一般保證，軌跡點稀疏或有紀錄缺口時同一條路也可能得到低的數值；要改變算法時的選項 S、I 列在 `decision-20261119-issue26-qda-escalated.md` 第 9 節。只供知悉，不是 gate | Orchestrator 轉達 acceptor |
+| 突變 evidence | 各輪突變腳本與輸出在 Executor 的 scratchpad，不在 repo，可能被清除：`C:\Users\yotsu\AppData\Local\Temp\claude\8019b8ae4c4de958\4aa33b53-7e44-4d34-b9b8-e631fb6f55c2\scratchpad\rte3\`（`mutate.py`、`mutate2.py`、`mutate2-out.txt`、`mutate3.py`、`mutate3-out.txt`、`mutate4.py`、`mutate4-out.txt`）。逐次結果另在本 Executor 的 transcript；Reviewer 只獨立重跑了各自 record 所列的必要突變 | Executor／dispatcher（若要作為可重現的證據） |
+
+### 13.5 本次的執行
+
+- 讀取：`audit/issue-26-c2-r2.md`、`audit/issue-26-c2-alt.md`（第 3、7、9 節與結論）、`decision-20261120-issue26-qda4.md`（第 3～5 節與結論）、`derivation-spec-rte.md` 第 13 節。
+- 執行：`git log --oneline 994ff19..HEAD`、`git status --short`、`sha256sum` 該 DA record、`git diff --name-only dba8937 e6e0de2 -- src tests experiments`（空）。
+- 只修改本 worklog（record-only commit）；沒有修改程式、測試或其他紀錄；沒有讀取、列出或搜尋 `data/`，沒有讀 `.env`，沒有執行 `experiments/` 下任何腳本，沒有網路請求，沒有派工任何 subagent。
