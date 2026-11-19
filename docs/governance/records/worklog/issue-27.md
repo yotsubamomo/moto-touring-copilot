@@ -277,3 +277,38 @@
 - Independent audit（Orchestrator 派工）；之後依 findings 作 targeted correction。
 - SPEC-RTE 的 Spec Integration Audit（SRTE-AC1～AC6）由 Orchestrator 在四張 Ticket 結案後派工；本 Ticket 提供 SRTE-AC2 的測試。
 - 沒有需要 acceptor 或 Design Authority 才能繼續本 Ticket 的事項。
+
+## 10. Audit 之後的狀態（P8 紀錄，2026-11-20）
+
+本節是 record-only 更新（Bindings 第 7 節），不改變受審 subject；第 1～9 節的既有文字保留。
+
+### 10.1 Audit
+
+- R1（cycle 1，Codex `primary_reviewer`）：`docs/governance/records/audit/issue-27-c1-r1.md`，SHA-256 `673778aa6bc9bdd761f040bb1faddb862617e96ea769d3fd195037404b56b01d`（本 Executor 以 `sha256sum` 重算相同），由 commit `d2ed671` 寫入。受審 subject 是 detached `f2dfa81`（含實作 commit `33a7d15`）。**`Verdict: PASS`**：沒有 blocking 或 non-blocking 的 implementation finding，沒有 routing signal。
+- Binding：run record 事件 101，Orchestrator 核對 Codex rollout 的 `turn_context` 集合為 {(`gpt-6.1-sol`, `high`, `workspace-write`)}，符合。
+- **不需要 targeted correction，也不需要新的 cycle。** 程式、測試與其他檔案不因本節修改。
+
+### 10.2 Concerns 的最終狀態（依 R1 record 第 6 節）
+
+| # | R1 的 disposition | 最終狀態 | Owner |
+| --- | --- | --- | --- |
+| C-27-1 | 契約內（CL-RTE-3 第 3 項、CL-RTE-4 第 4 項）；不需要 DA ruling，由 Reviewer 在 R1 處置 | 結案；`check_category_scheme` 讀不到或不合格時報 RI-3 維持 | Reviewer（已處置） |
+| C-27-2 | 契約內（第 13 節的 clarification 優先；不合 SG-5 的表頭依 CL-RTE-3 是 RI-3，即使兩邊都是 `curv-mock`）；不需要 DA ruling | 結案；行為維持 | Reviewer（已處置） |
+| C-27-3 | 實作符合 CS-3 明寫的 `route_id` 檢查；完整的幾何等價核對不是 #27 的要求，若需要由 G-PLN 設計 | 移交；#27 不修改 | DA／G-PLN（TI-RTE-PLN-1） |
+| C-27-4 | 明確排除（CS-4、§6.4 排除）；主程式每次 ETA 前的接線 | 移交 | DA／G-PLN（TI-RTE-PLN-1） |
+| C-27-5 | 已知的介面限制（RTE-2 的紀錄是 dict，本 Ticket 不寫入），沒有新的契約違反 | 移交；#27 不修改 | DA／G-PLN |
+| C-27-6 | 可接受的測試維護取捨，不列 finding | 結案；不修改 | 之後的測試維護者 |
+| C-27-7 | 維持 NOT VERIFIED（NV-RTE-2） | 移交 | acceptor（RB-7） |
+
+### 10.3 移交的 tracked items
+
+| ID | 內容 | Owner／required authority |
+| --- | --- | --- |
+| TI-RTE-PLN-1 | 主程式在每一次 `compute_eta` 前呼叫守門（C-27-4）；如需快照或折線內容的核對（C-27-3）與守門之後的修改管理（C-27-5），由 G-PLN 設計 | DA（G-PLN derivation） |
+| NV-RTE-2 | 真實路線與真實配速行程上的類別、`ridden_share_pct` 的表現：NOT VERIFIED（C-27-7） | acceptor（RB-7、真實請求的指示） |
+| NV-27-MUT | R1 沒有取閱 Executor scratchpad 中的突變腳本與逐次輸出（第 6 節 E-6 的表）；R1 的獨立測試與探測不依賴它，不影響 verdict。腳本 `C:\Users\yotsu\AppData\Local\Temp\claude\8019b8ae4c4de958\4aa33b53-7e44-4d34-b9b8-e631fb6f55c2\scratchpad\mutate.py` 不在 repo，可能被清除 | 若需要額外核對：派工者（Orchestrator）向 Executor 取得範圍內的原始證據 |
+
+### 10.4 剩餘工作
+
+- 第 9 節的「Independent audit」已完成（10.1）。#27 的結案由 Orchestrator 依 orch-default §7 判定；本 worklog 不宣告 closure。
+- SPEC-RTE 的 Spec Integration Audit 由 Orchestrator 派工（第 9 節第 2 項不變）。
