@@ -12,12 +12,14 @@ and it may not run on real data before the E2 part of the archive is defined (IS
 The script does not judge any authorization itself.
 
 What it does (SPEC-E1 IS-1 to IS-7; CL-E1-1, CL-E1-4, CL-E1-6, CL-E1-7, CL-E1-15, CL-E1-16, CL-E1-18 to
-CL-E1-21; R-22-1 to R-22-12):
+CL-E1-22; R-22-1 to R-22-17):
 1. Before any GPX file is opened, every check of IS-2, and any failure refuses with no GPX opened:
    - the archive folder exists, is not where the frozen files are (the frozen-table folder, the
-     manifest's folder, `experiments/freeze/`), and neither the archive `e1-holdout-archive.json` nor
-     the opened record `e1-holdout-opened.json` exists in it (CL-E1-19). That the archive folder is
-     outside version control is the caller's guarantee; the script does not ask git (CL-E1-21);
+     manifest's folder, `experiments/freeze/`), and none of four names exists in it: the archive
+     `e1-holdout-archive.json`, the opened record `e1-holdout-opened.json` and their staging names
+     `e1-holdout-archive.json.partial`, `e1-holdout-opened.json.partial` (CL-E1-19, CL-E1-22). The script
+     never clears any of them. That the archive folder is outside version control is the caller's
+     guarantee; the script does not ask git (CL-E1-21);
    - FM-8 items 1 to 5, only through the E1-2 functions (`read_manifest`, `verify_freeze`; R-22-6).
      The research pace table header and the public derived rows used here are the ones
      `verify_freeze` returns (R-22-4), so CL-E1-6 applies to them (R-22-5);
@@ -38,27 +40,39 @@ CL-E1-21; R-22-1 to R-22-12):
      pace entries outside the research table) are never opened or stat-ed: their `source_file` is
      only compared as text.
 2. Then it opens the research pace table's pace trips (reference tracks for AP-8 only).
-3. Before it first tries to open a holdout GPX file, it writes the opened record
+3. Before it first tries to open a holdout GPX file, it publishes the opened record
    `e1-holdout-opened.json` once into the archive folder (CL-E1-19): `format`
    (`e1-holdout-opened/1`), `manifest_id`, `manifest_sha256`, `holdout` (`count`, `list_sha256`),
    `created_at` and `data_origin`; no trip id, coordinate, file name, path or trip time. If it cannot
-   be written, no holdout GPX file is opened.
+   be published, or its staging name cannot be removed, no holdout GPX file is opened. This
+   publication is also the check that the archive folder supports hard links (CL-E1-22).
 4. Then it opens the holdout trips. For each it builds the private derived segment rows with the
    frozen `IngestParams()` (`trip_role = holdout`) and checks them against contract 1 (private,
    public and the pair); computes the overlap and familiarity against the pace trips (AP-8,
    CL-E1-15; E1-5 `geometry.overlap`); and, with a landmark file, the landmark passes and segments
    (RE-2, RE-3) and each segment's sub-track points and RE-6 rows (E1-5). Everything is computed in
    memory first.
-5. It writes the archive `e1-holdout-archive.json` once, UTF-8 and LF only, into the archive folder
-   (`write_text_once`), and prints the holdout trip count, the reference trip count and the
-   archive's SHA-256 (rule B). Nothing else is printed: no trip id, coordinate, date-time, file
-   name or path. A refusal names its rule on standard error, never a value.
+5. It publishes the archive `e1-holdout-archive.json` once into the archive folder, and prints the
+   holdout trip count, the reference trip count and the archive's SHA-256 (rule B, read back from the
+   published file). Nothing else is printed on standard output: no trip id, coordinate, date-time,
+   file name or path. A refusal names its rule on standard error, never a value.
+
+Publication (CL-E1-22), the same for both files: the text (sorted keys, no NaN or infinity, one final
+LF, no CR, UTF-8) is written to `<final name>.partial`, created with "xb"; write, flush, `os.fsync` and
+close must all succeed; then `os.link` creates the final name, which must not exist yet (never
+`os.rename`, `os.replace`, a move or a copy); then the staging name is removed with `os.unlink`; then
+the final name is read back and its rule-B SHA-256 must equal that of the bytes written. Only the
+script's own staging names of this run are ever removed. A final name is never deleted, moved,
+renamed, truncated, overwritten or opened for writing. When only the archive's staging name could
+not be removed, the run succeeds (the final archive is complete and verified) and standard error has
+one fixed warning line.
 
 Every failure belongs to one of three stages (CL-E1-19), given by `HoldoutRefused.stage` and written
-on standard error: `before_gpx` (no GPX file was opened), `pace_only` (pace GPX files were opened,
-no holdout GPX file was opened; the holdout trips are still sealed), `holdout_opened` (from the
-first attempt to open a holdout GPX file on: no archive was written and the opened record stays in
-the archive folder). The script never retries, and never deletes, moves or rewrites the opened
+on standard error with what is in the archive folder: `before_gpx` (no GPX file was opened),
+`pace_only` (pace GPX files were opened, no holdout GPX file was opened; the holdout trips are still
+sealed), `holdout_opened` (from the first attempt to open a holdout GPX file on: the opened record
+stays in the archive folder, and the message says whether an archive was written, whether a name
+this run did not write was found, or whether a staging file may remain). The script never retries, and never deletes, moves or rewrites the opened
 record or the archive. What may happen after a failure, and any second reading of the holdout
 trips, is the acceptor's decision (decision-20261119-issue22-qda §2.4), not this script's.
 
@@ -106,6 +120,7 @@ ARCHIVE_FORMAT = "e1-holdout-archive/1"
 ARCHIVE_FILE = "e1-holdout-archive.json"
 OPENED_FORMAT = "e1-holdout-opened/1"                          # CL-E1-19
 OPENED_FILE = "e1-holdout-opened.json"
+PARTIAL_SUFFIX = ".partial"                                    # CL-E1-22: the staging names
 BEFORE_GPX, PACE_ONLY, HOLDOUT_OPENED = "before_gpx", "pace_only", "holdout_opened"  # CL-E1-19 item 3
 SYNTHETIC_TITLE = "SYNTHETIC \N{EM DASH} not an E1 Lite result"   # AP-12, DD-E1-6
 REAL_TITLE = "E1 Lite holdout archive"
@@ -129,16 +144,44 @@ class HoldoutRefused(Exception):
 
     `stage` (CL-E1-19 item 3) is `before_gpx` (no GPX file was opened), `pace_only` (pace GPX files
     were opened, no holdout GPX file was opened), or `holdout_opened` (a holdout GPX file was opened,
-    or its opening was attempted; no archive was written and the opened record stays). `opened` is
-    True for the two later stages."""
+    or its opening was attempted; the opened record stays). `opened` is True for the two later
+    stages. `notes` are fixed phrases that say what is in the archive folder (CL-E1-22 §3.3), shown
+    by `stage_text`."""
 
-    def __init__(self, reason: str, message: str, *, stage: str = BEFORE_GPX):
+    def __init__(self, reason: str, message: str, *, stage: str = BEFORE_GPX, notes: tuple[str, ...] = ()):
         if stage not in (BEFORE_GPX, PACE_ONLY, HOLDOUT_OPENED):
             raise ValueError("unknown failure stage")
         super().__init__(f"holdout evaluation refused ({reason}): {message}")
         self.reason = reason
         self.stage = stage
         self.opened = stage != BEFORE_GPX
+        self.notes = tuple(notes)
+
+
+# Fixed phrases of standard error (CL-E1-19 item 3, CL-E1-22 §3.3). None names a file or a path.
+NO_ARCHIVE = "no archive was written"
+ARCHIVE_STAGING_LEFT = "a partial staging file of the archive may remain in the archive folder"
+ARCHIVE_NAME_EXISTS = "an archive name exists that this run did not write, and it was not changed"
+ARCHIVE_MISMATCH = "the archive was written but does not verify, and it was not changed"
+NO_OPENED_RECORD = "no opened record was written"
+OPENED_STAGING_LEFT = "the opened record's staging file may remain in the archive folder"
+OPENED_NAME_EXISTS = "an opened record exists that this run did not write, and it was not changed"
+OPENED_MISMATCH = "the opened record was written but does not verify, and it was not changed"
+OPENED_STAGING_NOT_REMOVED = "the opened record was written, but its staging name was not removed"
+OPENED_STAYS = "the opened record stays in the archive folder"
+ARCHIVE_STAGING_WARNING = "warning: the archive's staging name was not removed"
+STAGE_PREFIX = {
+    BEFORE_GPX: ("refused", ("no GPX file was opened",)),
+    PACE_ONLY: ("refused after opening pace GPX files only", ("no holdout GPX file was opened",)),
+    HOLDOUT_OPENED: ("failed after opening holdout GPX files", ()),
+}
+
+
+def stage_text(error: HoldoutRefused) -> str:
+    """The standard-error lead of a failure: the stage and what is in the archive folder."""
+    prefix, base = STAGE_PREFIX[error.stage]
+    notes = list(base) + list(error.notes) + ([OPENED_STAYS] if error.stage == HOLDOUT_OPENED else [])
+    return f"{prefix} ({'; '.join(notes)})"
 
 
 @dataclass(frozen=True)
@@ -147,6 +190,7 @@ class HoldoutResult:
     reference_trips: int
     archive_sha256: str  # rule B of the written archive (LF only, so rule T gives the same value)
     archive: dict
+    archive_staging_left: bool = False  # CL-E1-22 §3.3 item 4: published and verified, staging name kept
 
 
 @dataclass(frozen=True)
@@ -195,8 +239,9 @@ def _read_input(path: Path, what: str) -> bytes:
 # --- IS-2: checks before any GPX file is opened -----------------------------------------------
 def _check_archive_location(archive_dir: Path, frozen_dir: Path, manifest_path: Path,
                             repo_root: Path) -> tuple[Path, Path]:
-    """IS-4, IS-5, CL-E1-19: the archive and the opened record go into an existing folder given by
-    the caller, never where the frozen files are, and only once: neither may exist yet."""
+    """IS-4, IS-5, CL-E1-19, CL-E1-22: the archive and the opened record go into an existing folder
+    given by the caller, never where the frozen files are, and only once: none of the two final names
+    and the two staging names may exist yet. Nothing found here is cleared."""
     if not archive_dir.is_dir():
         raise HoldoutRefused("archive_directory", "the archive folder does not exist (it is never created here)")
     frozen_places = [frozen_dir, manifest_path.parent]
@@ -209,6 +254,12 @@ def _check_archive_location(archive_dir: Path, frozen_dir: Path, manifest_path: 
     if os.path.lexists(opened_path):  # CL-E1-19 item 2
         raise HoldoutRefused("holdout_already_opened", "the opened record exists: the holdout trips were opened "
                              "before, and they are read only once")
+    if os.path.lexists(_staging(archive_path)):  # CL-E1-22 §3.4
+        raise HoldoutRefused("archive_staging_exists", "a staging file of the archive exists: an earlier run "
+                             "opened the holdout trips")
+    if os.path.lexists(_staging(opened_path)):
+        raise HoldoutRefused("opened_staging_exists", "a staging file of the opened record exists from an "
+                             "earlier run")
     return archive_path, opened_path
 
 
@@ -360,14 +411,14 @@ def _check_rows(private: list[dict], holdout_ids: set[str], ingest_version: str)
         violations += validate_public_private_pair(public, private)
     except (TypeError, ValueError, KeyError, AttributeError, OverflowError, RecursionError):
         raise HoldoutRefused("contract_violation", "contract 1 could not be checked on the holdout rows",
-                             stage=HOLDOUT_OPENED) from None
+                             stage=HOLDOUT_OPENED, notes=(NO_ARCHIVE,)) from None
     if violations:
         raise HoldoutRefused("contract_violation", f"the holdout rows break contract 1 ({len(violations)} "
-                             f"violation(s))", stage=HOLDOUT_OPENED)
+                             f"violation(s))", stage=HOLDOUT_OPENED, notes=(NO_ARCHIVE,))
     if any(r.get("trip_role") != HOLDOUT or r.get("trip_id") not in holdout_ids
            or r.get("ingest_version") != ingest_version for r in private):
         raise HoldoutRefused("contract_violation", "a holdout row is not a holdout row of this run",
-                             stage=HOLDOUT_OPENED)
+                             stage=HOLDOUT_OPENED, notes=(NO_ARCHIVE,))
 
 
 def _segments(track, entry: _Entry, landmarks: list[dict] | None) -> list[dict]:
@@ -401,6 +452,71 @@ def _holdout_results(gpx_dir: Path, reference_tracks: list, holdout: list[_Entry
             raise ValueError("a holdout trip has no familiarity")
         trips.append({"trip_id": e.trip_id, "overlap": overlap, "segments": _segments(track, e, landmarks)})
     return rows, trips
+
+
+def _staging(final: Path) -> Path:
+    """CL-E1-22: the staging name of a final name, in the same folder."""
+    return final.with_name(final.name + PARTIAL_SUFFIX)
+
+
+class _PublishError(Exception):
+    """A publication failed. kind: `write` (create, write, flush, fsync or close of the staging file,
+    or the text itself), `link` (os.link failed, not because the final name exists), `final_exists`
+    (the final name appeared and was not created by this run), `mismatch` (the final name was
+    created, but its bytes read back do not have the hash written). staging_left: the staging name
+    could not be removed."""
+
+    def __init__(self, kind: str, staging_left: bool):
+        super().__init__(kind)
+        self.kind = kind
+        self.staging_left = staging_left
+
+
+def _remove_staging(staging: Path) -> bool:
+    """Remove this run's own staging name; True when it is gone. Never called for a final name."""
+    if not staging.name.endswith(PARTIAL_SUFFIX):
+        raise ValueError("only a staging name is ever removed")
+    try:
+        os.unlink(staging)
+    except OSError:
+        return False
+    return True
+
+
+def _publish(final: Path, text: str) -> tuple[str, bool]:
+    """CL-E1-22 §3.2: write `text` to the staging name ("xb"), flush, fsync and close; create the final
+    name with os.link (it must not exist); remove the staging name; read the final name back and
+    check its rule-B SHA-256. Returns (that SHA-256, whether the staging name was removed). Raises
+    _PublishError; the final name is never changed by this function once it exists."""
+    staging = _staging(final)
+    if not isinstance(text, str) or "\r" in text:
+        raise _PublishError("write", staging_left=False)
+    data = text.encode("utf-8")
+    try:
+        handle = staging.open("xb")  # "x": the staging name must not exist; nothing is overwritten
+    except OSError:
+        raise _PublishError("write", staging_left=False) from None  # not created by this run: not touched
+    try:
+        with handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except OSError:
+        raise _PublishError("write", staging_left=not _remove_staging(staging)) from None
+    try:
+        os.link(staging, final)  # creates the final name once; fails if it exists, never overwrites
+    except FileExistsError:
+        raise _PublishError("final_exists", staging_left=not _remove_staging(staging)) from None
+    except OSError:
+        raise _PublishError("link", staging_left=not _remove_staging(staging)) from None
+    removed = _remove_staging(staging)
+    try:
+        digest = fm.rule_b_file_sha256(final)  # read back from the final name (R-22-1, CL-E1-1)
+    except OSError:
+        digest = None
+    if digest != fm.rule_b_sha256(data):
+        raise _PublishError("mismatch", staging_left=not removed)
+    return digest, removed
 
 
 def _json_text(obj: dict) -> str:
@@ -459,17 +575,22 @@ def evaluate(*, manifest_path, frozen_dir, gpx_dir, trip_manifest_path, landmark
         "data_origin": manifest["data_origin"],
     }
     try:
-        fm.write_text_once(opened_path, _json_text({"format": OPENED_FORMAT, **common}))
-    except (OSError, ValueError, TypeError):
-        raise HoldoutRefused("opened_record_failed", "the opened record could not be created",
-                             stage=PACE_ONLY) from None
+        _, opened_staging_removed = _publish(opened_path, _json_text({"format": OPENED_FORMAT, **common}))
+    except _PublishError as error:  # CL-E1-22 §3.3 item 1: no holdout GPX file is opened
+        notes = {"final_exists": (OPENED_NAME_EXISTS,), "mismatch": (OPENED_MISMATCH,)}.get(
+            error.kind, (NO_OPENED_RECORD,)) + ((OPENED_STAGING_LEFT,) if error.staging_left else ())
+        raise HoldoutRefused("opened_record_failed", "the opened record could not be published",
+                             stage=PACE_ONLY, notes=notes) from None
+    if not opened_staging_removed:  # CL-E1-22 §3.3 item 1: do not unseal while the folder misbehaves
+        raise HoldoutRefused("opened_record_failed", "the opened record's staging name could not be removed",
+                             stage=PACE_ONLY, notes=(OPENED_STAGING_NOT_REMOVED,))
 
     # --- IS-3, IS-4: the holdout trips, computed in memory -------------------------------------------
     try:
         rows, trips = _holdout_results(gpx_dir, reference_tracks, holdout, params, landmarks)
     except Exception as error:  # the type only: a message may hold a path or a value
         raise HoldoutRefused("evaluation_failed", f"{type(error).__name__} after the holdout GPX files were "
-                             f"opened", stage=HOLDOUT_OPENED) from None
+                             f"opened", stage=HOLDOUT_OPENED, notes=(NO_ARCHIVE,)) from None
     _check_rows(rows, {e.trip_id for e in holdout}, params.ingest_version)
 
     # --- IS-5: the archive, once ---------------------------------------------------------------
@@ -482,10 +603,14 @@ def evaluate(*, manifest_path, frozen_dir, gpx_dir, trip_manifest_path, landmark
         "trips": trips,
     }
     try:
-        archive_sha256 = fm.write_text_once(archive_path, _json_text(archive))  # R-22-1: LF only; rule B
-    except (OSError, ValueError, TypeError):
-        raise HoldoutRefused("write_failed", "the archive could not be created", stage=HOLDOUT_OPENED) from None
-    return HoldoutResult(len(holdout), len(references), archive_sha256, archive)
+        archive_sha256, archive_staging_removed = _publish(archive_path, _json_text(archive))  # R-22-1, CL-E1-22
+    except _PublishError as error:  # CL-E1-22 §3.3 item 3
+        reason, note = {"final_exists": ("archive_name_exists", ARCHIVE_NAME_EXISTS),
+                        "mismatch": ("archive_mismatch", ARCHIVE_MISMATCH)}.get(error.kind, ("write_failed", NO_ARCHIVE))
+        raise HoldoutRefused(reason, "the archive could not be published", stage=HOLDOUT_OPENED,
+                             notes=(note,) + ((ARCHIVE_STAGING_LEFT,) if error.staging_left else ())) from None
+    return HoldoutResult(len(holdout), len(references), archive_sha256, archive,
+                         archive_staging_left=not archive_staging_removed)
 
 
 # --- command line ---------------------------------------------------------------------------
@@ -539,14 +664,6 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-STAGE_TEXT = {  # CL-E1-19 item 3: what standard error says about the GPX files
-    BEFORE_GPX: "refused (no GPX file was opened)",
-    PACE_ONLY: "refused after opening pace GPX files only (no holdout GPX file was opened)",
-    HOLDOUT_OPENED: "failed after opening holdout GPX files (no archive was written; the opened record "
-                    "stays in the archive folder)",
-}
-
-
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
@@ -557,7 +674,7 @@ def main(argv: list[str] | None = None) -> int:
                           landmarks_path=None if args.no_landmarks else args.landmarks,
                           archive_dir=args.archive_dir)
     except HoldoutRefused as error:  # messages carry no value, path or trip id
-        print(f"{STAGE_TEXT[error.stage]}: {error}", file=sys.stderr)
+        print(f"{stage_text(error)}: {error}", file=sys.stderr)
         return 2
     except Exception as error:  # anything else: the type only, its message may hold a path
         print(f"failed ({type(error).__name__})", file=sys.stderr)
@@ -565,6 +682,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"holdout trips: {result.holdout_trips}")
     print(f"reference pace trips: {result.reference_trips}")
     print(f"archive sha256: {result.archive_sha256}")
+    if result.archive_staging_left:  # CL-E1-22 §3.3 item 4: a success, with one fixed warning
+        print(ARCHIVE_STAGING_WARNING, file=sys.stderr)
     return 0
 
 

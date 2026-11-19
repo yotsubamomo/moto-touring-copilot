@@ -2,7 +2,7 @@
 
 SPEC-E1 IS-1 to IS-7, E1-6 AC(1) to AC(7); CL-E1-1 (R-22-1 to R-22-3), CL-E1-4 (R-22-4), CL-E1-6
 (R-22-5), CL-E1-7 (R-22-6), CL-E1-16 (R-22-7), CL-E1-18 (R-22-8, R-22-9), CL-E1-19 (R-22-10, R-22-11),
-CL-E1-20 (R-22-12).
+CL-E1-20 (R-22-12), CL-E1-22 (R-22-14 to R-22-17).
 
 Everything here is synthetic. The GPX files are generated zig-zag tracks near 0 deg N, 0 deg E with
 placeholder times in the year 2000, written to pytest's temporary directory. Trip codes (T1xx pace,
@@ -21,6 +21,7 @@ from __future__ import annotations
 import ast
 import dataclasses
 import datetime as dt
+import errno
 import importlib.util
 import io
 import json
@@ -93,11 +94,16 @@ def no_network(monkeypatch):
 
 
 _OPENED: list[str] | None = None
+_OPEN_MODES: list[tuple[str, str]] | None = None
 
 
 def _audit(event: str, args: tuple) -> None:
-    if event == "open" and _OPENED is not None and isinstance(args[0], (str, bytes, os.PathLike)):
-        _OPENED.append(os.path.normcase(os.path.abspath(os.fsdecode(args[0]))))
+    if event == "open" and isinstance(args[0], (str, bytes, os.PathLike)):
+        path = os.path.normcase(os.path.abspath(os.fsdecode(args[0])))
+        if _OPENED is not None:
+            _OPENED.append(path)
+        if _OPEN_MODES is not None:
+            _OPEN_MODES.append((path, args[1] if isinstance(args[1], str) else ""))
 
 
 sys.addaudithook(_audit)
@@ -112,6 +118,17 @@ def opened():
         yield _OPENED
     finally:
         _OPENED = None
+
+
+@pytest.fixture
+def open_modes():
+    """(path, mode) of every file opened with a mode string while the fixture is active."""
+    global _OPEN_MODES
+    _OPEN_MODES = []
+    try:
+        yield _OPEN_MODES
+    finally:
+        _OPEN_MODES = None
 
 
 @pytest.fixture
@@ -343,8 +360,13 @@ def refused(ws: Workspace, opened, gpx_reads, reason: str, *, archive_before: by
             assert not os.path.lexists(path)
         else:
             assert path.read_bytes() == before
+    assert not os.path.lexists(_partial(ws.archive)) and not os.path.lexists(_partial(ws.opened_record))
     _no_private_text(str(error), ws)
     return error
+
+
+def _partial(final: Path) -> Path:
+    return final.with_name(final.name + ".partial")
 
 
 def _holdout_names() -> set[str]:
@@ -573,9 +595,10 @@ def test_ac4_an_archive_that_appears_during_the_run_is_not_overwritten(ws, monke
     monkeypatch.setattr(he.geometry, "overlap", overlap_then_race)
     with pytest.raises(he.HoldoutRefused) as info:
         ws.run()
-    assert info.value.reason == "write_failed" and info.value.stage == "holdout_opened"
+    assert info.value.reason == "archive_name_exists" and info.value.stage == "holdout_opened"
+    assert he.ARCHIVE_NAME_EXISTS in info.value.notes
     assert ws.archive.read_bytes() == b"written by someone else"
-    assert ws.opened_record.exists()
+    assert ws.opened_record.exists() and not os.path.lexists(_partial(ws.archive))
 
 
 def test_cl_e1_16_a_null_familiarity_writes_no_archive(ws, monkeypatch):
@@ -975,14 +998,10 @@ def _rows_breaking_contract_1(ws, monkeypatch):
 
 
 def _archive_write_failure(ws, monkeypatch):
-    real = fm.write_text_once
-
-    def refuse_archive(path, text):
-        if Path(path).name == he.ARCHIVE_FILE:
-            raise OSError("synthetic write failure")
-        return real(path, text)
-
-    monkeypatch.setattr(fm, "write_text_once", refuse_archive)
+    """Through the real writer: 128 bytes of the archive's staging file are written, then ENOSPC.
+    Returns the staging file's sizes when it was removed (the evidence that bytes were written)."""
+    _fault_on_staging(monkeypatch, he.ARCHIVE_FILE, "write")
+    return _staging_sizes_at_removal(monkeypatch, he.ARCHIVE_FILE + ".partial")
 
 
 @pytest.mark.parametrize("cause, reason", [(_unreadable_holdout, "evaluation_failed"),
@@ -991,10 +1010,12 @@ def _archive_write_failure(ws, monkeypatch):
                          ids=["unreadable_holdout_gpx", "rows_break_contract_1", "archive_write_failure"])
 def test_r22_11d_a_failure_after_opening_holdout_gpx_keeps_the_opened_record_and_blocks_a_rerun(
         ws, opened, gpx_reads, capsys, monkeypatch, cause, reason):
-    cause(ws, monkeypatch)
+    sizes = cause(ws, monkeypatch)
     with pytest.raises(he.HoldoutRefused) as info:
         ws.run()
     assert info.value.stage == "holdout_opened" and info.value.reason == reason and info.value.opened is True
+    if reason == "write_failed":
+        assert sizes == [128] and not os.path.lexists(_partial(ws.archive))   # a real partial write, removed
     _no_private_text(str(info.value), ws)
     assert ws.opened_record.exists() and not ws.archive.exists()
     record = ws.opened_record.read_bytes()
@@ -1028,15 +1049,334 @@ def test_r22_11e_an_opened_record_that_cannot_be_written_opens_no_holdout_gpx(ws
     assert ws.opened_record.read_bytes() == b"appeared during the run" and not ws.archive.exists()
 
 
-def test_r22_10_the_stage_is_one_of_three_and_the_messages_name_no_deletion():
-    assert he.STAGE_TEXT.keys() == {"before_gpx", "pace_only", "holdout_opened"}
+def test_r22_10_the_stage_is_one_of_three_and_the_texts_suggest_nothing():
+    assert he.STAGE_PREFIX.keys() == {"before_gpx", "pace_only", "holdout_opened"}
     with pytest.raises(ValueError):
         he.HoldoutRefused("x", "y", stage="opened")
-    source = MODULE_PATH.read_text(encoding="utf-8").lower()
-    for word in ("unlink", "os.remove", "rmdir", "rmtree", "shutil.move", "os.rename", ".rename(", "os.replace",
-                 "truncate"):
-        assert word not in source   # the script never deletes, moves or rewrites a file
-    assert all("delete" not in text.lower() and "remove" not in text.lower() for text in he.STAGE_TEXT.values())
+    phrases = [prefix for prefix, _ in he.STAGE_PREFIX.values()] + [
+        n for _, base in he.STAGE_PREFIX.values() for n in base] + [
+        getattr(he, name) for name in dir(he) if name.isupper() and isinstance(getattr(he, name), str)
+        and name.endswith(("_LEFT", "_EXISTS", "_MISMATCH", "_RECORD", "_REMOVED", "_STAYS", "_WARNING", "ARCHIVE"))]
+    for text in phrases:  # facts only: nothing tells anyone to delete, clear or run again (AR-22-1 to AR-22-5)
+        assert not re.search(r"delete|clear|rerun|run again|retry|remove the|try again", text.lower()), text
+    holdout = he.HoldoutRefused("write_failed", "m", stage="holdout_opened", notes=(he.NO_ARCHIVE,))
+    assert he.stage_text(holdout) == ("failed after opening holdout GPX files (no archive was written; the opened "
+                                      "record stays in the archive folder)")
+
+
+def _calls(tree, owner: str, names: set[str]) -> list[ast.Call]:
+    return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+            and n.func.attr in names and isinstance(n.func.value, ast.Name) and n.func.value.id == owner]
+
+
+def test_r22_17c_deletion_only_touches_staging_names_and_final_names_are_only_linked(ws, monkeypatch, open_modes):
+    """AST: no os.rename, os.replace, shutil, truncate; the one removal call is os.unlink inside
+    _remove_staging, and the one creation of a final name is os.link inside _publish. Runtime: every
+    removal is of a `.partial` name, every link creates a final name, and no final name is ever
+    opened for writing, appending or update (a success and a failure run)."""
+    tree = ast.parse(MODULE_PATH.read_text(encoding="utf-8"))
+    attrs = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    assert not _calls(tree, "os", {"rename", "replace", "renames", "remove", "rmdir", "removedirs", "truncate",
+                                   "ftruncate"})
+    assert "truncate" not in attrs and "shutil" not in {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    assert not any(isinstance(n, (ast.Import, ast.ImportFrom)) and "shutil" in ast.dump(n) for n in ast.walk(tree))
+    functions = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+    unlinks = _calls(tree, "os", {"unlink"})
+    assert len(unlinks) == 1 and unlinks[0] in list(ast.walk(functions["_remove_staging"]))
+    assert [c for c in ast.walk(tree) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+            and c.func.attr == "unlink"] == unlinks                       # no Path.unlink either
+    links = _calls(tree, "os", {"link"})
+    assert len(links) == 1 and links[0] in list(ast.walk(functions["_publish"]))
+
+    removed, linked = [], []
+    real_unlink, real_link = os.unlink, os.link
+    monkeypatch.setattr(os, "unlink", lambda path, *a, **k: (removed.append(Path(path).name), real_unlink(path, *a, **k))[1])
+    monkeypatch.setattr(os, "link", lambda src, dst, *a, **k: (linked.append((Path(src).name, Path(dst).name)),
+                                                                real_link(src, dst, *a, **k))[1])
+    ws.run()
+    finals = {he.OPENED_FILE, he.ARCHIVE_FILE}
+    assert removed == [he.OPENED_FILE + ".partial", he.ARCHIVE_FILE + ".partial"]
+    assert linked == [(n + ".partial", n) for n in (he.OPENED_FILE, he.ARCHIVE_FILE)]
+    written = {Path(path).name.lower() for path, mode in open_modes if set(mode) & set("wax+")}
+    assert written.isdisjoint({n.lower() for n in finals})
+    assert {n.lower() + ".partial" for n in finals} <= written
+
+
+# --- R-22-16, R-22-17: publication through the staging names (CL-E1-22) ---------------------------
+REAL_PATH_OPEN = Path.open
+
+
+class _FaultyHandle:
+    """Wraps the real handle of a staging file. `fail`: write (128 bytes are written and flushed,
+    then ENOSPC), flush or close (after every byte was written)."""
+
+    def __init__(self, handle, fail: str):
+        self.handle, self.fail = handle, fail
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.handle.close()
+        if self.fail == "close" and exc[0] is None:
+            raise OSError(errno.EIO, "synthetic close failure")
+        return False
+
+    def write(self, data):
+        if self.fail == "write":
+            self.handle.write(data[:128])
+            self.handle.flush()
+            raise OSError(errno.ENOSPC, "synthetic disk full")
+        return self.handle.write(data)
+
+    def flush(self):
+        self.handle.flush()
+        if self.fail == "flush":
+            raise OSError(errno.EIO, "synthetic flush failure")
+
+    def fileno(self):
+        return self.handle.fileno()
+
+
+def _fault_on_staging(mp, final_name: str, fail: str) -> None:
+    """A fault in the staging file of `final_name`: write, flush or close through the handle, fsync
+    through os.fsync on that file's descriptor (after every byte was written and flushed)."""
+    staging = final_name + ".partial"
+    handles = {}
+
+    def open_with_fault(path, mode="r", *args, **kwargs):
+        handle = REAL_PATH_OPEN(path, mode, *args, **kwargs)
+        if Path(path).name == staging and mode == "xb":
+            handles["fd"] = handle.fileno()
+            return _FaultyHandle(handle, fail) if fail in ("write", "flush", "close") else handle
+        return handle
+
+    mp.setattr(Path, "open", open_with_fault)
+    if fail == "fsync":
+        real_fsync = os.fsync
+
+        def fsync(fd):
+            real_fsync(fd)
+            if fd == handles.get("fd"):
+                raise OSError(errno.EIO, "synthetic fsync failure")
+
+        mp.setattr(os, "fsync", fsync)
+
+
+def _link_fault(mp, final_name: str, kind: str) -> None:
+    """os.link to `final_name` fails: `unsupported` (an OSError of a folder without hard links) or
+    `appears` (the final name appears after the IS-2 check, so the real link raises FileExistsError)."""
+    real_link = os.link
+
+    def link(src, dst, *args, **kwargs):
+        if Path(dst).name == final_name:
+            if kind == "unsupported":
+                raise OSError(getattr(errno, "EOPNOTSUPP", errno.EPERM), "synthetic: no hard links here")
+            Path(dst).write_bytes(b"not written by this run")
+        return real_link(src, dst, *args, **kwargs)
+
+    mp.setattr(os, "link", link)
+
+
+def _unlink_fault(mp, staging_name: str, sizes: list | None = None) -> None:
+    """os.unlink of `staging_name` fails (records the staging file's size at that moment)."""
+    real_unlink = os.unlink
+
+    def unlink(path, *args, **kwargs):
+        if Path(path).name == staging_name:
+            if sizes is not None:
+                sizes.append(os.path.getsize(path))
+            raise PermissionError(errno.EACCES, "synthetic: cannot remove")
+        return real_unlink(path, *args, **kwargs)
+
+    mp.setattr(os, "unlink", unlink)
+
+
+def _staging_sizes_at_removal(mp, staging_name: str) -> list:
+    sizes: list = []
+    real_unlink = os.unlink
+
+    def unlink(path, *args, **kwargs):
+        if Path(path).name == staging_name:
+            sizes.append(os.path.getsize(path))
+        return real_unlink(path, *args, **kwargs)
+
+    mp.setattr(os, "unlink", unlink)
+    return sizes
+
+
+def _rerun_is_refused(ws, opened, gpx_reads, capsys, reason: str) -> None:
+    """R-22-16: the same arguments again, API and CLI: refused before any GPX file is opened, and the
+    files in the archive folder keep their bytes."""
+    before = {p.name: p.read_bytes() for p in ws.archive_dir.iterdir()}
+    for attempt in ("api", "cli"):
+        opened.clear()
+        gpx_reads.clear()
+        capsys.readouterr()
+        if attempt == "api":
+            with pytest.raises(he.HoldoutRefused) as info:
+                ws.run()
+            assert info.value.reason == reason and info.value.stage == "before_gpx"
+        else:
+            assert he.main(ws.argv()) == 2
+            err = capsys.readouterr().err
+            assert err.startswith("refused (no GPX file was opened): ") and reason in err
+            _no_private_text(err, ws)
+        assert _gpx_opened(opened, ws) == [] and gpx_reads == []
+        assert {p.name: p.read_bytes() for p in ws.archive_dir.iterdir()} == before
+
+
+def _archive_failure(ws, capsys, reason: str, notes: tuple) -> str:
+    """Run the CLI once with the fault in place; it fails after opening holdout GPX files."""
+    capsys.readouterr()
+    assert he.main(ws.argv()) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    expected = "failed after opening holdout GPX files (" + "; ".join(notes + (he.OPENED_STAYS,)) + "): "
+    assert captured.err.startswith(expected) and f"({reason})" in captured.err, captured.err
+    _no_private_text(captured.err, ws)
+    return captured.err
+
+
+@pytest.mark.parametrize("fail", ["write", "flush", "fsync", "close"])
+def test_r22_16ab_an_archive_staging_fault_leaves_no_archive_and_blocks_a_rerun(ws, opened, gpx_reads, capsys,
+                                                                               fail):
+    """(a) 128 bytes written then ENOSPC; (b) flush, fsync, close failing after the bytes are written."""
+    with pytest.MonkeyPatch.context() as mp:
+        _fault_on_staging(mp, he.ARCHIVE_FILE, fail)
+        sizes = _staging_sizes_at_removal(mp, he.ARCHIVE_FILE + ".partial")
+        _archive_failure(ws, capsys, "write_failed", (he.NO_ARCHIVE,))
+    assert sizes and (sizes[0] == 128 if fail == "write" else sizes[0] > 128)  # bytes were in the staging file
+    assert not os.path.lexists(ws.archive) and not os.path.lexists(_partial(ws.archive))
+    record = fm.parse_strict_json(ws.opened_record.read_bytes())
+    assert record["format"] == "e1-holdout-opened/1"
+    _rerun_is_refused(ws, opened, gpx_reads, capsys, "holdout_already_opened")
+
+
+@pytest.mark.parametrize("kind, reason, note", [("unsupported", "write_failed", "NO_ARCHIVE"),
+                                                ("appears", "archive_name_exists", "ARCHIVE_NAME_EXISTS")])
+def test_r22_16c_an_archive_link_failure(ws, opened, gpx_reads, capsys, kind, reason, note):
+    with pytest.MonkeyPatch.context() as mp:
+        _link_fault(mp, he.ARCHIVE_FILE, kind)
+        _archive_failure(ws, capsys, reason, (getattr(he, note),))
+    assert not os.path.lexists(_partial(ws.archive)) and ws.opened_record.exists()
+    if kind == "appears":
+        assert ws.archive.read_bytes() == b"not written by this run"   # not changed
+        _rerun_is_refused(ws, opened, gpx_reads, capsys, "archive_exists")
+    else:
+        assert not os.path.lexists(ws.archive)
+        _rerun_is_refused(ws, opened, gpx_reads, capsys, "holdout_already_opened")
+
+
+def test_r22_16d_an_archive_write_failure_whose_staging_cannot_be_removed(ws, opened, gpx_reads, capsys):
+    with pytest.MonkeyPatch.context() as mp:
+        _fault_on_staging(mp, he.ARCHIVE_FILE, "write")
+        _unlink_fault(mp, he.ARCHIVE_FILE + ".partial")
+        _archive_failure(ws, capsys, "write_failed", (he.NO_ARCHIVE, he.ARCHIVE_STAGING_LEFT))
+    assert not os.path.lexists(ws.archive)
+    assert _partial(ws.archive).stat().st_size == 128 and ws.opened_record.exists()
+    _rerun_is_refused(ws, opened, gpx_reads, capsys, "holdout_already_opened")
+
+
+def test_r22_16e_an_archive_published_whose_staging_cannot_be_removed_is_a_success(ws, opened, gpx_reads, capsys):
+    with pytest.MonkeyPatch.context() as mp:
+        _unlink_fault(mp, he.ARCHIVE_FILE + ".partial")
+        capsys.readouterr()
+        assert he.main(ws.argv()) == 0
+        captured = capsys.readouterr()
+    data = ws.archive.read_bytes()
+    fm.parse_strict_json(data)
+    assert captured.out.splitlines() == ["holdout trips: 3", "reference pace trips: 9",
+                                         f"archive sha256: {fm.rule_b_sha256(data)}"]
+    assert captured.err.splitlines() == ["warning: the archive's staging name was not removed"]
+    assert _partial(ws.archive).read_bytes() == data      # the same complete bytes under two names
+    _rerun_is_refused(ws, opened, gpx_reads, capsys, "archive_exists")
+
+
+@pytest.mark.parametrize("case", ["partial_write", "partial_write_staging_left", "link_unsupported",
+                                  "staging_not_removed"])
+def test_r22_16f_an_opened_record_publication_failure_opens_no_holdout_gpx(ws, opened, gpx_reads, capsys, case):
+    notes = {"partial_write": (he.NO_OPENED_RECORD,), "link_unsupported": (he.NO_OPENED_RECORD,),
+             "partial_write_staging_left": (he.NO_OPENED_RECORD, he.OPENED_STAGING_LEFT),
+             "staging_not_removed": (he.OPENED_STAGING_NOT_REMOVED,)}[case]
+    with pytest.MonkeyPatch.context() as mp:
+        if case == "partial_write":
+            _fault_on_staging(mp, he.OPENED_FILE, "write")
+        elif case == "partial_write_staging_left":
+            _fault_on_staging(mp, he.OPENED_FILE, "write")
+            _unlink_fault(mp, he.OPENED_FILE + ".partial")
+        elif case == "link_unsupported":
+            _link_fault(mp, he.OPENED_FILE, "unsupported")
+        else:
+            _unlink_fault(mp, he.OPENED_FILE + ".partial")
+        opened.clear()
+        gpx_reads.clear()
+        capsys.readouterr()
+        assert he.main(ws.argv()) == 2
+        captured = capsys.readouterr()
+    expected = ("refused after opening pace GPX files only (no holdout GPX file was opened; "
+                + "; ".join(notes) + "): ")
+    assert captured.err.startswith(expected) and "(opened_record_failed)" in captured.err, captured.err
+    _no_private_text(captured.err, ws)
+    assert _holdout_names().isdisjoint(gpx_reads) and _holdout_names().isdisjoint(_gpx_opened(opened, ws))
+    assert len(gpx_reads) == len(PACE_IDS) and not os.path.lexists(ws.archive)
+    if case == "staging_not_removed":
+        assert ws.opened_record.exists() and _partial(ws.opened_record).exists()
+        _rerun_is_refused(ws, opened, gpx_reads, capsys, "holdout_already_opened")
+    elif case == "partial_write_staging_left":
+        assert not os.path.lexists(ws.opened_record) and _partial(ws.opened_record).stat().st_size == 128
+        _rerun_is_refused(ws, opened, gpx_reads, capsys, "opened_staging_exists")
+    else:
+        assert not os.path.lexists(ws.opened_record) and not os.path.lexists(_partial(ws.opened_record))
+        with pytest.MonkeyPatch.context() as mp:   # the API reports the same stage
+            if case == "partial_write":
+                _fault_on_staging(mp, he.OPENED_FILE, "write")
+            else:
+                _link_fault(mp, he.OPENED_FILE, "unsupported")
+            gpx_reads.clear()
+            with pytest.raises(he.HoldoutRefused) as info:
+                ws.run()
+        assert info.value.stage == "pace_only" and info.value.notes == notes
+        assert _holdout_names().isdisjoint(gpx_reads)
+
+
+def test_r22_16g_an_archive_that_does_not_verify_after_publication(ws, opened, gpx_reads, capsys):
+    with pytest.MonkeyPatch.context() as mp:
+        real = fm.rule_b_file_sha256
+        mp.setattr(fm, "rule_b_file_sha256",
+                   lambda path: "0" * 64 if Path(path).name == he.ARCHIVE_FILE else real(path))
+        _archive_failure(ws, capsys, "archive_mismatch", (he.ARCHIVE_MISMATCH,))
+    assert ws.archive.exists() and not os.path.lexists(_partial(ws.archive))
+    fm.parse_strict_json(ws.archive.read_bytes())         # complete, and not changed
+    _rerun_is_refused(ws, opened, gpx_reads, capsys, "archive_exists")
+
+
+def test_r22_17a_a_success_leaves_two_final_names_with_one_link_each(ws, capsys, monkeypatch):
+    events = []
+    real_fsync, real_link = os.fsync, os.link
+    monkeypatch.setattr(os, "fsync", lambda fd: (events.append("fsync"), real_fsync(fd))[1])
+    monkeypatch.setattr(os, "link", lambda src, dst: (events.append(f"link {Path(dst).name}"), real_link(src, dst))[1])
+    capsys.readouterr()
+    assert he.main(ws.argv()) == 0
+    out = capsys.readouterr()
+    assert out.err == ""
+    assert events == ["fsync", f"link {he.OPENED_FILE}", "fsync", f"link {he.ARCHIVE_FILE}"]
+    assert sorted(p.name for p in ws.archive_dir.iterdir()) == sorted([he.ARCHIVE_FILE, he.OPENED_FILE])
+    for final in (ws.archive, ws.opened_record):
+        assert os.stat(final).st_nlink == 1
+        assert b"\r" not in final.read_bytes() and final.read_bytes().endswith(b"}\n")
+    assert out.out.splitlines()[-1] == f"archive sha256: {fm.rule_b_file_sha256(ws.archive)}"
+
+
+@pytest.mark.parametrize("name", ["e1-holdout-archive.json", "e1-holdout-opened.json",
+                                  "e1-holdout-archive.json.partial", "e1-holdout-opened.json.partial"])
+def test_r22_17b_each_of_the_four_names_alone_refuses_before_any_gpx(ws, opened, gpx_reads, capsys, name):
+    (ws.archive_dir / name).write_bytes(b"left from an earlier run")
+    reason = {"e1-holdout-archive.json": "archive_exists", "e1-holdout-opened.json": "holdout_already_opened",
+              "e1-holdout-archive.json.partial": "archive_staging_exists",
+              "e1-holdout-opened.json.partial": "opened_staging_exists"}[name]
+    _rerun_is_refused(ws, opened, gpx_reads, capsys, reason)
+    assert sorted(p.name for p in ws.archive_dir.iterdir()) == [name]   # nothing is cleared
 
 
 # --- AC (5): no pace table, frozen folders unchanged ----------------------------------------------
