@@ -4,8 +4,8 @@
 | --- | --- |
 | Work item | GitHub Issue #22（SPEC-E1 E1-6），OC-1 第三個 Formal run `run-20261118-oc1-run3` |
 | Lane | Formal（Spec＋Tickets＋Orchestrator） |
-| 狀態 | **Cycle 1 R1 `BLOCKING`（R1-22-01）→ Executor 回報 `NEEDS_DA`（Q-DA-22-2，第 11 節）**：修正需要寫入方式的語義裁決，程式與測試沒有修改。以下為先前狀態：**DA 裁決後的 targeted correction 完成（R-22-8～R-22-13；`decision-20261119-issue22-qda.md`，CL-E1-18～CL-E1-21），回報 `DONE_WITH_CONCERNS`（第 10 節）**：pytest `3564 passed`；等待 R1。以下為先前狀態：**Executor 回報 `NEEDS_DA`**：實作與測試完成，AC(1)～AC(7) 與 R-22-1～R-22-7 都有測試證據（第 6 節），pytest `3535 passed`；只有地標檔的外形需要 DA（Q-DA-22-1）。Independent audit 尚未進行；Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
-| Subject | **DA 裁決後的修正 commit `ebf86b2b0135de4cd3b918d59e694369a0991bb2`（`ebf86b2`），修正的 BASE `e3f6d13`**（第 10 節）。以下為先前內容：branch `oc1-run3-e1-rte`；BASE `46524b6`；實作 commit `f81e7bec99b383504409c4a20636e5583950eeba`（`f81e7be`）。本 worklog 在另外的 record-only commit |
+| 狀態 | **Q-DA-22-2 已裁決（CL-E1-22；`decision-20261119-issue22-qda2.md`）→ R1-22-01 的修正完成（R-22-14～R-22-18），回報 `DONE_WITH_CONCERNS`（第 12 節）**：pytest `3583 passed`；等待 R2。以下為先前狀態：**Cycle 1 R1 `BLOCKING`（R1-22-01）→ Executor 回報 `NEEDS_DA`（Q-DA-22-2，第 11 節）**：修正需要寫入方式的語義裁決，程式與測試沒有修改。以下為先前狀態：**DA 裁決後的 targeted correction 完成（R-22-8～R-22-13；`decision-20261119-issue22-qda.md`，CL-E1-18～CL-E1-21），回報 `DONE_WITH_CONCERNS`（第 10 節）**：pytest `3564 passed`；等待 R1。以下為先前狀態：**Executor 回報 `NEEDS_DA`**：實作與測試完成，AC(1)～AC(7) 與 R-22-1～R-22-7 都有測試證據（第 6 節），pytest `3535 passed`；只有地標檔的外形需要 DA（Q-DA-22-1）。Independent audit 尚未進行；Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
+| Subject | **R1-22-01 的修正 commit `5bca3932def6bd9c278e83721e84567e81c9520d`（`5bca393`），BASE `6629bdd`**（第 12 節）。以下為先前內容：**DA 裁決後的修正 commit `ebf86b2b0135de4cd3b918d59e694369a0991bb2`（`ebf86b2`），修正的 BASE `e3f6d13`**（第 10 節）。以下為先前內容：branch `oc1-run3-e1-rte`；BASE `46524b6`；實作 commit `f81e7bec99b383504409c4a20636e5583950eeba`（`f81e7be`）。本 worklog 在另外的 record-only commit |
 | 日期 | 2026-11-19 |
 
 ## 1. Contract reference
@@ -390,3 +390,119 @@ CL-E1-19 (4) 的「腳本從不刪除、移動或改寫兩個檔」，對象是�
 - 沒有修改 `holdout_eval.py`、`tests/test_e1_holdout_eval.py` 或任何其他程式；本節是唯一的變更（record-only commit）。沒有執行 pytest（程式沒有改變；上一次的全套結果是第 10.5 節的 `3564 passed`，subject `ebf86b2`）。
 - 沒有讀取、列出或搜尋 `data/`；沒有執行 `experiments/` 下任何腳本；沒有網路；沒有 push。
 - 剩餘：DA 裁決 Q-DA-22-2 之後，依裁決實作與測試（經過真正的 writer、在部分位元組已寫入後故障；核對開封紀錄保留、最終封存狀態、CLI 陳述、同參數 API／CLI 重跑的 GPX 開啟次數為 0），重跑突變與全套 pytest。
+
+## 12. R1-22-01 的修正：R-22-14～R-22-18（CL-E1-22，2026-11-19）
+
+### 12.1 輸入、契約引用與 binding
+
+- 派工：Orchestrator 以同一 Executor 續派，BASE `6629bdd`。契約：`docs/governance/records/decisions/decision-20261119-issue22-qda2.md`（`sha256sum` 重算為 `a5d3deaa31127a3eb1bd5d67a8bf9eddf2fc8494d16ef4dcd6e81a613011227b`，等於派工內容所述的值）第 3、4 節，與 `derivation-spec-e1.md` 第 13 節的 CL-E1-22。**Q-DA-22-2（第 11 節）已裁決**：CL-E1-19 第 4 項的「兩個檔」只指兩個最終名稱；採用候選 A，並延伸到開封紀錄。
+- 可以修改的檔案：`experiments/e1_lite/holdout_eval.py`、`tests/test_e1_holdout_eval.py`、本 worklog。沒有修改 `freeze_manifest.py`（E1-2）或其他檔案。
+- Binding：同一 assignment，agentId `a8b81ab96546ec8aa`（`gov-executor`）；自行觀測（`5bca393` 之後、寫本節之前）：(`claude-opus-5-5`, `high`) 224 則，集合只有一個元素。**這是自我觀測，不是派工者的核對。** 沒有使用 bounded assignments。
+
+### 12.2 實作（commit `5bca393`）
+
+| 要求 | 處理 |
+| --- | --- |
+| R-22-14 發布 | 私有的 `_publish(final, text)`：文字（`_json_text`：`sort_keys`、緊湊分隔、`allow_nan=False`、`ensure_ascii=False`、一個 LF 結尾）含 CR 時在建立任何檔案之前失敗；以 `"xb"` 建立 `<最終名稱>.partial`，write、flush、`os.fsync`、close；全部成功後 `os.link(暫存名稱, 最終名稱)`（最終名稱存在時 `FileExistsError`，不覆寫；不使用 rename／replace／move／複製）；移除暫存名稱（`_remove_staging`：只接受以 `.partial` 結尾的名稱，`os.unlink`）；以 E1-2 `rule_b_file_sha256` 從最終名稱讀回並與寫入位元組的 `rule_b_sha256` 比較。開封紀錄與封存檔都經它；開封紀錄的發布在開啟任何保留行程之前，兼作 hard link 能力的檢查。印出的封存檔 SHA-256 是讀回的值。`write_text_once` 在本模組不再使用 |
+| R-22-14 失敗的陳述 | `HoldoutRefused` 加上 `notes`（固定的片語）；`stage_text(error)` 產生標準錯誤的開頭：階段＋封存目錄的狀態（`STAGE_PREFIX` 取代 `STAGE_TEXT`）。開封紀錄：寫入／link 失敗 → 「no opened record was written」（暫存名稱移除失敗時另加「the opened record's staging file may remain in the archive folder」）；最終名稱已出現 → 「an opened record exists that this run did not write, and it was not changed」；讀回不符 → 「the opened record was written but does not verify, and it was not changed」；link 成功但暫存名稱移除失敗 → 不開啟保留行程，「the opened record was written, but its staging name was not removed」。階段都是 `pace_only`。封存檔：寫入／link 失敗 → `write_failed`「no archive was written」；最終名稱已出現 → `archive_name_exists`「an archive name exists that this run did not write, and it was not changed」；讀回不符 → `archive_mismatch`「the archive was written but does not verify, and it was not changed」；暫存名稱移除失敗時另加「a partial staging file of the archive may remain in the archive folder」；全部另加「the opened record stays in the archive folder」，階段 `holdout_opened`。封存檔發布成功、只有暫存名稱移除失敗：成功，結束碼 0，標準輸出不變，標準錯誤一行「warning: the archive's staging name was not removed」（`HoldoutResult.archive_staging_left`）。不重試，不刪除、不改寫最終名稱；所有片語都只陳述事實，不建議刪除、清除或再執行（AR-22-1～AR-22-5） |
+| R-22-15 IS-2 | `_check_archive_location` 依序檢查 `e1-holdout-archive.json`（`archive_exists`）、`e1-holdout-opened.json`（`holdout_already_opened`）、`e1-holdout-archive.json.partial`（`archive_staging_exists`）、`e1-holdout-opened.json.partial`（`opened_staging_exists`），以 `lexists`；任一存在即在開啟任何 GPX 之前拒絕；不清除 |
+| 說明 | 模組說明、`HoldoutRefused` 的說明更新；D-22-11 的「以 `write_text_once` 寫出」由本列取代（CL-E1-22 §3.5 第 4 項），其他內容不變；D-22-8 的封存檔結構不變 |
+
+### 12.3 R-22-16、R-22-17 對測試（E-2 的追加；全部 PASS，於 `5bca393`）
+
+故障都經過真正的寫入路徑：替換 `Path.open` 對暫存名稱 `"xb"` 回傳的 handle（寫入 128 bytes 並 flush 後拋 ENOSPC；或全部寫入後 flush／close 失敗），替換 `os.fsync`（真正 fsync 之後拋錯）、`os.link`、`os.unlink`；與 R1 的探測同一層級。
+
+| 要求 | 測試 |
+| --- | --- |
+| R-22-16 (a)(b) | `test_r22_16ab_an_archive_staging_fault_leaves_no_archive_and_blocks_a_rerun[write]`、`[flush]`、`[fsync]`、`[close]`：移除暫存名稱時它的大小是 128（`write`）或完整長度（其他），之後最終封存檔與暫存名稱都不存在，開封紀錄存在；CLI 的陳述；之後以同參數 API 與 CLI 再執行，GPX 開啟次數 0、封存目錄位元組不變（`_rerun_is_refused`） |
+| R-22-16 (c) | `test_r22_16c_an_archive_link_failure[unsupported-…]`、`[appears-…]`（最終名稱在 IS-2 之後出現：位元組不變，CLI 寫明不是本次執行寫出的） |
+| R-22-16 (d) | `test_r22_16d_an_archive_write_failure_whose_staging_cannot_be_removed`（暫存檔留下 128 bytes，CLI 寫明；再執行被拒絕） |
+| R-22-16 (e) | `test_r22_16e_an_archive_published_whose_staging_cannot_be_removed_is_a_success`（結束碼 0，標準輸出與成功時相同，標準錯誤恰為警告一行，封存檔可以嚴格解析、雜湊等於印出的值） |
+| R-22-16 (f) | `test_r22_16f_an_opened_record_publication_failure_opens_no_holdout_gpx[partial_write]`、`[partial_write_staging_left]`、`[link_unsupported]`、`[staging_not_removed]`：沒有保留行程 GPX 被開啟（audit hook 與計數器），只讀了 9 個配速行程，階段 `pace_only`；前兩例與 link 不支援時沒有最終開封紀錄 |
+| R-22-16 (g) | `test_r22_16g_an_archive_that_does_not_verify_after_publication`（以替身使讀回的雜湊不同：最終名稱不動、可解析，CLI 依 §3.3 第 3 項） |
+| R-22-16「已開啟保留行程」的再執行 | 上列每個封存檔案例都經 `_rerun_is_refused`（API 與 CLI，GPX 開啟次數 0）；`test_r22_11d_…[archive_write_failure]` 改為經過真正的寫入路徑（128 bytes 後 ENOSPC），並斷言暫存檔確實寫入 128 bytes、之後被移除 |
+| R-22-17 (a) | `test_r22_17a_a_success_leaves_two_final_names_with_one_link_each`（恰兩個最終名稱、沒有 `.partial`、`st_nlink == 1`、只用 LF；事件順序 fsync → link 開封紀錄 → fsync → link 封存檔；印出的雜湊等於規則 B） |
+| R-22-17 (b) | `test_r22_17b_each_of_the_four_names_alone_refuses_before_any_gpx`（四個參數化案例；API 與 CLI；位元組不變；沒有清除） |
+| R-22-17 (c) | `test_r22_17c_deletion_only_touches_staging_names_and_final_names_are_only_linked`（AST：沒有 `os.rename`、`os.replace`、`os.remove`、`shutil`、`truncate`；唯一的 `os.unlink` 在 `_remove_staging` 中、唯一的 `os.link` 在 `_publish` 中、沒有 `Path.unlink`。執行期：移除只有兩個 `.partial` 名稱、link 只建立兩個最終名稱、audit hook 顯示最終名稱從未以寫入／附加／更新模式開啟）；取代原 `…no_deletion` 的證明。`test_r22_10_the_stage_is_one_of_three_and_the_texts_suggest_nothing` 改為核對 `STAGE_PREFIX` 與所有片語不含刪除、清除、再執行之類的建議 |
+
+**既有測試的修改（E-5）**：`test_ac4_an_archive_that_appears_during_the_run_is_not_overwritten` 的原因由 `write_failed` 改為更精確的 `archive_name_exists`，並加上「暫存名稱已移除」；`refused()` 另斷言兩個暫存名稱不存在（加強）；`_archive_write_failure` 由「在呼叫 writer 之前拋錯」改為經過真正的寫入路徑（R-22-16 取代 R-22-11 (d) 的該案例）；`test_r22_10_…` 依 R-22-17 (c) 改寫。沒有弱化任何斷言。
+
+### 12.4 E-1 pytest（subject `5bca393`）
+
+指令：`.venv/Scripts/python.exe -m pytest -q`（repo 根目錄；執行時 working tree 等於之後 commit 的 `5bca393`）。完整輸出：
+
+```text
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 14%]
+........................................................................ [ 16%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 22%]
+........................................................................ [ 24%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+........................................................................ [ 30%]
+........................................................................ [ 32%]
+........................................................................ [ 34%]
+........................................................................ [ 36%]
+........................................................................ [ 38%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+........................................................................ [ 56%]
+........................................................................ [ 58%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+........................................................................ [ 66%]
+........................................................................ [ 68%]
+........................................................................ [ 70%]
+........................................................................ [ 72%]
+........................................................................ [ 74%]
+........................................................................ [ 76%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 82%]
+........................................................................ [ 84%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+........................................................................ [ 92%]
+........................................................................ [ 94%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+.......................................................                  [100%]
+3583 passed in 143.15s (0:02:23)
+```
+
+全數通過；輸出中沒有 xfail 或 skipped。本 Ticket 的檔案單獨執行：`150 passed`。commit 後 `git status --short` 為空；`git ls-files` 中沒有 `data/`、`.gpx`、`.env`（計數 0）；`experiments/freeze/` 不存在。
+
+### 12.5 突變檢查（E-6 的追加；R-22-18）
+
+第三輪 67 種（第二輪的 51 種中 43 種依新結構原樣重跑，8 種依新程式改寫，加上 24 種新的）。**66 種被抓到**。R-22-18 指定的每一種都被抓到：直接寫最終名稱（封存檔）；以 `os.replace` 發布；以 `os.rename` 發布；失敗時不移除暫存名稱（寫入失敗、link 失敗、發布後三處各一）；IS-2 不檢查 `.partial`（兩個名稱各一）；暫存檔殘留時訊息仍說沒有殘留（封存檔、開封紀錄各一）；開封紀錄不經暫存檔；省略 `fsync`；發布後不核對雜湊。其他新增：成功但暫存名稱殘留時不印警告、開封紀錄暫存名稱沒有移除仍開啟保留行程、最終名稱已存在被報成「沒有寫出封存檔」、移除也碰到最終名稱、暫存檔以會覆寫的模式開啟、不寫開封紀錄、在開封紀錄之前開啟保留行程、失敗時刪除開封紀錄、開封紀錄失敗後照常開啟保留行程、CLI 不寫階段。
+
+第一次執行時漏網 2 種，各補一個測試後抓到：開封紀錄寫入失敗而暫存名稱也無法移除時的陳述（補 `test_r22_16f_…[partial_write_staging_left]`）；R-22-11 (d) 的封存檔案例若改回「在 writer 之前拋錯」（補「暫存檔確實寫入 128 bytes」的斷言；誠實的這個測試突變被抓到，`1 failed`）。
+
+唯一沒有被抓到的是對測試的突變「在 writer 之前拋錯，同時偽造暫存檔大小的證據（回傳 `[128]`）」：它連證據也偽造，依構造不會被該測試抓到。經過真正 writer 的覆蓋另由 R-22-16 (a)(b) 提供，那裡的大小是在移除當下從真正的暫存檔讀出。突變腳本在 session scratchpad，不在 repo；結束時以 SHA-256 確認兩個檔案還原（`holdout_eval.py` `63d942b38e8b…`、`test_e1_holdout_eval.py` `bb8e41dac769…`，即 commit 的內容）。
+
+### 12.6 H-2／H-3 的追加（self-verification，不是 audit）
+
+- H-3：最終封存檔名稱下任何時候都不會出現不完整的位元組（只經 `os.link` 由完整、已 fsync 的暫存檔建立，之後讀回核對）；寫入失敗時最終名稱不存在。開封紀錄同樣。四個名稱任一存在即在開啟任何 GPX 之前拒絕，殘留不清除；之後的處置屬 acceptor（AR-22-1、AR-22-2、AR-22-4；`decision-20261119-issue22-qda2.md` §4.4）。
+- H-2：封存檔的暫存檔含私有資料，只在版控外的封存目錄中（CL-E1-21）；殘留時由 acceptor 處置（RB-7）。訊息不印任何檔名或路徑（`_no_private_text`）。真實資料上的行為（真實檔案系統的 hard link 支援、fsync 行為）**NOT VERIFIED**（RB-7，acceptor）；真實執行 **NOT RUN**。
+
+### 12.7 Concerns 與剩餘工作
+
+- Q-DA-22-2：**已裁決（CL-E1-22）**。R1-22-01：修正對照 R-22-14～R-22-17（第 12.2、12.3 節），待 R2 closure review。
+- 新的 concern：沒有需要 DA 的新疑義。一項說明（不阻擋）：`os.fsync` 只對暫存檔本身；封存目錄的目錄項目沒有 fsync（Windows 沒有對目錄 fsync 的標準做法，CL-E1-22 也沒有要求）。程序在 link 之後被強制中斷時，可能留下暫存名稱（IS-2 會拒絕再執行）；這屬 acceptor 的殘留處置（§4.4）。Owner：Reviewer 知悉。
+- C-22-6 維持；AR-22-1～AR-22-5：acceptor。
+- 剩餘：R2 closure review（Orchestrator 派工）。
