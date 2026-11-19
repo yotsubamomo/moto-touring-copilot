@@ -524,7 +524,7 @@ def _json_rewrite(path: Path, change) -> str:
 
 
 # === AC(1): the end-to-end synthetic integration ============================================================
-def test_ac1_the_synthetic_chain_from_gpx_to_the_report(tmp_path, opened):
+def test_ac1_the_synthetic_chain_from_gpx_to_the_report(tmp_path, opened, monkeypatch):
     """SE1-AC2: synthetic GPX (9 pace, 3 holdout, 1 excluded) -> the `ingest` rebuild (its CLI, only pace
     entries opened) -> E1-3 -> E1-2 -> pace-geometry -> E1-6 -> engine-pairs -> fetch-engine-times (fake
     engine) -> report. Every step is the real program; no intermediate file is hand-written."""
@@ -537,7 +537,12 @@ def test_ac1_the_synthetic_chain_from_gpx_to_the_report(tmp_path, opened):
     loaded = fm.read_manifest(ws.manifest)                                  # E1-2 on the E1-3 output
     verified = fm.verify_freeze(loaded.manifest, ws.frozen, ws.repo)
     assert verified.pace_header["margin_basis"] == "loo_rule" and verified.pace_header["trip_ids"] == PACE_IDS
+    rebuilt: list[str] = []                                                  # R-23-20 (a): the comparison runs
+    real_build_rows = run.build_rows
+    monkeypatch.setattr(run, "build_rows", lambda points, **kw: rebuilt.append(kw["trip_id"]) or
+                        real_build_rows(points, **kw))
     engine = ws.chain()
+    assert sorted(rebuilt) == PACE_IDS
     assert sorted(p.name for p in ws.archive_dir.iterdir()) == [he.ARCHIVE_FILE, he.OPENED_FILE]  # E1-6, CL-E1-19
     result = ws.report()
     results = _results(ws)
@@ -1644,3 +1649,279 @@ def test_e7_wording_of_the_module_and_the_public_results(cws):
             assert "no claim" in text[max(0, m.start() - 60):m.start()].lower(), text[m.start() - 80:m.end()]
     md = texts[1]
     assert md.count("E1 Lite result") == md.count("not an E1 Lite result")      # never claimed to be one
+
+
+# === R1-23-01 (R-23-17): no subcommand writes into a holdout archive folder ============================================
+def _archive_place(cws: Workspace, where: str) -> Path:
+    """An output folder in, below or spelled differently from the archive folder of the chain."""
+    sub = cws.archive_dir / "sub"
+    sub.mkdir(exist_ok=True)
+    return {"folder": cws.archive_dir, "subfolder": sub, "dotdot": sub / ".." / "sub" / "..",
+            "letter_case": Path(str(cws.archive_dir).upper()) if os.name == "nt" else cws.archive_dir}[where]
+
+
+PLACES = ["folder", "subfolder", "dotdot", "letter_case"]
+
+
+@pytest.mark.parametrize("where", PLACES)
+def test_r1_23_01_pace_geometry_does_not_write_into_an_archive_folder(cws, gpx_reads, where):
+    before = cws.files(cws.archive_dir)
+    error = _refused(lambda: cws.pace_geometry(out_path=_archive_place(cws, where) / "geometry.json"), "output_location")
+    assert error.stage == "before_gpx" and gpx_reads == []
+    assert cws.files(cws.archive_dir) == before
+    _no_private_text(str(error), cws)
+
+
+@pytest.mark.parametrize("which", ["out", "snapshot_dir"])
+@pytest.mark.parametrize("where", PLACES)
+def test_r1_23_01_fetch_engine_times_does_not_write_into_an_archive_folder(cws, which, where):
+    """The engine-time file and the snapshot folder (SnapshotStore writes SN-*.json there), refused before
+    any request; the two archive final names and the folder's files are unchanged."""
+    cws.engine_times.unlink()
+    before = cws.files(cws.archive_dir)
+    place = _archive_place(cws, where)
+    kw = {"out_path": place / "engine-times.json"} if which == "out" else {"snapshot_dir": place}
+    engine = cws.engine()
+    error = _refused(lambda: cws.fetch(engine, **kw), "output_location")
+    assert error.stage == "before_requests" and engine.calls == []
+    assert cws.files(cws.archive_dir) == before and not cws.engine_times.exists()
+
+
+@pytest.mark.parametrize("where", PLACES)
+def test_r1_23_01_engine_pairs_and_report_without_an_archive_input_do_not_write_into_one(cws, where):
+    """R-23-17 holds whether or not the archive is an input (--pace-only)."""
+    before = cws.files(cws.archive_dir)
+    place = _archive_place(cws, where)
+    _refused(lambda: cws.engine_pairs(archive_path=None, archive_sha256=None, out_path=place / "pairs.json"),
+             "output_location")
+    for kw in ({"public_dir": place}, {"private_dir": place}):
+        _refused(lambda: cws.report(archive_path=None, archive_sha256=None, engine_times_path=None,
+                                    engine_times_sha256=None, snapshot_dir=None, **kw), "output_location")
+    assert cws.files(cws.archive_dir) == before
+    _no_output(cws)
+
+
+@pytest.mark.parametrize("name", ["e1-holdout-opened.json", "e1-holdout-archive.json.partial",
+                                  "e1-holdout-opened.json.partial"])
+def test_r1_23_01_a_folder_with_any_of_the_four_archive_names_is_an_archive_folder(cws, gpx_reads, name):
+    """CL-E1-19, CL-E1-22: a folder left with only the opened record or a staging name is an archive folder
+    too; nothing is written into it."""
+    folder = cws.root / "other_archive"
+    folder.mkdir()
+    (folder / name).write_bytes(b"{}\n")
+    _refused(lambda: cws.pace_geometry(out_path=folder / "geometry.json"), "output_location")
+    assert sorted(p.name for p in folder.iterdir()) == [name] and gpx_reads == []
+    assert run.ARCHIVE_FOLDER_NAMES == (he.ARCHIVE_FILE, he.OPENED_FILE, he.ARCHIVE_FILE + he.PARTIAL_SUFFIX,
+                                        he.OPENED_FILE + he.PARTIAL_SUFFIX)        # the names E1-6 writes
+
+
+# === R1-23-02 (H-3): a failure while writing says what may have been written ===========================================
+def _failing_writer(monkeypatch, fail_on: int, *, partial: bool = True) -> list[str]:
+    """Replace E1-2 `write_text_once` (as run_e1 reaches it) by one that, on its `fail_on`-th call,
+    creates the file with its first 10 bytes and raises OSError; other calls are the real writer."""
+    calls: list[str] = []
+    real = fm.write_text_once
+
+    def writer(path, text):
+        calls.append(Path(path).name)
+        if len(calls) == fail_on:
+            if partial:
+                with Path(path).open("xb") as handle:
+                    handle.write(text.encode("utf-8")[:10])
+            raise OSError("a synthetic write failure")
+        return real(path, text)
+    monkeypatch.setattr(run.fm, "write_text_once", writer)
+    return calls
+
+
+def _report_cli(cws: Workspace, monkeypatch, capsys) -> str:
+    real = REAL["report"]
+    monkeypatch.setattr(run, "report", lambda **kw: real(**{**kw, "repo_root": cws.repo}))
+    argv = ["report", "--manifest", str(cws.manifest), "--frozen-dir", str(cws.frozen), "--geometry", str(cws.geometry),
+            "--geometry-sha256", cws.sha["geometry"], "--archive", str(cws.archive), "--archive-sha256",
+            cws.sha["archive"], "--engine-times", str(cws.engine_times), "--engine-times-sha256",
+            cws.sha["engine_times"], "--snapshot-dir", str(cws.snapshots), "--public-dir", str(cws.public_out),
+            "--private-dir", str(cws.private_out)]
+    capsys.readouterr()
+    assert run.main(argv) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    _no_private_text(err, cws)
+    return err
+
+
+def test_r1_23_02_a_failure_of_the_first_output_says_it_may_exist(cws, monkeypatch, capsys):
+    calls = _failing_writer(monkeypatch, 1)
+    err = _report_cli(cws, monkeypatch, capsys)
+    assert "nothing was written" not in err and "no " + "output" not in err.replace("no other output", "")
+    assert err.startswith(run.STAGE_TEXT["writing"]) and run.OUTPUT_MAY_EXIST in err and run.NOTHING_EARLIER in err
+    assert calls == [run.RESULTS_JSON]                                     # not retried, nothing else written
+    assert (cws.public_out / run.RESULTS_JSON).read_bytes() and len((cws.public_out / run.RESULTS_JSON).read_bytes()) == 10
+    assert not (cws.public_out / run.RESULTS_MD).exists() and list(cws.private_out.iterdir()) == []
+
+
+def test_r1_23_02_a_failure_of_a_later_output_says_the_earlier_ones_exist(cws, monkeypatch, capsys):
+    calls = _failing_writer(monkeypatch, 2)
+    err = _report_cli(cws, monkeypatch, capsys)
+    assert "nothing was written" not in err
+    assert run.EARLIER_WRITTEN in err and run.OUTPUT_MAY_EXIST in err and run.NOTHING_EARLIER not in err
+    assert calls == [run.RESULTS_JSON, run.RESULTS_MD]
+    assert fm.parse_strict_json((cws.public_out / run.RESULTS_JSON).read_bytes())["format"] == run.RESULTS_FORMAT
+    assert len((cws.public_out / run.RESULTS_MD).read_bytes()) == 10 and list(cws.private_out.iterdir()) == []
+
+
+@pytest.mark.parametrize("how", ["raises", "differs"])
+def test_r1_23_02_a_read_back_failure_says_the_output_does_not_verify(cws, monkeypatch, how):
+    real = fm.rule_b_file_sha256
+
+    def read_back(path):
+        if Path(path).name == run.DETAILS_FILE:
+            if how == "raises":
+                raise OSError("a synthetic read failure")
+            return "0" * 64
+        return real(path)
+    monkeypatch.setattr(run.fm, "rule_b_file_sha256", read_back)
+    error = _refused(cws.report, "write_failed")
+    assert error.stage == "writing" and run.OUTPUT_UNVERIFIED in error.notes and run.EARLIER_WRITTEN in error.notes
+    text = run.stage_text(error)
+    assert "nothing was written" not in text
+    assert (cws.private_out / run.DETAILS_FILE).exists()                  # not removed
+
+
+def test_r1_23_02_a_geometry_write_failure_is_not_reported_as_no_geometry_file(ws, monkeypatch):
+    """pace-geometry shares the writer: a failure while writing is never "no geometry file was written"."""
+    _failing_writer(monkeypatch, 1)
+    error = _refused(lambda: ws.pace_geometry(), "write_failed")
+    assert error.stage == "writing" and run.PACE_GPX_OPENED in error.notes and run.OUTPUT_MAY_EXIST in error.notes
+    assert "no geometry file was written" not in run.stage_text(error) and ws.geometry.exists()
+
+
+def test_r1_23_02_every_other_writer_call_reports_the_writing_stage(cws, monkeypatch):
+    """engine-pairs and fetch-engine-times share the writer too."""
+    _failing_writer(monkeypatch, 1)
+    error = _refused(lambda: cws.engine_pairs(out_path=cws.private / "pairs-new.json"), "write_failed")
+    assert error.stage == "writing" and "nothing was written" not in run.stage_text(error)
+    _failing_writer(monkeypatch, 1)
+    error = _refused(lambda: cws.fetch(cws.engine(), out_path=cws.private / "times-new.json"), "write_failed")
+    assert error.stage == "writing" and run.SNAPSHOTS_KEPT in error.notes
+    assert "no engine-time file was written" not in run.stage_text(error)
+
+
+# === CL-E1-24 (R-23-19, R-23-20): pace-geometry binds the geometry to the frozen rows =======================================
+def _rewrite_gpx(ws: Workspace, trip_id: str, change=None, *, text_change=None) -> None:
+    """Write the trip's synthetic GPX again with its points changed, or its text changed, same file name."""
+    points = _raw_track(PACE_IDS.index(trip_id) + 1)
+    text = _gpx_text(change(points) if change else points)
+    (ws.gpx / GPX_NAME[trip_id]).write_text(text_change(text) if text_change else text, encoding="utf-8",
+                                            newline="")
+
+
+def _moved(points):
+    out = list(points)
+    lat, lon, t = out[700]
+    out[700] = (lat + 25.0 / M_PER_DEG, lon, t)          # one point 25 m north
+    return out
+
+
+def _delayed(points):
+    return points[:700] + [(lat, lon, t + dt.timedelta(seconds=40)) for lat, lon, t in points[700:]]
+
+
+@pytest.mark.parametrize("change", ["position", "time"])
+def test_r23_20_b_a_changed_pace_gpx_is_refused_after_opening_without_any_output(ws, gpx_reads, monkeypatch, capsys, change):
+    _rewrite_gpx(ws, "T104", _moved if change == "position" else _delayed)
+    before = ws.files(ws.private)
+    error = _refused(ws.pace_geometry, "rebuild_mismatch")
+    assert error.stage == "pace_opened" and not ws.geometry.exists() and ws.files(ws.private) == before
+    assert GPX_NAME["T104"] in gpx_reads                                  # refused after opening
+    real = REAL["pace_geometry"]
+    monkeypatch.setattr(run, "pace_geometry", lambda **kw: real(**{**kw, "repo_root": ws.repo, "now": GEO_NOW}))
+    argv = ["pace-geometry", "--manifest", str(ws.manifest), "--frozen-dir", str(ws.frozen), "--gpx-dir", str(ws.gpx),
+            "--trip-manifest", str(ws.trips), "--landmarks", str(ws.landmarks), "--out", str(ws.geometry)]
+    capsys.readouterr()
+    assert run.main(argv) == 2
+    out, err = capsys.readouterr()
+    assert out == "" and err.startswith("refused after opening pace GPX files (no geometry file was written)")
+    assert "rebuild_mismatch" in err and "1 pace trip" in err
+    _no_private_text(err.replace("1 pace trip", ""), ws)
+    assert not ws.geometry.exists() and ws.files(ws.private) == before
+
+
+def test_r23_20_c_a_changed_route_id_is_refused(ws, gpx_reads):
+    trips = json.loads(ws.trips.read_bytes())
+    for t in trips["trips"]:
+        if t["trip_id"] == "T103":
+            t["route_id"] = "R01"                                          # a valid route_id; frozen rows have none
+    ws.trips.write_text(json.dumps(trips) + "\n", encoding="utf-8")
+    assert ingest_cli.load_manifest(ws.trips)                               # it still passes the ingest checks
+    error = _refused(ws.pace_geometry, "rebuild_mismatch")
+    assert error.stage == "pace_opened" and not ws.geometry.exists()
+
+
+def test_r23_20_d_bytes_that_do_not_change_the_rows_pass(ws, tmp_path):
+    """Whitespace and CRLF in a GPX file change its bytes but not its points: the comparison passes and the
+    geometry file is byte for byte the one of the untouched file (it binds content, not bytes)."""
+    first = ws.pace_geometry(out_path=ws.private / "g1.json")
+    _rewrite_gpx(ws, "T102", text_change=lambda text: text.replace("><trkpt", ">\r\n    <trkpt").replace("\n", "\r\n")
+                 .replace("\r\r\n", "\r\n"))
+    data = (ws.gpx / GPX_NAME["T102"]).read_bytes()
+    assert b"\r\n    <trkpt" in data
+    second = ws.pace_geometry(out_path=ws.private / "g2.json")
+    assert (ws.private / "g1.json").read_bytes() == (ws.private / "g2.json").read_bytes()
+    assert first.geometry_sha256 == second.geometry_sha256
+
+
+def test_r23_20_e_each_pace_gpx_is_read_once_and_its_points_feed_the_geometry(ws, gpx_reads, monkeypatch):
+    compared: dict[str, object] = {}
+    trimmed: list[object] = []
+    real_build_rows, real_trimmed = run.build_rows, geometry.trimmed_track
+
+    def build_spy(points, **kw):
+        compared[kw["trip_id"]] = points
+        return real_build_rows(points, **kw)
+
+    def trimmed_spy(points, params):
+        trimmed.append(points)
+        return real_trimmed(points, params)
+    monkeypatch.setattr(run, "build_rows", build_spy)
+    monkeypatch.setattr(geometry, "trimmed_track", trimmed_spy)
+    ws.pace_geometry()
+    assert sorted(gpx_reads) == sorted(GPX_NAME[t] for t in PACE_IDS)       # once each
+    assert sorted(compared) == PACE_IDS and len(trimmed) == len(PACE_IDS)
+    assert all(any(p is q for q in trimmed) for p in compared.values())     # the very points that were compared
+
+
+def _nudged(points):
+    out = list(points)
+    lat, lon, t = out[701]
+    out[701] = (lat, lon + 0.05 / M_PER_DEG, t)         # 5 cm east: one value changes by one step of 0.1
+    return out
+
+
+def test_r23_20_b_a_change_of_a_few_centimetres_is_refused_with_no_tolerance(ws):
+    """CL-E1-24 (1): no numeric tolerance. The rebuilt rows of the nudged track differ from the frozen ones
+    by 0.1 in one value (ingest writes one decimal), and that is already unequal."""
+    _rewrite_gpx(ws, "T104", _nudged)
+    rebuilt = run.to_public(run.build_rows(run.read_gpx(ws.gpx / GPX_NAME["T104"])[0], trip_id="T104",
+                                           trip_role="pace", route_id=None)[0])
+    frozen = [r for r in fm.parse_strict_json((ws.frozen / "derived-public-01.json").read_bytes())["derived_segments"]
+              if r["trip_id"] == "T104"]
+    assert len(rebuilt) == len(frozen) and rebuilt != frozen
+    differences = [abs(a[k] - b[k]) for a, b in zip(rebuilt, frozen) for k in a
+                   if isinstance(a[k], float) and a[k] != b[k]]
+    assert differences and max(differences) == pytest.approx(0.1)        # the smallest step ingest writes
+    _refused(ws.pace_geometry, "rebuild_mismatch")
+    assert not ws.geometry.exists()
+
+
+def test_r1_23_01_the_folder_of_a_renamed_archive_copy_is_not_written_either(cws):
+    """The archive given to report or engine-pairs may have another name in a folder without E1-6's
+    names: its folder is still not written into (R-23-17)."""
+    folder = cws.root / "archive_copy"
+    folder.mkdir()
+    copy = folder / "holdout-copy.json"
+    shutil.copy(cws.archive, copy)
+    for kw in ({"public_dir": folder}, {"private_dir": folder}):
+        _refused(lambda: cws.report(archive_path=copy, **kw), "output_location")
+    _refused(lambda: cws.engine_pairs(archive_path=copy, out_path=folder / "pairs.json"), "output_location")
+    assert sorted(p.name for p in folder.iterdir()) == ["holdout-copy.json"]

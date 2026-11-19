@@ -23,15 +23,28 @@ JSON input is parsed with the E1-2 strict parser (`parse_strict_json`; CL-E1-6, 
 E1-2 functions (CL-E1-1, R-23-1): the manifest file's own SHA-256 is rule T wherever it is recorded or
 compared; the geometry file, the archive, the pairs file, the engine-time file, the landmark file and
 the route snapshots are rule B. Every file written here is UTF-8 with LF only, written once, never
-overwritten (`write_text_once`; R-23-2). Nothing is written into the frozen files' folders,
-`experiments/freeze/` or the holdout archive's folder (R-23-17).
+overwritten (`write_text_once`; R-23-2). No subcommand writes into the frozen files' folders,
+`experiments/freeze/`, or a holdout archive folder or any folder below one: a folder that holds one of
+E1-6's four archive-folder names (the archive, the opened record and their `.partial` staging names),
+found on the resolved output folder and its parents, whether or not an archive is an input (R-23-17,
+R1-23-01). A failure while an output file is being written says so (stage `writing`): that file may
+exist, complete or in part, the files written before it exist, and nothing is removed or retried
+(R1-23-02).
 
 1. `pace-geometry` (scope (a)): opens only the pace trips of the research pace table, and only through
    `ingest`'s `load_manifest`, `select_pace_trips` and `check_pace_entries` (IS-1); there is no
    parameter for a holdout GPX file. Before any GPX file is opened: the output file does not exist,
    the freeze verifies, the landmark file matches the manifest and has the shape of CL-E1-18 with no
    code point U+D800 to U+DFFF in a name or source (CL-E1-23; R-23-15, R-23-18), `IngestParams()` is
-   the frozen one, the trip manifest is strict JSON. Per pace trip it computes, in memory, the overlap
+   the frozen one, the trip manifest is strict JSON. Each pace GPX file is opened once. From the points of
+   that one reading the trip's derived rows are rebuilt with the same call as the `ingest` rebuild
+   (`build_rows`, `trip_role = pace`, the trip manifest's `route_id`, `IngestParams()`), turned public
+   (`to_public`) and compared with the frozen rows `verify_freeze` returns: they must be equal row by row
+   and column by column, with no tolerance (CL-E1-24; R-23-19). A trip that differs refuses after the
+   pace GPX files were opened and before any output, with no retry and no trip skipped. The comparison
+   binds the geometry to the frozen rows (the same data); it does not show that a GPX file is genuine,
+   nor that the familiarity split is valid. Then, from the same points, per pace trip it computes, in
+   memory, the overlap
    and familiarity against the other pace trips (AP-8, CL-E1-15), the landmark passes and segments
    (RE-2, RE-3) and each segment's sub-track rows and actual times (RE-6) with E1-5. A familiarity that
    is null or missing stops before the geometry file is written (CL-E1-16; R-23-12). The geometry file
@@ -85,7 +98,7 @@ from pathlib import Path
 import geometry  # E1-5: experiments/e1_lite/geometry.py, imported as a sibling module (no package)
 import metrics   # E1-4: experiments/e1_lite/metrics.py, imported as a sibling module (no package)
 from moto_copilot.contracts import freeze_manifest as fm
-from moto_copilot.ingest import IngestParams, TrackPoint, read_gpx
+from moto_copilot.ingest import IngestParams, TrackPoint, build_rows, read_gpx, to_public
 from moto_copilot.ingest.__main__ import ManifestError, check_pace_entries, load_manifest, select_pace_trips
 from moto_copilot.routing import (
     AdoptedRoute,
@@ -178,7 +191,9 @@ class RunRefused(Exception):
     coordinate, a date-time, a file name, a path or an input value. `stage` says what was done before
     the failure: `before_gpx` (pace-geometry: no GPX file opened), `pace_opened` (pace GPX files were
     opened), `before_requests` (fetch-engine-times: no request sent), `requests_sent`, or None (no
-    GPX file and no network involved). `notes` are fixed phrases shown with the stage."""
+    GPX file and no network involved before the outputs), or `writing` (writing an output file was
+    attempted: that file, and the outputs written before it, may exist; R1-23-02). `notes` are fixed
+    phrases shown with the stage."""
 
     def __init__(self, reason: str, message: str, *, stage: str | None = None, notes: tuple[str, ...] = ()):
         super().__init__(f"{reason}: {message}")
@@ -190,12 +205,19 @@ class RunRefused(Exception):
 STAGE_TEXT = {
     None: "refused (nothing was written)",
     "before_gpx": "refused (no GPX file was opened; nothing was written)",
-    "pace_opened": "failed after opening pace GPX files (no geometry file was written)",
+    "pace_opened": "refused after opening pace GPX files (no geometry file was written)",
     "before_requests": "refused (no request was sent; nothing was written)",
     "requests_sent": ("failed after sending routing requests (no engine-time file was written; snapshots "
                       "stored so far stay in the snapshot folder)"),
+    "writing": "failed while writing an output file (see the notes for what may have been written)",
 }
-OUTPUT_PARTIAL = "some output files may have been written"
+# Fixed phrases of a failure while writing (R1-23-02). None names a file or a path.
+OUTPUT_MAY_EXIST = "the output file being written may exist, complete or in part; it was not removed"
+OUTPUT_UNVERIFIED = "the output file was written but its bytes read back do not verify; it was not removed"
+EARLIER_WRITTEN = "the output files written before it exist"
+NOTHING_EARLIER = "no other output file of this run was written"
+PACE_GPX_OPENED = "pace GPX files were opened"
+SNAPSHOTS_KEPT = "snapshots stored so far stay in the snapshot folder"
 
 
 def stage_text(error: RunRefused) -> str:
@@ -290,16 +312,38 @@ def _forbidden_places(frozen_dir: Path, manifest_path: Path, repo_root: Path) ->
     return places
 
 
-def _check_output_file(path: Path, forbidden: list[Path], what: str) -> None:
-    """A new output file: its folder exists, the file does not, and it is not where the frozen files or
-    the holdout archive are."""
-    if not path.parent.is_dir():
+# R-23-17, R1-23-01: the names E1-6 writes into an archive folder (CL-E1-19, CL-E1-22). A folder that
+# holds any of them is an archive folder; no subcommand writes into it or below it.
+ARCHIVE_FOLDER_NAMES = ("e1-holdout-archive.json", "e1-holdout-opened.json", "e1-holdout-archive.json.partial",
+                        "e1-holdout-opened.json.partial")
+
+
+def _in_archive_folder(folder: Path) -> bool:
+    """True when the folder, resolved (aliases, `..`, letter case as the system compares it), or any of
+    its parents holds one of E1-6's four archive-folder names: it is an archive folder or below one.
+    Only these names are asked for; nothing in the folders is opened or read."""
+    resolved = folder.resolve()
+    return any(os.path.lexists(place / name) for place in (resolved, *resolved.parents)
+               for name in ARCHIVE_FOLDER_NAMES)
+
+
+def _check_output_folder(folder: Path, forbidden: list[Path], what: str) -> None:
+    """An output folder (of a file, or the snapshot folder): it exists, and it is not where the frozen
+    files are nor an archive folder or below one (R-23-17, whether or not an archive is an input)."""
+    if not folder.is_dir():
         raise RunRefused("output_location", f"the folder of the {what} does not exist (it is never created here)")
-    if os.path.lexists(path):
-        raise RunRefused("output_exists", f"the {what} already exists; it is written once and never overwritten")
-    if any(_inside(path.parent, place) for place in forbidden):
+    if any(_inside(folder, place) for place in forbidden):
         raise RunRefused("output_location", f"the {what} would be written where the frozen files or the holdout "
                          f"archive are")
+    if _in_archive_folder(folder):
+        raise RunRefused("output_location", f"the {what} would be written into a holdout archive folder")
+
+
+def _check_output_file(path: Path, forbidden: list[Path], what: str) -> None:
+    """A new output file: its folder passes `_check_output_folder` and the file does not exist."""
+    _check_output_folder(path.parent, forbidden, what)
+    if os.path.lexists(path):
+        raise RunRefused("output_exists", f"the {what} already exists; it is written once and never overwritten")
 
 
 def _json_bytes(obj, *, indent: int | None = None) -> bytes:
@@ -329,21 +373,31 @@ def _encode(obj, what: str, *, indent: int | None = None, stage: str | None = No
         raise RunRefused("output_content", f"the {what} cannot be written as strict UTF-8 JSON", stage=stage)
 
 
-def _write_once(path: Path, data: bytes, what: str, *, stage: str | None = None,
-                notes: tuple[str, ...] = ()) -> str:
+def _write_once(path: Path, data: bytes, what: str, *, earlier: int = 0, context: tuple[str, ...] = ()) -> str:
     """Create `path` once with `data` (E1-2 `write_text_once`: "x" mode, UTF-8, LF only); returns its
-    rule-B SHA-256 read back from the written file."""
+    rule-B SHA-256 read back from the written file. Nothing is overwritten, removed or retried.
+
+    A failure here leaves with stage `writing` (R1-23-02): once the writer was called, the file may
+    exist, complete or in part (the writer can fail after creating it), or it was written and does not
+    read back the same. `earlier` is the number of output files of this run already written, and
+    `context` says what else happened before (pace GPX files opened, snapshots stored)."""
+    notes = (*context, EARLIER_WRITTEN if earlier else NOTHING_EARLIER)
     try:
         fm.write_text_once(path, data.decode("utf-8"))
-        digest = fm.rule_b_file_sha256(path)
     except OSError:
         failed = True
     else:
         failed = False
     if failed:
-        raise RunRefused("write_failed", f"the {what} could not be written", stage=stage, notes=notes)
+        raise RunRefused("write_failed", f"the {what} could not be written completely", stage="writing",
+                         notes=(*notes, OUTPUT_MAY_EXIST))
+    try:
+        digest = fm.rule_b_file_sha256(path)
+    except OSError:
+        digest = None
     if digest != fm.rule_b_sha256(data):
-        raise RunRefused("write_failed", f"the {what} was written but does not verify", stage=stage, notes=notes)
+        raise RunRefused("write_failed", f"the {what} was written but does not verify", stage="writing",
+                         notes=(*notes, OUTPUT_UNVERIFIED))
     return digest
 
 
@@ -524,6 +578,27 @@ def _pace_entries(trip_manifest_path: Path, trip_ids: list, gpx_dir: Path) -> li
     return chosen
 
 
+def _canonical(rows: list[dict]) -> str:
+    """The rows as canonical JSON text (sorted keys, no NaN): equal texts are equal rows, column by
+    column and type by type (a list and a tuple, 1 and 1.0 are told apart as JSON writes them)."""
+    return json.dumps(rows, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _rebuilt_rows_equal(points, entry: dict, params: IngestParams, frozen: list[dict]) -> bool:
+    """CL-E1-24 (1): the trip's rows rebuilt from these points with the same call as the `ingest`
+    rebuild (`build_rows(points, trip_id, trip_role="pace", route_id=<trip manifest>, params=IngestParams())`),
+    as the public version (`to_public`), are exactly the frozen rows of the trip in the frozen order:
+    the same number of rows and every column the same, with no tolerance. This binds the geometry to
+    the frozen rows (the same data); it does not show that the GPX file is genuine, nor that the
+    familiarity split is valid (CL-E1-24 (5))."""
+    rebuilt, _report = build_rows(points, trip_id=entry["trip_id"], trip_role=PACE, route_id=entry.get("route_id"),
+                                  params=params)
+    try:
+        return _canonical(to_public(rebuilt)) == _canonical(frozen)
+    except CONTENT_ERRORS:  # a value JSON cannot write is not equal to a frozen (strict JSON) value
+        return False
+
+
 def _segments(track, trip_id: str, trip_role: str, route_id, landmarks: list[dict] | None) -> list[dict]:
     """RE-2, RE-3 and RE-6 with E1-5: the landmark pair, the sub-track rows and times, and the points."""
     if landmarks is None:
@@ -567,11 +642,25 @@ def _pace_geometry(progress, *, manifest_path, frozen_dir, gpx_dir, trip_manifes
 
     # --- the pace trips (IS-1) --------------------------------------------------------------------
     progress[0] = "pace_opened"
-    try:
-        tracks = {e["trip_id"]: geometry.trimmed_track(read_gpx(gpx_dir / e["source_file"])[0], params) for e in chosen}
-    except Exception as error:  # the type only: a message may hold a path or a value
-        raise RunRefused("evaluation_failed", f"{type(error).__name__} while reading the pace GPX files",
-                         stage="pace_opened") from None
+    frozen_by_trip: dict[str, list[dict]] = {}
+    for row in verified.derived_rows:                                  # the frozen rows, in the frozen order
+        frozen_by_trip.setdefault(row["trip_id"], []).append(row)
+    tracks = {}
+    for e in chosen:
+        try:
+            points = read_gpx(gpx_dir / e["source_file"])[0]           # each pace GPX file is opened once
+            same = _rebuilt_rows_equal(points, e, params, frozen_by_trip.get(e["trip_id"], []))
+        except Exception as error:  # the type only: a message may hold a path or a value
+            raise RunRefused("evaluation_failed", f"{type(error).__name__} while reading the pace GPX files",
+                             stage="pace_opened") from None
+        if not same:                                                   # CL-E1-24 (3): no retry, no skip
+            raise RunRefused("rebuild_mismatch", "the derived rows rebuilt from 1 pace trip's GPX file differ from "
+                             "the frozen derived rows (CL-E1-24); no output was written", stage="pace_opened")
+        try:
+            tracks[e["trip_id"]] = geometry.trimmed_track(points, params)   # the same points as compared
+        except Exception as error:
+            raise RunRefused("evaluation_failed", f"{type(error).__name__} while trimming a pace track",
+                             stage="pace_opened") from None
     entries = {e["trip_id"]: e for e in chosen}
     trips = []
     for trip_id in sorted(tracks):
@@ -588,7 +677,7 @@ def _pace_geometry(progress, *, manifest_path, frozen_dir, gpx_dir, trip_manifes
            "ingest_version": params.ingest_version, "data_origin": manifest["data_origin"],
            "created_at": created_at, "trips": trips}
     data = _encode(doc, "geometry file", stage="pace_opened")
-    digest = _write_once(out_path, data, "geometry file", stage="pace_opened")
+    digest = _write_once(out_path, data, "geometry file", context=(PACE_GPX_OPENED,))
     return GeometryResult(len(trips), sum(len(t["segments"]) for t in trips), digest)
 
 
@@ -687,9 +776,7 @@ def _fetch_engine_times(progress, *, manifest_path, frozen_dir, landmarks_path, 
         raise RunRefused("landmarks", "fetch-engine-times needs the landmark file", stage=stage)
     forbidden = _forbidden_places(frozen_dir, manifest_path, repo_root)
     _check_output_file(out_path, forbidden, "engine-time file")
-    if not snapshot_dir.is_dir() or any(_inside(snapshot_dir, place) for place in forbidden):
-        raise RunRefused("snapshot_directory", "the snapshot folder does not exist or is where the frozen files are",
-                         stage=stage)
+    _check_output_folder(snapshot_dir, forbidden, "route snapshots")       # SnapshotStore writes into it
     loaded, verified = _verify_freeze(manifest_path, frozen_dir, repo_root)
     manifest = verified.manifest
     landmarks = {m["name"]: m for m in _landmarks(manifest, Path(landmarks_path))}
@@ -735,7 +822,7 @@ def _fetch_engine_times(progress, *, manifest_path, frozen_dir, landmarks_path, 
            "pairs_sha256": pairs_sha256, "geometry_sha256": pairs["geometry_sha256"],
            "archive_sha256": pairs["archive_sha256"], "pairs": results}
     digest = _write_once(out_path, _encode(doc, "engine-time file", stage="requests_sent"), "engine-time file",
-                         stage="requests_sent")
+                         context=(SNAPSHOTS_KEPT,))
     return EngineTimesResult(len(results), snapshots, errors, digest)
 
 
@@ -874,8 +961,7 @@ def _ap7(comparison: dict, header: dict) -> dict:
 
 def _report_paths(public_dir: Path, private_dir: Path, forbidden: list[Path]) -> tuple[Path, Path, Path]:
     for folder, what in ((public_dir, "public folder"), (private_dir, "private folder")):
-        if not folder.is_dir():
-            raise RunRefused("output_location", f"the {what} does not exist (it is never created here)")
+        _check_output_folder(folder, forbidden, what)
     if _inside(public_dir, private_dir) or _inside(private_dir, public_dir):
         raise RunRefused("output_location", "the public and the private folder must be two different folders, "
                          "neither inside the other")
@@ -1002,7 +1088,7 @@ def _report(progress, *, manifest_path, frozen_dir, geometry_path, geometry_sha2
     for n, (path, data, what) in enumerate(((json_path, json_bytes, "public results (JSON)"),
                                             (md_path, md_bytes, "public results (Markdown)"),
                                             (details_path, details_bytes, "per-trip details"))):
-        digests.append(_write_once(path, data, what, notes=(OUTPUT_PARTIAL,) if n else ()))
+        digests.append(_write_once(path, data, what, earlier=n))
     return ReportResult(len(pace_trips), len(holdout_trips), digests[0], digests[1], digests[2], results)
 
 
