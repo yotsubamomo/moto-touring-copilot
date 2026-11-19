@@ -2,7 +2,9 @@
 
 SPEC-E1 IS-1 to IS-7, E1-6 AC(1) to AC(7); CL-E1-1 (R-22-1 to R-22-3), CL-E1-4 (R-22-4), CL-E1-6
 (R-22-5), CL-E1-7 (R-22-6), CL-E1-16 (R-22-7), CL-E1-18 (R-22-8, R-22-9), CL-E1-19 (R-22-10, R-22-11),
-CL-E1-20 (R-22-12), CL-E1-22 (R-22-14 to R-22-17).
+CL-E1-20 (R-22-12), CL-E1-22 (R-22-14 to R-22-17), CL-E1-23 (R-22-19, R-22-20); R2-22-01 and the FA
+ruling ruling-20261119-issue22-c1 (cycle 2). The unpaired surrogates in landmark names and sources are
+invented synthetic values written as JSON escapes.
 
 Everything here is synthetic. The GPX files are generated zig-zag tracks near 0 deg N, 0 deg E with
 placeholder times in the year 2000, written to pytest's temporary directory. Trip codes (T1xx pace,
@@ -1377,6 +1379,228 @@ def test_r22_17b_each_of_the_four_names_alone_refuses_before_any_gpx(ws, opened,
               "e1-holdout-opened.json.partial": "opened_staging_exists"}[name]
     _rerun_is_refused(ws, opened, gpx_reads, capsys, reason)
     assert sorted(p.name for p in ws.archive_dir.iterdir()) == [name]   # nothing is cleared
+
+
+# --- Cycle 2: R2-22-01 (FA ruling issue22-c1 §3.2) and CL-E1-23 (R-22-19, R-22-20) -------------------
+def _landmarks_with(names: dict[str, str] | None = None, sources: dict[str, str] | None = None) -> bytes:
+    """The two invented landmarks of _landmarks_bytes() (A and B lie on T201's selected segment), with
+    names or sources replaced, written as pure ASCII JSON (non-ASCII and surrogates as escapes)."""
+    marks = json.loads(_landmarks_bytes())["landmarks"]
+    for mark in marks:
+        old = mark["name"]
+        mark["name"] = (names or {}).get(old, old)
+        mark["source"] = (sources or {}).get(old, mark["source"])
+    data = (json.dumps({"landmarks": marks}, ensure_ascii=True) + "\n").encode("ascii")
+    return data
+
+
+def _recording(mp, holder, name: str) -> list:
+    """Record the exception types raised by the real function `holder.name` (it still runs)."""
+    raised: list = []
+    real = getattr(holder, name)
+
+    def wrapper(*args, **kwargs):
+        try:
+            return real(*args, **kwargs)
+        except Exception as error:
+            raised.append(type(error))
+            raise
+
+    mp.setattr(holder, name, wrapper)
+    return raised
+
+
+@pytest.mark.parametrize("names, sources", [({"Synthetic Landmark A": "Synthetic Landmark \ud800"}, None),
+                                            ({"Synthetic Landmark B": "Synthetic Landmark \udfff"}, None),
+                                            (None, {"Synthetic Landmark A": "invented \ud800 source"})],
+                         ids=["name_lone_high_surrogate", "name_lone_low_surrogate", "source_lone_surrogate"])
+def test_r22_20_a_landmark_string_with_a_surrogate_is_refused_before_any_gpx(ws, opened, gpx_reads, capsys,
+                                                                            names, sources):
+    """CL-E1-23 (R-22-19, R-22-20; FA closure evidence item 1 as changed by decision-20261119-issue22-qda3
+    §4): the bytes are pure ASCII, E1-3 freezes them (hash only), and the landmark lies on the segment
+    T201 selects; still refused before any GPX file is opened, with no opened record and no archive."""
+    content = _landmarks_with(names, sources)
+    assert content.isascii() and b"\\ud" in content
+    manifest, frozen, landmarks = _freeze_with_landmarks(ws, "surrogate", content)
+    parsed = fm.parse_strict_json(content)["landmarks"]                  # the strict parser accepts it
+    track = he.geometry.trimmed_track(read_gpx(ws.gpx / GPX_NAME["T201"])[0], IngestParams())
+    used = {n for s_ in he.geometry.select_segments(he.geometry.landmark_passes(
+        track, [{k: m[k] for k in ("name", "lat", "lon")} for m in parsed])) for n in (s_["from"], s_["to"])}
+    assert {m["name"] for m in parsed} == used                            # both landmarks would be used
+    refused(ws, opened, gpx_reads, "landmarks", manifest_path=manifest, frozen_dir=frozen, landmarks_path=landmarks)
+    argv = ["--manifest", str(manifest), "--frozen-dir", str(frozen), "--gpx-dir", str(ws.gpx),
+            "--trip-manifest", str(ws.trips), "--landmarks", str(landmarks), "--archive-dir", str(ws.archive_dir)]
+    opened.clear()
+    gpx_reads.clear()
+    capsys.readouterr()
+    assert he.main(argv) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("refused (no GPX file was opened): ") and "(landmarks)" in err
+    _no_private_text(err, ws)
+    assert "Synthetic" not in err and "\\ud" not in err.lower() and not any(0xD800 <= ord(c) <= 0xDFFF for c in err)
+    assert _gpx_opened(opened, ws) == [] and gpx_reads == []
+    assert sorted(p_.name for p_ in ws.archive_dir.iterdir()) == []
+
+
+def test_r22_20_paired_escapes_and_non_ascii_names_are_accepted(ws):
+    """CL-E1-23 item 1: a paired escape is one scalar value (U+1F600); non-ASCII text conforms. Both
+    names reach the archive (T201's segment) and the archive parses strictly."""
+    pair = chr(0xD83D) + chr(0xDE00)          # json.dumps writes it as the escape pair \ud83d\ude00
+    chinese = "\u5408\u6210\u5730\u6a19\u4e59"   # an invented non-ASCII name
+    content = _landmarks_with({"Synthetic Landmark A": f"Synthetic {pair} A", "Synthetic Landmark B": chinese})
+    assert content.isascii() and b"\\ud83d\\ude00" in content
+    manifest, frozen, landmarks = _freeze_with_landmarks(ws, "paired", content)
+    ws.run(manifest_path=manifest, frozen_dir=frozen, landmarks_path=landmarks)
+    archive = fm.parse_strict_json(ws.archive.read_bytes())
+    (segment,) = {t["trip_id"]: t for t in archive["trips"]}["T201"]["segments"]
+    assert (segment["from"], segment["to"]) == ("Synthetic \U0001F600 A", chinese)
+
+
+def _nonfinite_into_the_archive(mp):
+    """An upstream result with a non-finite number: the real overlap result gets n_near = NaN."""
+    real = he.geometry.overlap
+    mp.setattr(he.geometry, "overlap", lambda track, references: dict(real(track, references), n_near=float("nan")))
+    return ValueError
+
+
+def _unencodable_into_the_archive(mp):
+    """An upstream result with an unencodable string: the real segment selection gets a surrogate name."""
+    real = he.geometry.select_segments
+    mp.setattr(he.geometry, "select_segments",
+               lambda passes: [dict(s_, to="Synthetic \ud800") for s_ in real(passes)])
+    return UnicodeEncodeError
+
+
+ARCHIVE_TEXT_FAULTS = {"nonfinite_number": _nonfinite_into_the_archive,
+                       "unencodable_string": _unencodable_into_the_archive}
+
+
+@pytest.mark.parametrize("entry", sorted(ARCHIVE_TEXT_FAULTS))
+def test_r2_22_01_an_archive_content_that_cannot_be_written_fails_with_the_holdout_stage(
+        ws, base, tmp_path, opened, gpx_reads, capsys, entry):
+    """FA closure evidence item 2 (and the encoding entry): the failure is raised by the module's own
+    json.dumps (allow_nan=False) or str.encode; result 1 of the FA ruling, then a refused rerun."""
+    with pytest.MonkeyPatch.context() as mp:
+        expected = ARCHIVE_TEXT_FAULTS[entry](mp)
+        dumps = _recording(mp, he.json, "dumps")
+        encoded = _recording(mp, he, "_encoded")
+        with pytest.raises(he.HoldoutRefused) as info:
+            ws.run()
+    error = info.value
+    assert encoded == [expected] and (dumps == [ValueError] if expected is ValueError else dumps == [])
+    assert error.stage == "holdout_opened" and error.reason == "write_failed" and error.notes == (he.NO_ARCHIVE,)
+    assert error.__cause__ is None and error.__context__ is None          # no exception holding the content
+    _no_private_text(str(error), ws)
+    assert "nan" not in str(error).lower() and "Synthetic" not in str(error)
+    assert not os.path.lexists(ws.archive) and not os.path.lexists(_partial(ws.archive))
+    assert ws.opened_record.exists() and not os.path.lexists(_partial(ws.opened_record))
+    assert _holdout_names() <= set(gpx_reads)
+    _rerun_is_refused(ws, opened, gpx_reads, capsys, "holdout_already_opened")
+    # the CLI on a fresh copy, same fault: it says the holdout GPX files were opened and no archive written
+    shutil.copytree(base, tmp_path / "ws_cli")
+    other = Workspace(tmp_path / "ws_cli")
+    with pytest.MonkeyPatch.context() as mp:
+        ARCHIVE_TEXT_FAULTS[entry](mp)
+        mp.setattr(he, "evaluate", lambda **kw: REAL_EVALUATE(**{"repo_root": other.repo, "now": EVAL_NOW, **kw}))
+        capsys.readouterr()
+        assert he.main(other.argv()) == 2
+        captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("failed after opening holdout GPX files (no archive was written; the opened "
+                                   "record stays in the archive folder): holdout evaluation refused (write_failed)")
+    _no_private_text(captured.err, other)
+    assert "failed (" not in captured.err and "nan" not in captured.err.lower() and "Synthetic" not in captured.err
+    assert other.opened_record.exists() and not os.path.lexists(other.archive)
+
+
+def _unencodable_into_the_opened_record(mp):
+    real = fm.read_manifest
+    mp.setattr(fm, "read_manifest", lambda path: dataclasses.replace(real(path), sha256="\udfff" * 64))
+    return UnicodeEncodeError
+
+
+def _nonfinite_into_the_opened_record(mp):
+    real = fm.read_manifest
+    mp.setattr(fm, "read_manifest", lambda path: dataclasses.replace(real(path), sha256=float("inf")))
+    return ValueError
+
+
+OPENED_TEXT_FAULTS = {"unencodable_string": _unencodable_into_the_opened_record,
+                      "nonfinite_number": _nonfinite_into_the_opened_record}
+
+
+@pytest.mark.parametrize("entry", sorted(OPENED_TEXT_FAULTS))
+def test_r2_22_01_an_opened_record_content_that_cannot_be_written_opens_no_holdout_gpx(
+        ws, opened, gpx_reads, capsys, entry):
+    """FA closure evidence item 3: the value read_manifest gives (only used in the opened record and
+    the archive) is replaced by an unencodable string or a non-finite number; the module's own
+    str.encode or json.dumps fails: stage pace_only, no holdout GPX file opened, no opened record."""
+    for attempt in ("api", "cli"):
+        opened.clear()
+        gpx_reads.clear()
+        with pytest.MonkeyPatch.context() as mp:
+            expected = OPENED_TEXT_FAULTS[entry](mp)
+            encoded = _recording(mp, he, "_encoded")
+            if attempt == "api":
+                with pytest.raises(he.HoldoutRefused) as info:
+                    ws.run()
+            else:
+                capsys.readouterr()
+                assert he.main(ws.argv()) == 2
+                err = capsys.readouterr().err
+        assert encoded == [expected]
+        if attempt == "api":
+            error = info.value
+            assert error.stage == "pace_only" and error.reason == "opened_record_failed"
+            assert error.notes == (he.NO_OPENED_RECORD,) and error.__context__ is None and error.__cause__ is None
+            _no_private_text(str(error), ws)
+        else:
+            assert err.startswith("refused after opening pace GPX files only (no holdout GPX file was opened; no "
+                                  "opened record was written): holdout evaluation refused (opened_record_failed)")
+            _no_private_text(err, ws)
+            assert "inf" not in err.lower() and not any(0xD800 <= ord(c) <= 0xDFFF for c in err)
+        assert gpx_reads == [GPX_NAME[t] for t in PACE_IDS]
+        assert _holdout_names().isdisjoint(_gpx_opened(opened, ws))
+        assert sorted(p_.name for p_ in ws.archive_dir.iterdir()) == []
+
+
+NET_FAULTS = {  # FA ruling §3.2 item 4: any other exception inside evaluate leaves with its stage
+    "before_gpx": ("_check_roles", "before_gpx", ()),
+    "pace_only": ("_encoded", "pace_only", ("no opened record was written",)),
+    "holdout_opened": ("validate_public_private_pair", "holdout_opened", ("no archive was written",)),
+}
+
+
+@pytest.mark.parametrize("where", sorted(NET_FAULTS))
+def test_r2_22_01_any_other_failure_leaves_with_the_stage_reached(ws, opened, gpx_reads, capsys, monkeypatch,
+                                                                  where):
+    name, stage, notes = NET_FAULTS[where]
+
+    def unexpected(*args, **kwargs):
+        raise RuntimeError("synthetic unexpected failure /a/path T201 1.5")
+
+    monkeypatch.setattr(he, name, unexpected)
+    with pytest.raises(he.HoldoutRefused) as info:
+        ws.run()
+    error = info.value
+    assert (error.reason, error.stage, error.notes) == ("unexpected_failure", stage, notes)
+    assert str(error) == "holdout evaluation refused (unexpected_failure): RuntimeError"
+    assert error.__context__ is None and error.__cause__ is None
+    if stage == "before_gpx":
+        assert gpx_reads == []
+    elif stage == "pace_only":
+        assert _holdout_names().isdisjoint(gpx_reads) and not os.path.lexists(ws.opened_record)
+    else:
+        assert _holdout_names() <= set(gpx_reads) and ws.opened_record.exists() and not ws.archive.exists()
+    capsys.readouterr()
+    assert he.main(ws.argv()) == 2
+    err = capsys.readouterr().err
+    assert "failed (" not in err
+    if stage == "holdout_opened":   # the opened record from the API run refuses this one before any GPX
+        assert err.startswith("refused (no GPX file was opened): ") and "(holdout_already_opened)" in err
+    else:
+        assert err.startswith(he.stage_text(error) + ": ") and "(unexpected_failure): RuntimeError" in err
+    _no_private_text(err, ws)
 
 
 # --- AC (5): no pace table, frozen folders unchanged ----------------------------------------------

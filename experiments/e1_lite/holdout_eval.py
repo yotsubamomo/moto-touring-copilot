@@ -12,7 +12,7 @@ and it may not run on real data before the E2 part of the archive is defined (IS
 The script does not judge any authorization itself.
 
 What it does (SPEC-E1 IS-1 to IS-7; CL-E1-1, CL-E1-4, CL-E1-6, CL-E1-7, CL-E1-15, CL-E1-16, CL-E1-18 to
-CL-E1-22; R-22-1 to R-22-17):
+CL-E1-23; R-22-1 to R-22-20; R2-22-01):
 1. Before any GPX file is opened, every check of IS-2, and any failure refuses with no GPX opened:
    - the archive folder exists, is not where the frozen files are (the frozen-table folder, the
      manifest's folder, `experiments/freeze/`), and none of four names exists in it: the archive
@@ -26,7 +26,9 @@ CL-E1-22; R-22-1 to R-22-17):
    - the landmark file against the manifest with `verify_landmarks_file` (R-22-2): with
      `landmarks: null` only an explicit "no landmark file" is accepted; otherwise the file's raw
      bytes (rule B) must have the recorded SHA-256. The same bytes, hashed again, are parsed with the
-     E1-2 strict JSON parser (R-22-5) and must have the shape of CL-E1-18;
+     E1-2 strict JSON parser (R-22-5) and must have the shape of CL-E1-18; no `name` or `source` may
+     hold a code point U+D800 to U+DFFF, which no UTF-8 text can carry (CL-E1-23), whether or not the
+     landmark would be used by any segment;
    - `IngestParams().ingest_version` equals both `ingest_version` values of the manifest;
    - the trip manifest (strict JSON, R-22-5): no holdout trip is in the research pace table's
      `trip_ids`; every trip of `trip_ids` is a `pace` entry; the holdout entries' count and FM-5
@@ -57,8 +59,10 @@ CL-E1-22; R-22-1 to R-22-17):
    published file). Nothing else is printed on standard output: no trip id, coordinate, date-time,
    file name or path. A refusal names its rule on standard error, never a value.
 
-Publication (CL-E1-22), the same for both files: the text (sorted keys, no NaN or infinity, one final
-LF, no CR, UTF-8) is written to `<final name>.partial`, created with "xb"; write, flush, `os.fsync` and
+Publication (CL-E1-22), the same for both files: the content is serialized (sorted keys, no NaN or
+infinity, one final LF, no CR) and encoded as UTF-8 inside the same guard as the steps below, so a
+content that cannot be serialized or encoded fails with the stage of that publication point
+(R2-22-01); the bytes are written to `<final name>.partial`, created with "xb"; write, flush, `os.fsync` and
 close must all succeed; then `os.link` creates the final name, which must not exist yet (never
 `os.rename`, `os.replace`, a move or a copy); then the staging name is removed with `os.unlink`; then
 the final name is read back and its rule-B SHA-256 must equal that of the bytes written. Only the
@@ -72,8 +76,9 @@ on standard error with what is in the archive folder: `before_gpx` (no GPX file 
 `pace_only` (pace GPX files were opened, no holdout GPX file was opened; the holdout trips are still
 sealed), `holdout_opened` (from the first attempt to open a holdout GPX file on: the opened record
 stays in the archive folder, and the message says whether an archive was written, whether a name
-this run did not write was found, or whether a staging file may remain). The script never retries, and never deletes, moves or rewrites the opened
-record or the archive. What may happen after a failure, and any second reading of the holdout
+this run did not write was found, or whether a staging file may remain). A failure of any other
+kind inside `evaluate` is reported with the stage reached at that moment, never as a bare exception.
+The script never retries, and never deletes, moves or rewrites the opened record or the archive. What may happen after a failure, and any second reading of the holdout
 trips, is the acceptor's decision (decision-20261119-issue22-qda §2.4), not this script's.
 
 It builds or changes no pace table. The module itself neither imports nor calls `create_pace_table`,
@@ -273,6 +278,11 @@ def _verify_freeze(manifest_path: Path, frozen_dir: Path, repo_root: Path) -> tu
     return loaded, verified
 
 
+def _has_surrogate(text: str) -> bool:
+    """CL-E1-23: True when the string holds a code point U+D800 to U+DFFF (not a Unicode scalar value)."""
+    return any(0xD800 <= ord(ch) <= 0xDFFF for ch in text)
+
+
 def _landmarks(manifest: dict, landmarks_path: Path | None) -> list[dict] | None:
     """R-22-2 with `verify_landmarks_file`, then the landmark file's content (R-22-5). The bytes that
     are parsed are hashed again (rule B), so the parsed content is the verified one.
@@ -281,7 +291,12 @@ def _landmarks(manifest: dict, landmarks_path: Path | None) -> list[dict] | None
     list of objects with exactly `name` (a non-empty string, unique, case-sensitive), `lat`, `lon`
     (JSON numbers, not booleans, strings or null, finite, -90 <= lat <= 90 and -180 <= lon <= 180)
     and `source` (a non-empty string). The order of the list has no meaning. `source` is checked but
-    not used or copied anywhere."""
+    not used or copied anywhere.
+
+    CL-E1-23 (R-22-19): `name` and `source` hold Unicode scalar values only: a code point U+D800 to
+    U+DFFF (such as an unpaired surrogate written as a JSON escape) makes the file not conforming,
+    before any GPX file is opened, whether or not the landmark would be used. A paired escape is
+    parsed into one scalar value and conforms. The test is on code points, not on any codec."""
     try:
         fm.verify_landmarks_file(manifest, landmarks_path)
     except fm.FreezeVerificationError as error:
@@ -305,6 +320,8 @@ def _landmarks(manifest: dict, landmarks_path: Path | None) -> list[dict] | None
         name, lat, lon, source = (item[key] for key in LANDMARK_KEYS)
         if not (isinstance(name, str) and name and isinstance(source, str) and source):
             raise HoldoutRefused("landmarks", "a landmark has no name or no source text")
+        if _has_surrogate(name) or _has_surrogate(source):  # CL-E1-23
+            raise HoldoutRefused("landmarks", "a landmark name or source holds a code point that UTF-8 cannot carry")
         if name in names:
             raise HoldoutRefused("landmarks", "two landmarks have the same name")
         names.add(name)
@@ -460,8 +477,8 @@ def _staging(final: Path) -> Path:
 
 
 class _PublishError(Exception):
-    """A publication failed. kind: `write` (create, write, flush, fsync or close of the staging file,
-    or the text itself), `link` (os.link failed, not because the final name exists), `final_exists`
+    """A publication failed. kind: `write` (the bytes contain a CR, or create, write, flush, fsync or
+    close of the staging file failed), `link` (os.link failed, not because the final name exists), `final_exists`
     (the final name appeared and was not created by this run), `mismatch` (the final name was
     created, but its bytes read back do not have the hash written). staging_left: the staging name
     could not be removed."""
@@ -483,15 +500,14 @@ def _remove_staging(staging: Path) -> bool:
     return True
 
 
-def _publish(final: Path, text: str) -> tuple[str, bool]:
-    """CL-E1-22 §3.2: write `text` to the staging name ("xb"), flush, fsync and close; create the final
+def _publish(final: Path, data: bytes) -> tuple[str, bool]:
+    """CL-E1-22 §3.2: write `data` to the staging name ("xb"), flush, fsync and close; create the final
     name with os.link (it must not exist); remove the staging name; read the final name back and
     check its rule-B SHA-256. Returns (that SHA-256, whether the staging name was removed). Raises
     _PublishError; the final name is never changed by this function once it exists."""
     staging = _staging(final)
-    if not isinstance(text, str) or "\r" in text:
+    if not isinstance(data, bytes) or b"\r" in data:
         raise _PublishError("write", staging_left=False)
-    data = text.encode("utf-8")
     try:
         handle = staging.open("xb")  # "x": the staging name must not exist; nothing is overwritten
     except OSError:
@@ -519,6 +535,21 @@ def _publish(final: Path, text: str) -> tuple[str, bool]:
     return digest, removed
 
 
+# The errors a content can raise while it is serialized or encoded (json.dumps with allow_nan=False:
+# ValueError for a non-finite number, TypeError for a value JSON cannot hold, RecursionError for a
+# cycle or deep nesting; str.encode: UnicodeEncodeError, a ValueError). R2-22-01: they are caught at
+# each publication point together with _PublishError.
+CONTENT_ERRORS = (ValueError, TypeError, RecursionError, OverflowError)
+
+
+def _encoded(obj: dict) -> bytes:
+    """The bytes to publish: `_json_text` encoded as strict UTF-8. Raises one of CONTENT_ERRORS."""
+    text = _json_text(obj)
+    if "\r" in text:
+        raise ValueError("the text contains a CR")
+    return text.encode("utf-8")
+
+
 def _json_text(obj: dict) -> str:
     """CL-E1-1, R-22-5: UTF-8 text, LF only, no NaN or infinity; sorted keys, so the same content
     gives the same bytes."""
@@ -526,9 +557,31 @@ def _json_text(obj: dict) -> str:
 
 
 # --- the evaluation ---------------------------------------------------------------------------
+_GENERIC_NOTES = {BEFORE_GPX: (), PACE_ONLY: (NO_OPENED_RECORD,), HOLDOUT_OPENED: (NO_ARCHIVE,)}
+
+
 def evaluate(*, manifest_path, frozen_dir, gpx_dir, trip_manifest_path, landmarks_path, archive_dir,
              repo_root=REPO_ROOT, now: dt.datetime | None = None) -> HoldoutResult:
-    """Run the holdout evaluation. Every argument is required except `repo_root` (where the plan path
+    """Run the holdout evaluation (see `_evaluate`). Any failure leaves as HoldoutRefused with its
+    stage (CL-E1-19 item 3): an exception that no step turned into one is reported with the stage
+    reached when it happened and the type name only (R2-22-01; FA ruling issue22-c1 §3.2 item 4)."""
+    progress = [BEFORE_GPX]
+    failed = None
+    try:
+        return _evaluate(progress, manifest_path=manifest_path, frozen_dir=frozen_dir, gpx_dir=gpx_dir,
+                         trip_manifest_path=trip_manifest_path, landmarks_path=landmarks_path,
+                         archive_dir=archive_dir, repo_root=repo_root, now=now)
+    except HoldoutRefused:
+        raise
+    except Exception as error:  # the type only: a message or attribute may hold a path or a value
+        failed = type(error).__name__
+    # raised outside the except block, so the original exception is not kept as __context__
+    raise HoldoutRefused("unexpected_failure", failed, stage=progress[0], notes=_GENERIC_NOTES[progress[0]])
+
+
+def _evaluate(progress: list, *, manifest_path, frozen_dir, gpx_dir, trip_manifest_path, landmarks_path,
+              archive_dir, repo_root, now) -> HoldoutResult:
+    """Run the holdout evaluation; `progress[0]` is the stage reached (CL-E1-19 item 3). Every argument is required except `repo_root` (where the plan path
     and the FM-6 code are resolved) and `now` (the time recorded as created_at). Pass
     `landmarks_path=None` for an explicit "no landmark file".
 
@@ -560,6 +613,7 @@ def evaluate(*, manifest_path, frozen_dir, gpx_dir, trip_manifest_path, landmark
     _check_entries(gpx_dir, references + holdout, entries)
 
     # --- IS-3: the reference trips (pace GPX files only) -----------------------------------------
+    progress[0] = PACE_ONLY
     try:
         reference_tracks = [geometry.trimmed_track(_points(gpx_dir, e), params) for e in references]
     except Exception as error:  # the type only: a message may hold a path or a value
@@ -574,18 +628,23 @@ def evaluate(*, manifest_path, frozen_dir, gpx_dir, trip_manifest_path, landmark
         "created_at": created_at,
         "data_origin": manifest["data_origin"],
     }
+    failure = None
     try:
-        _, opened_staging_removed = _publish(opened_path, _json_text({"format": OPENED_FORMAT, **common}))
-    except _PublishError as error:  # CL-E1-22 §3.3 item 1: no holdout GPX file is opened
+        _, opened_staging_removed = _publish(opened_path, _encoded({"format": OPENED_FORMAT, **common}))
+    except (_PublishError, *CONTENT_ERRORS) as error:  # CL-E1-22 §3.3 item 1: no holdout GPX file is opened
+        failure = (error.kind, error.staging_left) if isinstance(error, _PublishError) else ("write", False)
+    if failure is not None:  # raised here, so no exception holding the content is kept as __context__
+        kind, left = failure
         notes = {"final_exists": (OPENED_NAME_EXISTS,), "mismatch": (OPENED_MISMATCH,)}.get(
-            error.kind, (NO_OPENED_RECORD,)) + ((OPENED_STAGING_LEFT,) if error.staging_left else ())
+            kind, (NO_OPENED_RECORD,)) + ((OPENED_STAGING_LEFT,) if left else ())
         raise HoldoutRefused("opened_record_failed", "the opened record could not be published",
-                             stage=PACE_ONLY, notes=notes) from None
+                             stage=PACE_ONLY, notes=notes)
     if not opened_staging_removed:  # CL-E1-22 §3.3 item 1: do not unseal while the folder misbehaves
         raise HoldoutRefused("opened_record_failed", "the opened record's staging name could not be removed",
                              stage=PACE_ONLY, notes=(OPENED_STAGING_NOT_REMOVED,))
 
     # --- IS-3, IS-4: the holdout trips, computed in memory -------------------------------------------
+    progress[0] = HOLDOUT_OPENED  # from the first attempt to open a holdout GPX file on
     try:
         rows, trips = _holdout_results(gpx_dir, reference_tracks, holdout, params, landmarks)
     except Exception as error:  # the type only: a message may hold a path or a value
@@ -602,13 +661,17 @@ def evaluate(*, manifest_path, frozen_dir, gpx_dir, trip_manifest_path, landmark
         "derived_segments": rows,
         "trips": trips,
     }
+    failure = None
     try:
-        archive_sha256, archive_staging_removed = _publish(archive_path, _json_text(archive))  # R-22-1, CL-E1-22
-    except _PublishError as error:  # CL-E1-22 §3.3 item 3
+        archive_sha256, archive_staging_removed = _publish(archive_path, _encoded(archive))  # R-22-1, CL-E1-22
+    except (_PublishError, *CONTENT_ERRORS) as error:  # CL-E1-22 §3.3 item 3; R2-22-01
+        failure = (error.kind, error.staging_left) if isinstance(error, _PublishError) else ("write", False)
+    if failure is not None:  # raised here, so no exception holding the content is kept as __context__
+        kind, left = failure
         reason, note = {"final_exists": ("archive_name_exists", ARCHIVE_NAME_EXISTS),
-                        "mismatch": ("archive_mismatch", ARCHIVE_MISMATCH)}.get(error.kind, ("write_failed", NO_ARCHIVE))
+                        "mismatch": ("archive_mismatch", ARCHIVE_MISMATCH)}.get(kind, ("write_failed", NO_ARCHIVE))
         raise HoldoutRefused(reason, "the archive could not be published", stage=HOLDOUT_OPENED,
-                             notes=(note,) + ((ARCHIVE_STAGING_LEFT,) if error.staging_left else ())) from None
+                             notes=(note,) + ((ARCHIVE_STAGING_LEFT,) if left else ()))
     return HoldoutResult(len(holdout), len(references), archive_sha256, archive,
                          archive_staging_left=not archive_staging_removed)
 
