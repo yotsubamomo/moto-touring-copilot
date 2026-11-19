@@ -4,8 +4,8 @@
 | --- | --- |
 | Work item | GitHub Issue #22（SPEC-E1 E1-6），OC-1 第三個 Formal run `run-20261118-oc1-run3` |
 | Lane | Formal（Spec＋Tickets＋Orchestrator） |
-| 狀態 | **Q-DA-22-2 已裁決（CL-E1-22；`decision-20261119-issue22-qda2.md`）→ R1-22-01 的修正完成（R-22-14～R-22-18），回報 `DONE_WITH_CONCERNS`（第 12 節）**：pytest `3583 passed`；等待 R2。以下為先前狀態：**Cycle 1 R1 `BLOCKING`（R1-22-01）→ Executor 回報 `NEEDS_DA`（Q-DA-22-2，第 11 節）**：修正需要寫入方式的語義裁決，程式與測試沒有修改。以下為先前狀態：**DA 裁決後的 targeted correction 完成（R-22-8～R-22-13；`decision-20261119-issue22-qda.md`，CL-E1-18～CL-E1-21），回報 `DONE_WITH_CONCERNS`（第 10 節）**：pytest `3564 passed`；等待 R1。以下為先前狀態：**Executor 回報 `NEEDS_DA`**：實作與測試完成，AC(1)～AC(7) 與 R-22-1～R-22-7 都有測試證據（第 6 節），pytest `3535 passed`；只有地標檔的外形需要 DA（Q-DA-22-1）。Independent audit 尚未進行；Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
-| Subject | **R1-22-01 的修正 commit `5bca3932def6bd9c278e83721e84567e81c9520d`（`5bca393`），BASE `6629bdd`**（第 12 節）。以下為先前內容：**DA 裁決後的修正 commit `ebf86b2b0135de4cd3b918d59e694369a0991bb2`（`ebf86b2`），修正的 BASE `e3f6d13`**（第 10 節）。以下為先前內容：branch `oc1-run3-e1-rte`；BASE `46524b6`；實作 commit `f81e7bec99b383504409c4a20636e5583950eeba`（`f81e7be`）。本 worklog 在另外的 record-only commit |
+| 狀態 | **Cycle 2 的 targeted rework 完成（R2-22-01；`ruling-20261119-issue22-c1.md`；R-22-19～R-22-21，`decision-20261119-issue22-qda3.md`，CL-E1-23），回報 `DONE_WITH_CONCERNS`（第 13 節）**：pytest `3594 passed`；等待 cycle 2 的 R1。以下為先前狀態：**Q-DA-22-2 已裁決（CL-E1-22；`decision-20261119-issue22-qda2.md`）→ R1-22-01 的修正完成（R-22-14～R-22-18），回報 `DONE_WITH_CONCERNS`（第 12 節）**：pytest `3583 passed`；等待 R2。以下為先前狀態：**Cycle 1 R1 `BLOCKING`（R1-22-01）→ Executor 回報 `NEEDS_DA`（Q-DA-22-2，第 11 節）**：修正需要寫入方式的語義裁決，程式與測試沒有修改。以下為先前狀態：**DA 裁決後的 targeted correction 完成（R-22-8～R-22-13；`decision-20261119-issue22-qda.md`，CL-E1-18～CL-E1-21），回報 `DONE_WITH_CONCERNS`（第 10 節）**：pytest `3564 passed`；等待 R1。以下為先前狀態：**Executor 回報 `NEEDS_DA`**：實作與測試完成，AC(1)～AC(7) 與 R-22-1～R-22-7 都有測試證據（第 6 節），pytest `3535 passed`；只有地標檔的外形需要 DA（Q-DA-22-1）。Independent audit 尚未進行；Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
+| Subject | **Cycle 2 的實作 commit `fd3cec9054e00d82984485ab25ff549e9802e69f`（`fd3cec9`），BASE `8db6066`**（第 13 節）。以下為先前內容：**R1-22-01 的修正 commit `5bca3932def6bd9c278e83721e84567e81c9520d`（`5bca393`），BASE `6629bdd`**（第 12 節）。以下為先前內容：**DA 裁決後的修正 commit `ebf86b2b0135de4cd3b918d59e694369a0991bb2`（`ebf86b2`），修正的 BASE `e3f6d13`**（第 10 節）。以下為先前內容：branch `oc1-run3-e1-rte`；BASE `46524b6`；實作 commit `f81e7bec99b383504409c4a20636e5583950eeba`（`f81e7be`）。本 worklog 在另外的 record-only commit |
 | 日期 | 2026-11-19 |
 
 ## 1. Contract reference
@@ -506,3 +506,120 @@ CL-E1-19 (4) 的「腳本從不刪除、移動或改寫兩個檔」，對象是�
 - 新的 concern：沒有需要 DA 的新疑義。一項說明（不阻擋）：`os.fsync` 只對暫存檔本身；封存目錄的目錄項目沒有 fsync（Windows 沒有對目錄 fsync 的標準做法，CL-E1-22 也沒有要求）。程序在 link 之後被強制中斷時，可能留下暫存名稱（IS-2 會拒絕再執行）；這屬 acceptor 的殘留處置（§4.4）。Owner：Reviewer 知悉。
 - C-22-6 維持；AR-22-1～AR-22-5：acceptor。
 - 剩餘：R2 closure review（Orchestrator 派工）。
+
+## 13. Cycle 2 的 targeted rework：R2-22-01 與 R-22-19～R-22-21（2026-11-19）
+
+### 13.1 輸入、契約引用與 binding
+
+- 派工：Orchestrator 依 FA 授權的 cycle 2，以同一 Executor 續派，BASE `8db6066`。
+- 依據（全文閱讀）：R2 `docs/governance/records/audit/issue-22-c1-r2.md`（blocking **R2-22-01**）；Alternate `docs/governance/records/audit/issue-22-c1-alt.md`（`UNRESOLVED (R2-22-01)`，implementation defect，含非有限數的同類入口；O-ALT-22-01）；FA ruling `docs/governance/records/decisions/ruling-20261119-issue22-c1.md`（`sha256sum` `de81f081c48958c9e400412986dbcd104f34bcfc0ba444fdb377b24603490223`；第 3.2 節的結果 1～4、封閉檔案清單、closure 證據 1～8）；DA `docs/governance/records/decisions/decision-20261119-issue22-qda3.md`（`sha256sum` 重算為 `da254ddf07628987e8dcdb3782cef1bfe9e9bd1bfc72cb46d3cb624a2a12b349`，等於派工內容所述的值）與 `derivation-spec-e1.md` 第 13 節的 **CL-E1-23**。分支 (b)：rework＝R2-22-01＋R-22-19～R-22-21。**Q-DA-22-3 已裁決（CL-E1-23）。**
+- 可以修改的檔案（FA 封閉清單）：`experiments/e1_lite/holdout_eval.py`、`tests/test_e1_holdout_eval.py`、本 worklog。E1-2、`geometry.py` 與其他既有模組沒有修改。
+- **R2-22-01 成立**（以閱讀 `5bca393` 確認）：兩個發布點以 `_publish(path, _json_text(...))` 呼叫，`_json_text` 的 `json.dumps`（`allow_nan=False` 的 `ValueError`、`TypeError`）與 `_publish` 內第一行的 `text.encode("utf-8")`（`UnicodeEncodeError`）都在 `except _PublishError` 之外。我在 cycle 1 的 `5bca393` 把原本的 `except (OSError, ValueError, TypeError)` 縮成 `except _PublishError`，引入了這個缺陷；第 12 節「每一個失敗都屬三個階段之一」的陳述對 `5bca393` 不成立。
+- Binding：同一 assignment，agentId `a8b81ab96546ec8aa`（`gov-executor`）；自行觀測（`fd3cec9` 之後、寫本節之前）：(`claude-opus-5-5`, `high`) 265 則，集合只有一個元素。**這是自我觀測，不是派工者的核對。** 沒有使用 bounded assignments。
+
+### 13.2 實作（commit `fd3cec9`）
+
+| 要求 | 處理 |
+| --- | --- |
+| R2-22-01，FA 結果 1（封存檔的發布點） | 新的 `_encoded(obj)`＝`_json_text(obj)`（含 CR 時 `ValueError`）再 `encode("utf-8")`；`_publish` 改為接受位元組。封存檔的發布點把 `_encoded(archive)` 與 `_publish` 放在同一個 `try`，捕捉 `(_PublishError, *CONTENT_ERRORS)`（`CONTENT_ERRORS`＝`ValueError`（含 `UnicodeEncodeError`）、`TypeError`、`RecursionError`、`OverflowError`）；文字失敗視為 `write`：`write_failed`、stage `holdout_opened`、notes「no archive was written」，CLI 另加「the opened record stays in the archive folder」。文字失敗時沒有建立任何檔案（暫存名稱與最終名稱都不存在），開封紀錄不動 |
+| R2-22-01，FA 結果 2（開封紀錄的發布點） | 同一做法：`_encoded({"format": …, **common})` 與 `_publish` 在同一個 `try`；文字失敗為 `opened_record_failed`、stage `pace_only`、notes「no opened record was written」；沒有開啟任何保留行程 |
+| 例外的屬性不含值（FA 結果 1、2） | 兩個發布點與下一列的 safety net 都在 `except` 區塊之外拋出 `HoldoutRefused`，所以 `__context__` 與 `__cause__` 都是 `None`；原本的 `UnicodeEncodeError`（其 `object` 含整份文字，Alternate 第 5.2 節）不被保留 |
+| FA 第 3.2 節結果 4（`evaluate` 中其他不帶階段的路徑） | `evaluate` 改為薄的外層：呼叫 `_evaluate(progress, …)`，`progress[0]` 在開啟配速行程之前設為 `pace_only`、在第一次嘗試開啟保留行程之前設為 `holdout_opened`。任何沒有被轉成 `HoldoutRefused` 的例外，以 `unexpected_failure`、當時的階段、只有型別名稱的訊息拋出（notes：`pace_only`「no opened record was written」，`holdout_opened`「no archive was written」）。涵蓋例如 `_check_rows` 未列入的例外型別、開啟前檢查中意外的例外。`main` 的通用分支（`failed (<type>)`）因此不再由 `evaluate` 的失敗觸發 |
+| R-22-19（CL-E1-23） | `_has_surrogate(text)`：以碼位判定（`0xD800 <= ord(ch) <= 0xDFFF`），不依賴任何 codec 或 Python 版本；`_landmarks` 對每項的 `name` 與 `source` 檢查，不合格時 `landmarks`、開啟任何 GPX 之前、訊息不含值；不論該地標是否會被路段用到。配成對的 escape 已由 `parse_strict_json` 合成一個 scalar value，合格。說明引用 CL-E1-23 |
+| 陳述更正（FA 實質改變第 3 項） | 模組說明：發布一段寫明序列化與 UTF-8 編碼在發布點的同一個 guard 內；「Every failure belongs to one of three stages」一段加上「其他種類的失敗以當時的階段回報，不會以裸的例外離開」；CL-E1-23 一句加入 IS-2 的地標檔說明。`_PublishError` 說明的「or the text itself」改為「the bytes contain a CR」（文字的序列化與編碼失敗不在 `_PublishError` 中，而在發布點捕捉）。D-22-11 與第 12.2 節中「每一個失敗都有階段」的陳述在 `fd3cec9` 上成立 |
+
+### 13.3 測試（E-2 的追加；全部 PASS，於 `fd3cec9`）
+
+失敗都由模組自己呼叫的 `json.dumps` 或 `str.encode` 實際拋出：以替換上游的計算結果或 `read_manifest` 的回傳值（`dataclasses.replace`），把非有限數或含未配對代理字元的字串放進要寫的內容；另以包裝（呼叫真正的函式並記錄它拋出的例外型別）證明是 `_encoded`／`json.dumps` 自己拋出的。沒有在 `_publish` 或 `_json_text` 的呼叫點拋出替身例外。
+
+| 要求 | 測試 |
+| --- | --- |
+| FA closure 證據第 1 項（依 DA record §4 改為拒絕測試）；R-22-20 拒絕案例 | `test_r22_20_a_landmark_string_with_a_surrogate_is_refused_before_any_gpx[name_lone_high_surrogate]`、`[name_lone_low_surrogate]`、`[source_lone_surrogate]`：地標檔是純 ASCII（JSON escape），E1-3 凍結它、`parse_strict_json` 接受它；以 E1-5 證明兩個地標都在 T201 會選出的路段上；API 經 `refused()`（GPX 開啟 0 次、沒有開封紀錄、沒有封存檔、沒有暫存名稱）；CLI 標準錯誤為「refused (no GPX file was opened)」、不含名稱或代理字元 |
+| R-22-20 接受案例 | `test_r22_20_paired_escapes_and_non_ascii_names_are_accepted`（`\ud83d\ude00` 的配對 escape 與中文的合成名稱；兩者都進入 T201 路段的 `from`／`to`，封存檔可以嚴格解析） |
+| FA closure 證據第 2 項（`allow_nan=False` 入口），結果 1 | `test_r2_22_01_an_archive_content_that_cannot_be_written_fails_with_the_holdout_stage[nonfinite_number]`（`overlap` 的真實結果加上 `n_near = NaN`；`json.dumps` 拋 `ValueError`）；另一例 `[unencodable_string]`（真實的路段選取結果把 `to` 換成含 `\ud800` 的合成名稱；`str.encode` 拋 `UnicodeEncodeError`）。每例：`HoldoutRefused`、`holdout_opened`、`write_failed`、notes 恰為「no archive was written」、`__context__`／`__cause__` 為 `None`、訊息不含值；最終封存檔與兩個暫存名稱都不存在、開封紀錄存在；接著同參數 API 與 CLI 再執行在開啟任何 GPX 之前拒絕（GPX 開啟 0 次、位元組不變）；另一份獨立工作目錄以 CLI 執行同一故障，標準錯誤為「failed after opening holdout GPX files (no archive was written; the opened record stays in the archive folder): … (write_failed)」，沒有 `failed (`、沒有值 |
+| FA closure 證據第 3 項（開封紀錄的發布點），結果 2 | `test_r2_22_01_an_opened_record_content_that_cannot_be_written_opens_no_holdout_gpx[unencodable_string]`（`manifest_sha256` 換成含未配對代理字元的字串）、`[nonfinite_number]`（換成 `inf`）：API 與 CLI 各一次；`pace_only`、`opened_record_failed`、notes「no opened record was written」、沒有 context；只讀了 9 個配速行程，audit hook 沒有任何保留行程 GPX；封存目錄為空；CLI 標準錯誤為「refused after opening pace GPX files only (no holdout GPX file was opened; no opened record was written)」 |
+| FA 結果 4（其他路徑） | `test_r2_22_01_any_other_failure_leaves_with_the_stage_reached[before_gpx]`、`[pace_only]`、`[holdout_opened]`（以替身拋出含路徑、代號與小數的 `RuntimeError`：訊息只有型別名稱，階段與 notes 正確，沒有 context；CLI 不出現 `failed (`）。這三例的替身只用於 safety net，不是 closure 證據第 1～3 項 |
+| FA closure 證據第 4 項 | 既有測試全數保留並通過；本 cycle 沒有修改任何既有測試的斷言（只在測試檔的說明加上 cycle 2 的引用）。R1-22-01 的回歸測試（R-22-16、R-22-17）照舊通過 |
+
+### 13.4 E-1 pytest（subject `fd3cec9`）
+
+指令：`.venv/Scripts/python.exe -m pytest -q`（repo 根目錄；執行時 working tree 等於之後 commit 的 `fd3cec9`）。完整輸出：
+
+```text
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 14%]
+........................................................................ [ 16%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 22%]
+........................................................................ [ 24%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+........................................................................ [ 30%]
+........................................................................ [ 32%]
+........................................................................ [ 34%]
+........................................................................ [ 36%]
+........................................................................ [ 38%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+........................................................................ [ 56%]
+........................................................................ [ 58%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+........................................................................ [ 66%]
+........................................................................ [ 68%]
+........................................................................ [ 70%]
+........................................................................ [ 72%]
+........................................................................ [ 74%]
+........................................................................ [ 76%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 82%]
+........................................................................ [ 84%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+........................................................................ [ 92%]
+........................................................................ [ 94%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+..................................................................       [100%]
+3594 passed in 78.60s (0:01:18)
+```
+
+全數通過；輸出中沒有 xfail 或 skipped。本 Ticket 的檔案單獨執行：`161 passed`。commit 後 `git status --short` 為空；`git ls-files` 中沒有 `data/`、`.gpx`、`.env`（計數 0）；`experiments/freeze/` 不存在。
+
+### 13.5 突變檢查（E-6；FA closure 證據第 5 項、R-22-21）
+
+第四輪 81 種（第三輪的 67 種依新結構重跑，其中 8 種的樣式依新程式改寫，加上 14 種新的）。**80 種被抓到。**
+- FA 指定的三種都被抓到：封存檔發布點恢復為只捕捉 `_PublishError`；開封紀錄發布點恢復為只捕捉 `_PublishError`；封存檔發布點的文字失敗被標成 `pace_only`。
+- DA 指定的三種都被抓到：去掉代理碼位的檢查；只檢查 `name` 不檢查 `source`；把配成對的 escape（大於 U+FFFF 的 scalar value）也拒絕。
+- 其他新增的都被抓到：序列化移到封存檔／開封紀錄的 guard 之外（cycle 1 的缺陷形狀，各一）；去掉 safety net；safety net 保留原例外為 context；封存檔發布點以 `from None` 在 `except` 內拋出（保留 context）；階段沒有前進到 `holdout_opened`；階段沒有前進到 `pace_only`；文字允許非有限數。
+- 唯一沒有被抓到的仍是第 12.5 節記載的測試突變「在 writer 之前拋錯，同時偽造暫存檔大小的證據」，依構造不會被抓到；誠實的版本被抓到。
+- 突變腳本在 session scratchpad，不在 repo；結束時以 SHA-256 確認兩個檔案還原（`holdout_eval.py` `3504e167a9ad…`、`test_e1_holdout_eval.py` `9e7b863b271b…`，即 `fd3cec9` 的內容）。
+
+### 13.6 E-3、E-4、E-7 與 H-2／H-3 的追加（self-verification，不是 audit）
+
+- E-3：代理字元的地標名稱與出處（`Synthetic Landmark \ud800` 等）、配對 escape 的名稱與中文名稱，都是捏造的合成值，位置沿用既有的合成地標；非有限數與代理字元的內容替換只在 pytest 的工作目錄中。沒有真實資料。
+- E-4：沒有網路（既有的 autouse fixture）。E-7：用語沒有變化。
+- H-3：保留行程被嘗試開啟之後，任何失敗都以 `holdout_opened` 回報、開封紀錄保留、同參數再執行在開啟任何 GPX 之前被拒絕；開啟前可判定的地標字串失敗移到開啟前（CL-E1-23），不會白白用掉保留行程的讀取。
+- H-2：例外的訊息與屬性不含任何值（沒有 context）；CLI 不印值、路徑、檔名或 `trip_id`。真實地標檔是否符合 CL-E1-23、真實資料能否使非有限數進入封存內容 **NOT VERIFIED**（RB-7、G-10，acceptor）；真實執行 **NOT RUN**。只在 Python 3.11.2 執行。
+
+### 13.7 Concerns 與剩餘工作
+
+- 新的 concern：沒有需要 DA 的新疑義。
+- 說明（不阻擋）：safety net 的 `unexpected_failure` 只報型別名稱；這是 FA 第 3.2 節第 4 項所允許、在封閉清單內的 HOW，是否充分由 cycle 2 的 R1 判定。
+- C-R2-22-01（目錄 fsync）：不在本次 rework 範圍（FA 第 3.6 節），維持 R2 的 non-blocking disposition。C-22-6 維持。AR-22-1～AR-22-5：acceptor。
+- 剩餘：cycle 2 的 R1（完整 independent audit；Orchestrator 派工）。
