@@ -352,3 +352,13 @@ E-DA/D2 不成立：本 DA 先前沒有就 G-RTE 作過決定被 FA ruling 或�
 沒有讀取、列出或搜尋 `data/`（含 `data/private/`），沒有讀 `.env` 或任何憑證，沒有執行 `experiments/` 下任何腳本，沒有讀保留行程；沒有呼叫 GitHub，沒有網路請求；沒有修改程式、測試、`DESIGN.md`、`docs/spec/`、`docs/ui/` 或既有 records；沒有派工任何 subagent。
 
 Decision: SPEC-RTE v1 derived — 在 OC-1 boundary 內；不改變 accepted 語義；RTE-1～RTE-4 implementation-ready（Issue 建立後）；加油站投影：國道服務區的站不投影、每個 leg 分開、距折線 ≤ 200 m 算沿線、投影到最近的路段邊界（同距取後者）；`ridden_share_pct`（TI-E1-RTE-1）：捨去小數、有計入的取樣點時至少 1；路段對應鄉鎮 BLOCKED（SB-3，acceptor 與之後的 DA）；不修改 FM-6 範圍的檔案；沒有 escalation。
+
+## 13. Clarifications（2026-11-19）
+
+以下是 SPEC-RTE v1 的 clarifications（治理 §5.3 第 2 類，不改變 accepted 語義），由 Design Authority 依 #26（RTE-3）R1 `audit/issue-26-c1-r1.md` 的 blocking finding R1-26-01 寫定；完整的裁決、依據與各 Ticket 的具體要求（R-26-1～R-26-3、R-25-1、R-27-1）在 `docs/governance/records/decisions/decision-20261119-issue26-qda.md`。上文的既有文字沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-RTE-1 | DD-RTE-3、RS-1、RS-2、FP-1、WP-1、CS-2；RTE-2、RTE-3、RTE-4 | **呼叫者物件拋出的例外。** (1) 維持 RS-1 的泛用點介面（任何有 `lat`、`lon` 的物件），不限制型別；DD-RTE-3 的保證不降低。(2) DD-RTE-3 涵蓋讀取或檢查呼叫者提供的物件時，由該物件的協定拋出的任何 `Exception`（屬性讀取、`Mapping` 的查鍵與 `in`、序列的迭代與長度、數值的轉換與比較、鍵的雜湊與相等）：一律轉為該模組的專用錯誤（固定原因，不含值），向外的錯誤 `__cause__` 與 `__context__` 都是 `None`；不攔截不屬於 `Exception` 的 `BaseException`。(3) 列出的行程的軌跡或點讀取失敗是錯誤，不是 `null`，也不略過。(4) 適用 RTE-3 的 `trip_ids`、`tracks` 與軌跡點，RTE-2 的加油站與途經點輸入，RTE-4 的配速表表頭；`AdoptedRoute`（SG-1：`get_route` 的回傳值）不在本列內，#24（RTE-1）的結案不受影響 |
+
+Q-DA-26-1（S42／§6.3 AC(1) 的反向不變與「相同時是 100」對一般幾何是否為全域要求，以及與 RS-3～RS-5 的衝突如何處理）由本 DA 依 E-DA/D2 提請以 escalated mapping 裁決，本節沒有寫定；在 escalated DA 的 decision record 存在之前，RS-3～RS-5 與 §6.3 AC(1) 的既有文字不改，它們在一般幾何上對反向不變與「相同時 100」的適用視為未定。
