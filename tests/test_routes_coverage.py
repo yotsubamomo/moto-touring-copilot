@@ -1350,3 +1350,271 @@ def test_cycle2_base_exceptions_from_caller_code_still_pass_through():
         share_pct(Count(3), 1000)
     with pytest.raises(Stop):
         compute_ridden_share(GOOD_ROUTE, [PACE], {PACE: [LatStops()]})
+
+
+# --- Cycle 2 correction (cycle 2 R1 §2.1, §2.2; CL-RTE-3 / R-26-8) ---------------------------------
+# §2.1: the caller may call this module while it is handling another exception of its own; that
+# outer exception carries a second synthetic value and must not travel with the module's error.
+
+AMBIENT = "0.0234567"  # a second synthetic coordinate string, carried by the caller's outer exception
+
+
+def call_inside_an_outer_except(function, *args):
+    """Call `function` while an outer ValueError (with a synthetic value) is being handled; return
+    the exception it raises, or fail when it returns."""
+    try:
+        raise ValueError(f"outer synthetic coordinate {AMBIENT}")
+    except ValueError:
+        try:
+            function(*args)
+        except BaseException as error:  # noqa: BLE001 - the test inspects whatever comes out
+            caught = error
+        else:
+            raise AssertionError("no exception")
+    return caught
+
+
+def assert_clean_with_no_outer_exception(error: BaseException, reason: str) -> None:
+    assert_clean_coverage_error(error, reason)
+    text = str(error) + repr(error) + "".join(traceback.format_exception(error))
+    assert AMBIENT not in text and "outer synthetic" not in text and "During handling" not in text
+    assert error.__suppress_context__ is False
+
+
+@pytest.mark.parametrize("kind", RAISE_KINDS)
+@pytest.mark.parametrize("entry", ENTRIES)
+def test_cycle2_inside_an_outer_except_a_caller_exception_still_becomes_a_clean_coverage_error(entry, kind):
+    route, trip_ids, tracks, reason = _entry(entry, kind)
+    error = call_inside_an_outer_except(compute_ridden_share, route, trip_ids, tracks)
+    assert_clean_with_no_outer_exception(error, reason)
+
+
+@pytest.mark.parametrize("kind", RAISE_KINDS)
+@pytest.mark.parametrize("position", ["n", "total"])
+@pytest.mark.parametrize("maker", ["int_subclass", "not_an_int"])
+def test_cycle2_inside_an_outer_except_share_pct_still_gives_a_clean_invalid_counts(maker, position, kind):
+    bad = ClassRaises(3, kind) if maker == "int_subclass" else NotAnIntClassRaises(kind)
+    args = (bad, 1000) if position == "n" else (3, bad)
+    error = call_inside_an_outer_except(share_pct, *args)
+    assert_clean_with_no_outer_exception(error, coverage.INVALID_COUNTS)
+
+
+@pytest.mark.parametrize("case", sorted(ERROR_CASES))
+def test_cycle2_inside_an_outer_except_the_modules_own_errors_have_no_chain(case):
+    (route, trip_ids, tracks), reason = ERROR_CASES[case]
+    error = call_inside_an_outer_except(compute_ridden_share, route, trip_ids, tracks)
+    assert_clean_with_no_outer_exception(error, reason)
+    with pytest.raises(CoverageError) as plain:
+        compute_ridden_share(route, trip_ids, tracks)
+    assert str(error) == str(plain.value)
+
+
+def test_cycle2_inside_an_outer_except_counts_and_base_exceptions_behave_as_usual():
+    error = call_inside_an_outer_except(share_pct, True, 10)
+    assert_clean_with_no_outer_exception(error, coverage.INVALID_COUNTS)
+    assert isinstance(call_inside_an_outer_except(compute_ridden_share, GOOD_ROUTE, [PACE], {PACE: [LatStops()]}), Stop)
+
+
+# §2.2: an AttributeError raised by a getter is a read failure of the stage, not a missing attribute.
+
+class AttrCoverage(CoverageError, AttributeError):
+    """A caller-defined error that is both a CoverageError and an AttributeError."""
+
+
+def _attribute_raise(kind: str):
+    if kind == "attribute_error":
+        raise AttributeError(f"synthetic coordinate {SYNTHETIC}")
+    raise AttrCoverage("caller_reason", f"synthetic coordinate {SYNTHETIC}")
+
+
+def _getter_point(which: str, kind: str):
+    class Point:
+        @property
+        def lat(self):
+            return _attribute_raise(kind) if which == "lat" else 0.0
+
+        @property
+        def lon(self):
+            return _attribute_raise(kind) if which == "lon" else 0.0
+
+    return Point()
+
+
+@pytest.mark.parametrize("outer", [False, True])
+@pytest.mark.parametrize("kind", ["attribute_error", "attr_coverage"])
+@pytest.mark.parametrize("which", ["lat", "lon"])
+@pytest.mark.parametrize("where", ["track", "route"])
+def test_cycle2_an_attribute_error_from_a_getter_is_a_read_failure_of_the_stage(where, which, kind, outer):
+    point = _getter_point(which, kind)
+    if where == "track":
+        args, reason = (GOOD_ROUTE, [PACE], {PACE: GOOD_TRACK[:2] + [point]}), coverage.INVALID_TRACK
+    else:
+        args, reason = (one_way((at(0), point, at(500))), [PACE], {PACE: GOOD_TRACK}), coverage.INVALID_ROUTE
+    if outer:
+        assert_clean_with_no_outer_exception(call_inside_an_outer_except(compute_ridden_share, *args), reason)
+    else:
+        with pytest.raises(Exception) as caught:
+            compute_ridden_share(*args)
+        assert_clean_coverage_error(caught.value, reason)
+
+
+class OnlyLon:
+    lon = 0.0
+
+
+@pytest.mark.parametrize("outer", [False, True])
+@pytest.mark.parametrize("point", [(0.0, 0.0), {"lat": 0.0, "lon": 0.0}, OnlyLon(), object()],
+                         ids=["tuple", "dict", "only_lon", "object"])
+def test_cycle2_a_point_with_no_lat_or_lon_at_all_is_still_the_modules_invalid_point(point, outer):
+    message = "invalid_point: every track point needs lat and lon"
+    args = (GOOD_ROUTE, [PACE], {PACE: GOOD_TRACK[:2] + [point]})
+    if outer:
+        error = call_inside_an_outer_except(compute_ridden_share, *args)
+    else:
+        with pytest.raises(CoverageError) as caught:
+            compute_ridden_share(*args)
+        error = caught.value
+    assert_clean_with_no_outer_exception(error, coverage.INVALID_POINT)
+    assert str(error) == message
+
+
+def test_cycle2_points_with_dynamic_attributes_still_work():
+    class Dynamic:
+        def __init__(self, lat, lon):
+            self._values = {"lat": lat, "lon": lon}
+
+        def __getattr__(self, name):
+            try:
+                return self.__dict__["_values"][name]
+            except KeyError:
+                raise AttributeError(name) from None
+
+    points = xs(0, 1000.5)
+    plain = share(one_way(points), {PACE: track(points)})
+    assert compute_ridden_share(one_way(points), [PACE], {PACE: [Dynamic(p.lat, p.lon) for p in points]}) == plain
+
+
+# CL-RTE-3 / R-26-8: what the caller's mapping presents is what counts.
+
+class KeyCoverage(CoverageError, KeyError):
+    """A caller-defined error that is both a CoverageError and a KeyError."""
+
+
+class DefaultContains(Mapping):
+    """Inherits Mapping.__contains__, which turns a KeyError from __getitem__ into False."""
+
+    def __init__(self, error_kind: str):
+        self.error_kind = error_kind
+
+    def __getitem__(self, key):
+        if self.error_kind == "key_error":
+            raise KeyError(f"synthetic coordinate {SYNTHETIC}")
+        raise KeyCoverage("caller_reason", f"synthetic coordinate {SYNTHETIC}")
+
+    def __iter__(self):
+        raise AssertionError("the tracks mapping must not be iterated")
+
+    def __len__(self):
+        return 1
+
+
+class ContainsRaises(DefaultContains):
+    def __contains__(self, key):
+        raise ValueError(f"synthetic coordinate {SYNTHETIC}")
+
+
+class ContainsTrue(DefaultContains):
+    def __contains__(self, key):
+        return True
+
+
+def _r26_8(function, outer: bool, *args):
+    """(result, error) of calling `function`, normally or inside an outer except."""
+    if outer:
+        try:
+            raise ValueError(f"outer synthetic coordinate {AMBIENT}")
+        except ValueError:
+            try:
+                return function(*args), None
+            except BaseException as error:  # noqa: BLE001
+                return None, error
+    try:
+        return function(*args), None
+    except BaseException as error:  # noqa: BLE001
+        return None, error
+
+
+@pytest.mark.parametrize("outer", [False, True])
+@pytest.mark.parametrize("error_kind", ["key_error", "key_coverage"])
+def test_r26_8_a_b_a_key_error_handled_inside_the_default_contains_is_no_track_so_null(error_kind, outer):
+    result, error = _r26_8(compute_ridden_share, outer, GOOD_ROUTE, [PACE], DefaultContains(error_kind))
+    assert error is None
+    empty, _ = _r26_8(compute_ridden_share, outer, GOOD_ROUTE, [PACE], {})
+    assert result == empty == RouteCoverage(ridden_share_pct=None, n_counted=None, n_samples=11)
+
+
+@pytest.mark.parametrize("outer", [False, True])
+def test_r26_8_c_a_contains_that_raises_is_a_clean_tracks_read_error(outer):
+    _, error = _r26_8(compute_ridden_share, outer, GOOD_ROUTE, [PACE], ContainsRaises("key_error"))
+    assert_clean_with_no_outer_exception(error, coverage.INVALID_TRACKS)
+
+
+@pytest.mark.parametrize("outer", [False, True])
+@pytest.mark.parametrize("error_kind", ["key_error", "key_coverage"])
+def test_r26_8_d_a_key_error_after_in_said_true_is_a_clean_tracks_read_error_not_null(error_kind, outer):
+    result, error = _r26_8(compute_ridden_share, outer, GOOD_ROUTE, [PACE], ContainsTrue(error_kind))
+    assert result is None
+    assert_clean_with_no_outer_exception(error, coverage.INVALID_TRACKS)
+
+
+def test_r26_9_the_docstring_says_only_that_membership_decides():
+    doc = " ".join(coverage.__doc__.split())
+    assert "Whether a listed trip has a track is decided by `trip_id in tracks`" in doc
+    assert "an exception that the caller's mapping handles internally cannot be observed (CL-RTE-3)" in doc
+    assert "detect" not in doc.lower()
+
+
+class GetattrRaises:
+    """No `lat` is defined; the class's `__getattr__` (a caller getter) raises for it."""
+
+    lon = 0.0
+
+    def __getattr__(self, name):
+        raise AttributeError(f"synthetic coordinate {SYNTHETIC}")
+
+
+class GetattributeRaises:
+    """A Python-level `__getattribute__` (a caller getter) that raises for `lat`."""
+
+    lon = 0.0
+
+    def __getattribute__(self, name):
+        if name == "lat":
+            raise AttrCoverage("caller_reason", f"synthetic coordinate {SYNTHETIC}")
+        return object.__getattribute__(self, name)
+
+
+@pytest.mark.parametrize("outer", [False, True])
+@pytest.mark.parametrize("point", [GetattrRaises(), GetattributeRaises()], ids=["__getattr__", "__getattribute__"])
+def test_cycle2_a_dynamic_attribute_hook_that_raises_is_a_read_failure_not_a_missing_attribute(point, outer):
+    args = (GOOD_ROUTE, [PACE], {PACE: GOOD_TRACK[:2] + [point]})
+    if outer:
+        error = call_inside_an_outer_except(compute_ridden_share, *args)
+    else:
+        with pytest.raises(Exception) as caught:
+            compute_ridden_share(*args)
+        error = caught.value
+    assert_clean_with_no_outer_exception(error, coverage.INVALID_TRACK)
+
+
+@pytest.mark.parametrize("kind", RAISE_KINDS)
+def test_cycle2_the_inner_guard_alone_already_leaves_no_chain(kind):
+    """`_call` itself (without the public functions' detaching) replaces the caller's exception with a
+    new CoverageError that has no chain: two independent layers give the CL-RTE-1 result."""
+    def reader():
+        _caller_raises(kind)
+
+    with pytest.raises(Exception) as caught:
+        coverage._call(coverage.INVALID_TRACK, "fixed detail", reader)
+    assert_clean_coverage_error(caught.value, coverage.INVALID_TRACK)
+    assert str(caught.value) == "invalid_track: fixed detail"

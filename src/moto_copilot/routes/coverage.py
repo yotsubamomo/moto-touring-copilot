@@ -49,8 +49,14 @@ point, the route, or a count given to `share_pct`) while it is read or checked i
 `CoverageError` with a fixed reason (CL-RTE-1), whatever its type: a `CoverageError` (or a
 subclass) raised by the caller's code is replaced too, so the reason is always the module's own
 and the message carries no value. The original exception is not chained (`__cause__` and
-`__context__` are `None`). Exceptions that are not `Exception` subclasses (for example
+`__context__` are `None`), and neither is an exception the caller is handling when it calls this
+module. A point that has no `lat` or no `lon` at all (neither the point nor its class defines it)
+is an invalid point; an exception raised while reading an attribute the point does define is a
+read failure of the track. Exceptions that are not `Exception` subclasses (for example
 `KeyboardInterrupt`) pass.
+
+Whether a listed trip has a track is decided by `trip_id in tracks`; an exception that the
+caller's mapping handles internally cannot be observed (CL-RTE-3).
 
 Privacy (DD-RTE-3): the tracks come from the rider's private rides and the route may start next to
 the rider's home. This module opens no file, sends no request and does not log; the result carries
@@ -60,7 +66,9 @@ a trip id or a path).
 from __future__ import annotations
 
 import bisect
+import inspect
 import math
+import types
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -109,12 +117,34 @@ class RouteCoverage:
     n_samples: int
 
 
+def _detached(error: CoverageError) -> CoverageError:
+    """The module's own error with no chain: `__cause__` and `__context__` cleared.
+
+    A CoverageError raised while the caller of a public function is already handling another
+    exception gets that exception as its `__context__` at the moment it is raised. The public
+    functions clear both fields and re-raise the same object inside the handler for that object,
+    where Python does not set `__context__` again, so the outer exception never travels with it.
+    """
+    error.__cause__ = None
+    error.__context__ = None
+    error.__suppress_context__ = False
+    return error
+
+
 def share_pct(n: int, total: int) -> int:
     """RS-6: 0 when n is 0, otherwise max(1, 100 * n // total), by integer arithmetic.
 
     The two counts are read as plain ints first (CL-RTE-1): an exception raised by a count object
     while it is checked or converted becomes CoverageError(invalid_counts) without its values.
+    The error has no chain, also when it is raised while the caller handles another exception.
     """
+    try:
+        return _share_pct(n, total)
+    except CoverageError as error:
+        raise _detached(error)
+
+
+def _share_pct(n: int, total: int) -> int:
     counts = []
     for value in (n, total):
         kind, plain = _call(INVALID_COUNTS, "the counts could not be read", _plain_count, value)
@@ -174,9 +204,38 @@ def _plain_number(value: object) -> tuple[str, float | int | None]:
     return "other", None
 
 
+def _absent(obj: object, name: str) -> bool:
+    """Is `name` not an attribute of `obj` at all? True only when neither the object nor its class
+    defines it and the class has no dynamic attribute hook (`__getattr__`, or a `__getattribute__`
+    that is not a built-in one). Decided from the object's structure, never from an exception."""
+    if inspect.getattr_static(obj, name, _MISSING) is not _MISSING:
+        return False
+    cls = type(obj)
+    if inspect.getattr_static(cls, "__getattr__", _MISSING) is not _MISSING:
+        return False
+    return isinstance(inspect.getattr_static(cls, "__getattribute__", _MISSING), types.WrapperDescriptorType)
+
+
+def _attribute(obj: object, name: str):
+    """Reader: `obj.<name>`, or _MISSING when the object has no such attribute at all (`_absent`).
+
+    Any exception raised while reading an attribute the object does define (for example by a
+    property, whatever the exception's type, `AttributeError` included) is passed on to `_call`,
+    which turns it into the stage's read failure.
+    """
+    try:
+        return getattr(obj, name)
+    except Exception:
+        if _absent(obj, name):
+            return _MISSING
+        raise
+
+
 def _plain_point(point: object):
-    """Reader: the plain (kind, value) of `lat` and of `lon`, or None when either is missing."""
-    lat, lon = getattr(point, "lat", _MISSING), getattr(point, "lon", _MISSING)
+    """Reader: the plain (kind, value) of `lat` and of `lon`, or None when either is not an attribute
+    of the point at all."""
+    lat = _attribute(point, "lat")
+    lon = _attribute(point, "lon")
     if lat is _MISSING or lon is _MISSING:
         return None
     return _plain_number(lat), _plain_number(lon)
@@ -373,8 +432,17 @@ def compute_ridden_share(route: AdoptedRoute, trip_ids: Sequence[str],
 
     Every check runs before any value is returned: a broken route, broken `trip_ids`, a mapping that
     is not a mapping, or a listed track with a broken point is an error even when the result would
-    otherwise be `None`. Only the keys listed in `trip_ids` are looked up in `tracks`.
+    otherwise be `None`. Only the keys listed in `trip_ids` are looked up in `tracks`. A CoverageError
+    has no chain, also when it is raised while the caller handles another exception.
     """
+    try:
+        return _compute_ridden_share(route, trip_ids, tracks)
+    except CoverageError as error:
+        raise _detached(error)
+
+
+def _compute_ridden_share(route: AdoptedRoute, trip_ids: Sequence[str],
+                          tracks: Mapping[str, Sequence[object]]) -> RouteCoverage:
     legs = _route_legs(route)
     listed = _trip_ids(trip_ids)
     if not _call(INVALID_TRACKS, "tracks could not be read", isinstance, tracks, Mapping):
@@ -404,4 +472,4 @@ def compute_ridden_share(route: AdoptedRoute, trip_ids: Sequence[str],
 
     index = _NearIndex(track_positions)
     counted = sum(_counted(samples, index) for samples in leg_samples)
-    return RouteCoverage(ridden_share_pct=share_pct(counted, total), n_counted=counted, n_samples=total)
+    return RouteCoverage(ridden_share_pct=_share_pct(counted, total), n_counted=counted, n_samples=total)
