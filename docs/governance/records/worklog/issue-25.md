@@ -259,3 +259,47 @@
 - Independent audit（Orchestrator 派工）；之後依 findings 作 targeted correction。
 - RTE-3、RTE-4 不屬本 Ticket。
 - 沒有需要 acceptor 或 Design Authority 才能繼續本 Ticket 的事項。
+
+## 10. R-25-2 與 audit 之後的狀態（P8 紀錄，2026-11-20）
+
+本節只記錄 R1 之後的狀態；第 1～9 節保留原文。本節不是結案宣告，Ticket closure 由 Orchestrator 依 orch-default §7 判定。依派工者指示，本次只修改本 worklog，沒有修改程式或測試（HEAD `86c8fb4` 起）。
+
+### 10.1 R-25-2（`decision-20261120-issue25-qda.md`，CL-RTE-5）
+
+- 引用：`docs/governance/records/decisions/decision-20261120-issue25-qda.md`（SHA-256 `fcf1fc7087b155e69ede0dfd2ab25011454152197351f5a2444eca536de81474`，以 `sha256sum` 重算）與 `derivation-spec-rte.md` 第 13 節的 **CL-RTE-5**（run record 事件 97）。
+- **Q-DA-25-01：已裁決（CL-RTE-5）。** E-DA 不成立；AC(8) 的「任何一座沿線站不同」指使 RC-3 範圍內的路線目錄紀錄不同的加油站差異；RC-3 的範圍不改。
+- **C-25-2：依 CL-RTE-5 第 1～3 項處置。** 站的原始輸入（座標、`on_freeway`）沒有使任何路線目錄紀錄不同時，`catalog_version` 不變，這是 RC-3 的設計，不是缺陷（第 1 項）；RC-3 的雜湊範圍維持原列舉（第 2 項）；站的座標等資料以檢查點的 `station_ref` 與 `station_snapshot_version` 追溯到加油站快照，「快照內容不同時 `station_snapshot_version` 必須不同」是 G-SRC 的要求（併入 TI-RTE-SRC-1），不是 #25 的 AC（第 3 項）。D-25-10 的讀法與此一致，不需要修改。
+- **C-25-3：依 CL-RTE-5 第 4 項維持 `"builder": "rte-1"`。** `rte-1` 識別 SPEC-RTE v1 的路線目錄建立規則，不是 Ticket 名稱；只有 DA 可以以 decision record 更換，Executor 與 Reviewer 不得自行更改。
+- **E-2 的 AC(8) 列（範圍依 CL-RTE-5）。** AC(8) 的「沿線站不同」依 CL-RTE-5 第 1 項讀為：某座站在某個 leg 上是否建立 `fuel_station` 檢查點（含 FP-2、FP-3 造成的改變）、它的 `after_seg_count`、`station_ref`、`name`，以及因此改變的順序與編號；另加 RC-3 列出的 `category_scheme` 與 `station_snapshot_version`。證據：
+  - 「不同」一側：既有的 `test_ac8_the_scheme_the_snapshot_version_or_an_along_route_station_changes_the_version`（兩種門檻字串、`station_snapshot_version`、沿線站的增、減、改名、改代號、移到另一個邊界、名稱改為 `null`，版本都不同而且彼此不同）、`test_rc3_a_different_route_name_or_waypoint_changes_the_version`；格式與範圍雜湊 `test_ac8_catalog_version_has_the_format_and_is_the_rc3_hash`；重複一致 `test_ac8_the_same_input_gives_the_same_version`；排列不影響 `test_ac8_the_order_of_the_station_list_does_not_change_the_version`。
+  - 「不變」一側：`test_rc3_stations_that_give_no_checkpoint_are_not_in_the_scope`（國道服務區與 200 m 外的站），以及 R1 `audit/issue-25-c1-r1.md` 第 5 節的探測 **A4**（同一座站沿線 1000 → 1010 m、仍對同一邊界，檢查點與版本相同）；依 CL-RTE-5 第 1 項，A4 符合 AC(8)。
+  - 結果：PASS（範圍依 CL-RTE-5）。測試與程式沒有改變，證據仍是第 6 節 E-1 的 subject `8cc1e7a`。
+
+### 10.2 Audit
+
+- **Cycle 1 R1**：`docs/governance/records/audit/issue-25-c1-r1.md`，`Verdict: PASS`，沒有 blocking 或 non-blocking 的 implementation finding（run record 事件 96）；第 3 節的 routing signal Q-DA-25-01 已由 CL-RTE-5 裁決（10.1）。
+- 最終 audit subject：`93861554605026afb5d84280ec46c24eb40a6fae`（`9386155`）。實作 commit：`8cc1e7a70824128a6ecdd49c4c89579f186337f1`（`8cc1e7a`）。`8cc1e7a..9386155` 之間只有 record-only 的 commit，受審程式與測試和實作 commit 相同（R1 record 檔首的 Subject 列）。`9386155` 之後到 `86c8fb4` 也只有 record-only 的 commit（R1 record、DA decision、`derivation-spec-rte.md` 第 13 節的 CL-RTE-5、run record；`git diff --name-only 9386155..86c8fb4` 只有 `docs/governance/records/` 下的四個檔），本節同樣是 record-only。
+
+### 10.3 Concerns 的最終狀態（依 R1 record 第 8 節與 CL-RTE-5）
+
+| # | R1 的判定 | 最終狀態 | Owner |
+| --- | --- | --- | --- |
+| C-25-1 | 契約內 HOW，無 correction | 維持（list／tuple of `Mapping`；G-SRC／G-PLN 承接時遵守此介面，要擴增公開介面時另由 DA 定義） | G-SRC／G-PLN 的 DA（TI-RTE-SRC-1、TI-RTE-PLN-1） |
+| C-25-2 | route DA（Q-DA-25-01） | **已依 CL-RTE-5 第 1～3 項處置**（10.1）；不是缺陷，程式不改 | —（快照版本的要求屬 G-SRC，TI-RTE-SRC-1） |
+| C-25-3 | 與 RC-3 一致，無 defect | **依 CL-RTE-5 第 4 項維持 `rte-1`**；更換只能由 DA 以 decision record 並寫明影響 | DA |
+| C-25-4 | 契約內，限制成立 | 維持：紀錄是可變 dict，呼叫者修改後不再對應 `catalog_version`；整合中應視為唯讀 | RTE-4 Executor；G-PLN 的 DA |
+| C-25-5 | 契約內，non-blocking | 維持：`CatalogError` 與（路線、門檻字串的）`SegmentingError` 兩種錯誤，RTE-4 呼叫 `build_catalog` 時兩者都要處理 | RTE-4 Executor |
+| C-25-6 | 契約內 hardening | 維持（路線的純值複本與 `type()` 判定） | — |
+| C-25-7 | fail closed；不替 RTE-1 關閉 follow-up | 維持：`build_catalog` 內以 `unsegmentable_route` 收斂；直接呼叫 `segment_route` 時仍是 R1-24-N01 的原行為 | DA（R1-24-N01 的 owner） |
+| C-25-8 | NOT VERIFIED，不阻擋 | 維持（NV-25-REAL） | acceptor；G-SRC 的 DA |
+
+### 10.4 留下的 tracked items
+
+| ID | 事項 | Required authority／承接者 |
+| --- | --- | --- |
+| C-25-4、C-25-5 | 見 10.3；RTE-4（#27）的整合須遵守 | RTE-4 Executor |
+| C-25-7／R1-24-N01 | 極大整數門檻在 `segment_route` 本身的 hardening | Design Authority |
+| NV-25-REAL（C-25-8：NV-RTE-1、NV-RTE-2） | 真實加油站資料能否提供 `on_freeway` 與 `station_ref` 的來源；200 m、最近邊界的對應與真實路線上的表現。**NOT VERIFIED**，只以合成資料證明程式行為 | acceptor（資料取得與網路指示、RB-7）；G-SRC 的 Design Authority |
+| TI-RTE-SRC-1 | G-SRC 依 FP-1 提供加油站欄位（含 `on_freeway`）與 `station_snapshot_version`，並依 CL-RTE-5 第 3 項保證快照內容不同時版本不同；依 C-25-1 以 mapping 交給 `build_catalog` | Design Authority（G-SRC derivation） |
+| NV-25-MUT | 第 6 節 E-6 的突變檢查（第二輪 56 種，54 種被抓到，2 種等價）沒有被 Reviewer 獨立重現。腳本與逐項結果在 Executor 的 scratchpad：`C:\Users\yotsu\AppData\Local\Temp\claude\8019b8ae4c4de958\4aa33b53-7e44-4d34-b9b8-e631fb6f55c2\scratchpad\rte2\mutate.py`、`C:\Users\yotsu\AppData\Local\Temp\claude\8019b8ae4c4de958\4aa33b53-7e44-4d34-b9b8-e631fb6f55c2\scratchpad\rte2\mutate-1.txt`、`C:\Users\yotsu\AppData\Local\Temp\claude\8019b8ae4c4de958\4aa33b53-7e44-4d34-b9b8-e631fb6f55c2\scratchpad\rte2\mutate-2.txt`（不在 repo，可能被清除）；逐次輸出也在 Executor 的 transcript（agentId `a267c3c7341a6b040`）。這是補充證據，不是 AC 的必要證據 | Executor／Orchestrator（若要作為可重現的證據） |
+| NV-25-BIND | R1 全期間的 runtime binding 與 record 的回收核對（R1 record 第 9 節） | Dispatcher／Orchestrator（Bindings §3.3） |
