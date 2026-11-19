@@ -638,3 +638,198 @@ RS-8 的段落（同一條路、所有道路、100 m／50 m／3 點是 MVP 設�
 - Cycle 2 從 R1 開始（完整 audit）；由 Orchestrator 依 ruling 第 3.4 節的分支判定後派工。本節的 self-verification 不是 audit。
 - 真實路線與真實配速行程上的表現（NV-RTE-2）：NOT VERIFIED（required authority：acceptor，RB-7）。
 - 沒有需要 acceptor 或 Design Authority 才能繼續的事項。
+
+## 12. Cycle 2 targeted correction（cycle 2 R1 之後；2026-11-20）
+
+本節記錄 cycle 2 R1 之後的 targeted correction（仍在 `ruling-20261119-issue26-c1.md` 授權的 cycle 2 內）；第 1～11 節保留原文。**與本節衝突的陳述以本節為準**（12.6）。本節不是結案宣告；cycle 2 R2 由 Orchestrator 派工，R1-26-01 是否解決由 Reviewer 判定。
+
+### 12.1 依據與 subject
+
+| 項目 | 內容 |
+| --- | --- |
+| 派工 | 同一 Executor（agentId `a7e73a6bdba7423be`）以 SendMessage 續派；BASE `c619a9d` |
+| Cycle 2 R1 | `docs/governance/records/audit/issue-26-c2-r1.md`（Codex，`Verdict: BLOCKING`）第 2 節：R1-26-01 仍未完整解決——§2.1（High，H-2）呼叫端正在處理例外時，新的 `CoverageError` 的 `__context__` 是那個帶值的外層例外；§2.2（Medium，blocking；即 C-26-8）`getattr(..., _MISSING)` 把 getter 拋出的 `AttributeError`（含 `CoverageError` 與 `AttributeError` 的雙重子類別）當成缺欄位，reason 變成 `invalid_point`；§2.3 required fix |
+| DA | `docs/governance/records/decisions/decision-20261119-issue26-qda3.md`（SHA-256 `6511d59f4acfba67092996d032cd286d5878fbd51caafc89ffdba76452b44d73`，以 `sha256sum` 重算）與 `derivation-spec-rte.md` 第 13 節 CL-RTE-3：行為不改；R-26-8～R-26-10 |
+| Correction commit | `dba8937fe4667010f34244df8e643fca85182a7c（`dba8937`）`（只有 `src/moto_copilot/routes/coverage.py`、`tests/test_routes_coverage.py`）。本節在另外的 record-only commit |
+| Binding（自我觀測） | agentId `a7e73a6bdba7423be`：(`claude-opus-5-5`, `high`) 261 則（含前三次），集合只有一個元素。不是派工者的核對 |
+| Bounded assignments | 沒有使用；沒有派工任何 subagent |
+| 範圍 | 封閉清單內；`routes/__init__.py` 沒有修改；沒有限制點型別、改變匯出或函式簽名、修改算法或本模組驗證錯誤的 reason 與訊息。不需要 DA（不是分支 (b)） |
+
+### 12.2 §2.1 的修正：呼叫端正在處理例外時也沒有 chain
+
+**原因。** `_call` 在自己的 `except` 結束後才拋出新的錯誤，只能避免連上它捕捉的例外；Python 在拋出時會把**當時正在處理的例外**設為 `__context__`。呼叫 `compute_ridden_share` 或 `share_pct` 的程式若正在自己的 `except` 裡，那個外層例外（可能帶值）就成為 `__context__`，完整 traceback 會印出它。本模組自己的驗證錯誤（`ERROR_CASES`）在這種情形下也一樣。
+
+**做法。** 兩個公開函式各自成為一層薄的包裝：`compute_ridden_share` 呼叫 `_compute_ridden_share`、`share_pct` 呼叫 `_share_pct`（內部的 `_compute_ridden_share` 也改為呼叫 `_share_pct`）。包裝捕捉從內部出來的 `CoverageError`（這裡出來的 `CoverageError` 都是本模組自己建立的：呼叫者的任何例外都已在 `_call` 中被取代），以 `_detached` 把 `__cause__`、`__context__` 設為 `None`、`__suppress_context__` 設為 `False`，再在處理同一個物件的 `except` 區塊中重新拋出同一個物件——此時 Python 不會再設定 `__context__`（它只在新拋出的例外與正在處理的例外不同時設定）。所以不論呼叫端是否正在處理例外，向外的錯誤兩個 chain 欄位都是 `None`，完整 traceback 不含內外層的值；不是只隱藏 traceback 的顯示（`__suppress_context__` 為 `False`，`__context__` 本身是 `None`）。不屬於 `CoverageError` 的例外（`BaseException`、讀取階段之後的程式錯誤，C-26-7）不被包裝改變。
+
+`_call` 本身仍在 `except` 結束後才拋出（第一層）；公開函式的 `_detached` 是第二層。兩層各有測試（12.4）。
+
+### 12.3 §2.2 的修正：getter 拋出的 `AttributeError` 是讀取失敗
+
+**原因。** `getattr(point, "lat", _MISSING)` 的預設值機制依例外的型別（`AttributeError`）判斷「沒有這個屬性」，而 getter 可以拋出 `AttributeError`。
+
+**做法。** `_attribute(obj, name)`（reader，在 `_call` 之內）：先 `getattr(obj, name)`（沒有預設值）；若拋出任何 `Exception`，再以 `_absent(obj, name)` 依物件的**結構**判斷這個屬性是否根本不存在：`inspect.getattr_static(obj, name)` 找不到（不執行 descriptor、property 或 `__getattr__`），而且類別沒有 `__getattr__`，`__getattribute__` 是內建的（`types.WrapperDescriptorType`）。只有這時才回傳 `_MISSING`（本模組的 `invalid_point`「every … point needs lat and lon」）；否則原例外繼續傳給 `_call`，成為該階段的讀取失敗（軌跡 `invalid_track`、路線 `invalid_route`）。判斷不看例外的型別、reason 或屬性，所以 `AttributeError`、`AttrCoverage(CoverageError, AttributeError)`、一般 `ValueError` 在同一個讀取階段得到相同的 reason。
+
+- 真正沒有 `lat`／`lon` 的點（tuple、dict、只有 `lon` 的物件、`object()`）照舊是 `invalid_point`，訊息不變（`ERROR_CASES` 的 `track_point_without_lat`、`track_dict_point` 不變）。
+- 泛用點介面不變：`GeoPoint`、`TrackPoint`、只有 `lat`／`lon` 的物件、以 `__getattr__` 提供 `lat`／`lon` 的物件照常使用。
+- 一般路徑（屬性存在）只多一次 `getattr`；`inspect.getattr_static` 只在讀取失敗時執行。
+
+### 12.4 測試（`tests/test_routes_coverage.py`；既有測試沒有修改，diff 只有新增）
+
+| 要求 | 測試 | 內容 |
+| --- | --- | --- |
+| §2.1：108 例的外層 `except` 對照 | `test_cycle2_inside_an_outer_except_a_caller_exception_still_becomes_a_clean_coverage_error` | 18 個入口 × 6 種例外（同 11.4），每一例在一個正在處理的外層 `ValueError`（帶第二個合成值 `0.0234567`）中呼叫。斷言 `assert_clean_coverage_error`（型別恰為 `CoverageError`、階段 reason、`__cause__`／`__context__` 為 `None`、`str`／`repr`／完整 traceback／`vars`／`args` 不含合成值）＋完整 traceback 不含外層的值、`outer synthetic`、`During handling`，`__suppress_context__` 為 `False`。一般呼叫的 108 例是既有的 `test_cycle2_any_exception_from_caller_code_becomes_a_clean_coverage_error` |
+| §2.1：24 例的外層 `except` 對照 | `test_cycle2_inside_an_outer_except_share_pct_still_gives_a_clean_invalid_counts` | `share_pct` 的 2 種計數物件 × 2 個位置 × 6 種例外 |
+| §2.1：本模組自己的錯誤 | `test_cycle2_inside_an_outer_except_the_modules_own_errors_have_no_chain` | `ERROR_CASES` 43 例在外層 `except` 中：reason 不變、沒有 chain、訊息與一般呼叫相同 |
+| §2.1：其他對照 | `test_cycle2_inside_an_outer_except_counts_and_base_exceptions_behave_as_usual` | `share_pct(True, 10)` 在外層 `except` 中仍是乾淨的 `invalid_counts`；`BaseException` 照常傳出 |
+| §2.1：第一層獨立有效 | `test_cycle2_the_inner_guard_alone_already_leaves_no_chain` | 直接呼叫 `_call`（不經公開函式的 `_detached`），6 種例外都得到乾淨、沒有 chain 的 `CoverageError` |
+| §2.2：lat／lon、route／track 的 `AttributeError` 與雙重子類別 | `test_cycle2_an_attribute_error_from_a_getter_is_a_read_failure_of_the_stage` | {track, route} × {lat, lon} × {`AttributeError`, `AttrCoverage(CoverageError, AttributeError)`} × {一般, 外層 `except`} = 16 例：reason 是 `invalid_track`／`invalid_route`（與 `ValueError` 相同），乾淨、沒有 chain |
+| §2.2：動態屬性 hook | `test_cycle2_a_dynamic_attribute_hook_that_raises_is_a_read_failure_not_a_missing_attribute` | `__getattr__` 拋出 `AttributeError`、Python 層的 `__getattribute__` 拋出 `AttrCoverage`，各在一般與外層 `except` 中：`invalid_track` |
+| §2.2：真正缺欄位 | `test_cycle2_a_point_with_no_lat_or_lon_at_all_is_still_the_modules_invalid_point` | tuple、dict、只有 `lon`、`object()`，各在一般與外層 `except` 中：`invalid_point: every track point needs lat and lon` |
+| §2.2：泛用點介面 | `test_cycle2_points_with_dynamic_attributes_still_work` | 以 `__getattr__` 提供 `lat`／`lon` 的點與一般點結果相同 |
+| R-26-8 (a)、(b) | `test_r26_8_a_b_a_key_error_handled_inside_the_default_contains_is_no_track_so_null` | 繼承 `Mapping`、沒有覆寫 `__contains__`，`__getitem__` 拋出含合成值的 `KeyError`／`KeyCoverage(CoverageError, KeyError)`：結果是 `null`，與空 mapping 的缺鍵對照完全相同（`RouteCoverage(None, None, 11)`），沒有例外；一般與外層 `except` 各一次 |
+| R-26-8 (c) | `test_r26_8_c_a_contains_that_raises_is_a_clean_tracks_read_error` | `__contains__` 拋出含合成值的 `ValueError`：`invalid_tracks`，乾淨、沒有 chain；一般與外層 `except` |
+| R-26-8 (d) | `test_r26_8_d_a_key_error_after_in_said_true_is_a_clean_tracks_read_error_not_null` | `__contains__` 回傳 True、`__getitem__` 拋出 `KeyError`／`KeyCoverage`：`invalid_tracks`，不是 `null`；一般與外層 `except` |
+| R-26-9 | `test_r26_9_the_docstring_says_only_that_membership_decides` | 模組說明寫明「Whether a listed trip has a track is decided by `trip_id in tracks`; an exception that the caller's mapping handles internally cannot be observed (CL-RTE-3)」；說明中沒有 `detect` 一字（不宣稱能偵測呼叫者內部吞掉的失敗） |
+| 保留的行為 | 既有全部測試 | `BaseException` 不攔截、時間不讀、未列出的行程不碰觸、內建值對照、RS 算法、CL-RTE-2 的條件測試、cycle 2 的 108＋24 例都不變並通過 |
+
+**對上一版程式的反證。** 把 `coverage.py` 暫時換成 `9edea76` 的版本執行本節的測試（`-k "outer or attribute or r26_8 or r26_9 or missing"`）：`200 failed, 42 passed`（通過的是行為本來就相同的 R-26-8 (a)(b)、真正缺欄位與動態屬性的一般呼叫等）；之後還原並以 SHA-256 核對。
+
+### 12.5 突變檢查（self-verification；不是 audit）
+
+腳本 `C:\Users\yotsu\AppData\Local\Temp\claude\8019b8ae4c4de958\4aa33b53-7e44-4d34-b9b8-e631fb6f55c2\scratchpad\rte3\mutate4.py`（不在 repo；由 `mutate3.py` 更新）。方式同 10.3；還原後以 SHA-256 確認 `coverage.py` 是 `e417147a3c1b059386e6e9a99adcddf6c6b9ad23ba318dcafdb196d684a33a77`。
+
+| 類別 | 突變 | 結果 |
+| --- | --- | --- |
+| §2.1 | `_detached` 什麼都不做；只清 `__cause__`；以 `__suppress_context__ = True` 代替清除 `__context__`（只隱藏顯示）；`compute_ridden_share` 不包裝；`share_pct` 不包裝；`raise _detached(error) from None` | 都被抓到 |
+| §2.2 | `_attribute` 改回 `getattr(obj, name, _MISSING)`；`_absent` 永遠 True；`_absent` 永遠 False；改以 `isinstance(exc, AttributeError)` 判斷缺欄位；`_absent` 不看 `__getattr__`；不看 `__getattribute__`；不看靜態查找 | 都被抓到 |
+| FA ruling 第 4 項要求的三種、R-26-2 的兩種、R-26-5 (f) 的三種 | 同 11.5 | 都被抓到（R-26-2 的「`raise … from exc`」「在 `except` 內 `raise`」在第一次執行時因第二層 `_detached` 而沒有在公開函式上顯現；加上直接測試 `_call` 的 `test_cycle2_the_inner_guard_alone_already_leaves_no_chain` 後都被抓到） |
+| 其他（CL-RTE-1、RS-*、輸入檢查、訊息、格子、結果、依賴） | 同 11.5，依修正後的程式碼片段更新 | 除下列兩種外都被抓到 |
+| 等價（未抓到） | `int(100 * n / N)`；`bisect_right` → `bisect_left`（理由同第 6 節 E-6） | 等價 |
+
+合計 99 種，97 種被抓到，2 種等價（`cl1_int_methods_used` 的程式碼片段在第一次執行時因函式順序改變而沒有套用，修正片段後被抓到）。
+
+### 12.6 被更正的陳述
+
+| 原處 | 原陳述 | 更正 |
+| --- | --- | --- |
+| §11.2 | 新的錯誤「在 `except` 區塊結束後才拋出，所以 `__cause__` 與 `__context__` 都是 `None`」 | 只在呼叫端沒有正在處理例外時成立；呼叫端在自己的 `except` 中呼叫時，`__context__` 是外層例外（cycle 2 R1 §2.1）。修正見 12.2 |
+| §11.2 | 「`_plain_point`（`getattr` 取 `lat`／`lon`）」把 getter 拋出的 `AttributeError` 當成缺欄位 | 依例外型別判斷，違反 ruling 第 3.3 節結果 1（cycle 2 R1 §2.2）。修正見 12.3 |
+| §11.8 E-6 H-2 | 「讀取呼叫者物件的每一個操作都在 `_call` 之內……證明 `str`、`repr`、完整 traceback、實例屬性與 chain 都不帶出合成值」 | 只涵蓋呼叫端沒有正在處理例外的情形，而且 `AttributeError` 的分類不正確。見 12.8 |
+| §11.9 C-26-8 | 「行為與 cycle 1 相同，屬 Python `getattr` 的語義」 | Cycle 2 R1 判為 blocking（§2.2），已依 12.3 修正 |
+| §11.9 C-26-9 | 「Owner：cycle 2 的 R1 判斷是否可接受」 | **已裁決（CL-RTE-3）**，`decision-20261119-issue26-qda3.md`：`routes` 只對呼叫者協定向它呈現的結果與例外負責；`trip_id in tracks` 為 False 是 `null`，為 True 後 `tracks[trip_id]` 拋出的任何 `Exception` 是錯誤；行為不改；測試見 12.4 R-26-8 |
+| 模組說明（`9edea76`） | 「The original exception is not chained (`__cause__` and `__context__` are `None`)」 | 補上呼叫端正在處理的例外也不會連上，以及「沒有 `lat`／`lon`」與讀取失敗的區分、CL-RTE-3 的一句（R-26-9）。RS-8、CL-RTE-2 的說明不變 |
+
+### 12.7 E-1 pytest（`dba8937` 的工作目錄內容，commit 前執行；commit 只是把兩個檔案原樣提交）
+
+`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider` 的完整輸出：
+
+```text
+........................................................................ [  1%]
+........................................................................ [  3%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+........................................................................ [  8%]
+........................................................................ [  9%]
+........................................................................ [ 11%]
+........................................................................ [ 13%]
+........................................................................ [ 14%]
+........................................................................ [ 16%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+........................................................................ [ 21%]
+........................................................................ [ 22%]
+........................................................................ [ 24%]
+........................................................................ [ 26%]
+........................................................................ [ 27%]
+........................................................................ [ 29%]
+........................................................................ [ 31%]
+........................................................................ [ 32%]
+........................................................................ [ 34%]
+........................................................................ [ 35%]
+........................................................................ [ 37%]
+........................................................................ [ 39%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 45%]
+........................................................................ [ 47%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 52%]
+........................................................................ [ 53%]
+........................................................................ [ 55%]
+........................................................................ [ 57%]
+........................................................................ [ 58%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 63%]
+........................................................................ [ 65%]
+........................................................................ [ 66%]
+........................................................................ [ 68%]
+........................................................................ [ 70%]
+........................................................................ [ 71%]
+........................................................................ [ 73%]
+........................................................................ [ 75%]
+........................................................................ [ 76%]
+........................................................................ [ 78%]
+........................................................................ [ 79%]
+........................................................................ [ 81%]
+........................................................................ [ 83%]
+........................................................................ [ 84%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+........................................................................ [ 89%]
+........................................................................ [ 91%]
+........................................................................ [ 93%]
+........................................................................ [ 94%]
+........................................................................ [ 96%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+...................                                                      [100%]
+4411 passed in 215.10s (0:03:35)
+```
+
+沒有新增 xfail／skip（`grep -nE "skip|xfail" tests/test_routes_coverage.py` 沒有結果）。新測試檔單獨執行：`523 passed`（75 個測試函式）。11.7 是 4189；4189 + 222 = 4411。
+
+### 12.8 E-2～E-7（cycle 2 的最終 subject）
+
+- **E-2**：R1-26-01（cycle 2 R1 §2.1、§2.2）與 R-26-8、R-26-9 的對照見 12.4；R-26-10 即本節。其他 AC 與要求的對照不變（第 6 節、10.2、10.6、11.4）。
+- **E-3**：新的合成值 `AMBIENT = "0.0234567"`（外層例外）與 `SYNTHETIC = "0.0123456"`，只出現在呼叫者拋出的例外中；路線與軌跡沿用 `GOOD_ROUTE`、`GOOD_TRACK`、`at(...)`、`xs(...)`；行程代號只有 `fake-*`。
+- **E-4**：新測試沒有網路請求，也不經 `get_route`。
+- **E-5**：本次 correction 的 delta（`c619a9d..dba8937`）：
+
+```text
+ src/moto_copilot/routes/coverage.py |  78 ++++++++++-
+ tests/test_routes_coverage.py       | 268 ++++++++++++++++++++++++++++++++++++
+ 2 files changed, 341 insertions(+), 5 deletions(-)
+```
+
+  Ticket BASE（`817f155`）到最終 subject（`dba8937`）的合併 stat（程式與測試；`--` 之後列出路徑）：
+
+```text
+ src/moto_copilot/routes/__init__.py |    5 +
+ src/moto_copilot/routes/coverage.py |  475 ++++++++++
+ tests/test_routes_coverage.py       | 1620 +++++++++++++++++++++++++++++++++++
+ 3 files changed, 2100 insertions(+)
+```
+
+  `git diff --name-only 817f155..dba8937 -- src/moto_copilot/contracts src/moto_copilot/ingest src/moto_copilot/pace src/moto_copilot/routing src/moto_copilot/routes/catalog.py src/moto_copilot/routes/segmenting.py experiments DESIGN.md README.md docs/spec docs/ui prototype` 沒有輸出；`git diff --name-only --diff-filter=MD 817f155..dba8937 -- tests` 沒有輸出（既有測試沒有修改）；`routes/__init__.py` 相對 `817f155` 只有第一輪的 +5 行匯出，之後沒有修改。`git ls-files | grep -iE "^data/|\.gpx$|\.fit$|(^|/)\.env$"` 沒有結果。兩個程式檔都是 LF（`\r` 為 0 bytes）。幾何定義、常數、`LEG_DIRECTIONS`、`CoverageError`、`RouteCoverage` 的 AST 與 `e772d3f` 相同（R-26-4）。
+- **E-6 H-2**：呼叫者的物件拋出的任何 `Exception` 都在 `_call` 中被取代（不依型別、reason 或屬性），屬性是否存在依物件結構判斷（不依例外型別），向外的錯誤在呼叫端正在處理例外時也沒有 chain；108＋24 例的一般與外層 `except` 對照、16 例 `AttributeError`、4 例動態 hook、43 例本模組錯誤在外層 `except` 中都乾淨；突變（12.5）都被抓到。只用合成值；沒有證據顯示真實資料被開啟或外洩。
+- **E-6 H-3**：本節只陳述程式的改變與測試結果，不宣告 R1-26-01 已解決；說明文字沒有宣稱 `routes` 能偵測呼叫者 mapping 內部吞掉的失敗（CL-RTE-3 第 4 項）；沒有把反向相同或「同一條路就是 100」寫成一般性質；沒有執行或宣稱 E1 Lite／E2 的結果。
+- **E-7**：用語規則照舊。
+
+### 12.9 Concerns
+
+| # | 狀態 |
+| --- | --- |
+| C-26-8 | 已依 12.3 修正（cycle 2 R1 §2.2） |
+| C-26-9 | **已裁決（CL-RTE-3）**，`decision-20261119-issue26-qda3.md`；測試見 12.4 R-26-8 |
+| C-26-10（新） | `__slots__` 中宣告但沒有賦值的 `lat`：靜態查找找得到 slot descriptor，所以讀取失敗算是軌跡的讀取失敗（`invalid_track`），不是 `invalid_point`。依「結構上有沒有定義」的規則一致；不帶出值。Owner：cycle 2 R2 判斷是否可接受 |
+| C-26-11（新） | 公開函式的 `_detached` 只處理 `CoverageError`；讀取階段之後的程式錯誤（C-26-7，處理內建型別）若在呼叫端正在處理例外時發生，仍會帶外層例外為 `__context__`。那不是呼叫者物件的例外，也不含本模組讀到的值；但它來自呼叫端自己的例外。Owner：cycle 2 R2 |
+| C-26-5 | 維持（NOT VERIFIED，NV-RTE-2） |
+
+### 12.10 Audit status 與 remaining work
+
+- Cycle 2 R2 尚未進行；依 FA ruling 第 3.5 節，R1-26-01 的 root cause 在 cycle 2 R2 之後仍未解時不得以 rework 授權 cycle 3。本節的 self-verification 不是 audit。
+- 真實路線與真實配速行程上的表現（NV-RTE-2）：NOT VERIFIED（required authority：acceptor，RB-7）。
+- 沒有需要 acceptor 或 Design Authority 才能繼續的事項。
