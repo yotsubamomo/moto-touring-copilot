@@ -623,3 +623,54 @@ CL-E1-19 (4) 的「腳本從不刪除、移動或改寫兩個檔」，對象是�
 - 說明（不阻擋）：safety net 的 `unexpected_failure` 只報型別名稱；這是 FA 第 3.2 節第 4 項所允許、在封閉清單內的 HOW，是否充分由 cycle 2 的 R1 判定。
 - C-R2-22-01（目錄 fsync）：不在本次 rework 範圍（FA 第 3.6 節），維持 R2 的 non-blocking disposition。C-22-6 維持。AR-22-1～AR-22-5：acceptor。
 - 剩餘：cycle 2 的 R1（完整 independent audit；Orchestrator 派工）。
+
+## 14. Closure 前的紀錄更新（P8，record-only，2026-11-19）
+
+本節只記錄歷程與狀態，不是結案宣告；Ticket 的 closure 由 Orchestrator 依 orch-default §7 判定。既有各節不改。
+
+### 14.1 Audit 與裁決歷程
+
+| # | 事件 | 紀錄 | 結果 |
+| --- | --- | --- | --- |
+| 1 | 實作 `f81e7be`；Executor 回報 `NEEDS_DA`（Q-DA-22-1，地標檔的外形） | 本 worklog 第 1～9 節 | — |
+| 2 | DA 裁決 Q-DA-22-1 與 C-22-2～C-22-5 | `decision-20261119-issue22-qda.md`；CL-E1-18～CL-E1-21 | R-22-8～R-22-13 → 修正 `ebf86b2`（第 10 節） |
+| 3 | Cycle 1 R1 | `audit/issue-22-c1-r1.md` | `BLOCKING`：R1-22-01（寫入中途失敗留下部分封存檔） |
+| 4 | Executor 回報 `NEEDS_DA`（Q-DA-22-2，CL-E1-19 第 4 項的範圍） | 第 11 節 | — |
+| 5 | DA 裁決 Q-DA-22-2 | `decision-20261119-issue22-qda2.md`；CL-E1-22 | R-22-14～R-22-18 → 修正 `5bca393`（第 12 節） |
+| 6 | Cycle 1 R2 | `audit/issue-22-c1-r2.md` | `BLOCKING`：R2-22-01（發布點的序列化／UTF-8 編碼失敗失去階段）；R1-22-01 RESOLVED；C-R2-22-01 non-blocking |
+| 7 | Cycle 1 Alternate Review | `audit/issue-22-c1-alt.md` | `UNRESOLVED (R2-22-01)`；O-ALT-22-01 route 至 DA |
+| 8 | Final Adjudication | `decisions/ruling-20261119-issue22-c1.md` | R2-22-01 要求 targeted rework，授權 cycle 2（自 R1 起）；Q-DA-22-3 先於 rework |
+| 9 | DA 裁決 Q-DA-22-3 | `decision-20261119-issue22-qda3.md`；CL-E1-23 | FA 分支 (b)：R-22-19～R-22-21 併入 cycle 2 |
+| 10 | Cycle 2 rework `fd3cec9` | 第 13 節 | — |
+| 11 | Cycle 2 R1 | `audit/issue-22-c2-r1.md`（subject `6034aaf`；run record 事件 58） | **`Verdict: PASS`**：R1-22-01、R2-22-01 RESOLVED 且未復發；沒有新 finding |
+
+### 14.2 最終的實作 commits 與受審 subject
+
+- 觸及兩個受審檔案（`experiments/e1_lite/holdout_eval.py`、`tests/test_e1_holdout_eval.py`）的 implementation commits 只有四個：`f81e7be`（初始實作）、`ebf86b2`（CL-E1-18～CL-E1-21）、`5bca393`（CL-E1-22，R1-22-01）、`fd3cec9`（cycle 2：R2-22-01、CL-E1-23）。其他 commits 只改 `docs/governance/records/**`。
+- 最終 audit subject：`6034aaf`（cycle 2 R1 的受審 HEAD）。`fd3cec9..6034aaf` 之間沒有程式或測試的變更（R1 record 第 2 節以 `git diff --exit-code` 核對）。最後一次全套 pytest 是第 13.4 節的 `3594 passed`（subject `fd3cec9`）。
+
+### 14.3 Concerns 的最終狀態
+
+| # | 最終狀態 |
+| --- | --- |
+| C-22-1（Q-DA-22-1，地標檔外形） | 已裁決：CL-E1-18（`decision-20261119-issue22-qda.md`）；實作於 `ebf86b2`，字串的補充 CL-E1-23 於 `fd3cec9` |
+| C-22-2（版控外） | 已裁決：CL-E1-21 第 1 項（呼叫者的保證），不需修改 |
+| C-22-3（開啟之後的失敗） | 已裁決：CL-E1-19（開封紀錄、三個階段），之後由 CL-E1-22 延伸；後續處置 AR-22-1～AR-22-5 屬 acceptor |
+| C-22-4（IS-4「不匯入也不呼叫」的範圍） | 已裁決：CL-E1-20；執行期測試依 R-22-12 補齊 |
+| C-22-5（參考 GPX 與凍結列的核對） | 已裁決：CL-E1-21 第 2 項，不要求 |
+| C-22-6（封存檔結構是 #23 的輸入） | 交 #23（Executor／Orchestrator 以模組說明與 D-22-8 為輸入契約承接；R1 record 第 7 節記為 non-blocking tracked item） |
+| 第 13.7 節 `unexpected_failure` 只報型別名稱 | cycle 2 R1 判定充分（帶 stage、固定 notes 與 reason；R1 record 第 7 節，非 finding） |
+| C-R2-22-01（目錄 fsync） | tracked operational limitation（R2 record 第 7 節；FA ruling 第 3.6 節；cycle 2 R1 沿用）；本 Ticket 不修改 |
+
+### 14.4 留下的 tracked items
+
+| 項目 | Owner／authority |
+| --- | --- |
+| AR-22-1～AR-22-5：任何真實執行與再次執行、保留行程開啟之後的第二次讀取、讀取之後修改程式或發布新的凍結清單、刪除或移動最終名稱或殘留暫存名稱、改用另一個封存目錄、沒有封存檔時報告的處置 | acceptor |
+| NV-2（cycle 2 R1）：真實資料上的行為 **NOT VERIFIED**（真實 GPX、角色與保留清單雜湊、真實地標是否符合 CL-E1-23、真實檔名與短名稱、封存目錄的版控外性、hard link／fsync／crash 行為）；E1 Lite **NOT RUN**；G-10（地標檔）、G-13（E2 的封存部分）、W-E1-RUN | acceptor（RB-7、OC-1 §4.2） |
+| NV-3（cycle 2 R1）：Executor 各輪突變檢查的腳本與輸出在 session scratchpad，不在 repo；R1 已自行重現 FA／DA 指定的突變 | Executor 的 self-verification 紀錄（第 6、10.6、12.5、13.5 節） |
+| NV-4（cycle 2 R1）：SPEC-E1 的整合、#23 對同一組地標案例的一致性、`report` 對封存檔的使用、Spec 層級的 AB closure 與 phase acceptance | SPEC-E1 Spec Integration Audit／DA |
+
+### 14.5 執行紀錄
+
+只修改本 worklog（record-only commit）；沒有修改程式、測試或其他紀錄；沒有執行 pytest；沒有讀取、列出或搜尋 `data/`；沒有執行 `experiments/` 下任何腳本；沒有網路；沒有 push。
