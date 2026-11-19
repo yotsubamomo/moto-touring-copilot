@@ -211,3 +211,34 @@
 - Independent audit（Orchestrator 派工）；之後依 findings 作 targeted correction。
 - RTE-2～RTE-4 不屬本 Ticket。
 - 沒有需要 acceptor 或 Design Authority 才能繼續的事項。
+
+## 10. Audit 結果與 concerns 的最終狀態（P8 紀錄，2026-11-19）
+
+本節只記錄 R1 之後的狀態；第 1～9 節保留原文。本節不是結案宣告，Ticket closure 由 Orchestrator 依 orch-default §7 判定。依派工者指示，本次沒有修改程式或測試。
+
+### 10.1 Audit
+
+- **Cycle 1 R1**：`docs/governance/records/audit/issue-24-c1-r1.md`，`Verdict: PASS`，沒有 blocking finding（run record 事件 75；記錄該 record 的 commit `6dada60`）。
+- 最終 audit subject：`7a306d175c078087aedba7a324e640d9f20e798e`（`7a306d1`）。實作 commit：`5c3510914845092b9788f1277026901a1549f97f`（`5c35109`）。`5c35109..7a306d1` 只有 record-only 的 commit（`9cde7f5` 本 worklog、`7a306d1` run record），受審程式與測試和實作 commit 相同（R1 record 第 3 節）。
+
+### 10.2 Concerns 的最終狀態
+
+| # | R1 的判定 | 最終狀態 | Owner |
+| --- | --- | --- | --- |
+| C-24-1 | 契約內，non-blocking | 維持（`route_id` 格式與 `GeoPoint` 檢查不變） | — |
+| C-24-2 | 契約內，non-blocking | 維持。提醒：`SegmentedRoute`／`SegmentedLeg` 的 `repr` 含座標，不得放進 log、送往語言模型的內容或例外畫面 | RTE-2／G-PLN 的整合者與 Design Authority |
+| C-24-3 | 契約內，non-blocking | 維持。下游要修改 `segments` 內的 dict 時自行複製 | RTE-2 Executor |
+| C-24-4 | 契約內，non-blocking | 維持（`curvatures`、`boundary_point_indices` 是 RTE-2 可使用的明確介面） | — |
+
+### 10.3 Non-blocking finding
+
+- **R1-24-N01**（Low，non-blocking）：極大的整數門檻（例如 c2 為 309 位數）在 `parse_category_scheme` 解析成功後，`classify_curvature` 以 `math.isfinite` 檢查門檻時把 Python int 轉成 float，拋出 `OverflowError`；4301 位數的輸入在 `int()` 就因 Python 的整數字串位數限制拋 `ValueError`。程式停止，沒有部分結果、沒有預設類別、沒有座標外洩。R1 建議 hardening，**owner = Design Authority**（確認是否承接數值範圍與拒絕語義）；不延長本 cycle。**未修復**，尚未成為新的 work item。
+
+### 10.4 留下的 tracked items
+
+| ID | 事項 | Required authority／承接者 |
+| --- | --- | --- |
+| NV-BIND-24 | R1（Codex）當次 rollout 的 model／effort／sandbox 全程集合、存取核對與 record 的 SHA-256，由派工者在回收 record 時寫入 run record | Dispatcher／Orchestrator（Bindings §3.3） |
+| NV-REAL-24 | 真實目標 GPX、私有騎乘資料、保留行程與路線引擎真實折線上的分類表現（SPEC-RTE NV-RTE-2）：NOT VERIFIED，只以合成資料證明程式行為 | acceptor（RB-7；需要時的網路／正式執行授權） |
+| NV-MUT-24 | 第 6 節 E-6 的突變檢查（50 種、剩 1 種等價突變）沒有被 Reviewer 獨立重現。突變腳本在 Executor 的 scratchpad：`C:\Users\yotsu\AppData\Local\Temp\claude\8019b8ae4c4de958\4aa33b53-7e44-4d34-b9b8-e631fb6f55c2\scratchpad\rte1\mutate.py`（不在 repo，可能被清除）；逐次結果只在 Executor 的 transcript（agentId `a4008569c64de5182`）中，沒有另存成檔案。這是補充證據，不是 AC 的必要證據 | Executor／dispatcher（若要作為可重現的證據） |
+| R1-24-N01 | 見第 10.3 節 | Design Authority |
