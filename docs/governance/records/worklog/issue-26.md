@@ -251,3 +251,211 @@
 - Independent audit（Orchestrator 派工）；之後依 findings 作 targeted correction。
 - RTE-2、RTE-4 不屬本 Ticket。真實路線與真實配速行程上的表現（NV-RTE-2）：NOT VERIFIED，只以合成資料證明程式行為（required authority：acceptor，RB-7）。
 - 沒有需要 acceptor 或 Design Authority 才能繼續的事項。
+
+## 10. Targeted correction（cycle 1，R1 之後；2026-11-19）
+
+本節記錄 R1 之後的 targeted correction；第 1～9 節保留原文（其中與本節衝突的陳述以本節為準，見 10.6）。本節不是結案宣告，Ticket closure 由 Orchestrator 依 orch-default §7 判定。
+
+### 10.1 依據與 subject
+
+| 項目 | 內容 |
+| --- | --- |
+| 派工 | 同一 Executor（agentId `a7e73a6bdba7423be`）以 SendMessage 續派；BASE `87808c2` |
+| R1 | `docs/governance/records/audit/issue-26-c1-r1.md`（Codex，`Verdict: BLOCKING`）：R1-26-01（High，H-2，blocking）；Q-DA-26-1（routing signal，交 DA） |
+| DA | `docs/governance/records/decisions/decision-20261119-issue26-qda.md`（SHA-256 `6e58e6811953a2c4d208372c308e6d2f3ae77fc924df66219eb22fb83ae77af0`）：CL-RTE-1，R-26-1～R-26-3 |
+| Escalated DA | `docs/governance/records/decisions/decision-20261119-issue26-qda-escalated.md`（SHA-256 `061357a6ce6fd84e657f9d92780b29023054b851973c017951d3f1653bb46f4c`）：CL-RTE-2，R-26-4～R-26-7 |
+| Spec | `derivation-spec-rte.md` 第 13 節 CL-RTE-1、CL-RTE-2（BASE `87808c2` 的內容） |
+| 修正 commit | `e772d3fb955f5e2948b641f592e6d62c2c560bfe`（`e772d3f`）：只有 `src/moto_copilot/routes/coverage.py`、`tests/test_routes_coverage.py`。本節在另外的 record-only commit |
+| 兩個 decision record 的 SHA-256 | 以 `sha256sum` 重算，等於派工內容所列的前綴 |
+| Binding（自我觀測） | agentId `a7e73a6bdba7423be`：(`claude-opus-5-5`, `high`) 162 則（含第一輪），集合只有一個元素。不是派工者的核對 |
+| Bounded assignments | 沒有使用；沒有派工任何 subagent |
+
+### 10.2 Finding 與要求的處理
+
+| 項目 | 處理 | 測試（`tests/test_routes_coverage.py`） |
+| --- | --- | --- |
+| **R1-26-01**（H-2） | 已修正，依 CL-RTE-1。讀取呼叫者物件的每一個階段都經 `_read(reason, detail, 函式, ...)`：函式內拋出的 `CoverageError` 原樣傳出；其他任何 `Exception` 改為 `CoverageError(固定原因, 固定說明)`，而且這個新的錯誤是在 `except` 區塊之外拋出，所以 `__cause__` 與 `__context__` 都是 `None`。`BaseException` 中不屬於 `Exception` 的不攔截。各階段的原因：路線 `invalid_route`；`trip_ids` `invalid_trip_ids`；`tracks` 的型別、`in` 與 `[]` `invalid_tracks`；軌跡序列與點 `invalid_track` | 見 R-26-2 列 |
+| **R-26-1** | 不限制點型別（`GeoPoint`、`TrackPoint`、只有 `lat`／`lon` 的物件照常使用）；不讀時間；不讀未列出的行程。另外把數值與 `trip_id` 以值讀取，使呼叫者的方法不會被執行：`float.__float__`、`int.__int__`、`str.__str__` 取得內建型別的副本後才比較、雜湊與查詢（數值或字串的子類別覆寫的 `__lt__`、`__hash__`、`__eq__`、`__str__` 等不會被呼叫）；`trip_id in tracks` 的結果以 `bool(...)` 在保護範圍內取得。路線的 leg 方向在訊息中使用模組自己的字串，不使用呼叫者物件。`share_pct` 的計數同樣以 `int.__int__` 取得內建整數。模組說明「所有失敗都是 `CoverageError`、訊息只有固定原因」維持並加上 CL-RTE-1 的說明（10.4） | `test_cl_rte_1_number_and_id_subclasses_are_read_by_value_without_running_their_methods`（所有比較、雜湊、轉換方法都會拋出的 float／int／str 子類別：結果與一般值相同；`share_pct(StrangeInt(3), StrangeInt(1000)) == 1`）；`test_cl_rte_1_plain_points_of_every_kind_still_work_and_unlisted_trips_stay_untouched`（三種點得到相同結果；未列出的行程是一被讀就失敗的物件）；既有的 `test_ac7_a_time_is_never_read`、`test_rs1_a_trip_not_in_trip_ids_is_never_looked_up_read_or_checked` 照舊通過 |
+| **R-26-2** | 每一例斷言：類型是 `CoverageError`、`reason` 正確、`__cause__` 與 `__context__` 都是 `None`、`str(exc)`、`repr(exc)` 與 `traceback.format_exception(exc)` 全文都不含合成座標字串 `0.0123456` 與 `synthetic coordinate` | `test_cl_rte_1_a_caller_object_that_raises_becomes_a_coverage_error_without_its_values`，10 例：`lat_property`（R1 的重現：`lat` property 拋出含合成座標的 `ValueError`）、`lon_property`（`RuntimeError`）、`lat_property_with_a_missing_listed_track`（另一趟列出的行程沒有軌跡時仍是錯誤，不是 `null`，CL-RTE-1 第 3 項）、`tracks_getitem`、`tracks_contains`、`tracks_key_equality`（mapping 中的鍵的 `__eq__` 拋出）、`track_iteration`、`track_length`（`__len__` 拋出）、`trip_ids_iteration`、`route_point_property`（路線不在 CL-RTE-1 第 4 項的要求內，仍一併保護）；`test_cl_rte_1_only_exceptions_are_converted_not_other_base_exceptions`（`BaseException` 子類別原樣傳出） |
+| **R-26-3** | 本節；C-26-4 改為「已依 CL-RTE-1 處置」（10.7） | — |
+| **Q-DA-26-1** | **已依 CL-RTE-2 處置**（第一輪時尚無此項；R1 提出，DA 依 E-DA/D2 escalate，escalated DA 裁決） | 見 R-26-4～R-26-7 列 |
+| **R-26-4**（算法不改） | `coverage.py` 的取樣、接近、片段、合計、取整都沒有修改；`SAMPLE_STEP_M`、`NEAR_M`、`MIN_RUN` 不變；沒有加入長度、點距、相位或方向的檢查。`git diff 87808c2..e772d3f -- src/moto_copilot/routes/coverage.py` 中 `# --- geometry` 以下的程式只有 `compute_ridden_share` 內讀取輸入的幾行改為經 `_read`；`_cumulative`、`_sample_leg`、`_NearIndex`、`_counted`、`share_pct` 的算式不變（`share_pct` 只多了取得內建整數的一行） | 既有的 AC(2)～AC(5) 測試不變並通過；10.3 的突變（f） |
+| **R-26-5 (a)** | 測試檔新增條件核對的 helper：`near_full_scan`（以 `haversine_m` 對全部列出的軌跡點逐點計算，不經 `_NearIndex`、`_counted` 或 `compute_ridden_share`）；`condition_p`（每個 leg 正向與反轉後的取樣位置取自 `coverage._sample_leg`，核對點數相同且接近狀態互為鏡像）；`condition_d`（沿 leg 每不超過 10 m 一個位置〔含兩端〕，到最近的列出軌跡點 ≤ 45 m）；`condition_l`（leg 長度 ≥ 205 m：至少 3 個取樣點且不貼近 200 m）；`assert_d_and_l` | 用於 (b)、(d)、(e) |
+| **R-26-5 (b)** | 反向測試的 7 個案例都先斷言 P，再斷言單向與它的反向 `RouteCoverage` 完全相同（原本只比較值）、來回路線的 n、N 是單向的兩倍且值相同；新增去程與回程幾何不同的來回路線（去程向東 3000.5 m；回程北 400 m、西 3000.5 m、南 400 m，共 3800.5 m），先斷言 P，再斷言它與它的反向 `RouteCoverage` 相同（N = 31 + 39） | `test_ac1_s42_a_reversed_route_gives_the_same_value`（7 例）；`test_ac1_s42_a_round_trip_with_different_legs_and_its_reverse_give_the_same_value` |
+| **R-26-5 (c)**（U-1） | 4 種幾何：部分接近的單向路線（兩趟列出的行程）；R1 的 1250.5 m 路線（經 `get_route`）正向與反向各一次、軌跡 0～180 m；去回幾何不同的來回路線加兩趟列出的行程。變體：把每一趟列出的軌跡反過來；以種子 1、7、2026 打亂；交換 `trip_ids` 與 mapping 的順序；交換順序並反轉軌跡。每個變體先核對點的集合與原本相同，再斷言 `RouteCoverage` 完全相等 | `test_u1_reversing_or_reordering_the_listed_tracks_or_trip_ids_changes_nothing`（4 例） |
+| **R-26-5 (d)** | 「相同」「平行 30 m」與兩個經 `get_route` 的測試中斷言 100 的部分，都先 `assert_d_and_l`。快照測試原本用快照自己的點（相鄰約 100 m），不滿足 (a) 的 D 核對（中點距最近的點約 50 m > 45 m），改用同一條折線每不超過 10 m 一個位置的合成軌跡，並在測試中斷言原本的點不滿足 D（理由見 10.5）。新增：同一組 D、L 成立的幾何在 3000.5、3037、3099 m 三個長度餘數下，軌跡在路線上（點距 50 m）與平行 30 m（點距 10 m）兩種，正向與反向都是 100 且 n = N；軌跡點距約 74.1 m（介於 50 與 80 m）的一例是 100 | `test_ac1_s42_a_route_equal_to_a_listed_track_is_100`、`test_ac1_s42_a_track_parallel_30_m_away_is_100`、`test_a_synthetic_target_gpx_round_trip_through_get_route`、`test_a_synthetic_route_snapshot_through_snapshot_mode`、`test_d_and_l_give_100_both_ways_at_several_length_remainders`（3 例）、`test_d_and_l_with_track_points_between_50_and_80_m_apart_give_100` |
+| **R-26-5 (e)** | 名稱與 docstring 都寫明「在 CL-RTE-2 的適用條件之外；已知限制，不是保證」。(e1) 經 `get_route` 的 1250.5 m 單向路線（點距 ≤ 10 m）與它的反向、軌跡 0～180 m：斷言 P 不成立，正向 (23, 3, 13)、反向 (0, 0, 13)。(e2) 經 `get_route` 的三點路線（0、600、1250.5 m），軌跡是同樣三點：斷言 L 成立而 D 不成立，(0, 0, 13)。(e3) 直接建立的單向路線，軌跡與路線相同、點距 ≤ 10 m：150.5 m（斷言 L 不成立）(0, 0, 2)；200.5 m (100, 3, 3)。(e4) 一條以 10° 斜交、別處都不接近的軌跡：`n_counted ≥ 3`；同一交點改為垂直：(0, 0) | `test_outside_cl_rte_2_condition_p_the_reverse_of_a_route_can_differ`、`test_outside_cl_rte_2_condition_d_sparse_equal_points_give_0`、`test_outside_cl_rte_2_condition_l_a_leg_under_200_m_is_never_counted`、`test_outside_cl_rte_2_condition_x_a_road_crossing_at_10_degrees_can_be_counted` |
+| **R-26-5 (f)** | 三種突變都被抓到（10.3） | — |
+| **R-26-5 (g)** | 既有測試的修改都列在 10.5；斷言的對象與嚴格程度沒有放寬。沒有新增 xfail／skip | — |
+| **R-26-6** | 模組說明加入「不分方向」的意思與四項已知限制（文字見 10.4）；`test_ac8_the_module_docstring_states_the_rs8_limits` 擴充為核對這些句子，並禁止「反向相同」「同一條路就是 100／不低於 95」的一般性說法；原有的斷言不變 | `test_ac8_the_module_docstring_states_the_rs8_limits` |
+| **R-26-7** | 本節 | — |
+
+### 10.3 突變檢查（self-verification；不是 audit）
+
+腳本 `C:\Users\yotsu\AppData\Local\Temp\claude\8019b8ae4c4de958\4aa33b53-7e44-4d34-b9b8-e631fb6f55c2\scratchpad\rte3\mutate2.py`（不在 repo；第一輪的 `mutate.py` 更新為修正後的程式碼片段，加入新的突變）。方式與第 6 節 E-6 相同：每種突變只替換一段恰出現一次的文字，執行 `tests/test_routes_coverage.py`，還原後以 SHA-256 確認 `coverage.py` 是 `7e19f5aa7e0cc2545437b2d5be362fee76b0f1588cd36486869de80dfd058d37`（`e772d3f` 的內容）。
+
+| 類別 | 突變 | 結果 |
+| --- | --- | --- |
+| **CL-RTE-1（R-26-2 要求的兩種）** | 把轉換拿掉（原例外傳出）；改成 `raise CoverageError(...) from exc` | 都被抓到 |
+| CL-RTE-1（其他） | 在 `except` 區塊內 `raise`（`__context__` 被設定）；改為攔截 `BaseException`；`float(value)` 取代 `float.__float__`；直接比較呼叫者的 float；`int(value)` 取代 `int.__int__`；`str(trip_id)` 取代 `str.__str__`；`trip_id` 保留呼叫者的物件；`share_pct` 不取內建整數 | 都被抓到 |
+| **CL-RTE-2（R-26-5 (f) 要求的三種）** | 對軌跡插值（每一步插入 20 點）；取樣改從 leg 的終點起算；取樣改為置中（起點平移長度餘數的一半） | 都被抓到 |
+| RS-6（AC(2) 的三種與其他） | `round(100 * n / N)`；無條件進位；拿掉至少 1；拿掉 n = 0 的分支；拿掉計數檢查；允許 `bool` 計數 | 都被抓到 |
+| RS-3～RS-5、RS-1、RS-2、輸入檢查、訊息、格子、結果、依賴 | 第 6 節 E-6 的同類突變（依修正後的程式碼片段更新），另加整數座標的範圍、`trip_id` 型別 | 除下列等價突變外都被抓到 |
+| 等價（未抓到） | `int(100 * n / N)`；`bisect_right` → `bisect_left`；拿掉 `isfinite`；拿掉缺少 `lat`／`lon` 的檢查（理由同第 6 節 E-6） | 等價 |
+| 等價（未抓到，新） | 拿掉 `isinstance(route, AdoptedRoute)`：其他物件在讀取 `trip_type` 時拋出 `AttributeError`，經 CL-RTE-1 的轉換得到同一個 `invalid_route`。拿掉 `trip_id` 的型別檢查：非字串在 `str.__str__` 拋出 `TypeError`，經轉換得到同一個 `invalid_trip_ids`。兩者只有固定說明的文字不同 | 等價 |
+
+合計 74 種，68 種被抓到，6 種是上面說明的等價突變（其中 `rs2_no_duplicate_check` 在第一次執行時因程式碼片段改名而沒有套用，修正片段後單獨執行，被抓到）。第一輪的 `leg 數目檢查改成 < 1` 在修正後被抓到（`legs` 先轉成 list，數目不符時 `zip` 不再涵蓋）。
+
+### 10.4 R-26-6 與 CL-RTE-1 的模組說明（`coverage.py`，最後的文字）
+
+```text
+"Without regard to direction" means: whether a sample is near does not use the direction of travel
+of a trip or of the route, the order of the points or their time. Reversing or reordering the
+points of a listed track does not change the result.
+
+Known limits of the algorithm (SPEC-RTE CL-RTE-2). They follow from RS-3 to RS-5 and are not
+defects; the value can differ from what a reader might expect in these cases:
+
+- Sampling starts at the first point of each leg. The same polyline ridden the other way is
+  sampled at other positions, so its value can differ.
+- Only track points are compared, not the lines between them. Where track points are more than
+  about 100 m apart (a recording gap, a sparse recording), the same road is under-counted, down to 0.
+- A leg shorter than 200 m has fewer than 3 samples and is never counted.
+- A road that crosses the route at a small angle can be counted.
+
+Every failure raises `CoverageError` before anything is returned; there is no partial result.
+An exception raised by an object the caller supplied (`trip_ids`, `tracks`, a track, a track
+point, the route) while it is read or checked is replaced by a `CoverageError` with a fixed
+reason (CL-RTE-1); the original exception is not chained (`__cause__` and `__context__` are
+`None`). Exceptions that are not `Exception` subclasses (for example `KeyboardInterrupt`) pass.
+```
+
+RS-8 的段落（同一條路、所有道路、100 m／50 m／3 點是 MVP 設定且沒有以真實資料核對、只用來告知）原文不變。
+
+### 10.5 既有測試的修改與理由（R-26-5 (g)）
+
+| 測試 | 修改 | 理由 |
+| --- | --- | --- |
+| `test_ac1_s42_a_route_equal_to_a_listed_track_is_100` | 斷言前先 `assert_d_and_l`；加上單向反向的 `RouteCoverage` 相同 | R-26-5 (d)；原有斷言不變 |
+| `test_ac1_s42_a_track_parallel_30_m_away_is_100` | 改為對 ±30 m 迴圈，各自先 `assert_d_and_l`；−30 m 原本只斷言 100，現在也斷言 n = N = 31；加上反向相同 | R-26-5 (d)；變得更嚴格 |
+| `test_ac1_s42_a_reversed_route_gives_the_same_value` | 先斷言 P；比較由值改為整個 `RouteCoverage`；來回路線斷言 n、N 是兩倍 | R-26-5 (b)；變得更嚴格 |
+| `test_a_synthetic_target_gpx_round_trip_through_get_route` | 斷言 100 前先 `assert_d_and_l` | R-26-5 (d) |
+| `test_a_synthetic_route_snapshot_through_snapshot_mode` | 軌跡由快照自己的點（相鄰約 100 m）改為同一條折線每不超過 10 m 一個位置；斷言原本的點不滿足 D；斷言 100 之外加上 n = N | R-26-5 (d)：原本的軌跡不滿足 (a) 的 D 核對（中點距最近的點約 50 m），依 (d)「既有的軌跡不滿足 (a) 的核對時，改用滿足的合成軌跡」 |
+| `test_ac8_the_module_docstring_states_the_rs8_limits` | 加入 R-26-6 的句子與禁止的一般性說法 | R-26-6；原有斷言不變 |
+
+其餘既有測試沒有修改。`git diff -U0 d187b06 e772d3f -- tests/test_routes_coverage.py` 中被刪除的行只有上表各測試中被改寫的斷言與軌跡。
+
+### 10.6 E-2 的更正（第 6 節 AC(1) 的三列）
+
+第 6 節 E-2 中 AC(1) 的「相同 → 100」「平行 30 m → 100」「反向後得到相同的值」三列寫成沒有條件的 PASS，超出證據（R1 第 3 節）。依 CL-RTE-2 更正為：
+
+| AC(1) 的句子 | 依 CL-RTE-2 的讀法 | 核對條件的測試 | 結果 |
+| --- | --- | --- | --- |
+| 相同時是 100 | 每個 leg 都滿足 D 與 L 時是 100，正向與反向都是；點完全相同本身不足以得到 100 | `test_ac1_s42_a_route_equal_to_a_listed_track_is_100`、`test_d_and_l_give_100_both_ways_at_several_length_remainders`、`test_d_and_l_with_track_points_between_50_and_80_m_apart_give_100`、兩個經 `get_route` 的測試；條件之外：`test_outside_cl_rte_2_condition_d_sparse_equal_points_give_0`、`test_outside_cl_rte_2_condition_l_a_leg_under_200_m_is_never_counted` | 在 D、L 之內 PASS |
+| 平行 30 m 時是 100 | 同上（D、L） | `test_ac1_s42_a_track_parallel_30_m_away_is_100`、`test_d_and_l_give_100_both_ways_at_several_length_remainders` | 在 D、L 之內 PASS |
+| 反向後得到相同的值 | P 成立時 n、N 與值都相同 | `test_ac1_s42_a_reversed_route_gives_the_same_value`（7 例）、`test_ac1_s42_a_round_trip_with_different_legs_and_its_reverse_give_the_same_value`；條件之外：`test_outside_cl_rte_2_condition_p_the_reverse_of_a_route_can_differ` | 在 P 之內 PASS |
+| 完全不相交時是 0 | Z | `test_ac1_s42_a_route_apart_from_every_track_is_0`（不變） | PASS |
+| 只在一個路口垂直相交時是 0 | X；斜交可以被計入 | `test_ac1_s42_a_track_crossing_the_route_at_one_junction_is_0`（不變）；條件之外：`test_outside_cl_rte_2_condition_x_a_road_crossing_at_10_degrees_can_be_counted` | 在 X 之內 PASS |
+| 「不分方向」（U-1） | 對所有輸入成立 | `test_u1_reversing_or_reordering_the_listed_tracks_or_trip_ids_changes_nothing`（4 例） | PASS |
+
+其他 AC（(1) 的 96% 與未列出的行程、(2)～(8)）的對照不變。本 worklog 沒有任何一句把反向相同或「相同是 100」寫成 `ridden_share_pct` 的一般性質；所有數字都是合成資料上的測試結果。
+
+### 10.7 Concerns 的狀態
+
+| # | 狀態 |
+| --- | --- |
+| C-26-1、C-26-2、C-26-3 | R1 判為契約內（R1 record 第 8 節）；維持 |
+| C-26-4 | **已依 CL-RTE-1 處置**（R1-26-01 的修正，10.2） |
+| C-26-5 | 維持（NOT VERIFIED，NV-RTE-2） |
+| C-26-6（新） | CL-RTE-1 第 4 項沒有要求保護 `AdoptedRoute`；本修正同樣以 `invalid_route` 轉換讀取路線時的例外。方向是 fail closed，對 `get_route` 的回傳沒有影響。Owner：Reviewer（R2）判斷是否在範圍內 |
+| C-26-7（新） | 讀取階段以外（取樣、格子、計數）的程式只處理內建的 float 與 int，不攔截例外；那裡若有程式錯誤會原樣拋出，不會被當成輸入錯誤。這是刻意的：CL-RTE-1 只涵蓋呼叫者物件拋出的例外。Owner：Reviewer（R2） |
+
+### 10.8 E-1 pytest（`e772d3f` 的工作目錄內容，commit 前執行；commit 只是把這兩個檔案原樣提交）
+
+`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider` 的完整輸出：
+
+```text
+........................................................................ [  1%]
+........................................................................ [  3%]
+........................................................................ [  5%]
+........................................................................ [  7%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 14%]
+........................................................................ [ 15%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+........................................................................ [ 21%]
+........................................................................ [ 23%]
+........................................................................ [ 24%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+........................................................................ [ 30%]
+........................................................................ [ 31%]
+........................................................................ [ 33%]
+........................................................................ [ 35%]
+........................................................................ [ 37%]
+........................................................................ [ 39%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 47%]
+........................................................................ [ 49%]
+........................................................................ [ 51%]
+........................................................................ [ 53%]
+........................................................................ [ 55%]
+........................................................................ [ 56%]
+........................................................................ [ 58%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 63%]
+........................................................................ [ 65%]
+........................................................................ [ 67%]
+........................................................................ [ 69%]
+........................................................................ [ 71%]
+........................................................................ [ 72%]
+........................................................................ [ 74%]
+........................................................................ [ 76%]
+........................................................................ [ 78%]
+........................................................................ [ 79%]
+........................................................................ [ 81%]
+........................................................................ [ 83%]
+........................................................................ [ 85%]
+........................................................................ [ 87%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+........................................................................ [ 92%]
+........................................................................ [ 94%]
+........................................................................ [ 95%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+.....................                                                    [100%]
+4053 passed in 223.76s (0:03:43)
+```
+
+沒有新增 xfail／skip（`grep -nE "skip|xfail" tests/test_routes_coverage.py` 沒有結果）。新測試檔單獨執行：`165 passed`（56 個測試函式）。第一輪是 4027；4027 + 26 = 4053。
+
+### 10.9 E-5、E-6（修正後）
+
+- `git diff --stat 87808c2..e772d3f`：
+
+```text
+ src/moto_copilot/routes/coverage.py | 121 ++++++++---
+ tests/test_routes_coverage.py       | 408 ++++++++++++++++++++++++++++++++++--
+ 2 files changed, 491 insertions(+), 38 deletions(-)
+```
+
+  `routes/__init__.py` 沒有修改。
+- `git diff --name-only 87808c2..e772d3f -- src/moto_copilot/contracts src/moto_copilot/ingest src/moto_copilot/pace src/moto_copilot/routing src/moto_copilot/routes/catalog.py src/moto_copilot/routes/segmenting.py src/moto_copilot/routes/__init__.py experiments DESIGN.md README.md docs prototype` 沒有輸出；`git diff --name-only --diff-filter=MD 817f155..e772d3f -- tests` 只有本 Ticket 的 `tests/test_routes_coverage.py`。FM-6 程式指紋範圍、`experiments/e1_lite/`（AP-8）不受影響。
+- `git ls-files | grep -iE "^data/|\.gpx$|\.fit$|(^|/)\.env$"` 沒有結果。
+- **H-2**：新的測試資料全部以公式產生（`at`、`xs`、`ys`、斜交線 `1500 + t·cos10°`、`t·sin10°`）；合成座標字串 `0.0123456` 只出現在拋出的例外中，用來證明它不會傳出；行程代號只有 `fake-*`。R1-26-01 的路徑已修正，並以 10 種呼叫者物件的失敗與突變證明。
+- **H-3**：模組說明、測試說明與本 worklog 沒有把反向相同或「同一條路就是 100（或不低於 95）」寫成一般性質；條件之外的測試都標明是已知限制、不是保證；100 m、50 m、3 點仍描述為沒有以真實資料核對的 MVP 設定；沒有 P90、百分位數、Google Maps 的陳述；沒有執行或宣稱任何 E1 Lite、E2 的結果。
+- 中途發現並處理：以 Python `write_text` 改寫兩個檔案時被轉成 CRLF，已在 commit 前改回 LF（兩個檔案在 `e772d3f` 都沒有 CR）。
+
+### 10.10 Audit status 與 remaining work
+
+- R2 尚未進行；由 Orchestrator 依 Bindings 第 3.7 節、治理 §4.4 派工，pack 依 CL-RTE-2 第 4 節末與第 10 節。本節的 self-verification 不是 audit。
+- 真實路線與真實配速行程上的表現、真實軌跡的點距（NV-RTE-2）：NOT VERIFIED（required authority：acceptor，RB-7）。
+- 沒有需要 acceptor 或 Design Authority 才能繼續的事項。
