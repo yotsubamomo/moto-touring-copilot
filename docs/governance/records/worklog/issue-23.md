@@ -445,3 +445,50 @@ exit 0；全數通過，沒有 xfail、沒有 skip（`-rxs` 的摘要中沒有�
 - **C-23-11（新）**：`_in_archive_folder` 也詢問輸出資料夾的每一個上層（到磁碟根目錄）是否有四個名稱之一；在真實環境中這只是幾次 `lexists`，不讀內容。Reviewer 知悉。不阻擋。
 - C-23-1～C-23-3、C-23-5、C-23-6、C-23-8、C-23-9 不變；C-23-4、C-23-7 見第 7 節的更新。
 - 剩餘：Orchestrator 核對 binding、派 R2（R1-23-01、R1-23-02 的 closure；R-23-19～R-23-21 的核對範圍依 DA record 第 4 節）。真實 GPX 上的比對結果 **NOT VERIFIED**（W-E1-RUN，acceptor）。E1 Lite **NOT RUN**。
+
+## 11. Audit 與裁決的歷史、concerns 的最終狀態（P8 紀錄，2026-11-19）
+
+本節只記錄 audit 與裁決的結果與留下的 tracked items；第 1～10 節不改。本節不宣告 Ticket closure：closure 由 Orchestrator 依 orch-default §7 判定（run record 事件 66 之後）。本次沒有修改程式或測試。
+
+### 11.1 歷史
+
+| 順序 | 事件 | 紀錄 | 結果 |
+| --- | --- | --- | --- |
+| 1 | 實作（BASE `f9e3834`） | 實作 commit `f9985cc`；worklog 第 1～9 節（`384ae8f`） | `DONE_WITH_CONCERNS`；pytest `3711 passed` |
+| 2 | Cycle 1 R1（Codex） | `docs/governance/records/audit/issue-23-c1-r1.md` | `BLOCKING`：**R1-23-01**（封存目錄的禁止寫入沒有涵蓋全部子命令）、**R1-23-02**（已留下輸出時仍宣稱 nothing was written）；routing signal **Q-DA-23-1**（＝C-23-4） |
+| 3 | Design Authority | `docs/governance/records/decisions/decision-20261119-issue23-qda.md`；`derivation-spec-e1.md` 第 13 節 **CL-E1-24** | `pace-geometry` 以重建的列綁定凍結的衍生列：R-23-19～R-23-21。R1-23-01、R1-23-02 沒有契約問題（R1 對 R-23-17 的讀法即原意） |
+| 4 | Targeted correction（BASE `245619c`） | 實作 commit `8fd2789`；worklog 第 10 節（`2e118c2`） | `DONE_WITH_CONCERNS`；pytest `3743 passed` |
+| 5 | Cycle 1 R2 | `docs/governance/records/audit/issue-23-c1-r2.md` | `BLOCKING`：R1-23-01 RESOLVED；R1-23-02 部分修正，剩下 **R2-23-01**（`fetch-engine-times` 寫出快照後，時間檔寫入或讀回失敗的訊息含「no other output file of this run was written」） |
+| 6 | Alternate Review | `docs/governance/records/audit/issue-23-c1-alt.md`（run record 事件 66，HEAD `49c77c2`） | **`VERDICT: CLOSURE`**：R1-23-01、R1-23-02 RESOLVED；R2-23-01 事實成立，但整則訊息列出了本次可能留下的全部檔案（快照與時間檔），不構成狀態陳述與 evidence 不符，改判 **Low、non-blocking**（治理 §4.3）。R2 record 不被覆寫，兩者的結論各自保留 |
+
+- 最終的實作 commits：`f9985cc96df3004fe257672ce3bf58927b7cea34`（實作）、`8fd2789aa64c50e0f861942ea1c84627399c9a1f`（correction）。之後沒有再修改 `run_e1.py` 或 `tests/test_e1_run.py`。
+- 最終 audit 的 subject：`0749a9d`（含上述兩個實作 commit 與第 10 節的 worklog；之後的 `8fb3503`、`49c77c2` 只是 audit records）。
+
+### 11.2 Concerns 的最終狀態
+
+| # | 最終狀態 | Owner |
+| --- | --- | --- |
+| C-23-1（DD-E1-2 之外的 `routing` 名稱） | R1 判為契約內的 HOW（`get_route` 介面的一部分，用途沒有擴張）；不需要 DA | — |
+| C-23-2（`--no-engine-times`） | R1 判為契約內的 HOW（AP-12 的 NOT RUN）；不需要 DA | — |
+| C-23-3（期望的 SHA-256 在真實執行時記在哪裡） | 保留給 W-E1-RUN | acceptor |
+| C-23-4（參考 GPX 與凍結列的一致性） | 由 DA 以 CL-E1-24 裁決，`8fd2789` 實作，R2 判定符合 | — |
+| C-23-5（路線引擎欄位的分層） | R1 判為符合 CL-E1-17 第 3 項，不是 finding；要改分層屬 DA 的新設計 | — |
+| C-23-6（私有輸出與快照目錄在版控外） | 保留給 W-E1-RUN | acceptor |
+| C-23-7（依序寫出三個輸出） | 依序寫出本身不是 finding；狀態陳述的問題即 R1-23-02，已解決（Alternate） | — |
+| C-23-8（R-23-10 的一句字面引用 `E1-AP-v1`） | 維持 tracked item TI-E1-AP7（計畫改版時處理） | Design Authority |
+| C-23-9（真實資料規模、真實路線服務、真實檔案系統） | NOT VERIFIED，保留給 W-E1-RUN | acceptor |
+| C-23-10（E1-6 寫出名稱之前的資料夾無法被辨認為未來的封存目錄） | R2、Alternate 判為 non-blocking 的操作限制；真實執行時指定專用、空的封存目錄 | acceptor（W-E1-RUN） |
+| C-23-11（對上層目錄詢問四個名稱） | R2 確認 non-blocking：只以 `lexists` 詢問固定名稱，不列目錄、不讀內容 | Executor（說明）；acceptor（W-E1-RUN 的目錄安排） |
+
+### 11.3 Non-blocking 的觀察與其 disposition
+
+- **R2-23-01（Low，non-blocking；Alternate §3.3）。** 建議的改進：把「no other output file of this run was written」這一句的否定範圍明寫（例如「除上述快照外」），並補一個從**空的**快照目錄起跑的回歸測試（writer 失敗與讀回失敗、API 與 CLI，核對完整訊息與實際保留的檔）。Owner：#23 Executor。`run_e1.py` 在 FM-6 程式指紋的範圍內，任何修改都會改變凍結時記錄的程式雜湊；所以若要進行，須在凍結之前、依治理 §1.2 的接受與授權另行安排，**不在本 cycle 進行**，是否進行不由本 worklog 決定。
+- **O-ALT-1（Low；Alternate §5）。** `requests_sent` 的階段文字是「failed after sending routing requests (…)」，但階段在迴圈之前就設定；第一個 `get_route` 就拋出例外時（0 次傳輸呼叫、0 個快照），文字仍說已送出請求。它多報而不是少報副作用，也沒有否認任何存在的檔；在 R1 subject 就已存在。Disposition：只記錄，不要求處理；若日後修改 R2-23-01 的用語可以一併考慮。
+
+### 11.4 留下的 tracked items
+
+- 真實資料上的一切（真實 GPX 上 CL-E1-24 的比對結果、真實的封存目錄與輸出位置、真實路線服務與檔案系統的行為）：**NOT VERIFIED**，W-E1-RUN（acceptor；RB-7、OC-1 §4.2）。
+- E1 Lite：**NOT RUN**。SPEC-E1 第 5 節 G-4～G-13 仍 BLOCKED（acceptor）。
+- 突變檢查的原始紀錄只在 Executor 的 session scratchpad（第 6 節 E-6、第 10.4 節所列的 `probe/mutate.py`、`probe/mutate2.py`、`probe/mutations*.txt`），不在 repo；Alternate 記為 NV-ALT-3，它的判斷不依賴這些紀錄。
+- R2-23-01 的建議改進（第 11.3 節），若進行須另行安排。
+
