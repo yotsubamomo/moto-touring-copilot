@@ -4,7 +4,7 @@
 | --- | --- |
 | Work item | GitHub Issue #22（SPEC-E1 E1-6），OC-1 第三個 Formal run `run-20261118-oc1-run3` |
 | Lane | Formal（Spec＋Tickets＋Orchestrator） |
-| 狀態 | **DA 裁決後的 targeted correction 完成（R-22-8～R-22-13；`decision-20261119-issue22-qda.md`，CL-E1-18～CL-E1-21），回報 `DONE_WITH_CONCERNS`（第 10 節）**：pytest `3564 passed`；等待 R1。以下為先前狀態：**Executor 回報 `NEEDS_DA`**：實作與測試完成，AC(1)～AC(7) 與 R-22-1～R-22-7 都有測試證據（第 6 節），pytest `3535 passed`；只有地標檔的外形需要 DA（Q-DA-22-1）。Independent audit 尚未進行；Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
+| 狀態 | **Cycle 1 R1 `BLOCKING`（R1-22-01）→ Executor 回報 `NEEDS_DA`（Q-DA-22-2，第 11 節）**：修正需要寫入方式的語義裁決，程式與測試沒有修改。以下為先前狀態：**DA 裁決後的 targeted correction 完成（R-22-8～R-22-13；`decision-20261119-issue22-qda.md`，CL-E1-18～CL-E1-21），回報 `DONE_WITH_CONCERNS`（第 10 節）**：pytest `3564 passed`；等待 R1。以下為先前狀態：**Executor 回報 `NEEDS_DA`**：實作與測試完成，AC(1)～AC(7) 與 R-22-1～R-22-7 都有測試證據（第 6 節），pytest `3535 passed`；只有地標檔的外形需要 DA（Q-DA-22-1）。Independent audit 尚未進行；Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
 | Subject | **DA 裁決後的修正 commit `ebf86b2b0135de4cd3b918d59e694369a0991bb2`（`ebf86b2`），修正的 BASE `e3f6d13`**（第 10 節）。以下為先前內容：branch `oc1-run3-e1-rte`；BASE `46524b6`；實作 commit `f81e7bec99b383504409c4a20636e5583950eeba`（`f81e7be`）。本 worklog 在另外的 record-only commit |
 | 日期 | 2026-11-19 |
 
@@ -355,3 +355,38 @@ Formal Ticket：independent audit **required**（每票 R1；高風險 H-2、H-3
 - C-22-6 維持（#23 以模組說明與 D-22-8 讀取封存檔；封存目錄中另有開封紀錄，R-23-17 已寫明它不是封存檔）。
 - AR-22-1～AR-22-5：acceptor（C-22-3）。
 - 剩餘：R1（Orchestrator 依 Bindings 第 3.7 節派工）；依 findings 作 targeted correction。不屬本 Ticket：真實執行（解封，acceptor；G-13 之前不得執行）、G-10（地標檔的產生，acceptor）、E2 的封存部分、#23。
+
+## 11. Cycle 1 R1 的 R1-22-01：停在 `NEEDS_DA`（Q-DA-22-2，2026-11-19）
+
+### 11.1 輸入與 binding
+
+- 派工：Orchestrator 以同一 Executor 續派 targeted correction，BASE `b421fa0`。R1 record `docs/governance/records/audit/issue-22-c1-r1.md`（Codex，`Verdict: BLOCKING`）只有 R1-22-01（Medium，blocking）。派工寫明：不得修改 E1-2；若修正需要改 E1-2，或做法（例如先寫暫存檔再以不覆寫的方式發布、失敗時清除暫存檔）可能與 CL-E1-19「不刪除、移動或改寫」或 R-22-1 衝突而無法確定，停下 return `NEEDS_DA`。
+- Binding：同一 assignment，agentId `a8b81ab96546ec8aa`（`gov-executor`）；自行觀測見回報。沒有使用 bounded assignments。
+
+### 11.2 Finding 的核對
+
+以閱讀原始碼確認（沒有執行 R1 的探測腳本；它是合成的，但結論由程式碼即可確定）：`holdout_eval.py` 以 `fm.write_text_once(archive_path, …)` 直接寫最終路徑；`freeze_manifest.py` 第 919–920 行 `Path(path).open("xb")` 之後 `handle.write(data)`，寫入中途（或 flush／close 時）失敗會留下最終路徑上的部分檔案。`_archive_write_failure` 測試在呼叫真正的 writer 之前就拋錯，沒有涵蓋這個分支。**R1-22-01 成立**；先前的陳述「`archive_write_failure` 之後封存檔不存在」只對那種替身成立。
+
+### 11.3 為什麼停下：CL-E1-19 第 (4) 項的兩句在這個失敗上互相牽制
+
+CL-E1-19 (4)：「不寫出部分的封存檔，不自動重試；腳本從不刪除、移動或改寫兩個檔」。R-22-11 (d)：封存檔寫入失敗之後「開封紀錄存在、封存檔不存在」。寫入在最終路徑上中途失敗時，要讓最終路徑上沒有部分封存檔，只能（i）事後刪除或截斷它，或（ii）根本不在最終路徑上寫，而是先寫到另一個名稱再發布。兩者都碰到「刪除、移動或改寫」，而這一句的對象（「兩個檔」）是否包含暫存檔、發布是否算「移動」，契約沒有寫。E1-2 已結案，不得修改。
+
+| 候選 | 做法 | 衝突點 |
+| --- | --- | --- |
+| A（建議） | 在封存目錄以 create-only 寫暫存檔（例如 `e1-holdout-archive.json.partial`；UTF-8、只用 LF、`allow_nan=False`），write、flush、`fsync`、close 都成功之後，以 `os.link(暫存檔, 最終路徑)` 發布（最終路徑存在時失敗，不覆寫；在 NTFS 與 POSIX 上都是一步完成），再移除暫存檔的名稱（位元組留在最終路徑，hard link 回到 1）。任何一步失敗：最終路徑不存在，移除暫存檔（只動暫存檔，不動開封紀錄或任何已存在的封存檔），回報 `holdout_opened`。IS-2 另在暫存檔存在時拒絕（它表示之前開啟過保留行程）。暫存檔的移除本身失敗時，CLI 如實寫明「部分的暫存檔可能留在封存目錄」 | (1) 移除暫存檔（成功與失敗兩條路徑）與以 link 發布，是否屬於 CL-E1-19 (4) 禁止的「刪除、移動」——禁止的對象若只是開封紀錄與最終封存檔，A 就符合；若涵蓋「任何封存內容的檔案」，A 不符合。(2) 封存檔不再經 E1-2 的 `write_text_once` 寫出（R-22-1 只要求 UTF-8、只用 LF，沒有指定函式；位元組只寫一次）。(3) 移除暫存檔失敗時仍可能在另一個名稱留下部分內容 |
+| A′ | 同 A，但從不移除暫存檔：失敗時暫存檔留著（最終路徑不存在），成功時暫存檔與最終封存檔是同一份位元組的兩個名稱 | 不刪除任何檔，但失敗時封存目錄中留下部分內容（是否算「寫出部分的封存檔」）；成功時多一個名稱、hard link 為 2，下游的 IS-3 類檢查與 E1-7 的讀法要另定 |
+| B | 照現行直接寫最終路徑，失敗時刪除或截斷最終路徑的部分檔 | 直接違反「從不刪除……改寫兩個檔」 |
+| C | 照現行，失敗時保留部分檔，只把訊息改成「部分封存檔可能存在」 | 違反「不寫出部分的封存檔」與 R-22-11 (d)；R1 明寫不可只改訊息 |
+| D | 修改 E1-2 `write_text_once` 為原子發布 | E1-2 已結案；派工禁止 |
+
+另一個相關的點：R-22-10 (d) 的測試 `test_r22_10_the_stage_is_one_of_three_and_the_messages_name_no_deletion` 以「模組原始碼沒有刪除、移動、改名的呼叫」證明不刪除不改寫；A 需要 `os.link` 與移除暫存檔名稱，這個測試要改為「只對暫存檔名稱」的證明。這也取決於 DA 對 (4) 的讀法。
+
+### 11.4 Q-DA-22-2（route 至 Design Authority）
+
+CL-E1-19 (4) 的「腳本從不刪除、移動或改寫兩個檔」，對象是否只限開封紀錄 `e1-holdout-opened.json` 與最終的 `e1-holdout-archive.json`，從而允許候選 A：封存位元組先寫到封存目錄中的 create-only 暫存檔，完整寫入之後以不覆寫的 hard link 發布到最終名稱，再移除暫存檔名稱；任何一步失敗時最終名稱不存在、移除暫存檔、開封紀錄保留？若不允許，R1-22-01 要求的「不留下部分封存檔」要以什麼方式達成（A′ 或其他），以及暫存檔殘留時 IS-2 與 CLI 的規則。
+
+### 11.5 狀態與 evidence
+
+- 沒有修改 `holdout_eval.py`、`tests/test_e1_holdout_eval.py` 或任何其他程式；本節是唯一的變更（record-only commit）。沒有執行 pytest（程式沒有改變；上一次的全套結果是第 10.5 節的 `3564 passed`，subject `ebf86b2`）。
+- 沒有讀取、列出或搜尋 `data/`；沒有執行 `experiments/` 下任何腳本；沒有網路；沒有 push。
+- 剩餘：DA 裁決 Q-DA-22-2 之後，依裁決實作與測試（經過真正的 writer、在部分位元組已寫入後故障；核對開封紀錄保留、最終封存狀態、CLI 陳述、同參數 API／CLI 重跑的 GPX 開啟次數為 0），重跑突變與全套 pytest。
