@@ -459,3 +459,182 @@ RS-8 的段落（同一條路、所有道路、100 m／50 m／3 點是 MVP 設�
 - R2 尚未進行；由 Orchestrator 依 Bindings 第 3.7 節、治理 §4.4 派工，pack 依 CL-RTE-2 第 4 節末與第 10 節。本節的 self-verification 不是 audit。
 - 真實路線與真實配速行程上的表現、真實軌跡的點距（NV-RTE-2）：NOT VERIFIED（required authority：acceptor，RB-7）。
 - 沒有需要 acceptor 或 Design Authority 才能繼續的事項。
+
+## 11. Cycle 2 rework（Final Adjudication 授權；2026-11-19）
+
+本節記錄 cycle 2 的 rework；第 1～10 節保留原文。**與本節衝突的陳述以本節為準**（11.6 列出被更正的句子）。本節不是結案宣告；cycle 2 從 R1 開始的 audit 由 Orchestrator 依 ruling 第 3.3、3.4 節派工。
+
+### 11.1 依據與 subject
+
+| 項目 | 內容 |
+| --- | --- |
+| 派工 | 同一 Executor（agentId `a7e73a6bdba7423be`）以 SendMessage 續派；BASE `acf6475`（含 FA ruling） |
+| R2 | `docs/governance/records/audit/issue-26-c1-r2.md`（Codex，`Verdict: BLOCKING`）：R1-26-01 NOT RESOLVED——殘餘 (A)（`_guarded` 依型別原樣放行呼叫者拋出的 `CoverageError`）與 (B)（`share_pct` 在複製前的 `isinstance(value, bool)`） |
+| Alternate | `docs/governance/records/audit/issue-26-c1-alt.md` 第 3 節：(A) 成立、High／blocking、implementation defect；(B) 事實成立，改判 Low；CL-RTE-2／R-26-4～R-26-7 已滿足 |
+| FA ruling | `docs/governance/records/decisions/ruling-20261119-issue26-c1.md`：R1-26-01 的 targeted rework，授權 cycle 2；(B) 在同一次 rework 處理；封閉清單 `coverage.py`、`tests/test_routes_coverage.py`、本 worklog；`routes/__init__.py` 不修改 |
+| Rework commit | `9edea76249fc5e74bcbbfa38bf1ee8fe06ec6105（`9edea76`）`（只有 `src/moto_copilot/routes/coverage.py`、`tests/test_routes_coverage.py`）。本節在另外的 record-only commit |
+| Binding（自我觀測） | agentId `a7e73a6bdba7423be`：(`claude-opus-5-5`, `high`) 218 則（含前兩次），集合只有一個元素。不是派工者的核對 |
+| Bounded assignments | 沒有使用；沒有派工任何 subagent |
+| 分支 (b) 的條件 | 不成立：修正只改封閉清單內的兩個程式檔；沒有限制點型別、改變公開匯出或函式簽名、修改 RS-1～RS-8 或本模組自己的驗證錯誤；(B) 在 ruling 第 3.2 節的限制內處理。沒有 Q-DA-26-2 |
+
+### 11.2 (A) 的修正（ruling 第 3.3 節結果 1、2、4、5）
+
+**根本原因。** `e772d3f` 的 `_guarded` 在同一個 `try` 內執行呼叫者物件的協定與本模組自己的驗證，因此只能以例外的型別（`CoverageError`）區分兩者，而型別是呼叫者也能產生的。
+
+**做法（契約內 HOW）。** 把兩者分開：
+
+- `_call(reason, detail, reader, *args)` 執行一個 **reader**；reader 只執行呼叫者物件的協定並回傳內建型別的值，**永遠不拋出本模組的錯誤**。所以 `_call` 捕捉到的每一個 `Exception` 都來自呼叫者的程式，不論型別（`CoverageError`、其子類別、帶 chain 的都一樣），一律以 `CoverageError(該階段的固定原因, 固定說明)` 取代；捕捉到的例外不被保留（型別、reason、訊息、屬性、chain 都不帶出），新的錯誤在 `except` 區塊結束後才拋出，所以 `__cause__` 與 `__context__` 都是 `None`。只捕捉 `Exception`；`BaseException` 中不屬於 `Exception` 的照常傳出。`_call` 沒有任何依型別或屬性判斷來源的分支。
+- Readers：`_plain_route`（`isinstance(route, AdoptedRoute)`、`trip_type`、`legs` 與每個 leg 的型別、`direction`、`points`）、`_plain_trip_ids`（容器型別、`list(...)`、每個元素的型別與 `str.__str__` 副本）、`isinstance(tracks, Mapping)`、`_lookup`（`bool(trip_id in tracks)` 與 `tracks[trip_id]`）、`_plain_sequence`（序列型別與 `list(...)`）、`_plain_point`（`getattr` 取 `lat`／`lon` 與 `_plain_number`）、`_plain_number`（型別判斷與 `float.__float__`／`int.__int__` 副本）、`_plain_count`（`share_pct` 用，見 11.3）。
+- 本模組自己的驗證（`_coordinate`、`_points`、`_route_legs`、`_trip_ids`、`compute_ridden_share` 中的 `raise CoverageError`）只處理 reader 回傳的內建值，都在 `_call` 之外，reason 與訊息不變。
+- 各階段的固定原因與 cycle 1 對一般例外的轉換相同：路線 `invalid_route`（「the route could not be read」）；`trip_ids` `invalid_trip_ids`；`tracks` 的型別與 `in`／`[]` `invalid_tracks`；列出行程的軌跡序列與點 `invalid_track`。
+- 不限制點型別；不讀時間；未列出的行程永不查詢、讀取或檢查；`_cumulative`、`_sample_leg`、`_NearIndex`、`_counted`、三個常數、`LEG_DIRECTIONS`、`CoverageError`、`RouteCoverage` 的 AST 與 `e772d3f` 相同（以 `ast.dump` 逐一比較，全部 `True`）；`share_pct` 的 RS-6 算式（`return max(1, 100 * n // total)` 與 n = 0 的分支、範圍檢查）不變；`routes/__init__.py` 沒有修改。
+- 模組說明的 CL-RTE-1 段改為與行為相符：呼叫者的物件（含 `share_pct` 的計數）拋出的例外「不論型別」都被取代，`CoverageError` 或其子類別也一樣，reason 一律是本模組的，訊息不含值。R-26-1 要求保留的「Every failure raises `CoverageError` before anything is returned」照舊。
+
+**ruling 第 3.3 節結果 5（其他同類路徑）。** 修正時另外找到並一併處理的路徑，都在 11.4 的測試中：`isinstance(route, AdoptedRoute)` 與 `isinstance(tracks, Mapping)`、`isinstance(trip_ids, ...)`、`isinstance(track, Sequence)` 會讀取呼叫者物件的 `__class__`；座標值的 `isinstance(value, bool)` 同樣（`float` 子類別覆寫 `__class__`）；`AdoptedRoute` 子類別的屬性（`legs`）讀取。這些在 `e772d3f` 中是在 `_guarded` 之內（被轉換，但同樣受 (A) 影響）；現在都經由 reader 與 `_call`。
+
+### 11.3 (B) 的修正（ruling 第 3.2 節、第 3.3 節結果 3）
+
+`share_pct` 的每一個計數經 `_call(invalid_counts, "the counts could not be read", _plain_count, value)`：`_plain_count` 在保護範圍內判斷 `bool`、`int` 並取 `int.__int__` 副本，回傳 (kind, 值)；之後的 `invalid_counts`（「the counts must be integers」「the counts need 0 <= n <= N and N >= 1」）與 RS-6 都在 `_call` 之外、只處理內建整數。內建整數與 `int` 子類別（`StrangeInt`）的結果不變，`bool`、`float`、字串仍被拒；函式簽名與匯出不變。
+
+### 11.4 新增的測試（`tests/test_routes_coverage.py`；既有測試沒有修改，diff 只有新增）
+
+| Ruling 的 closure 證據 | 測試 | 內容 |
+| --- | --- | --- |
+| 第 1 項（(A) 的 regression） | `test_cycle2_any_exception_from_caller_code_becomes_a_clean_coverage_error` | 18 個入口 × 6 種例外 = 108 例。入口：`route_class`（`isinstance` 讀 `__class__`）、`route_attribute`（`AdoptedRoute` 子類別的 `legs`）、`trip_ids_class`、`tracks_class`、`track_class`、`coordinate_class`（`float` 子類別的 `__class__`）、`lat`、`lon`、`track_iteration`、`track_len`（`Sequence` 的 `__len__`）、`track_list_len`（`list` 子類別的 `__len__`）、`trip_ids_iteration`、`trip_ids_len`、`tracks_contains`、`tracks_getitem`、`tracks_key_equality`（mapping 鍵的 `__eq__`）、`route_point`、`missing_listed_track_and_bad_point`。例外：`value_error`（一般例外的對照）、(i) `caller_reason`（呼叫者自訂 reason、detail 含合成值的 `CoverageError`）、(ii) `module_reason`（本模組的 `invalid_track`、detail 含合成值）、(iii) `chained_cause`（固定 detail、`raise … from exc`，`exc` 含合成值）、(iv) `implicit_context`（同上但只有隱含的 `__context__`）、(v) `subclass_attribute`（`CoverageError` 的子類別，屬性存放合成值）。每一例以 `assert_clean_coverage_error` 斷言：`type(e) is CoverageError`；reason 是該階段的固定原因；`__cause__`、`__context__` 都是 `None`；`str`、`repr`、`traceback.format_exception` 全文、`repr(vars(e))`、`repr(e.args)` 都不含合成字串、`synthetic coordinate` 與 `caller_reason`；`vars(e)` 只有 `reason` |
+| 第 1 項（reason 不取自呼叫者） | `test_cycle2_the_reason_does_not_depend_on_what_the_caller_raised` | 每個入口在 6 種例外下得到的 (reason, 訊息) 完全相同 |
+| 第 2 項（(B) 的 regression） | `test_cycle2_share_pct_turns_a_count_that_raises_into_a_clean_invalid_counts` | `__class__` property 會拋出的 `int` 子類別與非 `int` 物件 × 兩個引數位置 × 6 種例外 = 24 例，同樣以 `assert_clean_coverage_error` 斷言 reason `invalid_counts` |
+| 第 2 項（對照） | `test_cycle2_share_pct_still_takes_ints_and_int_subclasses_and_refuses_bools` | 內建整數與 `StrangeInt` 的結果不變（3／1000 → 1、949／1000 → 94、0／7 → 0）；`bool`（兩個位置）、`float`、字串仍是 `invalid_counts`，型別恰為 `CoverageError` |
+| 第 3 項（本模組自己的驗證錯誤不變） | `test_cycle2_the_modules_own_validation_errors_keep_their_reasons_and_messages` | `ERROR_CASES` 的 43 例：型別恰為 `CoverageError`、reason 不變、兩個 chain 欄位為 `None`；13 種代表性訊息逐字核對 |
+| 第 3 項（`BaseException`） | `test_cycle2_base_exceptions_from_caller_code_still_pass_through` | `share_pct` 的計數與軌跡點的 `lat` 拋出不屬於 `Exception` 的例外時原樣傳出 |
+| 第 3 項（既有行為） | 既有的 `CALLER_FAILURES` 十例、`ERROR_CASES`、`test_cl_rte_1_*`（三種點、時間不讀、未列出的行程不碰觸、數值與 id 子類別）、AC(1)～AC(8)、R-26-5 的全部測試 | 都不變並通過 |
+
+**對舊程式的反證。** 把 `coverage.py` 暫時換成 `e772d3f` 的版本執行 `-k cycle2`（當時的 ENTRIES 是 12 個）：`85 failed, 15 passed`（通過的是 12 例一般 `ValueError` 與 3 個對照）；之後還原並以 SHA-256 核對。
+
+### 11.5 突變檢查（self-verification；不是 audit）
+
+腳本 `C:\Users\yotsu\AppData\Local\Temp\claude\8019b8ae4c4de958\4aa33b53-7e44-4d34-b9b8-e631fb6f55c2\scratchpad\rte3\mutate3.py`（不在 repo；由 `mutate2.py` 依修正後的程式碼片段更新，加入新的突變）。方式同 10.3：每種突變只替換一段恰出現一次的文字，執行 `tests/test_routes_coverage.py`，還原後以 SHA-256 確認 `coverage.py` 是 `3c0fbd7cbc505ebb97bcf3277d5ec45a98ec2c3a7e77dc1e41106bb5c2d3eac8`。
+
+| 類別 | 突變 | 結果 |
+| --- | --- | --- |
+| **Ruling 第 4 項要求的三種** | 依型別原樣放行 `CoverageError`（`except CoverageError: raise`；另一種寫法完全照 cycle 1：捕捉後回傳再拋出）；向外的錯誤保留呼叫者例外的 reason；`share_pct` 的型別檢查回到 `_call` 之外 | 都被抓到 |
+| R-26-2 的兩種 | 拿掉轉換（`_call` 直接回傳 reader 的結果）；`raise CoverageError(...) from exc` | 都被抓到 |
+| R-26-5 (f) 的三種 | 對軌跡插值；取樣從 leg 的終點起算；取樣置中 | 都被抓到 |
+| CL-RTE-1（其他） | 在 `except` 內 `raise`；攔截 `BaseException`；保留呼叫者例外的訊息作為 detail；route、`trip_ids`、mapping 型別檢查、查詢、序列、點的 reader 各自移出 `_call`（6 種）；軌跡的階段 reason 用錯；`float(value)`、`int(value)`（座標與計數各一）、`str(value)` 取代內建方法；直接回傳呼叫者的 float；保留呼叫者的 `trip_id` 物件 | 都被抓到 |
+| RS-6、RS-3～RS-5、RS-1、RS-2、輸入檢查、訊息、格子、結果、依賴 | 10.3 的同類突變，依修正後的程式碼片段更新 | 除下列兩種外都被抓到 |
+| 等價（未抓到） | `int(100 * n / N)`；`bisect_right` → `bisect_left`（理由同第 6 節 E-6） | 等價 |
+
+合計 86 種，84 種被抓到，2 種等價。第一次執行時 `cl1_route_unguarded` 與 `cl1_mapping_check_unguarded` 漏網（測試沒有從路線本身的屬性、`tracks` 的 `__class__` 拋出）；補上 `route_class`、`route_attribute`、`trip_ids_class`、`tracks_class`、`track_class`、`coordinate_class` 六個入口後都被抓到。10.3 中 4 種「等價」突變（拿掉 `isfinite`、拿掉缺少 `lat`／`lon` 的檢查、拿掉 `isinstance(route, AdoptedRoute)`、拿掉 `trip_id` 的型別檢查）在修正後的結構中被訊息核對測試抓到，不再是等價。
+
+### 11.6 被更正的陳述（ruling 第 3.3 節 closure 證據第 7 項）
+
+| 原處 | 原陳述 | 更正 |
+| --- | --- | --- |
+| §10.2 R1-26-01 列 | 「函式內拋出的 `CoverageError` 原樣傳出」與「已修正」 | 該設計使呼叫者拋出的 `CoverageError`（含 chain、子類別、本模組的 reason）原樣離開模組，R1-26-01 在 cycle 1 **沒有**修正（R2、Alternate、FA ruling）。Cycle 2 的修正見 11.2；是否已解決由 cycle 2 的 Reviewer 判定，本 worklog 不宣告 |
+| §10.2 R-26-1 列 | 「`share_pct` 的計數同樣以 `int.__int__` 取得內建整數」（隱含：不執行呼叫者的方法） | 在 cycle 1 不成立：`isinstance(value, bool)` 在複製前讀取呼叫者的 `__class__`，其例外原樣傳出（殘餘 (B)）。Cycle 2 的修正見 11.3 |
+| §10.7 C-26-4 | 「已依 CL-RTE-1 處置」 | 改為：依 CL-RTE-1 的處置在 cycle 1 不完整（殘餘 (A)、(B)）；cycle 2 依 FA ruling 修正，處置是否完成由 cycle 2 的 Reviewer 判定 |
+| §10.9 H-2 | 「R1-26-01 的路徑已修正，並以 10 種呼叫者物件的失敗與突變證明」 | 只證明了一般例外型別的轉換；呼叫者拋出的 `CoverageError` 類例外沒有被涵蓋，H-2 的訊息保護在 cycle 1 不成立。Cycle 2 的 H-2 self-verification 見 11.8 |
+| 模組說明（`e772d3f`） | 「An exception raised by an object the caller supplied … is replaced by a `CoverageError` with a fixed reason」 | 在 `e772d3f` 對呼叫者拋出的 `CoverageError` 不成立；cycle 2 的說明改寫並補上「whatever its type」與 `share_pct` 的計數（11.2） |
+| §10.7 C-26-7 | 讀取階段以外的程式錯誤原樣拋出 | 維持，但依 R2 的處置：它不豁免讀取階段（含 `share_pct` 複製前的讀取）；cycle 2 的讀取階段都在 `_call` 之內 |
+
+### 11.7 E-1 pytest（`9edea76` 的工作目錄內容，commit 前執行；commit 只是把兩個檔案原樣提交）
+
+`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider` 的完整輸出：
+
+```text
+........................................................................ [  1%]
+........................................................................ [  3%]
+........................................................................ [  5%]
+........................................................................ [  6%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 13%]
+........................................................................ [ 15%]
+........................................................................ [ 17%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 22%]
+........................................................................ [ 24%]
+........................................................................ [ 25%]
+........................................................................ [ 27%]
+........................................................................ [ 29%]
+........................................................................ [ 30%]
+........................................................................ [ 32%]
+........................................................................ [ 34%]
+........................................................................ [ 36%]
+........................................................................ [ 37%]
+........................................................................ [ 39%]
+........................................................................ [ 41%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 49%]
+........................................................................ [ 51%]
+........................................................................ [ 53%]
+........................................................................ [ 55%]
+........................................................................ [ 56%]
+........................................................................ [ 58%]
+........................................................................ [ 60%]
+........................................................................ [ 61%]
+........................................................................ [ 63%]
+........................................................................ [ 65%]
+........................................................................ [ 67%]
+........................................................................ [ 68%]
+........................................................................ [ 70%]
+........................................................................ [ 72%]
+........................................................................ [ 73%]
+........................................................................ [ 75%]
+........................................................................ [ 77%]
+........................................................................ [ 79%]
+........................................................................ [ 80%]
+........................................................................ [ 82%]
+........................................................................ [ 84%]
+........................................................................ [ 85%]
+........................................................................ [ 87%]
+........................................................................ [ 89%]
+........................................................................ [ 91%]
+........................................................................ [ 92%]
+........................................................................ [ 94%]
+........................................................................ [ 96%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+.............                                                            [100%]
+4189 passed in 214.26s (0:03:34)
+```
+
+沒有新增 xfail／skip（`grep -nE "skip|xfail" tests/test_routes_coverage.py` 沒有結果）。新測試檔單獨執行：`301 passed`（62 個測試函式）。Cycle 1 是 4053；4053 + 136 = 4189。
+
+### 11.8 E-2～E-7（cycle 2）
+
+- **E-2**：R1-26-01（ruling-20261119-issue26-c1）的對照見 11.4；AC(1)～AC(8) 與 R-26-5 的對照不變（第 6 節 E-2、10.2、10.6）。
+- **E-3**：新的合成資料：`SYNTHETIC = "0.0123456"` 只出現在呼叫者拋出的例外與屬性中，用來證明它不會傳出；路線、軌跡與點沿用 `GOOD_ROUTE`、`GOOD_TRACK`、`at(...)`；行程代號只有 `fake-*`。
+- **E-4**：新測試沒有網路請求（模組的 autouse fixture 照舊；新測試不經 `get_route`）。
+- **E-5**：
+
+```text
+ src/moto_copilot/routes/coverage.py | 218 ++++++++++++++++++++-----------
+ tests/test_routes_coverage.py       | 252 ++++++++++++++++++++++++++++++++++++
+ 2 files changed, 394 insertions(+), 76 deletions(-)
+```
+
+  `git diff --name-only acf6475..9edea76 -- src/moto_copilot/contracts src/moto_copilot/ingest src/moto_copilot/pace src/moto_copilot/routing src/moto_copilot/routes/catalog.py src/moto_copilot/routes/segmenting.py src/moto_copilot/routes/__init__.py experiments DESIGN.md README.md docs prototype` 沒有輸出；`git diff --name-only --diff-filter=MD 817f155..9edea76 -- tests` 沒有輸出（既有測試沒有修改；本 Ticket 的測試檔相對 `817f155` 是新增的）；`tests/test_routes_coverage.py` 的 diff 只有新增（0 行刪除）。`git ls-files | grep -iE "^data/|\.gpx$|\.fit$|(^|/)\.env$"` 沒有結果。兩個程式檔都是 LF（`\r` 為 0 bytes）。
+- **E-6 H-2**：讀取呼叫者物件的每一個操作都在 `_call` 之內，`_call` 不依型別、reason 或屬性判斷來源；108＋24 例的 regression 證明 `str`、`repr`、完整 traceback、實例屬性與 chain 都不帶出合成值；突變「恢復型別放行」「保留呼叫者的 reason」「保留呼叫者的訊息」「`share_pct` 不受保護」都被抓到。只用合成值；沒有證據顯示真實資料被開啟或外洩。
+- **E-6 H-3**：本節的「修正」只陳述程式的改變與測試結果，R1-26-01 是否解決由 cycle 2 的 Reviewer 判定；沒有把反向相同或「同一條路就是 100」寫成一般性質；RS-8 與 CL-RTE-2 的模組說明文字沒有改動（只改了 CL-RTE-1 那一段）；沒有執行或宣稱 E1 Lite／E2 的結果。
+- **E-7**：用語規則照舊；新增的說明與測試名稱沒有把門檻描述為已驗證。
+
+### 11.9 Concerns
+
+| # | 狀態 |
+| --- | --- |
+| C-26-6 | 路線同樣經 reader 與 `_call`（11.2）；R2 已判為修正範圍內 |
+| C-26-7 | 見 11.6 |
+| C-26-8（新） | `getattr(point, "lat", _MISSING)` 會吞掉 `AttributeError`（含其子類別，包括呼叫者定義的、同時繼承 `AttributeError` 的 `CoverageError` 子類別）：這時點被當成缺少 `lat`，得到本模組自己的 `invalid_point`「every track point needs lat and lon」，不帶出任何值。行為與 cycle 1 相同，屬 Python `getattr` 的語義。Owner：cycle 2 的 R1 判斷是否可接受 |
+| C-26-9（新） | `Mapping.__contains__` 的預設實作把 `__getitem__` 的 `KeyError` 當成「不在其中」：呼叫者的 mapping 只實作 `__getitem__` 並對列出的鍵拋出 `KeyError`（或其子類別）時，該行程被當成沒有軌跡，結果是 `null`（RS-2），不是錯誤，也不帶出值。這是 Mapping 協定本身的語義，與 cycle 1 相同。Owner：cycle 2 的 R1 判斷是否可接受 |
+| C-26-5 | 維持（NOT VERIFIED，NV-RTE-2） |
+
+### 11.10 Audit status 與 remaining work
+
+- Cycle 2 從 R1 開始（完整 audit）；由 Orchestrator 依 ruling 第 3.4 節的分支判定後派工。本節的 self-verification 不是 audit。
+- 真實路線與真實配速行程上的表現（NV-RTE-2）：NOT VERIFIED（required authority：acceptor，RB-7）。
+- 沒有需要 acceptor 或 Design Authority 才能繼續的事項。
