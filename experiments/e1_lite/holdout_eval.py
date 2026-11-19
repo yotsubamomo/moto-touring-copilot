@@ -11,18 +11,20 @@ is the unsealing of the holdout trips: that is the acceptor's decision (OC-1 §4
 and it may not run on real data before the E2 part of the archive is defined (IS-6, SPEC-E1 G-13).
 The script does not judge any authorization itself.
 
-What it does (SPEC-E1 IS-1 to IS-7; CL-E1-1, CL-E1-4, CL-E1-6, CL-E1-7, CL-E1-15, CL-E1-16; R-22-1
-to R-22-7):
+What it does (SPEC-E1 IS-1 to IS-7; CL-E1-1, CL-E1-4, CL-E1-6, CL-E1-7, CL-E1-15, CL-E1-16, CL-E1-18 to
+CL-E1-21; R-22-1 to R-22-12):
 1. Before any GPX file is opened, every check of IS-2, and any failure refuses with no GPX opened:
    - the archive folder exists, is not where the frozen files are (the frozen-table folder, the
-     manifest's folder, `experiments/freeze/`), and the archive file does not exist yet;
+     manifest's folder, `experiments/freeze/`), and neither the archive `e1-holdout-archive.json` nor
+     the opened record `e1-holdout-opened.json` exists in it (CL-E1-19). That the archive folder is
+     outside version control is the caller's guarantee; the script does not ask git (CL-E1-21);
    - FM-8 items 1 to 5, only through the E1-2 functions (`read_manifest`, `verify_freeze`; R-22-6).
      The research pace table header and the public derived rows used here are the ones
      `verify_freeze` returns (R-22-4), so CL-E1-6 applies to them (R-22-5);
    - the landmark file against the manifest with `verify_landmarks_file` (R-22-2): with
      `landmarks: null` only an explicit "no landmark file" is accepted; otherwise the file's raw
-     bytes (rule B) must have the recorded SHA-256. The landmark file is parsed from bytes whose
-     rule-B hash is checked again, with the E1-2 strict JSON parser (R-22-5);
+     bytes (rule B) must have the recorded SHA-256. The same bytes, hashed again, are parsed with the
+     E1-2 strict JSON parser (R-22-5) and must have the shape of CL-E1-18;
    - `IngestParams().ingest_version` equals both `ingest_version` values of the manifest;
    - the trip manifest (strict JSON, R-22-5): no holdout trip is in the research pace table's
      `trip_ids`; every trip of `trip_ids` is a `pace` entry; the holdout entries' count and FM-5
@@ -35,37 +37,49 @@ to R-22-7):
      with `ingest`'s own functions). Entries that are not opened (the excluded trip, other roles,
      pace entries outside the research table) are never opened or stat-ed: their `source_file` is
      only compared as text.
-2. Then it opens only those files: first the research pace table's pace trips (reference tracks for
-   AP-8 only), then the holdout trips. For each holdout trip it builds the private derived segment
-   rows with the frozen `IngestParams()` (`trip_role = holdout`) and checks them against contract 1
-   (private, public and the pair); computes the overlap and familiarity against the pace trips
-   (AP-8, CL-E1-15; E1-5 `geometry.overlap`); and, with a landmark file, the landmark passes and
-   segments (RE-2, RE-3) and each segment's sub-track points and RE-6 rows (E1-5). Everything is
-   computed in memory first.
-3. It writes the archive `e1-holdout-archive.json` once, UTF-8 and LF only, into the archive folder
+2. Then it opens the research pace table's pace trips (reference tracks for AP-8 only).
+3. Before it first tries to open a holdout GPX file, it writes the opened record
+   `e1-holdout-opened.json` once into the archive folder (CL-E1-19): `format`
+   (`e1-holdout-opened/1`), `manifest_id`, `manifest_sha256`, `holdout` (`count`, `list_sha256`),
+   `created_at` and `data_origin`; no trip id, coordinate, file name, path or trip time. If it cannot
+   be written, no holdout GPX file is opened.
+4. Then it opens the holdout trips. For each it builds the private derived segment rows with the
+   frozen `IngestParams()` (`trip_role = holdout`) and checks them against contract 1 (private,
+   public and the pair); computes the overlap and familiarity against the pace trips (AP-8,
+   CL-E1-15; E1-5 `geometry.overlap`); and, with a landmark file, the landmark passes and segments
+   (RE-2, RE-3) and each segment's sub-track points and RE-6 rows (E1-5). Everything is computed in
+   memory first.
+5. It writes the archive `e1-holdout-archive.json` once, UTF-8 and LF only, into the archive folder
    (`write_text_once`), and prints the holdout trip count, the reference trip count and the
    archive's SHA-256 (rule B). Nothing else is printed: no trip id, coordinate, date-time, file
    name or path. A refusal names its rule on standard error, never a value.
 
-It builds or changes no pace table: it neither imports nor calls `create_pace_table`,
-`build_pace_table`, `loo_folds` or `margin_from_residuals` (IS-4). (`geometry` imports E1-4's
-`metrics`, which imports those `pace` functions for its own use; nothing here calls them.) It writes
-nothing into the frozen files' folders.
+Every failure belongs to one of three stages (CL-E1-19), given by `HoldoutRefused.stage` and written
+on standard error: `before_gpx` (no GPX file was opened), `pace_only` (pace GPX files were opened,
+no holdout GPX file was opened; the holdout trips are still sealed), `holdout_opened` (from the
+first attempt to open a holdout GPX file on: no archive was written and the opened record stays in
+the archive folder). The script never retries, and never deletes, moves or rewrites the opened
+record or the archive. What may happen after a failure, and any second reading of the holdout
+trips, is the acceptor's decision (decision-20261119-issue22-qda §2.4), not this script's.
+
+It builds or changes no pace table. The module itself neither imports nor calls `create_pace_table`,
+`build_pace_table`, `loo_folds` or `margin_from_residuals`, and does not import `moto_copilot.pace`
+or E1-4's `metrics` directly (IS-4, CL-E1-20). `geometry` imports `metrics`, which imports those
+`pace` functions for its own use; no run calls them. It writes nothing into the frozen files' folders.
 
 The archive (`format: e1-holdout-archive/1`) holds the IS-5 fields: `manifest_id` (from the verified
 manifest), `manifest_sha256` (the manifest file's own SHA-256, rule T; R-22-1), `ingest_version`,
-`holdout` (`count`, `list_sha256`), `created_at` (+08:00), `data_origin` (from the manifest) and the
-IS-4 content: `derived_segments` (the holdout trips' private rows) and `trips` (per holdout trip,
-sorted by trip id: `overlap` and `segments`). `title` says "SYNTHETIC — not an E1 Lite result" when
-`data_origin` is `synthetic` (DD-E1-6, AP-12). The archive is private (it holds trip ids, start times
-and track points) and stays out of version control; later reports read only the archive and check
-its SHA-256 (rule B) and the manifest hash it records.
+`holdout` (`count`, `list_sha256`), `created_at` (+08:00, the same as the opened record's),
+`data_origin` (from the manifest) and the IS-4 content: `derived_segments` (the holdout trips' private
+rows) and `trips` (per holdout trip, sorted by trip id: `overlap` and `segments`). `title` says
+"SYNTHETIC — not an E1 Lite result" when `data_origin` is `synthetic` (DD-E1-6, AP-12). The archive
+is private (it holds trip ids, start times and track points) and stays out of version control; later
+reports read only the archive and check its SHA-256 (rule B) and the manifest hash it records. The
+landmark `source` texts are not copied into the archive (CL-E1-18).
 
 Known limits: the 100 m, 50 m, 3 samples, 50 %, 300 m, 2 km and 15 km of AP-8, RE-2 and RE-3 are
-heuristic thresholds set before any result, not validated; familiarity is a descriptive split. A
-failure after the GPX files were opened (an unreadable GPX, rows that break contract 1, a holdout
-trip too short to sample) writes no archive and is reported as such. Any number this script
-produces from synthetic inputs is not an E1 Lite result.
+heuristic thresholds set before any result, not validated; familiarity is a descriptive split. Any
+number this script produces from synthetic inputs is not an E1 Lite result.
 """
 from __future__ import annotations
 
@@ -90,13 +104,16 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FREEZE_DIRECTORY = "experiments/freeze"
 ARCHIVE_FORMAT = "e1-holdout-archive/1"
 ARCHIVE_FILE = "e1-holdout-archive.json"
+OPENED_FORMAT = "e1-holdout-opened/1"                          # CL-E1-19
+OPENED_FILE = "e1-holdout-opened.json"
+BEFORE_GPX, PACE_ONLY, HOLDOUT_OPENED = "before_gpx", "pace_only", "holdout_opened"  # CL-E1-19 item 3
 SYNTHETIC_TITLE = "SYNTHETIC \N{EM DASH} not an E1 Lite result"   # AP-12, DD-E1-6
 REAL_TITLE = "E1 Lite holdout archive"
 PACE = "pace"
 HOLDOUT = "holdout"
 TAIPEI = dt.timezone(dt.timedelta(hours=8))
-LANDMARKS_KEY = "landmarks"                                    # provisional (Q-DA-22-1)
-LANDMARK_KEYS = ("name", "lat", "lon", "source")               # RE-1: name, latitude, longitude, source
+LANDMARKS_KEY = "landmarks"                                    # CL-E1-18 item 2
+LANDMARK_KEYS = ("name", "lat", "lon", "source")               # CL-E1-18 item 2 (RE-1: name, latitude, longitude, source)
 _TRIP_ID_PATTERN = S.DERIVED_SEGMENT_PUBLIC["properties"]["trip_id"]["pattern"]
 _ROUTE_ID_PATTERN = S.ROUTE_ID_PATTERN
 
@@ -108,13 +125,20 @@ def _now() -> dt.datetime:
 
 class HoldoutRefused(Exception):
     """The evaluation was refused or failed. `reason` names the rule; the message never carries a trip
-    id, a coordinate, a date-time, a file name, a path or an input value. `opened` is True only when
-    the failure came after the first GPX file was opened; then no archive was written."""
+    id, a coordinate, a date-time, a file name, a path or an input value.
 
-    def __init__(self, reason: str, message: str, *, opened: bool = False):
+    `stage` (CL-E1-19 item 3) is `before_gpx` (no GPX file was opened), `pace_only` (pace GPX files
+    were opened, no holdout GPX file was opened), or `holdout_opened` (a holdout GPX file was opened,
+    or its opening was attempted; no archive was written and the opened record stays). `opened` is
+    True for the two later stages."""
+
+    def __init__(self, reason: str, message: str, *, stage: str = BEFORE_GPX):
+        if stage not in (BEFORE_GPX, PACE_ONLY, HOLDOUT_OPENED):
+            raise ValueError("unknown failure stage")
         super().__init__(f"holdout evaluation refused ({reason}): {message}")
         self.reason = reason
-        self.opened = opened
+        self.stage = stage
+        self.opened = stage != BEFORE_GPX
 
 
 @dataclass(frozen=True)
@@ -169,19 +193,23 @@ def _read_input(path: Path, what: str) -> bytes:
 
 
 # --- IS-2: checks before any GPX file is opened -----------------------------------------------
-def _check_archive_location(archive_dir: Path, frozen_dir: Path, manifest_path: Path, repo_root: Path) -> Path:
-    """IS-4, IS-5: the archive goes into an existing folder given by the caller, never where the
-    frozen files are, and only once."""
+def _check_archive_location(archive_dir: Path, frozen_dir: Path, manifest_path: Path,
+                            repo_root: Path) -> tuple[Path, Path]:
+    """IS-4, IS-5, CL-E1-19: the archive and the opened record go into an existing folder given by
+    the caller, never where the frozen files are, and only once: neither may exist yet."""
     if not archive_dir.is_dir():
         raise HoldoutRefused("archive_directory", "the archive folder does not exist (it is never created here)")
     frozen_places = [frozen_dir, manifest_path.parent]
     frozen_places += [root.joinpath(*FREEZE_DIRECTORY.split("/")) for root in (repo_root, REPO_ROOT)]
     if any(_inside(archive_dir, place) for place in frozen_places):
         raise HoldoutRefused("archive_directory", "the archive folder is a folder of the frozen files or below one")
-    archive_path = archive_dir / ARCHIVE_FILE
+    archive_path, opened_path = archive_dir / ARCHIVE_FILE, archive_dir / OPENED_FILE
     if os.path.lexists(archive_path):
         raise HoldoutRefused("archive_exists", "the archive already exists; the holdout trips are read only once")
-    return archive_path
+    if os.path.lexists(opened_path):  # CL-E1-19 item 2
+        raise HoldoutRefused("holdout_already_opened", "the opened record exists: the holdout trips were opened "
+                             "before, and they are read only once")
+    return archive_path, opened_path
 
 
 def _verify_freeze(manifest_path: Path, frozen_dir: Path, repo_root: Path) -> tuple[fm.LoadedManifest, fm.VerifiedFreeze]:
@@ -198,9 +226,11 @@ def _landmarks(manifest: dict, landmarks_path: Path | None) -> list[dict] | None
     """R-22-2 with `verify_landmarks_file`, then the landmark file's content (R-22-5). The bytes that
     are parsed are hashed again (rule B), so the parsed content is the verified one.
 
-    The file is a JSON object with exactly the key `landmarks`, whose value is a list of objects with
-    exactly `name` (non-empty, unique), `lat`, `lon` (finite numbers in range) and `source` (non-empty
-    text). This shape is provisional (Q-DA-22-1)."""
+    CL-E1-18: the file is a JSON object with exactly the key `landmarks`, whose value is a non-empty
+    list of objects with exactly `name` (a non-empty string, unique, case-sensitive), `lat`, `lon`
+    (JSON numbers, not booleans, strings or null, finite, -90 <= lat <= 90 and -180 <= lon <= 180)
+    and `source` (a non-empty string). The order of the list has no meaning. `source` is checked but
+    not used or copied anywhere."""
     try:
         fm.verify_landmarks_file(manifest, landmarks_path)
     except fm.FreezeVerificationError as error:
@@ -214,6 +244,8 @@ def _landmarks(manifest: dict, landmarks_path: Path | None) -> list[dict] | None
     if not isinstance(parsed, dict) or set(parsed) != {LANDMARKS_KEY} or not isinstance(parsed[LANDMARKS_KEY], list):
         raise HoldoutRefused("landmarks", "the landmark file is not an object with exactly the key landmarks "
                              "holding a list")
+    if not parsed[LANDMARKS_KEY]:  # CL-E1-18 item 4: "no landmarks" is `landmarks: null` in the manifest
+        raise HoldoutRefused("landmarks", "the landmark list is empty")
     names: set[str] = set()
     out = []
     for item in parsed[LANDMARKS_KEY]:
@@ -328,13 +360,14 @@ def _check_rows(private: list[dict], holdout_ids: set[str], ingest_version: str)
         violations += validate_public_private_pair(public, private)
     except (TypeError, ValueError, KeyError, AttributeError, OverflowError, RecursionError):
         raise HoldoutRefused("contract_violation", "contract 1 could not be checked on the holdout rows",
-                             opened=True) from None
+                             stage=HOLDOUT_OPENED) from None
     if violations:
         raise HoldoutRefused("contract_violation", f"the holdout rows break contract 1 ({len(violations)} "
-                             f"violation(s)); no archive was written", opened=True)
+                             f"violation(s))", stage=HOLDOUT_OPENED)
     if any(r.get("trip_role") != HOLDOUT or r.get("trip_id") not in holdout_ids
            or r.get("ingest_version") != ingest_version for r in private):
-        raise HoldoutRefused("contract_violation", "a holdout row is not a holdout row of this run", opened=True)
+        raise HoldoutRefused("contract_violation", "a holdout row is not a holdout row of this run",
+                             stage=HOLDOUT_OPENED)
 
 
 def _segments(track, entry: _Entry, landmarks: list[dict] | None) -> list[dict]:
@@ -352,10 +385,9 @@ def _segments(track, entry: _Entry, landmarks: list[dict] | None) -> list[dict]:
     return out
 
 
-def _compute(gpx_dir: Path, references: list[_Entry], holdout: list[_Entry], params: IngestParams,
-             landmarks: list[dict] | None) -> tuple[list[dict], list[dict]]:
-    """Open the reference trips, then the holdout trips; build everything in memory."""
-    reference_tracks = [geometry.trimmed_track(_points(gpx_dir, e), params) for e in references]
+def _holdout_results(gpx_dir: Path, reference_tracks: list, holdout: list[_Entry], params: IngestParams,
+                     landmarks: list[dict] | None) -> tuple[list[dict], list[dict]]:
+    """Open the holdout trips; build their rows, familiarity and segments in memory."""
     rows: list[dict] = []
     trips: list[dict] = []
     for e in holdout:
@@ -371,10 +403,10 @@ def _compute(gpx_dir: Path, references: list[_Entry], holdout: list[_Entry], par
     return rows, trips
 
 
-def _archive_text(archive: dict) -> str:
+def _json_text(obj: dict) -> str:
     """CL-E1-1, R-22-5: UTF-8 text, LF only, no NaN or infinity; sorted keys, so the same content
     gives the same bytes."""
-    return json.dumps(archive, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n"
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n"
 
 
 # --- the evaluation ---------------------------------------------------------------------------
@@ -384,8 +416,10 @@ def evaluate(*, manifest_path, frozen_dir, gpx_dir, trip_manifest_path, landmark
     and the FM-6 code are resolved) and `now` (the time recorded as created_at). Pass
     `landmarks_path=None` for an explicit "no landmark file".
 
-    Raises HoldoutRefused: with `opened` False when a check of IS-2 or IS-3 fails (no GPX file was
-    opened), with `opened` True when the run failed after opening (no archive was written)."""
+    Raises HoldoutRefused with the stage of the failure (CL-E1-19): `before_gpx` when a check of
+    IS-2 or IS-3 fails, `pace_only` when it failed after opening pace GPX files only (including the
+    opened record that could not be written), `holdout_opened` from the first attempt to open a
+    holdout GPX file on (no archive was written; the opened record stays)."""
     manifest_path, frozen_dir, gpx_dir = Path(manifest_path), Path(frozen_dir), Path(gpx_dir)
     trip_manifest_path, archive_dir, repo_root = Path(trip_manifest_path), Path(archive_dir), Path(repo_root)
     landmarks_path = None if landmarks_path is None else Path(landmarks_path)
@@ -396,7 +430,7 @@ def evaluate(*, manifest_path, frozen_dir, gpx_dir, trip_manifest_path, landmark
 
     # --- IS-2 and IS-3: nothing is opened but the manifest, the frozen files, the plan, the code,
     # the landmark file and the trip manifest -------------------------------------------------
-    archive_path = _check_archive_location(archive_dir, frozen_dir, manifest_path, repo_root)
+    archive_path, opened_path = _check_archive_location(archive_dir, frozen_dir, manifest_path, repo_root)
     loaded, verified = _verify_freeze(manifest_path, frozen_dir, repo_root)
     manifest = verified.manifest
     landmarks = _landmarks(manifest, landmarks_path)
@@ -409,35 +443,48 @@ def evaluate(*, manifest_path, frozen_dir, gpx_dir, trip_manifest_path, landmark
                              "holdout trips would have no reference trips (AP-8)")
     _check_entries(gpx_dir, references + holdout, entries)
 
-    # --- IS-3, IS-4: open and compute in memory --------------------------------------------
+    # --- IS-3: the reference trips (pace GPX files only) -----------------------------------------
     try:
-        rows, trips = _compute(gpx_dir, references, holdout, params, landmarks)
-    except HoldoutRefused:
-        raise
+        reference_tracks = [geometry.trimmed_track(_points(gpx_dir, e), params) for e in references]
     except Exception as error:  # the type only: a message may hold a path or a value
-        raise HoldoutRefused("evaluation_failed", f"{type(error).__name__} after the GPX files were opened; "
-                             f"no archive was written", opened=True) from None
+        raise HoldoutRefused("evaluation_failed", f"{type(error).__name__} while reading the pace GPX files",
+                             stage=PACE_ONLY) from None
+
+    # --- CL-E1-19: the opened record, once, before the first holdout GPX file -----------------------
+    common = {
+        "manifest_id": manifest["manifest_id"],
+        "manifest_sha256": loaded.sha256,                     # R-22-1: rule T, from read_manifest
+        "holdout": {"count": len(holdout), "list_sha256": manifest["holdout"]["list_sha256"]},
+        "created_at": created_at,
+        "data_origin": manifest["data_origin"],
+    }
+    try:
+        fm.write_text_once(opened_path, _json_text({"format": OPENED_FORMAT, **common}))
+    except (OSError, ValueError, TypeError):
+        raise HoldoutRefused("opened_record_failed", "the opened record could not be created",
+                             stage=PACE_ONLY) from None
+
+    # --- IS-3, IS-4: the holdout trips, computed in memory -------------------------------------------
+    try:
+        rows, trips = _holdout_results(gpx_dir, reference_tracks, holdout, params, landmarks)
+    except Exception as error:  # the type only: a message may hold a path or a value
+        raise HoldoutRefused("evaluation_failed", f"{type(error).__name__} after the holdout GPX files were "
+                             f"opened", stage=HOLDOUT_OPENED) from None
     _check_rows(rows, {e.trip_id for e in holdout}, params.ingest_version)
 
     # --- IS-5: the archive, once ---------------------------------------------------------------
     archive = {
         "format": ARCHIVE_FORMAT,
         "title": SYNTHETIC_TITLE if manifest["data_origin"] == "synthetic" else REAL_TITLE,
-        "manifest_id": manifest["manifest_id"],
-        "manifest_sha256": loaded.sha256,                     # R-22-1: rule T, from read_manifest
+        **common,
         "ingest_version": params.ingest_version,
-        "holdout": {"count": len(holdout), "list_sha256": manifest["holdout"]["list_sha256"]},
-        "created_at": created_at,
-        "data_origin": manifest["data_origin"],
         "derived_segments": rows,
         "trips": trips,
     }
     try:
-        text = _archive_text(archive)
-        archive_sha256 = fm.write_text_once(archive_path, text)  # R-22-1: LF only; rule B
+        archive_sha256 = fm.write_text_once(archive_path, _json_text(archive))  # R-22-1: LF only; rule B
     except (OSError, ValueError, TypeError):
-        raise HoldoutRefused("write_failed", "the archive could not be created; no archive was written",
-                             opened=True) from None
+        raise HoldoutRefused("write_failed", "the archive could not be created", stage=HOLDOUT_OPENED) from None
     return HoldoutResult(len(holdout), len(references), archive_sha256, archive)
 
 
@@ -484,11 +531,20 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--frozen-dir", type=Path, required=True, help="folder of the two frozen tables")
     parser.add_argument("--gpx-dir", type=Path, required=True, help="GPX folder")
     parser.add_argument("--trip-manifest", type=Path, required=True, help="trip manifest")
-    parser.add_argument("--archive-dir", type=Path, required=True, help="existing folder outside version control")
+    parser.add_argument("--archive-dir", type=Path, required=True,
+                        help="existing folder outside version control (the caller's guarantee)")
     landmarks = parser.add_mutually_exclusive_group(required=True)
     landmarks.add_argument("--landmarks", type=Path, help="landmark file recorded in the manifest")
     landmarks.add_argument("--no-landmarks", action="store_true", help="explicitly: no landmark file")
     return parser
+
+
+STAGE_TEXT = {  # CL-E1-19 item 3: what standard error says about the GPX files
+    BEFORE_GPX: "refused (no GPX file was opened)",
+    PACE_ONLY: "refused after opening pace GPX files only (no holdout GPX file was opened)",
+    HOLDOUT_OPENED: "failed after opening holdout GPX files (no archive was written; the opened record "
+                    "stays in the archive folder)",
+}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -501,7 +557,7 @@ def main(argv: list[str] | None = None) -> int:
                           landmarks_path=None if args.no_landmarks else args.landmarks,
                           archive_dir=args.archive_dir)
     except HoldoutRefused as error:  # messages carry no value, path or trip id
-        print(f"refused{' after opening GPX files' if error.opened else ''}: {error}", file=sys.stderr)
+        print(f"{STAGE_TEXT[error.stage]}: {error}", file=sys.stderr)
         return 2
     except Exception as error:  # anything else: the type only, its message may hold a path
         print(f"failed ({type(error).__name__})", file=sys.stderr)
