@@ -4,8 +4,8 @@
 | --- | --- |
 | Work item | GitHub Issue #23（SPEC-E1 E1-7），OC-1 第三個 Formal run `run-20261118-oc1-run3` |
 | Lane | Formal（Spec＋Tickets＋Orchestrator） |
-| 狀態 | **實作與測試完成，回報 `DONE_WITH_CONCERNS`**：AC(1)～AC(7) 與 R-23-1～R-23-18 都有測試證據（第 6 節），pytest `3711 passed`。Concerns 都不阻擋（第 7 節）。Independent audit 尚未進行；Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
-| Subject | branch `oc1-run3-e1-rte`；BASE `f9e3834`；實作 commit `f9985cc96df3004fe257672ce3bf58927b7cea34`。本 worklog 在另外的 record-only commit |
+| 狀態 | **Cycle 1 R1（`audit/issue-23-c1-r1.md`，`BLOCKING`）後的 targeted correction 完成（R1-23-01、R1-23-02；CL-E1-24 的 R-23-19～R-23-21），回報 `DONE_WITH_CONCERNS`（第 10 節）**：pytest `3743 passed`；等待 R2。以下為先前狀態：**實作與測試完成，回報 `DONE_WITH_CONCERNS`**：AC(1)～AC(7) 與 R-23-1～R-23-18 都有測試證據（第 6 節），pytest `3711 passed`。Concerns 都不阻擋（第 7 節）。Independent audit 尚未進行；Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
+| Subject | **Correction commit `8fd2789aa64c50e0f861942ea1c84627399c9a1f`（`8fd2789`），BASE `245619c`**（第 10 節）。以下為先前內容：branch `oc1-run3-e1-rte`；BASE `f9e3834`；實作 commit `f9985cc96df3004fe257672ce3bf58927b7cea34`。本 worklog 在另外的 record-only commit |
 | 日期 | 2026-11-19 |
 
 ## 1. Contract reference
@@ -52,7 +52,7 @@
 | D-23-1 | **介面**：一個 CLI 四個子命令 `pace-geometry`、`engine-pairs`、`fetch-engine-times`、`report`（參數見模組說明）；每個子命令對應一個 API 函式（同名，底線），另有 `repo_root`（計畫路徑與 FM-6 的解析位置，預設本 repo，CLI 沒有這個參數），`pace_geometry` 另有 `now`、`fetch_engine_times` 另有 `transport` 與 `now`。`--landmarks`／`--no-landmarks`、`--archive`／`--pace-only`、`--engine-times`／`--no-engine-times` 都是必須二選一的明確選擇 | §6.7 範圍 (a)～(d)；與 E1-3、E1-6 相同的介面風格（D-22-1） |
 | D-23-2 | **檔案格式**（都是 E1-7 自己寫的、UTF-8、只用 LF、`sort_keys`、`allow_nan=False`）：幾何檔 `e1-pace-geometry/1`（`format`、`title`、`manifest_id`、`manifest_sha256`、`ingest_version`、`data_origin`、`created_at`、`trips`；每趟 `trip_id`、`overlap`（E1-5 `overlap`）、`segments`（與 D-22-8 封存檔的路段同一結構：`segment_rows` 的結果加上 `along_m` 與子軌跡的點））；地標對檔 `e1-engine-pairs/1`（`pairs` 只有 `from`、`to` 的名稱，沒有任何行程的連結）；引擎時間檔 `e1-engine-times/1`（每對 `snapshot_id`、`snapshot_sha256`、`engine_time_s`，或 `route_error`）；公開結果 `e1-results.json`（`e1-results/1`）與 `e1-results.md`；逐趟明細 `e1-trip-details.json`（`e1-trip-details/1`）。封存檔依 C-22-6 以 `holdout_eval.py` 的模組說明與 D-22-8 讀取；幾何檔的路段與它同一結構，所以 `report` 對兩者用同一個檢查 | AP-12、IS-5、R-23-2、R-23-5；C-22-6 |
 | D-23-3 | **雜湊的綁定鏈**（R-23-1）：(1) 每一個子命令先以 `read_manifest`＋`verify_freeze` 核對 FM-8 第 (1)～(5) 項；(2) 幾何檔、地標對檔、引擎時間檔都記錄凍結清單的規則 T 雜湊，讀取時必須等於 `read_manifest` 的值，`manifest_id`、`data_origin`（與幾何檔、封存檔的 `ingest_version`）也必須相同；(3) 幾何檔、封存檔、地標對檔、引擎時間檔的規則 B 雜湊由呼叫者給（前一步印出的值，`--geometry-sha256` 等），讀到的位元組不符就停止，解析的就是核對過的位元組；(4) 封存檔另核對 `holdout`（趟數與 FM-5 雜湊）等於凍結清單；(5) 引擎時間檔記錄地標檔、幾何檔、封存檔與地標對檔的雜湊，`report` 核對前三者，並自己由幾何檔（與封存檔）重算需要的地標對，與引擎時間檔的地標對**完全相同**才繼續；(6) 每個用到的快照以 `SnapshotStore.load` 讀取（SPEC-R1 的驗證），檔案的規則 B 雜湊（E1-2 的函式）與 `outbound` 的 `engine_time_s` 都必須等於引擎時間檔。全部在產生任何輸出之前 | FM-8、IS-5「之後的報告只讀封存檔，並核對它的 SHA-256 與它記錄的凍結清單雜湊」、§6.7 範圍 (d)、CL-E1-1 第 2.2 節的表 |
-| D-23-4 | **輸出位置**：每個輸出檔必須不存在（`lexists`），所在目錄必須已存在（不建立）；不得在凍結檔目錄、凍結清單所在目錄、`experiments/freeze/`（呼叫者的 repo 與本 repo）之內，也不得在封存目錄之內（R-23-17）。`report` 的公開目錄與私有目錄必須不同、互不包含；三個輸出的檔名固定，三者都檢查完才開始寫。寫入用 E1-2 的 `write_text_once`（`"x"` 模式），寫後讀回以規則 B 核對；印出的是讀回的雜湊。「版控外」是呼叫者的保證，程式不以 git 判定（與 CL-E1-21 第 1 項同一原則） | §6.7 範圍「呼叫者提供」「只寫一次」「兩個呼叫者提供的不同目錄」；H-2（決定輸出位置）；R-23-17 |
+| D-23-4 | （**第 10 節 D-23-17 補正**：原文只對 `engine-pairs` 與非 `--pace-only` 的 `report` 排除封存目錄，不滿足 R-23-17，R1-23-01）**輸出位置**：每個輸出檔必須不存在（`lexists`），所在目錄必須已存在（不建立）；不得在凍結檔目錄、凍結清單所在目錄、`experiments/freeze/`（呼叫者的 repo 與本 repo）之內，也不得在封存目錄之內（R-23-17）。`report` 的公開目錄與私有目錄必須不同、互不包含；三個輸出的檔名固定，三者都檢查完才開始寫。寫入用 E1-2 的 `write_text_once`（`"x"` 模式），寫後讀回以規則 B 核對；印出的是讀回的雜湊。「版控外」是呼叫者的保證，程式不以 git 判定（與 CL-E1-21 第 1 項同一原則） | §6.7 範圍「呼叫者提供」「只寫一次」「兩個呼叫者提供的不同目錄」；H-2（決定輸出位置）；R-23-17 |
 | D-23-5 | **`pace-geometry` 的開啟範圍**：行程對照表先以 `parse_strict_json` 解析（R-23-5），再經 `ingest.load_manifest`；`select_pace_trips(trips, requested = 研究用配速表的 trip_ids)`（要求的每一趟都必須是 `pace`，否則在開啟任何檔案之前拒絕）；`check_pace_entries`（CL-B1-11）；兩次讀到的 `trips` 必須相同。`ingest` 的 `ManifestError` 訊息帶 `trip_id` 或路徑，所以只回報規則。開啟前另核對 `IngestParams().ingest_version` 等於凍結清單（RE-6 要求凍結的參數）。參考行程＝研究用配速表的其餘配速行程（AP-8）。熟悉度不是兩個值之一時在寫出幾何檔之前停止（CL-E1-16、R-23-12） | §6.7 範圍 (a)「只經 ingest 的 load_manifest、select_pace_trips、check_pace_entries 開啟配速行程」、AC(5)、IS-1 |
 | D-23-6 | **`fetch-engine-times` 的請求**：每一個不同的有方向地標對一個 `get_route` 呼叫，一般模式、`one_way`；`EngineRouteRequest` 的 `origin`／`destination` 是 `kind = landmark` 的地點，`ref_id` 與 `name` 是地標名稱，`definitions` 只有兩個地標的 `{lat, lon}`，`positions` 只有兩個地標的位置。送出的只有 `ValhallaClient` 的路線請求（兩個位置與固定的路線參數）、路線服務自己的 shape 的道路屬性查詢、空的狀態查詢（SPEC-R1 CL-R1-5、CL-R1-9）。`ValhallaClient(transport)` 不傳 endpoint，所以端點是 `routing` 的常數 `VALHALLA_ENDPOINT`；CLI 的 transport 是 `routing.http_transport.https_transport`（只在 CLI 的這個子命令中才匯入），API 的 `transport` 參數只為測試替身。程式沒有任何 endpoint／URL 的參數，不讀環境變數（AST 與行為測試）。超過 30 對時在送出任何請求之前停止。每一對只呼叫一次，不重試；`RouteFailure` 記錄代碼（C-21-5）；`get_route` 拋出的任何例外（SPEC-R1 的 store 錯誤等）使執行停止，不寫出引擎時間檔，已存進快照目錄的快照留著（SPEC-R1 的寫入一次，之後 30 天內的重跑會重用）。引擎時間取自存好的快照的 `outbound` 腿（RE-4） | RE-4、RE-9、H-1、AC(6)；SPEC-R1 R1-2、R1-4 |
 | D-23-7 | **`routing` 的匯入**：DD-E1-2 寫「另匯入 `routing` 的 `get_route`、`SnapshotStore`、`decode_polyline6`，只為 RE-4、RE-5」。呼叫 `get_route` 一般模式必須傳入 `EngineRouteRequest` 與 `ValhallaClient`，回傳值是 `AdoptedRoute` 或 `RouteFailure`；這四個名稱是 `get_route` 介面的一部分，本實作把它們讀成 DD-E1-2 所說依賴的一部分，用途仍只為 RE-4、RE-5。CLI 另匯入 `http_transport`（真實傳輸層的唯一模組）。見 C-23-1 | DD-E1-2；SPEC-R1 R1-4 範圍 (e)、(f) |
@@ -285,10 +285,10 @@ $ .venv/Scripts/python.exe -m pytest -q -rxs
 | C-23-1 | DD-E1-2 列出的 `routing` 名稱是 `get_route`、`SnapshotStore`、`decode_polyline6`；呼叫 `get_route` 一般模式另需要 `EngineRouteRequest`、`ValhallaClient`（回傳值的型別 `AdoptedRoute`、`RouteFailure`），CLI 另匯入 `http_transport`。本實作把它們讀成 `get_route` 介面的一部分（D-23-7），用途只為 RE-4、RE-5。若 Reviewer 認為 DD-E1-2 是封閉清單，需要 DA 的讀法 | Reviewer；有疑義時 Design Authority | 否 |
 | C-23-2 | `report` 的 `--no-engine-times`：地標檔存在但沒有取得引擎時間時，路線引擎欄位寫 `NOT RUN`（AP-12「未執行的部分寫 NOT RUN」）。SPEC-E1 沒有明寫這個選項；不提供它時，沒有網路授權就無法產生配速行程的報告（凍結之後第 5 節的 `report --pace-only` 在真實路線請求之前）。屬 HOW 的讀法 | Reviewer；有疑義時 Design Authority | 否 |
 | C-23-3 | 期望的 SHA-256（幾何檔、封存檔、地標對檔、引擎時間檔）由呼叫者在命令列給（前一步印出的值）。真實執行時這些值記在哪裡（例如解封的 work item 紀錄）屬 W-E1-RUN | acceptor（W-E1-RUN） | 否 |
-| C-23-4 | `pace-geometry` 不以參考 GPX 重建的列與凍結的列核對（CL-E1-21 第 2 項的同類情形：該列只對 E1-6 裁決，並寫「E1-7 `pace-geometry` 的同類情形不在本列，需要時 route 至 DA」）。本 Ticket 沒有加入；真實資料上若重建與凍結不一致，幾何（熟悉度、路段的列）可能與凍結的衍生列不同步，這只影響描述性的分層與路線引擎欄位，不影響 M1、B0、B1、H1 | Design Authority（是否需要） | 否 |
+| C-23-4 | **已裁決（CL-E1-24，`decision-20261119-issue23-qda.md`），已實作（第 10 節）。** 原文：`pace-geometry` 不以參考 GPX 重建的列與凍結的列核對（CL-E1-21 第 2 項的同類情形：該列只對 E1-6 裁決，並寫「E1-7 `pace-geometry` 的同類情形不在本列，需要時 route 至 DA」）。本 Ticket 沒有加入；真實資料上若重建與凍結不一致，幾何（熟悉度、路段的列）可能與凍結的衍生列不同步，這只影響描述性的分層與路線引擎欄位，不影響 M1、B0、B1、H1 | Design Authority（是否需要） | 否 |
 | C-23-5 | 路線引擎欄位依 CL-E1-17 第 3 項只有「資料集 × 時間定義」，沒有分組或熟悉度分層；`DESIGN.md` §6.2 驗收標準 2 是否要求這一欄分層，本 Ticket 沒有判斷（CL-E1-17 第 3 項：需要時 route 至 DA） | Design Authority（是否需要） | 否 |
 | C-23-6 | 幾何檔、地標對檔、引擎時間檔、逐趟明細與快照目錄都是私有的；程式只擋凍結目錄、`experiments/freeze/` 與封存目錄，「版控外」是呼叫者的保證（與 CL-E1-21 第 1 項同一原則）。真實執行時由該 work item 確認 | acceptor（W-E1-RUN） | 否 |
-| C-23-7 | `report` 的三個輸出依序以 `write_text_once` 寫出；寫第二或第三個時失敗會留下前面的檔，標準錯誤寫明「some output files may have been written」。CL-E1-22 的暫存名稱與 `os.link` 發布只對 E1-6 寫定，本 Ticket 沒有採用 | Reviewer | 否 |
+| C-23-7 | **R1-23-02 已修正狀態陳述（第 10 節）；依序寫出不變（R1 與 DA 都不要求 atomic 發布）。** 原文：`report` 的三個輸出依序以 `write_text_once` 寫出；寫第二或第三個時失敗會留下前面的檔，標準錯誤寫明「some output files may have been written」。CL-E1-22 的暫存名稱與 `os.link` 發布只對 E1-6 寫定，本 Ticket 沒有採用 | Reviewer | 否 |
 | C-23-8 | R-23-10 的一句以字面引用 `E1-AP-v1`；凍結清單若指向之後的計畫版本，這一句要依 TI-E1-AP7 改寫（屬計畫改版的工作） | Design Authority（TI-E1-AP7） | 否 |
 | C-23-9 | 真實資料規模的執行時間、真實路線服務的回覆（SPEC-R1 NV-1）、真實封存目錄與快照目錄的檔案系統行為 **NOT VERIFIED**（RB-7、OC-1 §4.2） | acceptor（W-E1-RUN） | 否 |
 
@@ -301,3 +301,147 @@ Independent audit 尚未進行（Formal：每張 Ticket 都需要 R1；由 Orche
 - Orchestrator：核對 binding、派 R1（H-1、H-2、H-3 的核對範圍依高風險 record §5）。
 - SPEC-E1 的 Spec Integration Audit（SE1-AC1～SE1-AC6）：本 Ticket 是七張的最後一張；AC(1) 的端到端測試是 SE1-AC2 的證據。
 - BLOCKED／保留給 acceptor（不屬本 Ticket）：第 5 節 G-4～G-13、W-E1-RUN（正式的配速行程留一趟、解封、真實路線請求、最後的報告）。E1 Lite **NOT RUN**。
+
+## 10. Cycle 1 R1 後的 targeted correction：R1-23-01、R1-23-02、CL-E1-24（R-23-19～R-23-21）（2026-11-19）
+
+### 10.1 輸入、契約引用與授權
+
+- R1 record `docs/governance/records/audit/issue-23-c1-r1.md`（Codex，`Verdict: BLOCKING`）第 2 節：**R1-23-01**（封存目錄的禁止寫入沒有涵蓋全部子命令）、**R1-23-02**（已留下輸出時仍宣稱 nothing was written）、**Q-DA-23-1**（＝C-23-4，route 至 DA）。
+- DA record `docs/governance/records/decisions/decision-20261119-issue23-qda.md`（SHA-256 `45ec7208bebab93f407c598303885e2e4e968c96712beac936ff96cf5d6fb022`，重算相同）與 `derivation-spec-e1.md` 第 13 節的 **CL-E1-24**：R-23-19～R-23-21（MUST）；第 5 節：R1 對 R-23-17 的讀法就是原意，R1-23-02 沒有契約問題。
+- 派工：Orchestrator 以同一 Executor 續派，BASE `245619c`；只改 `run_e1.py`、`tests/test_e1_run.py`、本 worklog。
+- Binding（自我觀測，不是派工者的核對）：agentId `a3017e7848276ad0d`，assistant 訊息 (`claude-opus-5-5`, `high`) 241 則（含先前輪次），另 1 則第 6 節已說明的 `<synthetic>` 錯誤項目。
+
+### 10.2 各項的處理（commit `8fd2789`）
+
+| 項目 | 處理 |
+| --- | --- |
+| **R1-23-01**（R-23-17） | **D-23-17**：新增 `ARCHIVE_FOLDER_NAMES`（E1-6 寫進封存目錄的四個名稱：`e1-holdout-archive.json`、`e1-holdout-opened.json` 與兩個 `.partial`）與 `_in_archive_folder(folder)`：解析後的資料夾（處理 `..`、別名；大小寫依系統比較）或其任一上層含四個名稱之一，就是封存目錄或其下。`_check_output_folder` 套用到**每一個**輸出位置：`pace-geometry` 的幾何檔、`engine-pairs` 的地標對檔、`fetch-engine-times` 的時間檔與**快照目錄**（`SnapshotStore` 寫入的地方）、`report` 的公開與私有目錄；不論是否收到封存檔參數。收到封存檔時，它所在的資料夾仍另外禁止（封存檔改名複製到沒有四個名稱的資料夾時也擋）。全部在開啟 GPX、送出請求或寫出任何輸出之前拒絕（`output_location`）。程式只以 `lexists` 詢問這四個名稱，不開啟、不讀資料夾中的任何檔。D-23-4 的其餘內容不變 |
+| **R1-23-02**（H-3） | **D-23-18**：新增階段 `writing`（「failed while writing an output file」）。`_write_once` 一旦呼叫 writer，任何失敗都以 `writing` 離開，notes 如實寫：這個輸出檔「may exist, complete or in part; it was not removed」（writer 失敗）或「was written but its bytes read back do not verify」（讀回失敗或雜湊不符）；之前的輸出「exist」或「no other output file of this run was written」；`pace-geometry` 另寫「pace GPX files were opened」，`fetch-engine-times` 另寫「snapshots stored so far stay in the snapshot folder」。不覆寫、不刪除、不重試。檢查階段（寫任何檔之前）的拒絕維持原來的「nothing was written」等陳述，它們在那時為真。`OUTPUT_PARTIAL` 移除（被上述 notes 取代）。共用 writer 的四個呼叫點都改為這個介面；`pace_opened` 與 `requests_sent` 的「no geometry／engine-time file was written」只用在寫出之前的失敗 |
+| **R-23-19**（CL-E1-24） | **D-23-19**：`pace-geometry` 對 `chosen`（研究用配速表 `trip_ids` 的配速行程，仍只經 `load_manifest`、`select_pace_trips`、`check_pace_entries`）逐趟：`read_gpx` 一次 → `build_rows(points, trip_id, trip_role="pace", route_id=<行程對照表>, params=IngestParams())` → `to_public` → 與 `verify_freeze` 回傳的該趟凍結列（凍結檔中的順序）比較。比較以 canonical JSON 文字（`sort_keys`、`allow_nan=False`）相等判定：列數、每一欄、型別都相同，不設容許誤差；無法序列化的值算不相等。第一個不相等的趟就拒絕（`rebuild_mismatch`，階段 `pace_opened`：「refused after opening pace GPX files (no geometry file was written)」，訊息寫「1 pace trip」，不寫 `trip_id`、檔名、路徑或值），不重試、不略過。通過比對的同一份 `points` 才交給 `trimmed_track`，熟悉度、路段與 RE-6 子軌跡列都由它產生。`pace_opened` 的文字由「failed after」改為「refused after」。模組說明寫明比對與其意義（幾何與凍結列來自同一份資料），並寫明它不證明 GPX 的真實性或熟悉度的效度。幾何檔沒有新增欄位（CL-E1-24 第 4 項） |
+| R-23-20 | 第 10.3 節的測試 |
+| R-23-21 | C-23-4 標為已裁決（第 7 節）；E-2 的追加（第 10.3 節）；突變（第 10.4 節）；E-1（第 10.5 節） |
+
+### 10.3 測試（E-2 的追加；全部 PASS，於 `8fd2789`）
+
+| 項目 | 測試 |
+| --- | --- |
+| R1-23-01：`pace-geometry` 的幾何檔 | `test_r1_23_01_pace_geometry_does_not_write_into_an_archive_folder`（4 案例：封存目錄本身、子目錄、`..` 的拼法、大寫的拼法；`before_gpx`、`read_gpx` 0 次、封存目錄的檔案不變） |
+| R1-23-01：`fetch-engine-times` 的時間檔與快照目錄 | `test_r1_23_01_fetch_engine_times_does_not_write_into_an_archive_folder`（8 案例＝2 種輸出 × 4 種位置；傳輸層 0 次呼叫、`before_requests`、封存目錄的檔案不變、沒有時間檔）。這就是 R1 的反例 |
+| R1-23-01：沒有封存檔參數時 | `test_r1_23_01_engine_pairs_and_report_without_an_archive_input_do_not_write_into_one`（4 案例；`engine-pairs` 與 `report --pace-only` 的公開與私有目錄） |
+| R1-23-01：四個名稱任一 | `test_r1_23_01_a_folder_with_any_of_the_four_archive_names_is_an_archive_folder`（3 案例：只有開封紀錄、只有兩個 `.partial` 之一；並斷言四個名稱等於 `holdout_eval` 的常數） |
+| R1-23-01：改名複製的封存檔 | `test_r1_23_01_the_folder_of_a_renamed_archive_copy_is_not_written_either` |
+| R1-23-02：第一個輸出失敗 | `test_r1_23_02_a_failure_of_the_first_output_says_it_may_exist`（writer 寫入 10 個位元組後拋出 OSError；經 `main`：exit 2、stdout 空、stderr 以 `writing` 的文字開頭、含「may exist」與「no other output file」、不含「nothing was written」；writer 只被呼叫一次；殘留的 10 個位元組沒有被移除） |
+| R1-23-02：之後的輸出失敗 | `test_r1_23_02_a_failure_of_a_later_output_says_the_earlier_ones_exist`（第 2 個；stderr 含「the output files written before it exist」，不含「no other output file」；第 1 個檔完整） |
+| R1-23-02：讀回失敗 | `test_r1_23_02_a_read_back_failure_says_the_output_does_not_verify`（2 案例：讀回拋出、雜湊不符；檔沒有被移除） |
+| R1-23-02：其他呼叫點 | `test_r1_23_02_a_geometry_write_failure_is_not_reported_as_no_geometry_file`；`test_r1_23_02_every_other_writer_call_reports_the_writing_stage`（`engine-pairs`、`fetch-engine-times`，後者含快照的 note） |
+| R-23-20 (a) | `test_ac1_the_synthetic_chain_from_gpx_to_the_report`：端到端流程中以 spy 斷言 `run_e1.build_rows` 對 9 趟配速行程各被呼叫一次（比對真的執行，沒有被替身略過），流程照常通過。其他用 `ws`／`cws` 的測試也都經過真實的比對 |
+| R-23-20 (b) | `test_r23_20_b_a_changed_pace_gpx_is_refused_after_opening_without_any_output`（2 案例：一點向北 25 m、一點之後的時間延後 40 s；檔名不變；API：`rebuild_mismatch`、`pace_opened`、沒有幾何檔、私有目錄不變、該 GPX 已被讀取；CLI：stderr 以「refused after opening pace GPX files (no geometry file was written)」開頭，除「1 pace trip」外不含數字、`trip_id`、檔名或路徑）；`test_r23_20_b_a_change_of_a_few_centimetres_is_refused_with_no_tolerance`（一點向東 5 cm：重建列與凍結列只有一個值差 0.1——`ingest` 寫出一位小數的最小差——也拒絕） |
+| R-23-20 (c) | `test_r23_20_c_a_changed_route_id_is_refused`（一趟的 `route_id` 改為合法的 `R01`，仍通過 `ingest.load_manifest`；拒絕） |
+| R-23-20 (d) | `test_r23_20_d_bytes_that_do_not_change_the_rows_pass`（GPX 加入換行、縮排並改為 CRLF：比對通過，幾何檔的位元組與未改動時相同） |
+| R-23-20 (e) | `test_r23_20_e_each_pace_gpx_is_read_once_and_its_points_feed_the_geometry`（`read_gpx` 對每個配速 GPX 各一次；交給 `build_rows` 的 `points` 物件就是交給 `trimmed_track` 的物件） |
+
+### 10.4 突變檢查（E-6 的追加；R-23-21）
+
+突變工具與紀錄在 session scratchpad（`probe/mutate2.py`、`probe/mutations_c1_new.txt`、`probe/mutations_c1_old.txt`），不在 repo；每次突變後與結束時都核對 `run_e1.py` 的 SHA-256 等於 `14670f81f7176d80feb71ba60b2b8a2af741c68e0ccd34611e53b524d0cbb043`（`8fd2789` 的內容）。
+
+| 突變 | 內容 | 結果 |
+| --- | --- | --- |
+| `cl24_no_comparison` | 去掉比對（R-23-21 第 1 種） | CAUGHT |
+| `cl24_rows_count_only` | 只比列數（第 2 種） | CAUGHT |
+| `cl24_tolerance_0_15` | 數值欄位容許 0.15 的誤差（第 3 種） | CAUGHT（第一次 SURVIVED，補 `test_r23_20_b_a_change_of_a_few_centimetres_...` 後抓到） |
+| `cl24_tolerance` | 比較前四捨五入到一位小數 | SURVIVED：**等價突變**。`ingest` 寫出的 `length_m`、`moving_time_s`、`curvature_deg_per_km` 等本來就只有一位小數（`segments.py` 第 330～334 行），所以這個變更不改變任何比較結果；能觀察到的最小差 0.1 由上一列的容許誤差突變代表 |
+| `cl24_reopen_for_geometry` | 比對後重新開檔產生幾何（第 4 種） | CAUGHT |
+| `cl24_write_despite_mismatch` | 不相等時仍寫出幾何檔（第 5 種） | CAUGHT |
+| `cl24_skip_mismatched_trip` | 略過不相等的趟 | CAUGHT |
+| `cl24_no_route_id` | 重建時不帶行程對照表的 `route_id` | CAUGHT |
+| `r1_01_no_archive_scan` | 不檢查封存目錄 | CAUGHT |
+| `r1_01_folder_only_not_parents` | 只看資料夾本身，不看上層 | CAUGHT |
+| `r1_01_archive_name_only` | 只認封存檔一個名稱 | CAUGHT |
+| `r1_01_snapshot_dir_unchecked` | 不檢查快照目錄 | CAUGHT |
+| `report_archive_dir_allowed`（第 6 節的舊突變） | `report` 不另外禁止封存檔所在的資料夾 | 在新程式上第一次 SURVIVED（四個名稱的檢查已涵蓋 E1-6 的封存目錄），補 `test_r1_23_01_the_folder_of_a_renamed_archive_copy_is_not_written_either` 後 CAUGHT |
+| `r1_02_nothing_written_stage` | 寫入失敗時的階段改回 None（「nothing was written」） | CAUGHT |
+| `r1_02_earlier_ignored` | 一律寫「no other output file」 | CAUGHT |
+| `r1_02_no_may_exist` | 不寫「may exist」 | CAUGHT |
+| `r1_02_readback_unchecked` | 不核對讀回 | CAUGHT |
+| `r1_02_retry` | writer 失敗時重試一次 | CAUGHT |
+| `r1_02_no_context` | 幾何檔寫入失敗時不寫「pace GPX files were opened」 | CAUGHT |
+
+第 6 節的 48 種舊突變在新程式上重跑：47 種 CAUGHT，`report_archive_dir_allowed` 如上表補測試後 CAUGHT。合計：舊 48 種與新 18 種中，除 1 種等價突變外全部被抓到。
+
+### 10.5 E-1 pytest（subject `8fd2789`）
+
+在工作目錄的內容等於 `8fd2789`（commit 前後 `run_e1.py`、`tests/test_e1_run.py` 的 SHA-256 為 `14670f81…b043`、`02199ef7…7831`）時執行：
+
+```text
+$ .venv/Scripts/python.exe -m pytest -q -rxs
+........................................................................ [  1%]
+........................................................................ [  3%]
+........................................................................ [  5%]
+........................................................................ [  7%]
+........................................................................ [  9%]
+........................................................................ [ 11%]
+........................................................................ [ 13%]
+........................................................................ [ 15%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+........................................................................ [ 21%]
+........................................................................ [ 23%]
+........................................................................ [ 25%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+........................................................................ [ 30%]
+........................................................................ [ 32%]
+........................................................................ [ 34%]
+........................................................................ [ 36%]
+........................................................................ [ 38%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 51%]
+........................................................................ [ 53%]
+........................................................................ [ 55%]
+........................................................................ [ 57%]
+........................................................................ [ 59%]
+........................................................................ [ 61%]
+........................................................................ [ 63%]
+........................................................................ [ 65%]
+........................................................................ [ 67%]
+........................................................................ [ 69%]
+........................................................................ [ 71%]
+........................................................................ [ 73%]
+........................................................................ [ 75%]
+........................................................................ [ 76%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 82%]
+........................................................................ [ 84%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+........................................................................ [ 90%]
+........................................................................ [ 92%]
+........................................................................ [ 94%]
+........................................................................ [ 96%]
+........................................................................ [ 98%]
+.......................................................................  [100%]
+3743 passed in 202.78s (0:03:22)
+```
+
+exit 0；全數通過，沒有 xfail、沒有 skip（`-rxs` 的摘要中沒有任何 xfail 或 skipped 列）。本 Ticket 的檔案單獨執行：`149 passed`（73 個測試函式）。BASE 時為 3711 個，增加的 32 個全部在 `tests/test_e1_run.py`；沒有修改既有測試的斷言對象，只有 `test_ac1_the_synthetic_chain_from_gpx_to_the_report` 加入 `monkeypatch` 參數與 R-23-20 (a) 的 spy，`test_the_engine_time_file_must_match_the_geometry_archive_and_pairs` 改為每個案例從原檔改起並增加兩例（理由：原本第二例疊在第一例的修改上，沒有單獨觸發封存檔雜湊的核對；第 6 節的突變表已記錄這一點）。
+
+### 10.6 H-1／H-2／H-3 的追加（self-verification，不是 audit）
+
+- **H-2**：輸出位置的封存隔離現在涵蓋四個子命令的每一個輸出（含快照目錄），在任何副作用之前拒絕；R1 的反例（快照目錄與時間檔寫進封存目錄、幾何檔寫進封存目錄）以測試證明被拒絕，封存目錄的檔案不變。四個名稱的檢查只用 `lexists`，不開啟、不讀任何檔。
+- **H-3**：失敗的狀態陳述依實際情形：寫出之前的拒絕寫「nothing was written」；writer 一旦被呼叫，就寫可能存在、之前寫出了什麼、沒有移除，不再同時肯定與否定。CL-E1-24 的拒絕如實寫在開啟配速行程之後、沒有寫出幾何檔；說明沒有把比對寫成 GPX 真實性或熟悉度效度的驗證。
+- **H-1**：沒有變更（端點、環境變數、30 對上限、不重試的測試照舊通過）。
+
+### 10.7 Artifacts、concerns 與剩餘工作
+
+- `experiments/e1_lite/run_e1.py`、`tests/test_e1_run.py`：commit `8fd2789`。本 worklog：另一個 record-only commit。
+- 沒有修改 E1-1～E1-6、`src/` 的任何模組、既有測試檔以外的檔案；沒有讀取、列出或搜尋 `data/`；沒有執行 `experiments/` 下的既有腳本（`freeze.py`、`holdout_eval.py` 只在測試中經 import 呼叫）；沒有網路請求；沒有在 `experiments/freeze/` 建立任何東西；沒有 push。
+- **C-23-10（新）**：封存目錄以 E1-6 的四個名稱辨認（DA record 第 5 節列出的做法之一）。一個在 E1-6 執行**之前**就被 E1-7 寫入、之後才被當作封存目錄的資料夾，程式無法事先知道；E1-6 本身只檢查四個名稱，不會因為資料夾中有其他檔而拒絕。真實執行時指定一個專用、空的封存目錄屬 W-E1-RUN。Owner：acceptor（W-E1-RUN）；Reviewer 知悉。不阻擋。
+- **C-23-11（新）**：`_in_archive_folder` 也詢問輸出資料夾的每一個上層（到磁碟根目錄）是否有四個名稱之一；在真實環境中這只是幾次 `lexists`，不讀內容。Reviewer 知悉。不阻擋。
+- C-23-1～C-23-3、C-23-5、C-23-6、C-23-8、C-23-9 不變；C-23-4、C-23-7 見第 7 節的更新。
+- 剩餘：Orchestrator 核對 binding、派 R2（R1-23-01、R1-23-02 的 closure；R-23-19～R-23-21 的核對範圍依 DA record 第 4 節）。真實 GPX 上的比對結果 **NOT VERIFIED**（W-E1-RUN，acceptor）。E1 Lite **NOT RUN**。
