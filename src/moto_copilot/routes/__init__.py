@@ -1,5 +1,6 @@
 """Route catalog (Pre-Spec Technical Spike, M1-B)."""
 from .catalog import MatchParams, align_to_route, build_route, common_stretch
+from .coverage import CoverageError, RouteCoverage, compute_ridden_share, share_pct
 from .segmenting import (
     SegmentedLeg,
     SegmentedRoute,
@@ -10,7 +11,9 @@ from .segmenting import (
 )
 
 __all__ = [
+    "CoverageError",
     "MatchParams",
+    "RouteCoverage",
     "SegmentedLeg",
     "SegmentedRoute",
     "SegmentingError",
@@ -18,6 +21,8 @@ __all__ = [
     "build_route",
     "classify_curvature",
     "common_stretch",
+    "compute_ridden_share",
     "parse_category_scheme",
     "segment_route",
+    "share_pct",
 ]
