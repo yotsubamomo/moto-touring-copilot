@@ -134,3 +134,12 @@ Outcome Contract 是 acceptor 在對話中的直接指示（Bindings 第 2.3 節
 - **回歸測試**：派工者重跑 `tests/test_streamlit_theme.py` 與 `tests/test_ui0_skeleton.py`：`59 passed`。
 - **指示第 5、6 項**：第 5 項（追問後不回填行程型態）未修改；第 6 項的 NOT VERIFIED 項目維持 NOT VERIFIED。
 - **Gate**：UI Delta Gate 的最終 PASS 保留給 acceptor，本節不宣告。
+
+## 10. 結案
+
+- **acceptor 的最終裁決**（2026-11-20）：**UI DELTA GATE — PASS／ACCEPTED**。唯一的 Blocking Finding（主要操作色偏離 G3）已修正；UI-0 Mock-data Skeleton 正式 ACCEPT。這是 acceptor 的裁決，不是 audit PASS；本 work item 依 Bindings §5 仍是「完成且依 policy 未要求 independent audit」。
+- **決定紀錄**：`docs/governance/records/decisions/decision-20261120-ui-delta-gate.md`（由無角色主 session 依 acceptor 指示轉錄；裁決原文在其第 2 節，證據與雜湊在第 3 節）。
+- **維持不變**：原有的 Low 與 NOT VERIFIED 項目都維持原狀，本裁決沒有把它們改成 PASS，也沒有擴張驗收結論（決定紀錄第 4 節；證據 README 第 4 節）。
+- **Work item 狀態**：完成。剩餘工作（第 8 節）中派工者的瀏覽器量測已補記於第 9 節，acceptor 的 Gate 確認已由上述裁決完成。
+- **Git**：沒有 push、沒有開 PR、沒有合併（RB-1）；本裁決也沒有授權這些動作。
+- **G-APP**：UI Gate 的阻擋已解除，但 **尚未啟動**；何時依 OC-1 與現行 Bindings 進行 derivation 與 Formal implementation，等待 acceptor 指示。正式 UI 須接入真實後端並完成自己的驗收，Mock-data Skeleton 的 PASS 不等於正式整合 PASS。
