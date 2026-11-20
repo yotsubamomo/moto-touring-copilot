@@ -64,7 +64,7 @@
 | D-16 | V-9：每個字串先做 NFKC（全形數字、全形斜線也算）。座標對依 GD-3：相鄰兩個小數之間只有逗號、頓號、斜線或空白，各至少 3 位小數，一個絕對值 ≤ 90、另一個 ≤ 180（兩種順序）；`.gpx` 以 `casefold` 比對；磁碟代號與 `/`、`\` 開頭在去掉開頭空白之後判定。`plan` 不能匯入 `planner`（DD-CON-1），所以 GD-3 在 `validate.py` 自己實作（見 C-4） | V-9；GD-3；DD-CON-1 |
 | D-17 | V-10：4.12 的跨欄位表（`snapshot_id`、`freeway_check`、`engine_time_s`、`leg_length_diff_*`、`route_request.target_gpx_ref` 的有值或 `null`）；`freeway_check` 不是 `fail`；`leg_length_diff_flag = (pct > 2)`。另依原表 4.12：`turnaround_checkpoint_id` 在來回行程有值、單向行程是 `null`（契約 2 不變條件 4 保證來回行程恰有一個折返點） | V-10、4.12 |
 | D-18 | V-11 依 7.2 由規則 1～4 推得狀態。V-12：推薦的候選存在、在最後一輪（`replan_rounds` 最後一筆的 `round_index`）、不是 INFEASIBLE、最後一輪沒有依 7.3（狀態，其次 `departure_time` 較晚）排名更高的候選；同狀態同時間的候選不算更高。另檢查 `result_kind = infeasible` 時最後一輪沒有不是 INFEASIBLE 的候選（4.3「顯示 INFEASIBLE」與 7.3；否則有可用候選卻宣稱不可行，H-4 的不能顯示狀態的組合） | V-11、V-12、7.2、7.3、4.3 |
-| D-19 | V-13：`plan_id` 不重複；候選的 `round_index` 有對應的輪；`replan_rounds[k].round_index = k`；最後一筆以外的 `stop_reason` 是 `null`；第 0 輪 `changes` 空、`change_summary` 是 `null`；其他輪 `changes` 非空，`change_summary` 有值（依原表 4.9：只有第 0 輪為 `null`）。**沒有**要求最後一筆一定有 `stop_reason`（見 C-1） | V-13、4.9 |
+| D-19 | V-13：`plan_id` 不重複；候選的 `round_index` 有對應的輪；`replan_rounds[k].round_index = k`；最後一筆以外的 `stop_reason` 是 `null`；第 0 輪 `changes` 空、`change_summary` 是 `null`；其他輪 `changes` 非空，`change_summary` 有值（依原表 4.9：只有第 0 輪為 `null`）。**沒有**要求最後一筆一定有 `stop_reason`（見 C-1） **（更新，cycle 1 correction，R-29-1：「沒有要求最後一筆一定有 `stop_reason`」已由 CL-CON-1 取代。最後一筆現在依 `result_kind` 檢查：`plan`、`output_validation_error` 是 `found`；`infeasible` 是 `max_replans`（若且唯若 3 輪）、`no_valid_change` 或 `not_materially_different`（只在 1 或 2 輪）；`evaluation_failed` 每一輪都是 `null`；`found` 時最後一輪至少有一個不是 INFEASIBLE 的候選。見第 11 節。）** | V-13、4.9；CL-CON-1 |
 | D-20 | V-14：`explanation` 有值時 `rule5` 是規則 5 的 PASS；`planner_text` 有值 ⇔ `planner_text_status = attached`。V-15：`time_margin_s = ⌊time_limit − eta_safe_end⌋`（秒，以 `timedelta` 的 `days × 86400 + seconds` 精確取 floor，負數也正確）；`eta_safe_end` 是 `null` ⇔ `time_margin_s` 是 `null` | V-14、V-15 |
 | D-21 | V-16：`adopted_conditions.route_id = route.route_id`（`route` 有值時）；`breaks`、`refuel_stops` 的檢查點以 `route_id + "-CP"` 為前綴（`route_id` 是 `null` 時任何一筆都是違反）；每個加油停留恰有一筆同檢查點的 `purpose = refuel` 休息，每筆加油休息恰有一個加油停留；一個檢查點最多一筆休息；`latest_arrival` 晚於 `earliest_departure`；`kind ≠ road` 的 PlaceRef 的 `entry_ref_id` 是 `null`（`road` 可以是 `null`，例如 route_error 時） | V-16、4.1 |
 | D-22 | `plan/__init__.py` 匯出三個函式與 `schema`、`validate` 兩個模組，**不**在 `plan` 層級匯出 Schema dict：CON-1 的 `test_the_public_mappings_are_all_fixed_tables` 要求 `plan` 的公開 mapping 都是 `FixedTable`；Schema dict 經 `plan.schema.<名稱>` 使用 | 範圍「在 `__init__.py` 增加匯出」；不修改既有測試 |
@@ -305,7 +305,7 @@ H-1 不是 Ticket 標示的類別；本次變更不涉及憑證、付費呼叫�
 
 | # | Concern | Owner |
 | --- | --- | --- |
-| C-1 | V-13「只有最後一筆有 `stop_reason`」：本實作只要求最後一筆以外是 `null`，**沒有**要求最後一筆一定有值，因為 `evaluation_failed` 時四個 `stop_reason` 都不適用（D-19）。若 DA 的意思是 `plan`／`infeasible`／`output_validation_error` 的最後一輪必須有值，需要寫定，以及 `evaluation_failed` 時的值 | Design Authority |
+| C-1 | V-13「只有最後一筆有 `stop_reason`」：本實作只要求最後一筆以外是 `null`，**沒有**要求最後一筆一定有值，因為 `evaluation_failed` 時四個 `stop_reason` 都不適用（D-19）。若 DA 的意思是 `plan`／`infeasible`／`output_validation_error` 的最後一輪必須有值，需要寫定，以及 `evaluation_failed` 時的值 **（更新，cycle 1 correction：DA 已裁決（QDA-29-01，`decision-20261120-issue29-qda.md`；`derivation-spec-con.md` §13 CL-CON-1），依 R-29-1 實作於第 11 節；本 concern 已處置，不再未決。）** | Design Authority（已裁決） |
 | C-2 | V-9 掃描結果中的每一個字串，包括 `adopted_conditions.free_text`、ConflictNotice 的 `free_text_value` 與追問文字中的原文。這些原文只通過 GD-1～GD-3（PLN-1），GD 不擋 `.gpx` 或以 `/` 開頭的寫法；騎士的行程描述若含這類寫法，PLN-6 的 AS-7 會因 V-9 拋出 `PlanResultInvalid`，不產生結果（fail closed，但騎士只會看到失敗）。是否要讓 PLN-1 的表單檢查也擋這兩種寫法，或接受這個行為，屬 SPEC-PLN 的決定 | Design Authority（SPEC-PLN） |
 | C-3 | SC-6／V-2 要求非 `route_error` 的結果有 1～3 筆 `replan_rounds`。評估在第一個候選之前失敗（例如 TX-STEP「路線目錄的準備」）的 `evaluation_failed`，產生者仍須寫出一筆第 0 輪（`candidates_evaluated = 0`），否則 AS-7 會拒絕。這是 SC-6 的字面，提醒 PLN-3／PLN-6 | Orchestrator（PLN-3、PLN-6 派工時告知） |
 | C-4 | V-9 的 GD-3 座標對在 `plan/validate.py` 自己實作（`plan` 不能匯入 `planner`，DD-CON-1）；PLN-1 的 `planner/guard.py` 會另寫一份。兩份語義必須相同（目前以 GD-3 的範例與 D-16 的細節實作：NFKC、可有正負號、相鄰兩個小數）。`planner` 可以匯入 `moto_copilot.plan`（DD-PLN-3），PLN-1 若要重用，需要把函式公開（目前是私有的 `_coordinate_pairs`），那是 `plan` 的修改，不在 PLN-1 的範圍 | Design Authority（PLN-1 的範圍與重用方式） |
@@ -323,3 +323,191 @@ Formal：每張 Ticket 的 independent audit 必要（Bindings 第 5 節；高�
 - Independent audit（R1）與其後的 disposition：Orchestrator。
 - Ticket closure：Orchestrator 依 orch-default §7。SPEC-CON 的 Spec Integration Audit（CON-1、CON-2 兩張 Ticket）在本 Ticket 結案後。
 - 沒有未完成的必要實作或驗證。沒有 push、沒有 PR（RB-1）。
+
+## 11. Targeted correction：cycle 1（R1-29-01～03、R-29-1～R-29-3）
+
+本節之前的各節維持 R1 前的原文，只有第 5 節 D-19 與第 8 節 C-1 依 R-29-1 加上標明「更新」的附註。第 5 節 D-20 與第 8 節 C-8 中「差距小於 1 微秒，不影響整數秒的結果」的陳述**不正確**（R1-29-01 的反例），由本節 11.2 的 R1-29-01 取代；為了不改寫 R1 前的紀錄，原文保留。
+
+### 11.1 Findings、裁決與派工
+
+- Audit record：`docs/governance/records/audit/issue-29-c1-r1.md`（commit `60597ee`），`Verdict: BLOCKING`。第 2 節三個 Medium、blocking findings：**R1-29-01**（SC-1 允許任意位數的小數秒，`datetime` 截斷到微秒，V-12、V-15、V-16 判斷失真）、**R1-29-02**（`Evaluation.step_min` 只有 `const`，`15.0` 通過）、**R1-29-03**（`10 ** 5000` 等 malformed 輸入使三個公開 validator 拋出 `ValueError`）。第 6 節：C-1、C-2 是 routing signals（QDA-29-01、QDA-29-02），C-3～C-7 在契約內，C-8 併入 R1-29-01。
+- DA 裁決：`docs/governance/records/decisions/decision-20261120-issue29-qda.md`（commit `9370ce0`）第 3.1 節 R-29-1～R-29-3；`derivation-spec-con.md` §13 CL-CON-1、CL-CON-2。
+- 派工：Orchestrator 以 SendMessage 續派同一個 Executor（agentId `a61fe625e5a03b45b`）做 targeted correction（治理 §4.3）。範圍：`plan/validate.py`、`schema.py`、`__init__.py`、`texts.py`、`tests/test_plan_con2.py`，以及 R-29-3 需要時的 `tests/test_plan_con1.py`。原派工的其他規則不變。
+- 自我觀測（correction commit 之後）：assistant 訊息 (`claude-opus-5-5`, `high`) 200 則，集合仍只有 1 個元素；**不是派工者的核對**。沒有派工任何 subagent。
+
+### 11.2 修改（commit `5341fad`）
+
+| ID | 檔案 | 修改 |
+| --- | --- | --- |
+| R1-29-01 | `plan/validate.py` | 移除 `_dt`（`datetime.fromisoformat` 截斷）。新增 `_whole_seconds(value)`：只以 `fromisoformat` 解析去掉小數的部分（`value[:19] + "+08:00"`），得到距 epoch 的整數秒；`_instant(value)`：（整數秒, 去掉結尾 0 的小數位數字串），兩個這樣的數字串以字串順序比較等於它們所寫的小數的大小，所以不會遺失任何位數，也不把長數字串轉成 `int`；`_floor_seconds_between(later, earlier)`：整數秒的差減去「較晚者的小數較小時的 1」，是精確的 floor（兩個小數都在 [0, 1)）。V-12 的排名、V-15 的 floor、V-16 的嚴格比較改用它們。V-1 的 `plan-datetime` format 也改為只解析去掉小數的部分（小數的位數已由 SC-1 的 `pattern` 限定為數字），所以任意長的小數都是真實的日期時間。SC-1 的接受範圍沒有改變 |
+| R1-29-02 | `plan/schema.py` | `step_min` ＝ `{"type": "integer", "const": 15}`：嚴格的整數型別（D-2）與固定值同時成立；`15.0`、`True` 被拒，JSON round-trip 後的 `15.0` 也被拒。整數 type checker 沒有放寬 |
+| R1-29-03 | `plan/validate.py` | 三個 `validate_*` 以 `_never_raises` 包裝：任何 `Exception`（例如 jsonschema 以 `repr` 建立內部訊息時超過 Python 的整數字串長度限制、超過遞迴上限的巢狀、`repr`／`==`／`hash` 會拋出的物件）都變成一則固定的 `UNCHECKABLE`＝「`V-1: (root): the object cannot be checked against the Schema`」；例外本身、訊息與 chain 都不回傳、不保存。沒有修改 Python 的整數字串限制或遞迴上限，沒有放寬 Schema |
+| R-29-1 | `plan/validate.py` | V-13 新增 `_last_stop_reason`（CL-CON-1）：(a) `plan`、`output_validation_error` 最後一輪必須是 `found`；(b) `infeasible` 必須是 `max_replans`、`no_valid_change`、`not_materially_different` 之一，`max_replans` 只在 3 輪，3 輪時必須是 `max_replans`；(c) `evaluation_failed` 最後一輪是 `null`（較早的輪已由既有規則要求 `null`）；(d) `found` 時最後一輪至少有一個不是 INFEASIBLE 的候選。既有的「最後一輪以外是 `null`」保留。訊息只寫路徑 `replan_rounds/<k>/stop_reason` 與固定文字 |
+| R-29-2 | `plan/validate.py`、`plan/__init__.py` | 公開 `has_coordinate_pair`、`has_gpx_name`、`starts_like_path`，各自在函式內先做 NFKC，語義與 D-16 相同；不是 `str` 時拋出固定文字的 `TypeError`（「`<name> takes a str`」，不回顯值）。`_privacy_problems` 改為依序呼叫這三個函式，問題名稱與順序不變。`plan/__init__.py` 匯出三者 |
+| R-29-3 | `plan/texts.py`、`tests/test_plan_con1.py` | `texts.py` 只增加 `TX_GUARD_FILE`（文字與 DA record R-29-3 逐字相同），沒有修改既有常數或模組說明。`tests/test_plan_con1.py` 只在 `TEXT_CONSTANT_NAMES` 加入 `"TX_GUARD_FILE"` 一行（見 11.5 C-9） |
+| — | `tests/test_plan_con2.py` | `test_enumerations_come_from_the_tables` 對 `step_min` 的斷言改為 `{"type": "integer", "const": 15}`（R1-29-02 的要求）；新增 11.3 的測試。其他既有測試（含全部 V-9 測試）沒有修改 |
+
+### 11.3 測試（`tests/test_plan_con2.py`）
+
+| Finding／delta | 測試 | 內容 |
+| --- | --- | --- |
+| R1-29-01 | `test_r1_29_01_reviewer_probes` | R1 record 的四個 probe：`17:00:00.0000001`／`.0000002` 時 `time_margin_s = -1` 通過、`0` 被 V-15 拒；`08:00:00.0000001`／`.0000002` 出發的兩個 FEASIBLE，推薦前者被 V-12 拒、推薦後者通過；`earliest_departure`／`latest_arrival` 差 0.0000001 秒通過，數值相等（`.0000001` 與 `.00000010`）被 V-16 拒 |
+| R1-29-01 | `test_v15_floor_is_exact_for_any_fraction`（9 例）、`test_v12_v16_compare_long_fractions_exactly`、`test_long_fractions_are_real_datetimes`、`test_instant_keys` | 20 位與 40 位小數、相等的小數（結尾 0）、跨午夜、跨日的 floor，每例正確值通過、加 1 被 V-15 拒；5001 位小數的 V-12、V-16（超過整數字串限制的長度）；6000 位小數的 `created_at` 通過、`2026-02-30` 加長小數被 V-1 拒；`_instant` 的順序與相等 |
+| R1-29-02 | `test_r1_29_02_step_min_is_the_int_15`（7 例）、`test_step_min_15_0_after_a_json_round_trip` | `15` 通過；`15.0`、`True`、`"15"`、`30`、`None`、`15.5` 只在 `evaluation/step_min` 被 V-1 拒，JSON round-trip 後結果相同 |
+| R1-29-03 | `test_r1_29_03_reviewer_probes`、`test_r1_29_03_no_public_validator_raises`、`test_uncheckable_is_one_fixed_message`、`test_a_huge_int_in_an_unbounded_field_is_checked_without_echo` | R1 record 的三個 probe（`10 ** 5000` 放在 `created_at`、`rule_id`、`source`）；8 個位置 × 5 種值（`±10 ** 5000`、`repr`／`==`／`hash` 都拋出的物件、5000 層的清單與 dict）、大整數鍵、根層級的大整數與 100000 層巢狀、ClarificationRequest 的大整數，以及 RuleResult、Evidence 各 12 例：三個函式都回傳非空、以 `V-1: ` 開頭、不含 sentinel 的清單；100000 層巢狀恰好得到 `UNCHECKABLE`；無界欄位（`time_margin_s`）中的大整數由 V-15 回報而不回顯，`distance_m` 的大整數合格 |
+| R-29-1 (a)～(d) | `test_r_29_1_v13_rejects`（14 例）、`test_r_29_1_v13_accepts`（9 例）、`test_r_29_1_every_part_has_both_cases`、`test_r_29_1_earlier_rounds_stay_null` | (a) `plan` 以 `null`／`max_replans`／`no_valid_change` 結束、`output_validation_error` 以 `null`／`not_materially_different` 結束被拒，基準通過；(b) 2 輪 `max_replans`、`null`、`found`、3 輪 `no_valid_change`／`not_materially_different` 被拒，2 輪 `no_valid_change`、2 輪 `not_materially_different`、1 輪 `no_valid_change`、3 輪 `max_replans` 通過；(c) `evaluation_failed` 以 `found`／`no_valid_change` 結束被拒，基準與「第一個候選之前中止」（第 0 輪 `candidates_evaluated = 0`、`NO_CANDIDATES`）通過；(d) 最後一輪全是 INFEASIBLE 而 `found` 被拒，只有一個可用候選時通過；每一部分都有違反與合格案例 |
+| R-29-2 | `test_r_29_2_predicates`（24 例）、`test_r_29_2_predicates_apply_nfkc_themselves`、`test_r_29_2_predicates_are_exported_and_reject_non_strings_without_echo`、`test_r_29_2_v9_calls_the_public_predicates` | 三個函式各自的正反例（含全形的數字、句點、斜線、反斜線與冒號，`.GPX`，開頭空白，`C:/x` 不算，句中的 `/tmp/a` 不算）；每例 `_privacy_problems` 等於三個函式依序的結果；原文與 NFKC 後的結果相同；三者由 `plan` 匯出、非 `str` 拋出固定文字的 `TypeError`；V-9 實際呼叫這三個公開函式。既有 V-9 測試（`test_v9_*`，90＋15＋2 例）沒有修改，全部通過 |
+| R-29-3 | `test_r_29_3_tx_guard_file_is_verbatim`、`test_r_29_3_tx_guard_file_follows_e7_and_the_other_texts_are_unchanged` | 讀取 DA record 的 R-29-3 列，抽出「…」中的文字與常數逐字相同；沒有欄位、前後空白；E-7 禁用詞掃描（常數與整個 `texts.py`）；`texts` 的公開常數都在 CON-1 的清單內 |
+
+`tests/test_plan_con2.py` 單獨執行：`635 passed`；CON-1 與 CON-2 一起：`738 passed`。
+
+### 11.4 Mutation checks（暫時性；self-verification，不是 audit）
+
+以 `C:/Users/yotsu/AppData/Local/Temp/claude/8019b8ae4c4de958/4aa33b53-7e44-4d34-b9b8-e631fb6f55c2/scratchpad/mutate_con2_c1.py` 在 correction 的程式上執行（commit 前；與 `5341fad` 相同的檔案）：每一項只改一處，執行 `pytest tests/test_plan_con2.py tests/test_plan_con1.py`，以原始位元組還原；全部結束後 `sha256sum -c` 確認六個 `plan/*.py`、`tests/test_plan_con2.py`、`tests/test_plan_con1.py` 都與 mutation 前相同（全部 `OK`）。**67 項全部 KILLED**：
+
+- 第 7 節原有的 M1～M44 全部重跑。目標程式已移動的 8 項改寫成同義的 mutation：M19（`_nfkc` 不做 NFKC）、M20（`has_gpx_name` 不 casefold）、M21（`starts_like_path` 不去開頭空白）、M25（排名只用 `_instant` 的時間）、M29（V-15 只用整數秒的差）、M31（V-16 以 `>=` 比較 `_instant`）、M40（`step_min` 改為 `COUNT`）；其他 37 項原樣。44 項全部 KILLED。
+- 新增 23 項：
+
+| # | Mutation | 抓到的測試（舉例） |
+| --- | --- | --- |
+| N1 | R1-29-01：小數只留 6 位 | `test_r1_29_01_reviewer_probes`、`test_v15_floor_is_exact_for_any_fraction` |
+| N2 | R1-29-01：保留結尾的 0 | `test_r1_29_01_reviewer_probes`、`test_instant_keys` |
+| N3 | R1-29-01：floor 忽略小數 | `[V-15-115]`、`test_each_cross_check_accepts_its_passing_case[V-15-30]` 等 9 個 |
+| N4 | R1-29-01：floor 以 `<=` 判斷 | `test_each_result_kind_passes` 等 307 個 |
+| N5 | R1-29-01：datetime 的 format 不檢查日期是否存在 | `test_a_datetime_…['2026-02-30T08:00:00+08:00'-…]` 等 11 個 |
+| N6 | R1-29-02：`step_min` 只有 `const` | `test_r1_29_02_step_min_is_the_int_15[15.0-False]`、`test_step_min_15_0_after_a_json_round_trip`、`test_enumerations_come_from_the_tables` |
+| N7 | R1-29-03：不攔例外 | `test_r1_29_03_reviewer_probes`、`test_r1_29_03_no_public_validator_raises`、`test_uncheckable_is_one_fixed_message` |
+| N8 | R1-29-03：例外變成空清單（fail open） | 同上 |
+| N9 | R1-29-03：訊息附上例外的 args | `test_r1_29_03_no_public_validator_raises`、`test_uncheckable_is_one_fixed_message` |
+| N10 | R-29-1(a) 拿掉 | `test_r_29_1_v13_rejects[a-0]`～`[a-4]` |
+| N11 | R-29-1(b)：少於 3 輪也允許 `max_replans` | `[b-5]` |
+| N12 | R-29-1(b)：3 輪允許其他值 | `[b-8]`、`[b-9]` |
+| N13 | R-29-1(b)：`infeasible` 允許 `null` | `[b-6]` |
+| N14 | R-29-1(c) 拿掉 | `[c-10]`、`[c-11]` |
+| N15 | R-29-1(d) 拿掉 | `[d-12]`、`[d-13]` |
+| N16 | R-29-2：`has_gpx_name` 不做 NFKC | `test_r_29_2_predicates['合成．ＧＰＸ'…]`、`test_r_29_2_predicates_apply_nfkc_themselves` |
+| N17 | R-29-2：`has_coordinate_pair` 不做 NFKC | `test_v9_rejects_…`（全形）等 8 個 |
+| N18 | R-29-2：V-9 的問題順序改變 | `test_v9_names_each_problem`、`test_r_29_2_predicates[…]` |
+| N19 | R-29-2：`TypeError` 回顯值 | `test_r_29_2_predicates_are_exported_and_reject_non_strings_without_echo` |
+| N20 | R-29-2：V-9 不經 `has_gpx_name` | `test_r_29_2_v9_calls_the_public_predicates` |
+| N21 | R-29-2：接受非 `str` | `test_r_29_2_predicates_are_exported_and_reject_non_strings_without_echo` |
+| N22 | R-29-3：`TX_GUARD_FILE` 改一個字 | `test_r_29_3_tx_guard_file_is_verbatim` |
+| N23 | R-29-3：`TX_GUARD_FILE` 不存在 | `test_r_29_3_tx_guard_file_is_verbatim` 等 3 個 |
+
+### 11.5 新的 concern
+
+| # | Concern | Owner |
+| --- | --- | --- |
+| C-9 | DA record 第 3.1 節寫「CON-1（#28）的既有測試不得修改」，第 5 節寫「CON-1 的既有測試不變」；但 CON-1 的 `test_texts_module_has_no_text_constant_that_is_not_checked_above` 以集合相等核對 `texts` 的全部公開常數，R-29-3 加入 `TX_GUARD_FILE` 後它必然失敗。Orchestrator 的派工明確授權「CON-1 測試若列舉 `texts.py` 的常數，最小幅度擴充並在 worklog 說明」。因此只在 `TEXT_CONSTANT_NAMES` 加一行 `"TX_GUARD_FILE"`；檢查本身（集合相等）沒有放寬，`TX_GUARD_FILE` 的逐字核對在 `test_plan_con2.py`。請 DA 確認這一行與第 3.1 節的意圖一致 | Design Authority（確認） |
+
+C-1 已由 QDA-29-01 處置（第 8 節的更新）；C-8 由 R1-29-01 取代（本節開頭）。其餘 C-2～C-7 依 R1 record 第 6 節與 DA record 的處置，本次不動作。
+
+### 11.6 Verification
+
+- Full pytest（subject `5341fad`，工作目錄除了未追蹤的 `docs/review/ui-delta-review-20261120.zip` 與本 worklog 的修改之外乾淨），`.venv/Scripts/python.exe -m pytest -q`。沒有新增 xfail 或 skip。完整輸出：
+
+```text
+........................................................................ [  1%]
+........................................................................ [  2%]
+........................................................................ [  3%]
+........................................................................ [  5%]
+........................................................................ [  6%]
+........................................................................ [  7%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 11%]
+........................................................................ [ 12%]
+........................................................................ [ 13%]
+........................................................................ [ 15%]
+........................................................................ [ 16%]
+........................................................................ [ 17%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 21%]
+........................................................................ [ 22%]
+........................................................................ [ 24%]
+........................................................................ [ 25%]
+........................................................................ [ 26%]
+........................................................................ [ 27%]
+........................................................................ [ 29%]
+........................................................................ [ 30%]
+........................................................................ [ 31%]
+........................................................................ [ 32%]
+........................................................................ [ 34%]
+........................................................................ [ 35%]
+........................................................................ [ 36%]
+........................................................................ [ 37%]
+........................................................................ [ 39%]
+........................................................................ [ 40%]
+........................................................................ [ 41%]
+........................................................................ [ 43%]
+........................................................................ [ 44%]
+........................................................................ [ 45%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 49%]
+........................................................................ [ 50%]
+........................................................................ [ 51%]
+........................................................................ [ 53%]
+........................................................................ [ 54%]
+........................................................................ [ 55%]
+........................................................................ [ 56%]
+........................................................................ [ 58%]
+........................................................................ [ 59%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 63%]
+........................................................................ [ 64%]
+........................................................................ [ 65%]
+........................................................................ [ 67%]
+........................................................................ [ 68%]
+........................................................................ [ 69%]
+........................................................................ [ 70%]
+........................................................................ [ 72%]
+........................................................................ [ 73%]
+........................................................................ [ 74%]
+........................................................................ [ 75%]
+........................................................................ [ 77%]
+........................................................................ [ 78%]
+........................................................................ [ 79%]
+........................................................................ [ 81%]
+........................................................................ [ 82%]
+........................................................................ [ 83%]
+........................................................................ [ 84%]
+........................................................................ [ 86%]
+........................................................................ [ 87%]
+........................................................................ [ 88%]
+........................................................................ [ 89%]
+........................................................................ [ 91%]
+........................................................................ [ 92%]
+........................................................................ [ 93%]
+........................................................................ [ 94%]
+........................................................................ [ 96%]
+........................................................................ [ 97%]
+........................................................................ [ 98%]
+.......................................................................  [100%]
+5687 passed in 235.14s (0:03:55)
+```
+
+- `git diff --stat 9370ce0..5341fad`（`c167da7` 是 Orchestrator 自己的 run record commit，不是本 correction 的修改）：
+
+  ```text
+   .../records/run/run-20261120-oc1-run4.md           |   5 +
+   src/moto_copilot/plan/__init__.py                  |  12 +-
+   src/moto_copilot/plan/schema.py                    |   2 +-
+   src/moto_copilot/plan/texts.py                     |   7 +
+   src/moto_copilot/plan/validate.py                  | 150 ++++++--
+   tests/test_plan_con1.py                            |   1 +
+   tests/test_plan_con2.py                            | 403 ++++++++++++++++++++-
+   7 files changed, 556 insertions(+), 24 deletions(-)
+  ```
+
+- FM-6：`git diff --name-only 9370ce0..5341fad -- src/moto_copilot/contracts src/moto_copilot/ingest src/moto_copilot/pace experiments/e1_lite` 為空；第 6.0 節其他「不得修改」的路徑也為空。只改了派工允許的六個檔；`git ls-files --eol` 都是 `i/lf w/lf`。`tests/test_plan_con1.py` 的 diff 只有一行（C-9）；`texts.py` 的 diff 只有新增 `TX_GUARD_FILE` 與它的說明字串。
+- E-3、E-4：新測試只用合成值與 sentinel（`SENTINEL7731`、`10 ** 5000`、合成日的時間）；沒有網路、沒有 LLM、沒有讀 `data/`。
+- E-7：新增的程式、文字與測試沒有禁用詞（diff 掃描與 `test_r_29_3_…_follows_e7…`、`test_con2_wording_follows_e7`）。
+- 高風險：H-2（V-9 的行為不變，三個判斷式公開；既有 V-9 測試全部通過）、H-3（`TX_GUARD_FILE` 逐字，符合 E-7）、H-4（時間比較與 floor 精確；`stop_reason` 依 CL-CON-1 fail closed；malformed 輸入一律得到 V-1 而不是例外或空清單）。
+
+### 11.7 狀態
+
+- Correction commit：`5341fad`；本節在另外的 record-only commit。沒有 push。
+- R1-29-01～03 的 closure 由 Reviewer 判定（R2）；本 worklog 不宣告 closure。
