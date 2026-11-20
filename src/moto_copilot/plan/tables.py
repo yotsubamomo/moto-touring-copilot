@@ -6,12 +6,58 @@ was looked up (DD-CON-2).
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from types import MappingProxyType
 from typing import NamedTuple
 
+
+class FixedTableKeyError(KeyError):
+    """A key that is not in a fixed table. The message names the table only; neither the message
+    nor `args` contains any part of the key (DD-CON-2). It is a `KeyError`, so callers that catch
+    `KeyError` or `LookupError` keep working."""
+
+
+_MISSING = object()
+
+
+class FixedTable(Mapping):
+    """A read-only mapping for the fixed tables of this package.
+
+    Lookups behave like a `dict` for present keys (`t[k]`, `t.get(k)`, `k in t`, iteration in table
+    order). A missing key raises `FixedTableKeyError`, whose message is only the table's name;
+    `MappingProxyType` would raise a `KeyError` that carries the key. There is no item assignment.
+    """
+
+    __slots__ = ("_name", "_data")
+
+    def __init__(self, name: str, data: dict) -> None:
+        self._name = name
+        self._data = MappingProxyType(dict(data))
+
+    def __getitem__(self, key):
+        value = self._data.get(key, _MISSING)
+        if value is _MISSING:
+            raise FixedTableKeyError(f"the key is not in {self._name}")
+        return value
+
+    def get(self, key, default=None):
+        return self._data.get(key, default)
+
+    def __contains__(self, key) -> bool:
+        return key in self._data
+
+    def __iter__(self):
+        return iter(self._data)
+
+    def __len__(self) -> int:
+        return len(self._data)
+
+    def __repr__(self) -> str:
+        return f"FixedTable({self._name})"
+
 # ------------------------------------------------------------------ TB-1 (SPEC-001 5.1)
 
-REASON_CLASSES = MappingProxyType({
+REASON_CLASSES = FixedTable("TB-1 REASON_CLASSES", {
     "NO_SOURCE": "沒有資料來源",
     "OUT_OF_COVERAGE": "超出涵蓋期間",
     "SOURCE_ERROR": "外部服務失敗",
@@ -35,7 +81,7 @@ class ReasonCode(NamedTuple):
 _NONE: frozenset[str] = frozenset()
 
 # SPEC-001 5.2 in table order, without `R3_AREA_UNMAPPED` (draft, SB-3; W-CON-WX).
-REASON_CODES = MappingProxyType({
+REASON_CODES = FixedTable("TB-2 REASON_CODES", {
     "R1_WITHIN_LIMIT": ReasonCode(1, "PASS", _NONE),
     "R1_OVER_LATEST_ARRIVAL": ReasonCode(1, "FAIL", _NONE),
     "R1_OVER_CIVIL_DUSK": ReasonCode(1, "FAIL", _NONE),
@@ -77,7 +123,7 @@ _GUIDE_ROAD = "出發前到公路主管機關的路況資訊，確認沿線有�
 _GUIDE_ETA = "系統無法估計抵達時間，這條規則無法判定。請自行估計騎乘時間後再決定是否出發。"
 
 # (rule_id, reason_class) -> text, one entry per (rule, class) pair listed in SPEC-001 5.3.
-GUIDANCE = MappingProxyType({
+GUIDANCE = FixedTable("TB-3 GUIDANCE", {
     (1, "SOURCE_ERROR"): _GUIDE_DUSK,
     (1, "NO_SOURCE"): _GUIDE_DUSK,
     (2, "NO_SOURCE"): _GUIDE_STATION,
@@ -108,7 +154,7 @@ def guidance(rule_id: int, reason_class: str) -> str:
 # ------------------------------------------------------------------ TB-4 (SPEC-001 6)
 
 # source_type -> the one time field that must have a value (None: every time field is null).
-SOURCE_TYPES = MappingProxyType({
+SOURCE_TYPES = FixedTable("TB-4 SOURCE_TYPES", {
     "live_api": "fetched_at",
     "snapshot": "snapshot_at",
     "simulated": None,
@@ -130,20 +176,20 @@ EVIDENCE_ID_PATTERN = r"^EV-[A-Z0-9-]+$(?!\n)"
 
 # ------------------------------------------------------------------ TB-6 (DESIGN 4.2; U-5)
 
-DEADLINE_LABELS = MappingProxyType({
+DEADLINE_LABELS = FixedTable("TB-6 DEADLINE_LABELS", {
     "round_trip": "最晚回到出發點時間",
     "one_way": "最晚抵達終點時間",
 })
-TRIP_TYPE_LABELS = MappingProxyType({
+TRIP_TYPE_LABELS = FixedTable("TB-6 TRIP_TYPE_LABELS", {
     "one_way": "單向",
     "round_trip": "來回",
 })
-CATEGORY_NAMES = MappingProxyType({
+CATEGORY_NAMES = FixedTable("TB-6 CATEGORY_NAMES", {
     "C1": "低曲率（直路與緩彎）",
     "C2": "中曲率（一般彎道）",
     "C3": "高曲率（連續彎道）",
 })
-CHECKPOINT_KIND_LABELS = MappingProxyType({
+CHECKPOINT_KIND_LABELS = FixedTable("TB-6 CHECKPOINT_KIND_LABELS", {
     "start": "起點",
     "end": "終點",
     "turnaround": "折返點",

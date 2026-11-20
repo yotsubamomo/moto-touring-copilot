@@ -9,10 +9,10 @@ SPEC-VAL, SPEC-PLN and G-APP, not to this module. None of these texts is produce
 """
 from __future__ import annotations
 
-from types import MappingProxyType
 from typing import NamedTuple
 
 from .tables import CHECKPOINT_KIND_LABELS as _CHECKPOINT_KIND_LABELS
+from .tables import FixedTable
 
 # ================================================================== (a) SPEC-001 5.5
 
@@ -74,7 +74,7 @@ TX_EVALUATION_FAILED = (
 )
 """`result_kind = evaluation_failed`."""
 
-TX_REST_POLICY = MappingProxyType({
+TX_REST_POLICY = FixedTable("TX_REST_POLICY", {
     "default": "未特別限制，依 Profile 安排預設休息。",
     "none": "不套用預設休息；另外指定的休息仍會安排。",
 })
@@ -105,7 +105,7 @@ ROUTE_ERROR_CODES = ("not_in_gazetteer", "routing_unavailable", "highway_in_rout
                      "snapshot_missing", "target_gpx_invalid", "target_gpx_not_round_trip")
 
 # One text per code, except `target_gpx_not_round_trip` (two texts, below).
-ROUTE_ERROR_TEXTS = MappingProxyType({
+ROUTE_ERROR_TEXTS = FixedTable("ROUTE_ERROR_TEXTS", {
     "not_in_gazetteer": RouteErrorText(
         "行程描述中的「{unresolved}」不在目前支援的公路與地標清單內，系統沒有產生路線。",
         "改用清單內的公路或地標重新描述；或提供目標路線 GPX。",
@@ -130,7 +130,7 @@ ROUTE_ERROR_TEXTS = MappingProxyType({
 
 # `target_gpx_not_round_trip`: (1) the end does not return to the start; (2) it does, but the
 # turnaround cannot be confirmed. The keys are the two cases named in SPEC-PLN AS-8.
-ROUTE_ERROR_TEXTS_NOT_ROUND_TRIP = MappingProxyType({
+ROUTE_ERROR_TEXTS_NOT_ROUND_TRIP = FixedTable("ROUTE_ERROR_TEXTS_NOT_ROUND_TRIP", {
     "end_not_at_start": RouteErrorText(
         "這個 GPX 不是來回的路線：終點沒有回到起點。",
         "請改選單向，或提供含回程的 GPX。",
@@ -200,7 +200,7 @@ TX_PLANNER_UNAVAILABLE = "系統目前無法處理這段行程描述，這次沒
 
 TX_CONFLICT = "行程描述中的「{free_text_value}」和表單的{field_label}不同，系統採用表單的值。"
 # `{field_label}` of TX_CONFLICT, by ConflictNotice `field` (SPEC-001 4.1; not `target_gpx_ref`).
-CONFLICT_FIELD_LABELS = MappingProxyType({
+CONFLICT_FIELD_LABELS = FixedTable("CONFLICT_FIELD_LABELS", {
     "trip_type": "行程型態",
     "plan_date": "日期",
     "earliest_departure": "最早可出發時間",
@@ -221,7 +221,7 @@ TX_STEP_RULES = "出發時間 {time} 的規則判定"
 
 # `change_summary` pieces, by ArrangementChange `kind`; joined in `changes` order with nothing in
 # between. `{name}` is the checkpoint label (TX-CPLABEL, `checkpoint_label`).
-TX_CHG = MappingProxyType({
+TX_CHG = FixedTable("TX_CHG", {
     "add_refuel": "在{name}加油。",
     "remove_refuel": "取消在{name}的加油。",
     "add_break": "在{name}休息 {to_min} 分鐘。",
@@ -255,7 +255,7 @@ TX_INF_SUMMARY = "最後一輪評估的 {n} 個出發時間都不可行。"
 TX_INF_RULE = "規則 {rule_id} 不通過的有 {count} 個。"
 
 # `alternatives[].text`, one per FAIL rule of the representative failure, by rule number.
-TX_ALT = MappingProxyType({
+TX_ALT = FixedTable("TX_ALT", {
     1: "提早最早可出發時間，或延後期限後重新規劃。",
     2: "提高出發油量後重新規劃，或改走沿線有加油站的路線。",
     3: "改天出發，或改走回程沒有高降雨機率提醒的路線後重新規劃。",
@@ -282,7 +282,7 @@ TX_EXPL_LIST_SEPARATOR = "、"
 
 # `reason` templates by reason code, rules 1, 2, 4 and 5 (rule 3 is W-VAL-R3).
 # R1_ETA_UNKNOWN and R2_ETA_UNKNOWN share one template.
-TX_REASON = MappingProxyType({
+TX_REASON = FixedTable("TX_REASON", {
     "R1_WITHIN_LIMIT": "保守抵達時間 {eta_safe_end} 不晚於時間限制 {time_limit}。",
     "R1_OVER_LATEST_ARRIVAL": "保守抵達時間 {eta_safe_end} 晚於{deadline_label} {latest_arrival}。",
     "R1_OVER_CIVIL_DUSK": "保守抵達時間 {eta_safe_end} 晚於民用暮光終 {civil_dusk}。",

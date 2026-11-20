@@ -17,8 +17,10 @@ import string
 import subprocess
 import sys
 import tokenize
+from collections.abc import Mapping
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
@@ -703,6 +705,117 @@ def test_error_messages_do_not_echo_the_value():
         for fragment in fragments:
             assert fragment not in message, (function.__name__, message)
         assert error.value.__cause__ is None
+
+
+# ---------------------------------------------------------------- R1-28-01: fixed-table lookups
+
+SENTINELS = ("SYNTHETIC_SENTINEL_7731", (9, "SYNTHETIC_SENTINEL_7731"), 7731, ("SENTINEL", 7731))
+
+
+def _public_values():
+    """(qualified name, value) of every public constant of plan, plan.tables and plan.texts."""
+    seen = {}
+    for module, prefix in ((plan, "plan"), (tables, "plan.tables"), (texts, "plan.texts")):
+        for name in dir(module):
+            if name.startswith("_"):
+                continue
+            value = getattr(module, name)
+            if isinstance(value, (Mapping, tuple, list, frozenset, set)) and not isinstance(value, type):
+                seen.setdefault(id(value), (f"{prefix}.{name}", value))
+    return list(seen.values())
+
+
+def _public_mappings():
+    return [(name, value) for name, value in _public_values() if isinstance(value, Mapping)]
+
+
+def test_the_public_mappings_are_all_fixed_tables():
+    """Every public mapping of the package is a FixedTable (no dict or MappingProxyType that would
+    raise a KeyError carrying the key)."""
+    mappings = _public_mappings()
+    names = {name.rsplit(".", 1)[1] for name, _ in mappings}
+    assert names == {
+        "REASON_CLASSES", "REASON_CODES", "GUIDANCE", "SOURCE_TYPES", "DEADLINE_LABELS",
+        "TRIP_TYPE_LABELS", "CATEGORY_NAMES", "CHECKPOINT_KIND_LABELS", "TX_REST_POLICY",
+        "ROUTE_ERROR_TEXTS", "ROUTE_ERROR_TEXTS_NOT_ROUND_TRIP", "CONFLICT_FIELD_LABELS", "TX_CHG",
+        "TX_ALT", "TX_REASON"}
+    for name, value in mappings:
+        assert isinstance(value, plan.FixedTable), name
+        assert not isinstance(value, (dict, MappingProxyType)), name
+
+
+def _assert_no_echo(error: BaseException, where: str) -> None:
+    shown = [str(error), repr(error), repr(error.args)]
+    shown += [str(arg) for arg in error.args]
+    for text in shown:
+        assert "SENTINEL" not in text and "7731" not in text, (where, text)
+    assert error.__cause__ is None and error.__context__ is None, where
+
+
+@pytest.mark.parametrize("sentinel", SENTINELS, ids=repr)
+def test_a_missing_key_in_any_public_table_does_not_echo_the_key(sentinel):
+    """DD-CON-2 (R1-28-01): t[missing] raises a KeyError whose str, repr and args hold no part of
+    the key. The error is a KeyError (and LookupError), as before."""
+    for name, table in _public_mappings():
+        with pytest.raises(KeyError) as error:
+            table[sentinel]
+        assert isinstance(error.value, plan.FixedTableKeyError), name
+        assert isinstance(error.value, LookupError), name
+        _assert_no_echo(error.value, name)
+        assert name.rsplit(".", 1)[1] in str(error.value), name  # the message names the table
+
+
+def test_the_reviewer_reproduction_no_longer_echoes():
+    for lookup in (lambda: plan.REASON_CODES["SYNTHETIC_SENTINEL_7731"],
+                   lambda: plan.GUIDANCE[9, "SYNTHETIC_SENTINEL_7731"]):
+        with pytest.raises(KeyError) as error:
+            lookup()
+        _assert_no_echo(error.value, "reproduction")
+
+
+def test_public_sequences_do_not_echo_a_missing_value():
+    for name, value in _public_values():
+        if isinstance(value, tuple) and not isinstance(value, Mapping):
+            with pytest.raises(ValueError) as error:
+                value.index("SYNTHETIC_SENTINEL_7731")
+            _assert_no_echo(error.value, name)
+            with pytest.raises(IndexError) as error:
+                value[7731]
+            _assert_no_echo(error.value, name)
+
+
+def test_present_keys_behave_as_before_in_every_public_table():
+    """`t[k]`, `t.get(k)`, `k in t`, iteration order, len and equality are unchanged for the keys
+    that are in the table; a missing key gives get() -> default and `in` -> False."""
+    marker = object()
+    for name, table in _public_mappings():
+        items = list(table.items())
+        assert items and len(table) == len(items), name
+        assert list(table) == [key for key, _ in items] == list(table.keys()), name
+        assert list(table.values()) == [value for _, value in items], name
+        for key, value in items:
+            assert table[key] is value and table.get(key) is value and table.get(key, marker) is value
+            assert key in table, name
+        for sentinel in SENTINELS:
+            assert sentinel not in table, name
+            assert table.get(sentinel) is None and table.get(sentinel, marker) is marker, name
+        assert table == dict(items) and dict(table) == dict(items), name
+        with pytest.raises(TypeError):
+            table[items[0][0]] = items[0][1]
+        with pytest.raises(TypeError):
+            del table[items[0][0]]
+        with pytest.raises(AttributeError):
+            table.extra = 1
+    assert list(tables.REASON_CODES)[0] == "R1_WITHIN_LIMIT"
+    assert list(tables.REASON_CODES)[-1] == "R5_UNTRACEABLE"
+    assert list(tables.GUIDANCE)[0] == (1, "SOURCE_ERROR")
+
+
+def test_fixed_table_takes_a_private_copy():
+    source = {"a": 1}
+    table = plan.FixedTable("TEST", source)
+    source["b"] = 2
+    assert list(table) == ["a"] and repr(table) == "FixedTable(TEST)"
 
 
 # ================================================================ AC(6): imports, files, logging
