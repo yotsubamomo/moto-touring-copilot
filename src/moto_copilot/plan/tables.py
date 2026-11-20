@@ -1,0 +1,158 @@
+"""Fixed tables of Plan Schema v0.2 (SPEC-CON v1, TB-1 to TB-7; SPEC-001 5.1 to 5.4 and 6).
+
+Everything here is a constant. The tables are read-only mappings so that no caller can change a
+reason code's result or guidance at run time. Lookup errors name the table, never the value that
+was looked up (DD-CON-2).
+"""
+from __future__ import annotations
+
+from types import MappingProxyType
+from typing import NamedTuple
+
+# ------------------------------------------------------------------ TB-1 (SPEC-001 5.1)
+
+REASON_CLASSES = MappingProxyType({
+    "NO_SOURCE": "沒有資料來源",
+    "OUT_OF_COVERAGE": "超出涵蓋期間",
+    "SOURCE_ERROR": "外部服務失敗",
+    "MISSING_INPUT": "缺少必要輸入",
+    "UPSTREAM_UNKNOWN": "上游結果為 UNKNOWN",
+})
+
+# ------------------------------------------------------------------ TB-2 (SPEC-001 5.2)
+
+
+class ReasonCode(NamedTuple):
+    """One row of SPEC-001 5.2: the rule, the result and the reason classes allowed with it.
+
+    `reason_classes` is empty for PASS and FAIL; for UNKNOWN it is the set that the row allows."""
+
+    rule_id: int
+    result: str
+    reason_classes: frozenset[str]
+
+
+_NONE: frozenset[str] = frozenset()
+
+# SPEC-001 5.2 in table order, without `R3_AREA_UNMAPPED` (draft, SB-3; W-CON-WX).
+REASON_CODES = MappingProxyType({
+    "R1_WITHIN_LIMIT": ReasonCode(1, "PASS", _NONE),
+    "R1_OVER_LATEST_ARRIVAL": ReasonCode(1, "FAIL", _NONE),
+    "R1_OVER_CIVIL_DUSK": ReasonCode(1, "FAIL", _NONE),
+    "R1_DUSK_UNAVAILABLE": ReasonCode(1, "UNKNOWN", frozenset({"SOURCE_ERROR", "NO_SOURCE"})),
+    "R1_ETA_UNKNOWN": ReasonCode(1, "UNKNOWN", frozenset({"UPSTREAM_UNKNOWN"})),
+    "R2_FUEL_OK": ReasonCode(2, "PASS", _NONE),
+    "R2_BELOW_RESERVE": ReasonCode(2, "FAIL", _NONE),
+    "R2_STATION_CLOSED": ReasonCode(2, "FAIL", _NONE),
+    "R2_STATION_HOURS_UNKNOWN": ReasonCode(2, "UNKNOWN", frozenset({"NO_SOURCE"})),
+    "R2_PROFILE_INCOMPLETE": ReasonCode(2, "UNKNOWN", frozenset({"MISSING_INPUT"})),
+    "R2_ETA_UNKNOWN": ReasonCode(2, "UNKNOWN", frozenset({"UPSTREAM_UNKNOWN"})),
+    "R3_NO_ALERT_IN_RANGE": ReasonCode(3, "PASS", _NONE),
+    "R3_ALERT_IN_RANGE": ReasonCode(3, "FAIL", _NONE),
+    "R3_OUT_OF_COVERAGE": ReasonCode(3, "UNKNOWN", frozenset({"OUT_OF_COVERAGE"})),
+    "R3_FORECAST_UNAVAILABLE": ReasonCode(3, "UNKNOWN", frozenset({"SOURCE_ERROR"})),
+    "R3_ETA_UNKNOWN": ReasonCode(3, "UNKNOWN", frozenset({"UPSTREAM_UNKNOWN"})),
+    "R4_NO_EVENT": ReasonCode(4, "PASS", _NONE),
+    "R4_ROAD_EVENT": ReasonCode(4, "FAIL", _NONE),
+    "R4_NO_SOURCE": ReasonCode(4, "UNKNOWN", frozenset({"NO_SOURCE"})),
+    "R5_TRACEABLE": ReasonCode(5, "PASS", _NONE),
+    "R5_UNTRACEABLE": ReasonCode(5, "FAIL", _NONE),
+})
+
+
+def reason_code_entry(reason_code: str) -> ReasonCode:
+    """TB-2 lookup. A code that is not in the table (including `R3_AREA_UNMAPPED`) is an error."""
+    if not isinstance(reason_code, str) or reason_code not in REASON_CODES:
+        raise ValueError("reason_code is not in TB-2")
+    return REASON_CODES[reason_code]
+
+
+# ------------------------------------------------------------------ TB-3 (SPEC-001 5.3)
+
+_GUIDE_DUSK = "查詢當日的民用暮光終時間，確認保守抵達時間在天黑之前。"
+_GUIDE_STATION = "出發前確認這個加油站當天的營業時間，或先在起點加滿。"
+_GUIDE_PROFILE = "在 Rider Profile 補上油箱容量與平均油耗後重新規劃。"
+_GUIDE_FORECAST = "出發前查看氣象署的最新預報，確認抵達時段的降雨機率。"
+_GUIDE_ROAD = "出發前到公路主管機關的路況資訊，確認沿線有沒有封閉或管制。"
+_GUIDE_ETA = "系統無法估計抵達時間，這條規則無法判定。請自行估計騎乘時間後再決定是否出發。"
+
+# (rule_id, reason_class) -> text, one entry per (rule, class) pair listed in SPEC-001 5.3.
+GUIDANCE = MappingProxyType({
+    (1, "SOURCE_ERROR"): _GUIDE_DUSK,
+    (1, "NO_SOURCE"): _GUIDE_DUSK,
+    (2, "NO_SOURCE"): _GUIDE_STATION,
+    (2, "MISSING_INPUT"): _GUIDE_PROFILE,
+    (3, "OUT_OF_COVERAGE"): _GUIDE_FORECAST,
+    (3, "SOURCE_ERROR"): _GUIDE_FORECAST,
+    (3, "NO_SOURCE"): _GUIDE_FORECAST,
+    (4, "NO_SOURCE"): _GUIDE_ROAD,
+    (1, "UPSTREAM_UNKNOWN"): _GUIDE_ETA,
+    (2, "UPSTREAM_UNKNOWN"): _GUIDE_ETA,
+    (3, "UPSTREAM_UNKNOWN"): _GUIDE_ETA,
+})
+
+# Appended by the interface after each guidance; it is not part of `manual_check_guidance`.
+MANUAL_CHECK_SUFFIX = "自行確認不會把這條規則改為 PASS。"
+
+
+def guidance(rule_id: int, reason_class: str) -> str:
+    """TB-3: the fixed manual-check guidance for (rule, reason class). Any other pair is an error."""
+    if type(rule_id) is not int or not isinstance(reason_class, str):
+        raise TypeError("guidance takes an int rule_id and a str reason_class")
+    key = (rule_id, reason_class)
+    if key not in GUIDANCE:
+        raise ValueError("(rule_id, reason_class) is not in TB-3")
+    return GUIDANCE[key]
+
+
+# ------------------------------------------------------------------ TB-4 (SPEC-001 6)
+
+# source_type -> the one time field that must have a value (None: every time field is null).
+SOURCE_TYPES = MappingProxyType({
+    "live_api": "fetched_at",
+    "snapshot": "snapshot_at",
+    "simulated": None,
+    "local_derived": "built_at",
+    "local_config": None,
+})
+SOURCE_TIME_FIELDS = ("fetched_at", "snapshot_at", "built_at")
+# `local_config` has no time field and `version` is required.
+VERSION_REQUIRED_SOURCE_TYPES = frozenset({"local_config"})
+
+# ------------------------------------------------------------------ TB-5 (SPEC-001 6)
+
+# `EV-AREA` belongs to W-CON-WX and is not listed.
+EVIDENCE_IDS = ("EV-ETA", "EV-ROUTE", "EV-PROFILE", "EV-DUSK", "EV-FORECAST", "EV-STATION",
+                "EV-ROAD")
+# `^EV-[A-Z0-9-]+$`; `(?!\n)` keeps Python's `$` from accepting a trailing newline, as in
+# contracts/schemas.py.
+EVIDENCE_ID_PATTERN = r"^EV-[A-Z0-9-]+$(?!\n)"
+
+# ------------------------------------------------------------------ TB-6 (DESIGN 4.2; U-5)
+
+DEADLINE_LABELS = MappingProxyType({
+    "round_trip": "最晚回到出發點時間",
+    "one_way": "最晚抵達終點時間",
+})
+TRIP_TYPE_LABELS = MappingProxyType({
+    "one_way": "單向",
+    "round_trip": "來回",
+})
+CATEGORY_NAMES = MappingProxyType({
+    "C1": "低曲率（直路與緩彎）",
+    "C2": "中曲率（一般彎道）",
+    "C3": "高曲率（連續彎道）",
+})
+CHECKPOINT_KIND_LABELS = MappingProxyType({
+    "start": "起點",
+    "end": "終點",
+    "turnaround": "折返點",
+    "fuel_station": "加油站",
+    "waypoint": "途經點",
+})
+
+# ------------------------------------------------------------------ TB-7 (SPEC-001 5.4)
+
+PLAN_SCHEMA_VERSION = "0.2"
+CANDIDATE_STEP_MIN = 15
+MAX_REPLANS = 2
