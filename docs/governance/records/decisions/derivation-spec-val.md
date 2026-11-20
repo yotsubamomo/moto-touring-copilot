@@ -265,3 +265,11 @@ Decision: SPEC-VAL v1 derived — 在 OC-1 boundary 內；不改變 accepted 語
 | CL-VAL-4 | R5-4 | 道路比對改為有邊界的子字串（前後不得是數字或「甲乙丙丁」）；縣道、市道、鄉道結尾的「線」可省略 |
 | CL-VAL-5 | R5-2、R5-3、R5-6 | 格式字元、私用與未指派字元、原文中的 U+FFFC、其他文字系統的數字直接 FAIL；數值片段含正負號、千分位與小數；單位的寫法列舉；剩下的每一個 ASCII 數字都要有來源，例外只有「規則」後的 1～5 與 `0.20` |
 | CL-VAL-6 | R5-2 | 遮蔽名稱要有資格（至少 2 字、去掉數字、空白、標點與單位詞後仍有字母）；不合格的名稱不使用 |
+
+**Clarifications（2026-11-21，續二）。** 由 Design Authority 依 Issue #32 的 BLOCKED-32-1、C-11、C-14 寫定（治理 §5.3 第 2 類，不改變 accepted 語義）；完整內容與 R-32-8～R-32-13、R-32-PLN6-2、R-32-PLN6-3 在 `decision-20261121-issue32-qda.md` 第 8 節。上文沒有改動。
+
+| ID | 對象 | Clarification（摘要） |
+| --- | --- | --- |
+| CL-VAL-7 | R5-1、R5-2；VAL-3 | 規則 5 自動遮蔽候選 `fuel_plan.checkpoints[].checkpoint_id` 與路線摘要的 `route_id`、`snapshot_id`、`turnaround_checkpoint_id`（非 `null` 時），不經 CL-VAL-6；其他識別碼不遮蔽 |
+| CL-VAL-8 | CL-VAL-6、R5-2 | CL-VAL-6 只適用於 `mask_names`；`road_names` 的非空名稱一律遮蔽 |
+| CL-VAL-9 | CL-VAL-5 (iii) | 數值片段的開頭不得緊接在 ASCII 數字之後，也不得緊接在「前面是 ASCII 數字的 `.` 或 `,`」之後（「，12 公里」是片段；「1,200」「1.30」仍是完整的片段） |

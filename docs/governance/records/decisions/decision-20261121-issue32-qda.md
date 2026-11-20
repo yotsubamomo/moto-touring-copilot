@@ -97,3 +97,62 @@
 只讀了「讀過的證據」列的檔案與 `git show 97250a8 --stat`；搜尋都限定在上列路徑。沒有讀取、列出或搜尋 `data/`，沒有讀 `.env`，沒有執行任何程式或測試，沒有網路或 API 請求，沒有修改程式或測試，沒有派工任何 subagent。依派工指示不由本 DA commit。
 
 Decision (QDA-32-01～05): 規則 5 以 CL-VAL-2～CL-VAL-6 收緊（緊接單位的遮蔽是 FAIL；片段記錄 NFKC 後的文字；道路比對加邊界；格式字元與其他文字系統的數字直接 FAIL，帶正負號、千分位與小數的完整寫法，剩下的每一個 ASCII 數字除規則編號與 `0.20` 外都要有來源；遮蔽名稱要有資格）。Executor 修改 `rule5.py`、其測試與 worklog（R-32-1～R-32-7）；固定模板不受影響；不改變 accepted 語義；不需要 acceptor；沒有 escalation。
+
+## 8. 追加裁決：BLOCKED-32-1、C-11、C-14 與 C-12、C-13（2026-11-21）
+
+| 欄位 | 內容 |
+| --- | --- |
+| 來源 | `docs/governance/records/worklog/issue-32.md` 第 13 節（13.6 的 BLOCKED-32-1；C-11～C-14），修改 commit `c7a79ac`（`rule5.py`、`tests/test_validator_rule5_val3.py`，pytest `7433 passed`），worklog commit `24d2ce7`；`src/moto_copilot/plan/texts.py` 的 `checkpoint_label`、`TX_CPLABEL_FUEL_STATION_SUFFIX`、TX-EXPL S1～S5；`derivation-spec-pln.md` AS-3、AS-4 |
+| 決定者 | Design Authority（以 `gov-design-authority` 續派；binding 由派工者核對） |
+
+**本 DA 的錯誤。** 第 5 節與 R-32-4 寫「固定模板不受影響」，但本 DA 在寫 CL-VAL-5 (v) 時沒有核對 TX-CPLABEL 對沒有名稱的加油站產生的「加油站（{checkpoint_id}）」，也沒有考慮沒有字母的道路名稱。Executor 依字面實作並停下來是正確的。下列裁決恢復「固定模板在規則 5 下一律 PASS」，方式是讓規則 5 認得**它自己核對的結構中**的值，不放寬對 Planner 文字的檢查，也不修改已結案的 CON-1。
+
+### 8.1 BLOCKED-32-1：採用 (a) 的變體
+
+**裁決（CL-VAL-7）。** 規則 5 在 R5-2 的遮蔽中，自動加入它核對的兩個結構中的**識別碼**：候選 `fuel_plan.checkpoints[]` 的每一個 `checkpoint_id`，以及路線摘要的 `route_id`、`snapshot_id`、`turnaround_checkpoint_id`（非 `null` 時）。它們與名稱一起依長度由長到短逐字遮蔽，**不經 CL-VAL-6 的資格檢查**。不在這兩個結構中的識別碼（例如文字中出現別條路線的 `RS-…-CP09`）不遮蔽，它的數字依 CL-VAL-5 (v) 仍是 FAIL。
+
+**理由。** 規則 5 的來源是推薦候選與路線摘要（R5-1、7.7）；這些識別碼就是那兩個結構的欄位，寫出它們就是寫出結構化的值，可以追溯。這與 R5-1 的值集合同一個原則，只是以遮蔽表示（識別碼不是時間、距離或機率，不需要格式比對）。
+
+**不採用的選項。** (b) 把責任推給呼叫者，而規則 5 自己就有這些值；呼叫者漏放時固定模板仍會失敗。(c) 修改 TX-CPLABEL 或 AS-3 會重開已結案的 CON-1（#28），而且「沒有名稱的加油站以檢查點代號指名」是已接受的 TX-CPLABEL（SPEC-CON 第 4.4 節），沒有改它的理由。(d) 讓固定模板失敗，違反第 1 節第 3 點與 7.7 第 3 步的前提（固定模板是一定能顯示的部分）。
+
+### 8.2 C-11：道路名稱不經資格檢查
+
+**裁決（CL-VAL-8）。** CL-VAL-6 的資格只適用於呼叫者提供的 `mask_names`；`route_summary.road_names` 是規則 5 自己核對的結構，**它的每一個非空名稱（去掉前後空白後）都遮蔽**，不論是否有字母。理由同 8.1：S3r 中的道路名稱取自 `road_names`，可以追溯。安全性：遮蔽一個沒有字母的名稱（例如「61」）之後，文字中「61 分鐘」會成為「U+FFFC 分鐘」，依 CL-VAL-2 仍是 FAIL；不加單位的「61」可以追溯到 `road_names`，這是正確的結果。路線引擎的名稱因此**不需要**另外的資格保證；真實引擎的輸出仍 NOT VERIFIED（SPEC-R1 NV-1）。R-32-KB-1、R-32-SRC-1 維持（它們管的是 `mask_names` 的來源）。
+
+### 8.3 C-14：全形逗號之後的數字
+
+**裁決（CL-VAL-9，取代 CL-VAL-5 (iii) 中「前一個字元不是 ASCII 數字、`.`、`,`」）。** 數值片段的開頭不得緊接在 ASCII 數字之後，也不得緊接在「前面是 ASCII 數字的 `.` 或 `,`」之後。所以「，12 公里」（NFKC 後是「,12 公里」）的「12 公里」是數值片段；「1,200 公里」「1.30 天」仍是一個完整的片段（`1,200`、`1.30`），依集合比對而 FAIL。固定模板目前不會產生這種寫法（數字前面都有空白，數字之前的「，」「、」「：」後面接的是文字或名稱），但這是錯誤的抽取，不應讓 Planner 的正確文字因標點而被拒絕，所以一併修正；方向不放寬（片段仍要在集合中）。
+
+### 8.4 C-12、C-13
+
+- **C-12（同一個位置記兩個片段）**：在契約內。結果都是 FAIL，只影響內部的 `rule5_log`；不要求去重。
+- **C-13（D-21、D-23、D-24 的三項解讀）**：在契約內，接受；都只影響片段的內容或使檢查更嚴。
+
+### 8.5 對 #32 的要求（Executor；與 R-32-1～R-32-7 同一次修改）
+
+| ID | 要求 | 檔 |
+| --- | --- | --- |
+| R-32-8 | 實作 CL-VAL-7：從候選與路線摘要取出列出的識別碼（各自先經既有的欄位核對：`checkpoint_id` 符合 `CHECKPOINT_ID_PATTERN`，`route_id`、`snapshot_id` 符合各自的樣式，不合格是固定訊息的 ValueError），與名稱一起遮蔽，不經 CL-VAL-6 | `src/moto_copilot/validator/rule5.py` |
+| R-32-9 | 實作 CL-VAL-8：CL-VAL-6 只用在 `mask_names`；`road_names` 的非空名稱一律遮蔽 | 同上 |
+| R-32-10 | 實作 CL-VAL-9 | 同上 |
+| R-32-11 | 公開 CL-VAL-6 的判斷式 `is_mask_eligible(name) -> bool`，在 `validator/__init__.py` 的延後載入表與 `__all__` 中增加這一個名稱（只增加；延後載入的行為不變，E-9 的測試照舊通過） | `rule5.py`、`src/moto_copilot/validator/__init__.py` |
+| R-32-12 | 測試：`test_blocked_32_1_…` 與 `test_ac1_every_tested_template_shape_passes` 中的 12 個組合改為斷言 PASS（在 worklog 寫明改回的理由是本節）；R-32-4 的列舉加入「沒有名稱的計畫加油站」與沒有字母的道路名稱（例如 `61`）兩個維度，全部 PASS；反例：文字中出現不在兩個結構中的檢查點代號 → FAIL；`road_names = ["61"]` 時「61 分鐘」→ FAIL；「，12.3 公里」（12.3 在集合中）→ PASS，「，12 公里」（不在集合中）→ FAIL；「1,200 公里」「1.30 天」仍 FAIL；`is_mask_eligible` 的正反例 | `tests/test_validator_rule5_val3.py` |
+| R-32-13 | worklog 第 13 節：BLOCKED-32-1、C-11～C-14 的處置引用本節；狀態改為不再 BLOCKED | `docs/governance/records/worklog/issue-32.md` |
+
+範圍：R-32-7 的檔案清單加入 `src/moto_copilot/validator/__init__.py`（只增加 R-32-11 的一個名稱）。不修改 `plan/`；CON-1 不重開。修改後的 independent review 依第 4.1 節（同一次審查涵蓋 R-32-1～R-32-13）。
+
+### 8.6 之後的 Tickets
+
+| ID | 對象 | Requirement |
+| --- | --- | --- |
+| R-32-PLN6-2 | PLN-6（AS-3、CL-PLN-3） | S4 的名稱：計畫加油站的 `name` 是 `null`，**或** `validator.is_mask_eligible(name)` 不成立時，以 `plan.texts.checkpoint_label(None, "fuel_station", checkpoint_id)` 的標籤指名（不使用那個名稱）；`mask_names` 只放合格的名稱（不合格的名稱放不放都一樣，但不得因此改變 S4）。整合測試：一座沒有名稱、一座名稱不合格（例如 `101`）的計畫加油站，以及只有數字的道路名稱，固定模板都 PASS |
+| R-32-PLN6-3 | PLN-6 | AS-7 之前，固定模板若因規則 5 失敗，是程式錯誤（違反本節的不變條件）：結果照 7.7 是 `output_validation_error`，整合測試必須證明在 R-32-PLN6-2 的組合下不會發生 |
+| — | G-KB、G-SRC | R-32-KB-1、R-32-SRC-1 不變；路線引擎的 `road_names` 不需要資格保證（CL-VAL-8） |
+
+### 8.7 是否改變 accepted 語義；escalation
+
+**否。** CL-VAL-7、CL-VAL-8 只讓規則 5 承認它自己核對的結構中的值（R5-1、7.7 的來源），不放寬對 Planner 文字中其他數字的檢查；CL-VAL-9 修正一個抽取錯誤，比對仍須在集合中；TX-CPLABEL、AS-3 的文字與 CON-1 的產物都不變。**Boundary：在 OC-1 boundary 內。** **Escalation：沒有**（E-DA/D1：四個選項中只有 (a) 同時保持固定模板必然 PASS、不放寬檢查、不重開 CON-1；E-DA/D2：Executor 的 BLOCKED 指出本 DA 的疏漏，本節由本 DA 自己修正，沒有 FA ruling 或 Reviewer finding 的爭議）。
+
+本節由本 DA 追加，上文沒有刪除或改寫；與上文衝突時以本節為準（第 5 節「固定模板不受影響」自本節起依 CL-VAL-7～9 成立）。只讀了「來源」列的檔案；沒有讀取 `data/`、`.env`，沒有執行任何程式或測試，沒有修改程式或測試；依派工指示不由本 DA commit。
+
+Decision (BLOCKED-32-1, C-11, C-14): 規則 5 自動遮蔽候選與路線摘要中的識別碼（CL-VAL-7）；`road_names` 不經資格檢查（CL-VAL-8）；數值片段可以接在非數字之後的標點後面（CL-VAL-9）；Executor 依 R-32-8～R-32-13 修改；PLN-6 依 R-32-PLN6-2、R-32-PLN6-3；C-12、C-13 在契約內；不改變 accepted 語義；沒有 escalation。

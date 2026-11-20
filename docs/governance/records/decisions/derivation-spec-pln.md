@@ -438,3 +438,9 @@ Decision: SPEC-CON v1、SPEC-VAL v1、SPEC-PLN v1 derived — 在 OC-1 boundary 
 | --- | --- | --- |
 | CL-PLN-1 | GD-3、FM-2、UN-2、LM-6；PLN-1、PLN-2、PLN-5 | **檔名與路徑在輸入端擋下（GD-5）。** 行程描述（NFKC 後）`plan.has_gpx_name` 成立，或以空白分開的任何一段 `plan.starts_like_path` 成立時，`check_form` 回傳 `free_text_has_file_name`，訊息 `TX_GUARD_FILE`，不送出、不保存原文。GD-3 呼叫 `plan.has_coordinate_pair`，不另寫一份；LM-6 的座標、`.gpx`、路徑檢查也呼叫這三個函式。**UN-2a**：Planner 的每一個引文本身不得使三個函式任何一個成立，否則 `invalid_output`。V-9 與 AS-7 不變，保留為後備 |
 | CL-PLN-2 | EV-1、EV-3、EV-4、EV-8、RP-1、RN-1、AS-7；PLN-3、PLN-4、PLN-6 | **評估失敗與第 0 輪。** 路線目錄建立失敗（EV-1）不產生 PlanResult：`Outcome` 增加 `PreparationFailed(message)`，訊息是 5.5「評估失敗」的文字（U-17）。EV-3、EV-4、EV-8 的失敗產生 `evaluation_failed`，附第 0 輪（評估在第一個候選之前中止時 `candidates_evaluated = 0`、`best_status = NO_CANDIDATES`），`stop_reason` 全部 `null`；`candidates_total` 是 EV-5 的出發時間數。RP-1 寫入的 `stop_reason` 符合 SPEC-CON CL-CON-1 |
+
+**Clarification（2026-11-21）。** 由 Design Authority 依 Issue #32 的 BLOCKED-32-1 寫定；完整內容在 `decision-20261121-issue32-qda.md` 第 8 節（R-32-PLN6-2、R-32-PLN6-3）。上文沒有改動。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PLN-3 | AS-3（S4）、AS-4；PLN-6 | S4 指名計畫加油站時，`name` 是 `null` 或 `validator.is_mask_eligible(name)` 不成立，就以 `plan.texts.checkpoint_label(None, "fuel_station", checkpoint_id)` 的標籤指名；`mask_names` 只放合格的名稱。固定模板在規則 5 下必須 PASS（規則 5 依 SPEC-VAL CL-VAL-7、CL-VAL-8 自動遮蔽識別碼與 `road_names`） |
