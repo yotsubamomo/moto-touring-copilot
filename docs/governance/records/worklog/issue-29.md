@@ -511,3 +511,60 @@ C-1 已由 QDA-29-01 處置（第 8 節的更新）；C-8 由 R1-29-01 取代（
 
 - Correction commit：`5341fad`；本節在另外的 record-only commit。沒有 push。
 - R1-29-01～03 的 closure 由 Reviewer 判定（R2）；本 worklog 不宣告 closure。
+
+## 12. R2 closure review 與結案
+
+本節依 dispatcher（Orchestrator）記錄的 audit evidence 轉錄（run record `run-20261120-oc1-run4.md` 的事件 14、15）；Executor 另以 `sha256sum` 與 `git log` 核對了 R2 record 的雜湊與 commit。本節之前的各節維持原文。
+
+| 項目 | 內容 |
+| --- | --- |
+| R1 | Record `docs/governance/records/audit/issue-29-c1-r1.md`（commit `60597ee`）。Verdict：**BLOCKING**（R1-29-01、R1-29-02、R1-29-03，都是 Medium）；routing signals QDA-29-01（C-1）、QDA-29-02（C-2） |
+| DA 裁決 | `docs/governance/records/decisions/decision-20261120-issue29-qda.md`（commit `9370ce0`；第 1～6 節，R-29-1～R-29-3、R-29-PLN\*）；`derivation-spec-con.md` §13 CL-CON-1、CL-CON-2 |
+| Correction | `5341fad`（R1-29-01～03 與 R-29-1～3 的 targeted correction）；worklog 第 11 節在 `a7f68f6` |
+| R2 | Codex `gpt-6.1-sol`／`high`，worktree `cx29r2`（detached `a7f68f6`），thread `01a1f99c-881d-7eb2-bc02-295ae614b796`，`turn_context` 相符（事件 14）。Record `docs/governance/records/audit/issue-29-c1-r2.md`（commit `e5c55c7`，SHA-256 `01d3a6604ae4cbb21a4e79c396c0379a3018e760f5f90264f1c7c5db5182f9b1`，本 Executor 重算相同）。Verdict：**PASS**——R1-29-01～03 RESOLVED；R-29-1～3 符合；沒有新的 implementation finding；另有 routing signal QDA-29-03（C-9） |
+| QDA-29-03 | `decision-20261120-issue29-qda.md` 第 7 節（commit `eb84f4b`）：R-29-3 的授權涵蓋 `tests/test_plan_con1.py` 中 `TEXT_CONSTANT_NAMES` 加入 `"TX_GUARD_FILE"` 這一行（CL-QDA-29-03）；產物不需要再改 |
+| Executor binding | Dispatcher 核對本 Executor（agentId `a61fe625e5a03b45b`）的整個 session：(`claude-opus-5-5`, `high`) 214 則，集合只有 1 個元素，**符合**（事件 14）。Executor 是 Claude、Reviewer 是 Codex，但本專案不宣告 diversity 關係（Bindings 第 5 節），不主張 model diversity |
+
+### 12.1 各 finding 與 concern 的 closure
+
+| 項目 | Closure |
+| --- | --- |
+| R1-29-01（時間截斷） | **RESOLVED**（R2 §2）。R2 親自重現 R1 的四個 probe，另以 5,000 組 1～149 位小數的獨立 `Fraction` oracle 核對 floor、嚴格順序與日期存在性；第 5 節 D-20、第 8 節 C-8 的錯誤主張由第 11 節取代 |
+| R1-29-02（`step_min`） | **RESOLVED**（R2 §2）。只有 `int` 15 通過，`15.0`、`"15"`、`True`、`None`、`30` 直接驗證與 JSON round-trip 都被拒 |
+| R1-29-03（malformed 輸入拋出例外） | **RESOLVED**（R2 §2）。R1 的 probe 與另外三個位置、hostile 物件、正負巨大整數、循環結構都回傳固定的 V-1，沒有例外、沒有回顯 |
+| R-29-1～R-29-3 | **符合**（R2 §3）：V-13 依 CL-CON-1 的 (a)～(d)；三個公開判斷式與 V-9 行為不變；`TX_GUARD_FILE` 逐字且只新增這一個常數 |
+| C-1 | 已由 QDA-29-01 裁決並依 R-29-1 實作（第 8 節的更新、第 11 節） |
+| C-2 | 已由 QDA-29-02 裁決：規則放在輸入端（SPEC-PLN GD-5），V-9 不放寬；之後的 Ticket 依 R-29-PLN1-1、R-29-PLN2-1 實作 |
+| C-3～C-7 | 依 R1 record 第 6 節與 DA record 第 2.3 節的處置：都在契約內；C-6 的產生者不變條件交給 R-29-PLN6-2；C-3、C-7 的提醒 owner 是 Orchestrator |
+| C-8 | 併入 R1-29-01，已 RESOLVED |
+| C-9 | **結案**：依 QDA-29-03（CL-QDA-29-03），`tests/test_plan_con1.py` 的一行在 R-29-3 的授權內，產物不需要再改 |
+
+### 12.2 R2 的 NOT VERIFIED／NOT RUN（R2 record 第 6 節）
+
+| ID | 項目 | Owner 與現況 |
+| --- | --- | --- |
+| NV-R2-29-01 | R2 dispatch 的 binding 與 record hash、correction 的 Executor 最終 binding 在受審 run record 尚無事件 | dispatcher／Orchestrator：**已補齊**（run record 事件 14：Codex `turn_context` 相符、record SHA-256 相同；Executor 214 則符合） |
+| NV-R2-29-02 | 私有 GPX、保留行程、真實騎乘資料與私人凍結內容 NOT VERIFIED；E1 Lite／E2 NOT RUN | acceptor（RB-7、正式執行授權）：仍未授權，也不是本合成資料 Ticket 的必要輸入；維持 NOT VERIFIED／NOT RUN |
+| NV-R2-29-03 | 67 項 mutation self-verification 沒有由 Reviewer 重做 | Executor：它是 self-verification 的原始 evidence（第 11.4 節；腳本在 Executor 的 scratchpad），不是新增的 gate；R2 以自己的 suite、新舊版比較、sentinels 與精度 oracle 判定 |
+| NV-R2-29-04 | 沒有 GitHub Issue 的原始 bytes，沒有獨立核對 byte identity | dispatcher／Orchestrator：Issue 內文的 SHA-256 `cc7c08a6…d9df` 與 run record 第 4 節相同（第 1 節）；若需要 byte artifact，由 Orchestrator 在合法的 worktree 提供 |
+| NV-R2-29-05 | GD-5、LM-6 等之後的 PLN 整合、W-CON-WX、真實來源、LLM transport、UI NOT VERIFIED／NOT RUN | Design Authority 與之後 Ticket 的 Executor；真實資料與 API 的授權仍屬 acceptor。本 Ticket 只提供共用判斷式、文字與 validators |
+
+### 12.3 交給之後 Ticket 的 tracked items（DA record 第 3.2 節）
+
+| ID | Ticket | 要求（摘要；全文以 DA record 為準） |
+| --- | --- | --- |
+| R-29-PLN1-1 | PLN-1 | GD-5：`has_gpx_name` 或任一空白分開的段落 `starts_like_path` 時擋下（`free_text_has_file_name`、`TX_GUARD_FILE`）；GD-3 呼叫 `plan.has_coordinate_pair`，不另寫一份 |
+| R-29-PLN2-1 | PLN-2 | UN-2a：每一個引文的三個判斷式都必須不成立，否則 `invalid_output` |
+| R-29-PLN3-1 | PLN-3 | CL-PLN-2：路線目錄建立失敗是 `PreparationFailed`；之後的失敗是 `evaluation_failed` 附第 0 輪，`stop_reason` 全部 `null` |
+| R-29-PLN4-1 | PLN-4 | RP-1 寫入的 `stop_reason` 符合 CL-CON-1，結果通過 R-29-1 之後的 V-13 |
+| R-29-PLN5-1 | PLN-5 | LM-6 呼叫三個公開判斷式，不另寫一份 |
+| R-29-PLN6-1 | PLN-6 | Outcome 增加 `PreparationFailed(message)`；整合測試 |
+| R-29-PLN6-2 | PLN-6 | C-6 的產生者不變條件以整合測試證明（不是 V-\*） |
+
+另外：#28 C-5 與本 Ticket C-7（G-DOC 修改 SPEC-001 的表時同步常數、Schema 與測試）owner 是 Orchestrator；之後在 `plan/texts.py` 新增公開常數的 Ticket，依 QDA-29-03 第 4 點只能在 `TEXT_CONSTANT_NAMES` 加入新名稱。
+
+### 12.4 結案
+
+- Issue #29（CON-2）完成：R1 的三個 blocking findings 經 targeted correction 後由 R2 判定 RESOLVED，沒有未解的 blocking finding；三個 routing signals（QDA-29-01～03）都已由 DA 裁決。Ticket closure 的判定由 Orchestrator 依 orch-default §7 進行。
+- 最終 audit subject：`a7f68f6`（實作 `fe7cddd`、`5341fad`）；之後只有 record-only 的變更（`e5c55c7` R2 record、`eb84f4b` DA 第 7 節，以及本節）。本節寫入前的 HEAD 是 `eb84f4b`；本節在另一個 record-only commit。
+- 沒有 push。
