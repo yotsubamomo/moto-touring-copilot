@@ -1,0 +1,339 @@
+# Worklog — Issue #31（SPEC-VAL VAL-2）油量工具與規則 2（`src/moto_copilot/sources/fuel.py`、`validator/rule2.py`）
+
+| 欄位 | 內容 |
+| --- | --- |
+| Work item | GitHub Issue #31（SPEC-VAL VAL-2），OC-1 第四個 Formal run `run-20261120-oc1-run4` |
+| Lane | Formal（Spec＋Tickets＋Orchestrator） |
+| 狀態 | **實作與測試完成，回報 `DONE_WITH_CONCERNS`**：AC(1)～AC(9) 都有測試證據（第 7 節 E-2），full pytest 全數通過（E-1），48 項 mutation 全部 KILLED。Concerns 都不阻擋（第 8 節）。Independent audit 尚未進行；Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
+| Subject | branch `oc1-run4-pln`；Ticket BASE `17585d0`（派工時的 HEAD）。派工之後 Orchestrator 另有 record-only commit `d33a97b`（run record）；實作 commit `7eaa55c` 在它之後。本 worklog 在另外的 record-only commit |
+| 日期 | 2026-11-21 |
+
+## 1. Contract reference
+
+- **Ticket**：Issue #31 的內文。Orchestrator 提供的 scratchpad 原文檔（`issue4-val-2-body.md`）以 `sha256sum` 重算為 `a450d56256ce0ce9cde41ccf030613e6073f650a970b2736a855a60672bdd8c8`，等於派工內容的值；內文是 `derivation-spec-val.md` 第 6.0、6.2 節（Issue 引用 commit `284e33b`）。沒有呼叫 GitHub，沒有修改 Issue。
+- **Spec**：SPEC-VAL v1（`docs/governance/records/decisions/derivation-spec-val.md`）全文，特別是 DD-VAL-1～4、RR-1、第 4.3 節 TX-REASON（R2 的五個模板）、第 4.5 節 FU-1～FU-8 與「已知的行為」、第 4.6 節 R2-1、R2-2、第 6.0、6.2 節、第 8 節（SVAL-AC1～5）、第 13 節 CL-VAL-1（時刻的精確比較，本 Ticket 的營業時段比較沿用同一原則）。
+- **SPEC-CON**（`derivation-spec-con.md`）：第 6.0 節的禁令與 E-1～E-7；TB-2、TB-3、TB-5、TB-6、TX-CPLABEL、DF-1、DF-4、DF-6、SC-1、SC-2（FuelPlan、FuelCheckpoint）、V-4、V-5、V-8、V-9；第 13 節 CL-CON-1、CL-CON-2。
+- **上位文字**：SPEC-001 §2（`checkpoint_id` 依路線順序編號）、4.6、4.7、5.2、5.3；§9 的 S9、S21、S81；DESIGN §4.1 加油站與油量工具、§4.2 規則 2 與「規則 2 的油量檢查」第 1～7 項、§9.2、§12。契約 2、4（`contracts/schemas.py`、`contracts/validate.py` 的 `checkpoint_arrival` 與 `validate_route_catalog`、`validate_eta_output`；只讀、只匯入）。`routes/checkpoints.py` 的 CN-1～CN-4（旅行順序＝檢查點編號；只讀）。
+- **既有程式與紀錄**（只讀、只匯入）：`src/moto_copilot/plan/`；`validator/results.py`、`rules.py`、`status.py`、`rule3.py`、`__init__.py`；`pace.compute_eta`（測試中產生 ETA）；`worklog/issue-28.md`、`issue-29.md`、`issue-30.md`；`decision-20261120-issue29-qda.md`、`decision-20261121-issue30-qda.md`。採用的教訓：錯誤訊息與例外 `args` 不回顯輸入值、不留例外鏈（DD-CON-2、R1-29-03）；數值與時間不失去精度（R1-29-01、CL-VAL-1）；整數欄位不接受 `float` 與 `bool`；公開函式對不合格輸入 fail closed，以固定訊息報錯。
+- **Tracked requirement C-5（#30）**：`rule2` 的匯出加入 `validator/__init__.py` 的 `_LAZY`，不直接匯入；`tests/test_rule3.py` 不修改並且通過（見 D-1、E-2 AC(9)、M38）。
+- **治理**：`.claude/agents/gov-executor.md`；Bindings m3 第 3.4、3.6、4、5、7 節；`decision-20261117-high-risk-categories.md` 第 3～5 節（本 Ticket 是 H-4）。
+
+## 2. Executing role and binding reference
+
+- 角色：`executor`，由 Orchestrator（run `run-20261120-oc1-run4`，root session `4aa33b53-7e44-4d34-b9b8-e631fb6f55c2`）以 `gov-executor` 派工，fresh context。有效 mapping：`claude-opus-5-5`／`high`（Bindings O-1）。沒有 escalation、沒有替代。
+- Binding 證據（Bindings 第 3.6 節）：`~/.claude/projects/D--nchu-2026-AIoT-git-repository-moto-touring-copilot/4aa33b53-7e44-4d34-b9b8-e631fb6f55c2/subagents/agent-a14bc7ccee1ed25bd.{meta.json,jsonl}`；`meta.json` 的 `agentType` 是 `gov-executor`，`description` 是「Executor: VAL-2 (#31)」，`pickedEffortModel` 是 `claude-opus-5-5`。
+- Executor 自行觀測：agentId `a14bc7ccee1ed25bd`，worklog 撰寫時的觀測：assistant 訊息 (`claude-opus-5-5`, `high`) 116 則，集合有 1 個元素。**這是自我觀測，不是派工者的核對**；之後的訊息不在這個計數內，派工者在採用 return 前依第 3.6 節全程核對。
+- Bounded assignments：沒有使用 `gov-investigator` 或 `gov-bounded-worker`，沒有派工任何 subagent。
+
+## 3. 範圍與排除
+
+- **範圍（Ticket 6.2）**：新增 `src/moto_copilot/sources/__init__.py`、`sources/fuel.py`（FU-1～FU-8）、`validator/rule2.py`（R2-1）；修改 `validator/__init__.py`（DD-VAL-1：`judge_rule2` 的匯出與模組說明）。新測試檔 `tests/test_sources_fuel_val2.py`；本 worklog。
+- **排除（Ticket 6.2，未做）**：加油站資料集的讀取與營業時間文字的解析（G-SRC：本工具的 `station_hours` 是已正規化的時段）；加油安排的提出與重新規劃（SPEC-PLN）；`checkpoint_labels`、`eta_unknown_detail` 的組成（SPEC-PLN；本 Ticket 只接收）；規則 5（VAL-3）；規則 3 的判定（W-VAL-R3）。
+- **沒有修改** `plan/`、`validator/rule3.py`、`results.py`、`rules.py`、`status.py`、`contracts/`、`ingest/`、`pace/`、`routing/`、`routes/`、`experiments/`、`ANALYSIS_PLAN.md`、既有測試（含 `tests/test_rule3.py`、`test_plan_con1.py`、`test_plan_con2.py`、`test_validator_val1.py`、`test_eta.py`；新測試只匯入它們的輔助函式）。沒有在 `ingest/`、`pace/`、`experiments/e1_lite/` 下新增 `.py`。FM-6 的 16 個檔與分析計畫檔沒有變更（E-5）。
+
+## 4. Work performed
+
+1. 讀第 1 節列出的契約與治理文件；以 `sha256sum` 核對 Issue 內文。
+2. 讀 `plan/` 的 `schema.py`（FuelPlan、FuelCheckpoint）、`validate.py`（V-5、V-8、V-10、V-16 與 `_instant`）、`texts.py`（TX-REASON 的 R2 模板、`TX_REASON_R2_FUEL_OK_NO_STATIONS`、`TX_REASON_MISSING_*`、`checkpoint_label`）、`display.py`（DF-4、DF-6）；`contracts/schemas.py` 的契約 2、4 與 `contracts/validate.py` 的 `checkpoint_arrival`、路線目錄的不變條件；`routes/checkpoints.py` 的旅行順序；`pace/table.py` 的 `compute_eta`；VAL-1 的 `validator/` 與測試的 AST、子行程檢查。
+3. 以 venv 的 Python 3.11.2 確認 `import moto_copilot.sources` 載入的模組（`jsonschema`、`moto_copilot.contracts.{schemas,validate}`、`moto_copilot.plan.*`、`urllib.parse`；沒有 `http`、`socket`、`ssl`、`urllib.request`、`anthropic`、`moto_copilot.validator` 或 `planner`）。
+4. 實作三個新模組並修改 `validator/__init__.py`（第 5、6 節）。
+5. 寫 `tests/test_sources_fuel_val2.py`（第 7 節 E-2）。
+6. 暫時性的 mutation checks（第 7 節），每一項以原始位元組還原，結束後以 `sha256sum -c` 核對。第一輪 48 項中 M19 存活；補一個測試後全部 KILLED。
+7. 實作 commit `7eaa55c`（只在本機，沒有 push）；在該 subject 上跑 full pytest；本 worklog。
+
+## 5. Decisions and assumptions
+
+都在 accepted contract 內的 HOW；沒有改變 requirement、AC、invariant 或 gate。
+
+| # | 決定 | 依據 |
+| --- | --- | --- |
+| D-1 | **`judge_rule2` 經 `validator/__init__.py` 的 `_LAZY` 延後載入**（`"judge_rule2": "rule2"`；`__getattr__` 內的 `from . import results, rule2, rules, status`），不在 `__init__.py` 直接匯入。`sources` 的公開名稱（`compute_fuel_plan`、`FuelComputation`）**不**加入 `validator` 的匯出：DD-VAL-2 規定 `validator/` 不匯入 `sources`，VAL-1 既有的 E-9 測試也要求 `from moto_copilot.validator import *` 不載入 `moto_copilot.sources`。它們由 `moto_copilot.sources` 匯出（見 C-1） | DD-VAL-1、DD-VAL-2；#30 C-5；SPEC-B1 CL-B1-6 第 1 項 |
+| D-2 | **旅行順序＝檢查點編號**（`-CP` 之後的數字，SPEC-001 §2「依路線順序由 01 起編」；RTE 的 CN-1～CN-4 依此編號）。輸入的清單順序不影響結果（測試以多種排列核對）。依編號排序後核對：恰有一個 `start`，排第一、`after_seg_count = 0`；恰有一個 `end`，排最後、等於 n；最多一個 `turnaround`，在 0 與 n 之間；`after_seg_count` 不倒退；`fuel_station` 必須有 `station_ref`，其他種類不得有；ID 與編號不重複、前綴是路線的 `route_id`；路段的 `seg_index` 恰為 0..n−1、`length_m` > 0。不合格是錯誤 | FU-1「路線目錄的檢查點順序（travel order）」；契約 2；fail closed |
+| D-3 | **FU-1 的錯誤**：`refuel_checkpoint_ids` 必須是 `list`／`tuple` 的 `str`；每一個都必須是這條路線的 `fuel_station`（`start`、`end`、`turnaround`、`waypoint`、其他路線或不存在的 ID 都是 `ValueError`）；重複的 ID 是錯誤 | FU-1；AC(8) |
+| D-4 | **FU-2 的抵達時間**：`start` 兩者 `null`；其他列入的檢查點呼叫 `contracts.validate.checkpoint_arrival`。呼叫前先確認它會讀的列恰有一列（`plan_id` 相同、`seg_index = after_seg_count − 1`），否則以固定訊息報錯（`checkpoint_arrival` 的 `next()` 會拋出 `StopIteration`）；每一列都要有 `plan_id`、`int` 的 `seg_index`、`eta_typ`、`eta_safe`；取得的兩個時間必須是 SC-1 的真實時間，且 `eta_typ ≤ eta_safe`。位於起點的計畫加油站（`after_seg_count = 0`）的抵達時段是 `departure_time`（`checkpoint_arrival` 的定義）。ETA 的 `status = unknown` 時不讀任何列，全部抵達時間是 `null` | FU-2；契約 4 不變條件 4 |
+| D-5 | **精確的數值**：所有數值輸入（`length_m`、油箱、油耗、保留油量、出發油量）以 `Fraction` 取得給定的 `int`／`float` 的精確值，距離、扣除、保留油量與比較都沒有捨入誤差；只在輸出時轉成 `float`。測試 `test_the_comparison_is_exact_not_in_floating_point`：同樣的步驟以 `float` 計算會得到 0.5999999999999999 < 0.6，精確計算等於保留油量，不算低於 | FU-7「比較一律用未取位的值」；R1-29-01 的同一原則 |
+| D-6 | **精確的時刻**：營業時段（有時區的 `datetime`）與抵達時間（SC-1 字串）都轉成 `(整秒, 去掉結尾 0 的小數位數字)` 比較，與 `plan.validate._instant`、CL-VAL-1 相同；SC-1 的 6 位以上小數不被截斷（`08:11:30.0000001` 晚於 `08:11:30`）。營業時段可以是任何時區，依時刻比較 | FU-4、FU-6；CL-VAL-1 |
+| D-7 | **FU-4 的狀態與油量**：OPEN ⇔ 存在一個時段 `open ≤ arrival_typ` 且 `arrival_safe ≤ close`（等於是 OPEN）；營業時段已知、抵達時段已知而沒有時段容納它（含空清單、跨兩個時段）是 CLOSED；營業時段是 `None`、沒有這個鍵或抵達時段未知是 UNKNOWN。OPEN 之後油量設為油箱容量；CLOSED 不變；UNKNOWN 之後**每一個**檢查點的剩餘油量是 `null`，之後再遇到 OPEN 的站也不恢復（「之後每個檢查點」；V-8；見 C-6）。UNKNOWN 的站本身的抵達油量照算（V-8「不含它本身」）。站的狀態與油量是否已知無關（UNKNOWN 之後的站仍判定 OPEN／CLOSED） | FU-4；DESIGN §4.2 第 3、6 項；V-8；S9 |
+| D-8 | **FU-3**：每兩個相鄰的列入檢查點之間的距離＝`seg_index ∈ [前一個的 after_seg_count, 這一個的 after_seg_count)` 的 `length_m` 總和；沒有列入的檢查點（途經點、沒有安排的站）不切開路段。油耗＝距離 ÷ 1000 × 油耗 ÷ 100。剩餘油量可以是負數（油箱在那之前就會用完），照實輸出、不截成 0（見 C-4） | FU-3；FU-4 |
+| D-9 | **FU-5**：`tank_capacity_l` 或 `consumption_l_per_100km` 是 `None` 時，`reserve_l` 與每一個 `fuel_on_arrival_*` 都是 `null`，`below_reserve` 是空的，`profile_missing` 依序記下缺的項目（`tank_capacity_l`、`consumption_l_per_100km`）；營業時段與抵達時間的判定照常（狀態仍寫入 FuelPlan）。FuelPlan 的 `tank_capacity_l`、`consumption_l_per_100km`、`reserve_pct` 寫出給定的值（缺的是 `null`） | FU-5；NFR4；H-4 |
+| D-10 | **FU-7 的輸出**：`fuel_on_arrival_l` ＝ DF-6（`plan.fmt_liters`，half up 一位小數）後存成 `float`；`fuel_on_arrival_pct` ＝ **未取位的**公升 ÷ 油箱 × 100，經 DF-4（`plan.fmt_pct1`）後存成 `float`（見 C-3）；`reserve_l` ＝ 油箱 × `reserve_pct` ÷ 100，不取位（FU-7 沒有要求取位；規則 5 以 DF-6 比對它）。`station_evidence_id`：計畫加油站而營業時段不是 `None` 時是 `station_evidence_id`（ETA 未知時也是，FU-7 的條件只看營業時段），其他是 `null`；有站需要它而參數是 `None` 是錯誤。`refuel_planned` 是 `kind == fuel_station`（列入的站都是計畫加油站） | FU-7；SPEC-001 4.7；V-5、V-8 |
+| D-11 | **`FuelComputation`**（`NamedTuple`）：`plan`、`below_reserve`、`closed`、`hours_unknown`（檢查點 ID 的 tuple，依旅行順序）、`eta_unknown`（`bool`）、`profile_missing`，另加三個只供核對的欄位 `leg_distance_m`、`leg_fuel_l`、`unrounded_fuel_l`（與 `plan["checkpoints"]` 一一對應，`float` 或 `None`；規則 2 不讀它們，見 C-5）。`below_reserve` 只比較計畫加油站、`turnaround`、`end`，不含 `start`；剩餘油量未知的檢查點不比較。`hours_unknown` 是營業時段為 `None`（或沒有鍵）的計畫加油站，ETA 是否已知都列入（R2-2 的順序讓 ETA 未知優先） | FU-7；R2-2 |
+| D-12 | **FU-8**：`reserve_pct` 0 ＜ x ＜ 100、`start_fuel_pct` 0～100、`tank_capacity_l`、`consumption_l_per_100km` 非 `None` 時 ＞ 0；四者都必須是有限的 `int`／`float`（`bool`、字串、NaN、inf 是錯誤）。`station_hours` 是 mapping；鍵是非空的 `str`；值是 `None` 或 `(open, close)` 的清單，兩者是有時區的 `datetime` 且 `open < close`。`profile_evidence_id` 必須符合 TB-5 的樣式。全部是錯誤（`TypeError`／`ValueError`），不是 UNKNOWN | FU-8；FU-6 |
+| D-13 | **規則 2 讀的介面**：`judge_rule2(computation, *, eta_unknown_detail, checkpoint_labels, evidence_ids)`。`rule2.py` 不匯入 `sources`（DD-VAL-2），以欄位名稱讀 `computation`。`checkpoint_labels` 解讀為「`checkpoint_id` → TX-CPLABEL 文字」的 mapping（呼叫者以 `plan.checkpoint_label` 由路線目錄的 `name`、`kind` 產生；見 C-2），必須含 `reason` 指名的檢查點。`eta_unknown_detail`：`eta_unknown` 時必須是非空的 `str`，否則必須是 `None`（與 `judge_rule1` 相同）。`evidence_ids` 經 RR-1 原樣傳入 | R2-1；TX-CPLABEL；RR-1 |
+| D-14 | **R2-1 的判定順序**：`below_reserve` → `R2_BELOW_RESERVE`（第一個）；`closed` → `R2_STATION_CLOSED`（第一個）；`eta_unknown` → `R2_ETA_UNKNOWN`（`UPSTREAM_UNKNOWN`）；`profile_missing` → `R2_PROFILE_INCOMPLETE`（`MISSING_INPUT`；`{missing}` 取 `TX_REASON_MISSING_TANK`／`_CONSUMPTION`／`_BOTH`）；`hours_unknown` → `R2_STATION_HOURS_UNKNOWN`（`NO_SOURCE`，第一個）；其他 `R2_FUEL_OK`，FuelPlan 中沒有 `fuel_station` 時用 `TX_REASON_R2_FUEL_OK_NO_STATIONS`。`{fuel_l}`、`{reserve_l}` 以 DF-6、`{arrival_typ}`、`{arrival_safe}` 以 DF-1 由 FuelPlan 的值格式化（判定只用未取位的清單） | R2-1、R2-2；第 4.3 節；SD-11 |
+| D-15 | **規則 2 對 computation 的一致性核對**（fail closed，避免手組或不一致的 computation 得到 PASS）：清單的 ID 都在 FuelPlan 中、不重複；`below_reserve` 是 `fuel_station`／`turnaround`／`end` 且有油量；`closed` 是狀態 CLOSED 且有抵達時間的站；`hours_unknown` 是狀態 UNKNOWN 的站；FuelPlan 中每一個 CLOSED 的站都在 `closed`；每一個 UNKNOWN 的站在 `hours_unknown` 或 `eta_unknown` 為真；`profile_missing` 非空 ⇔ `reserve_l` 是 `null`，非空時 `below_reserve` 必須是空的；`profile_missing` 只能是兩個名稱依序的組合 | SVAL-AC3；H-4 |
+| D-16 | **「CLOSED 與 ETA 未知同時」**（AC(5)）由 `compute_fuel_plan` 產生不出來（ETA 未知時抵達時間都是 `null`，不會有 CLOSED，FU-2、FU-4），所以在 `judge_rule2` 上以手組的 `FuelComputation` 測試（R2-1 是定義在 computation 的欄位上的順序）；其餘兩個組合（低於保留油量＋另一站沒有營業時間、ETA 未知＋缺 Profile）都由 `compute_fuel_plan` 產生，另加 ETA 未知＋低於保留油量、ETA 未知＋沒有營業時間 | AC(5)；R2-1 |
+| D-17 | **AC(1) 的資料**：路線目錄是合成的契約 2 紀錄（`RS-00000000a1` 等，`route_source = routing`，終點座標是 (0, 0) 附近的佔位值），測試以 `contracts.validate_route_catalog` 核對為空；ETA 以 `pace.compute_eta`（`tests/test_eta.py` 的合成配速表）在測試中產生，以 `validate_eta_output` 核對為空；ETA 未知以「C3 沒有配速」產生。只有 6 位以上小數的精度測試（`test_station_window_is_compared_exactly_beyond_microseconds`）手寫 ETA 紀錄：欄位形狀依契約 4，數值是佔位值，不宣稱滿足契約 4 的全部不變條件（見 C-10） | AC(1)「以 `pace.compute_eta` 在測試中產生，或手寫……worklog 寫明」 |
+| D-18 | 錯誤一律在 `except` 區塊之外拋出（`_key_of_text`、`_one_decimal`、`_float`、`rule2._sc1`、`rule2._liters`）；`plan.fmt_liters`／`fmt_pct1`／`fmt_time` 只在值已檢查過之後才呼叫，或包在只記下失敗的區塊內，所以例外沒有 `__cause__`／`__context__`。極大的數（`1e300` 公尺）以固定訊息報錯，不洩漏 `OverflowError` 或 `decimal.InvalidOperation` | DD-VAL-3；R1-29-03 的教訓 |
+| D-19 | E-8：每一個測試中由 `compute_fuel_plan` 回傳的 FuelPlan 都在輔助函式 `fuel()` 內嵌進 `test_plan_con2.py` 的合成 PlanResult（換上該路線的 `route_id`、清空 `breaks`、`refuel_stops`），通過 `plan.validate_plan_response`（含 V-5、V-8）；每一個 `judge_rule2` 的結果都在 `r2()`／測試內通過 `plan.validate_rule_result`。另有兩個整合測試以 VAL-2 的 FuelPlan 與規則 2 結果、ST-1 的狀態組成 `plan` 與 `infeasible` 的 PlanResult，通過 `validate_plan_response`（含 V-4、V-11） | E-8 |
+| D-20 | E-9：AST 測試（沿用 VAL-1 的 `_imports`、`_io_violations`）證明 `sources/fuel.py` 只匯入標準函式庫、`moto_copilot.plan.*` 與恰好 `moto_copilot.contracts.validate.checkpoint_arrival`；`sources/__init__.py` 只匯入 `sources.fuel`；`rule2.py` 與 `validator/__init__.py` 只匯入標準函式庫、`moto_copilot.plan`、`moto_copilot.validator`，不含 `sources`；沒有 `open`、`print`、`logging`。子行程 `python -I -c …`（程式碼自己把 `src` 放進 `sys.path`，核對 `sys.flags.isolated == 1`）：`import moto_copilot.validator` 再取 `judge_rule2` 與 `import *`，不載入 `anthropic`、`openai`、`moto_copilot.planner`、`moto_copilot.sources` 或 HTTP 模組；單純的 `import moto_copilot.validator` 不載入 `rule2`；`import moto_copilot.sources` 不載入 `anthropic`、`planner`、`validator`、`routing`、`routes`、`pace`、`ingest` 或 HTTP 模組（`http`、`urllib.request`、`urllib3`、`requests`、`httpx`、`aiohttp`、`socket`、`ssl`） | E-9；DD-VAL-2；AB-7 |
+
+## 6. Artifacts
+
+| 檔案 | 內容 |
+| --- | --- |
+| `src/moto_copilot/sources/__init__.py`（新增） | 匯出 `compute_fuel_plan`、`FuelComputation`；模組說明 |
+| `src/moto_copilot/sources/fuel.py`（新增） | `compute_fuel_plan`、`FuelComputation`；常數；模組說明含第 4.5 節的已知行為（起點的計畫加油站、單一平均油耗、折線長度）與負油量不截斷 |
+| `src/moto_copilot/validator/rule2.py`（新增） | `judge_rule2` |
+| `src/moto_copilot/validator/__init__.py`（修改） | `_LAZY` 增加 `judge_rule2`；模組說明依現況改寫（規則 2 已建立、規則 5 尚未） |
+| `tests/test_sources_fuel_val2.py`（新增） | 第 7 節 E-2（227 個測試） |
+
+Commit：`7eaa55c`（`[Modify] – Add the fuel tool and rule 2 to sources and the validator (VAL-2)`），只在本機，沒有 push。五個檔 `git ls-files --eol` 都是 `i/lf w/lf`。
+
+## 7. Verification
+
+### E-1 pytest（subject `7eaa55c` 的程式與測試；工作目錄除了未追蹤的 `docs/review/ui-delta-review-20261120.zip` 之外乾淨）
+
+`.venv/Scripts/python.exe -m pytest -q` 的完整輸出（在 mutation 的最後一輪與還原核對、以及 commit 之後執行，exit code 0；沒有新增 xfail／skip）：
+
+```text
+........................................................................ [  1%]
+........................................................................ [  2%]
+........................................................................ [  3%]
+........................................................................ [  4%]
+........................................................................ [  5%]
+........................................................................ [  6%]
+........................................................................ [  7%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 11%]
+........................................................................ [ 12%]
+........................................................................ [ 13%]
+........................................................................ [ 14%]
+........................................................................ [ 15%]
+........................................................................ [ 16%]
+........................................................................ [ 17%]
+........................................................................ [ 19%]
+........................................................................ [ 20%]
+........................................................................ [ 21%]
+........................................................................ [ 22%]
+........................................................................ [ 23%]
+........................................................................ [ 24%]
+........................................................................ [ 25%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+........................................................................ [ 29%]
+........................................................................ [ 30%]
+........................................................................ [ 31%]
+........................................................................ [ 32%]
+........................................................................ [ 33%]
+........................................................................ [ 34%]
+........................................................................ [ 35%]
+........................................................................ [ 37%]
+........................................................................ [ 38%]
+........................................................................ [ 39%]
+........................................................................ [ 40%]
+........................................................................ [ 41%]
+........................................................................ [ 42%]
+........................................................................ [ 43%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 47%]
+........................................................................ [ 48%]
+........................................................................ [ 49%]
+........................................................................ [ 50%]
+........................................................................ [ 51%]
+........................................................................ [ 52%]
+........................................................................ [ 53%]
+........................................................................ [ 55%]
+........................................................................ [ 56%]
+........................................................................ [ 57%]
+........................................................................ [ 58%]
+........................................................................ [ 59%]
+........................................................................ [ 60%]
+........................................................................ [ 61%]
+........................................................................ [ 62%]
+........................................................................ [ 64%]
+........................................................................ [ 65%]
+........................................................................ [ 66%]
+........................................................................ [ 67%]
+........................................................................ [ 68%]
+........................................................................ [ 69%]
+........................................................................ [ 70%]
+........................................................................ [ 71%]
+........................................................................ [ 72%]
+........................................................................ [ 74%]
+........................................................................ [ 75%]
+........................................................................ [ 76%]
+........................................................................ [ 77%]
+........................................................................ [ 78%]
+........................................................................ [ 79%]
+........................................................................ [ 80%]
+........................................................................ [ 81%]
+........................................................................ [ 83%]
+........................................................................ [ 84%]
+........................................................................ [ 85%]
+........................................................................ [ 86%]
+........................................................................ [ 87%]
+........................................................................ [ 88%]
+........................................................................ [ 89%]
+........................................................................ [ 90%]
+........................................................................ [ 92%]
+........................................................................ [ 93%]
+........................................................................ [ 94%]
+........................................................................ [ 95%]
+........................................................................ [ 96%]
+........................................................................ [ 97%]
+........................................................................ [ 98%]
+........................................................................ [ 99%]
+...                                                                      [100%]
+6411 passed in 122.94s (0:02:02)
+```
+
+本 Ticket 的測試檔單獨執行：`227 passed`；與 `tests/test_rule3.py` 一起：`320 passed`。
+
+### E-2 AC 對測試（全部 PASS；`tests/test_sources_fuel_val2.py`）
+
+| AC | 內容 | 測試 |
+| --- | --- | --- |
+| (1) 資料 | 五個合成路線目錄通過 `validate_route_catalog`；`compute_eta` 的 ETA（ok 與 unknown）通過 `validate_eta_output` | `test_the_synthetic_catalogs_and_etas_conform_to_contracts_2_and_4` |
+| (1) FU-1、S81 | 單向：只列出起點、兩個計畫加油站、終點；同一邊界上編號在前的站列入、途經點與沒有安排的站不列入；種類、`refuel_planned`、狀態、`station_evidence_id`；起點的抵達時間 `null`，其他等於 ETA 的對應列 | `test_s81_one_way_lists_start_planned_stations_and_end_only`、`test_unplanned_stations_and_waypoints_are_never_listed` |
+| (1) S21 | 來回：同一座站（`SYN-ST-A`）在去程與回程各一個檢查點，兩個都安排加油時都列入，`checkpoint_id` 不同、抵達時間不同；折返點列入；油量逐段（4.0、3.0、8.0、6.0、9.0） | `test_s21_round_trip_lists_the_same_station_twice_with_different_ids`、`test_round_trip_lists_the_turnaround_without_planned_stations`、`test_only_one_of_the_two_passes_of_a_station_planned` |
+| (1) FU-2、順序 | 抵達時間是在該處休息之前（加 600 秒休息後，該站不變、下一站晚 600 秒）；旅行順序依檢查點編號，輸入的排列不影響結果 | `test_fu2_the_arrival_is_before_the_break_taken_there`、`test_travel_order_is_the_checkpoint_number_not_the_input_order` |
+| (2) FU-3、FU-4 | 非整數的長度、油箱、油耗、保留與出發油量：每段距離、油耗、未取位的剩餘油量與手算值相同（`abs=1e-9`）；OPEN 加滿、CLOSED 不加；DF-6／DF-4 的取位等於手算值的 half up；距離是列入的檢查點之間的折線總和；負的剩餘油量照實輸出；half up（5.25 → 5.3、−0.275 → −0.3） | `test_fu3_fu4_fuel_use_equals_the_hand_computation`、`test_fu3_the_distance_is_the_catalog_polyline_between_listed_checkpoints`、`test_fu4_the_fuel_on_arrival_can_be_negative_and_is_not_clamped`、`test_fu7_litres_and_percent_are_rounded_half_up_on_one_decimal` |
+| (3) 營業時段 | 完全在時段內（含兩端相等）→ OPEN 並加滿；`arrival_safe` 超出 1 秒、`arrival_typ` 早 1 秒 → CLOSED 不加；跨兩個時段 → CLOSED；空清單 → CLOSED；6 位以上小數精確比較（4 例）；其他時區相同時刻 | `test_window_inside_the_hours_is_open_and_refills_otherwise_closed`（4 例）、`test_a_window_split_over_two_intervals_is_closed`、`test_an_empty_interval_list_is_closed_all_day_with_evidence`、`test_station_window_is_compared_exactly_beyond_microseconds`（4 例）、`test_opening_hours_in_another_timezone_are_the_same_instants` |
+| (3) S9 | 沒有資料（`None`、沒有鍵、只有別的站）→ UNKNOWN，它本身的油量照算、之後全部 `null`、`station_evidence_id` 是 `null`；之後 OPEN 的站也不恢復；V-8 拒絕 UNKNOWN 之後的數值；沒有名稱的站以 TX-CPLABEL 的 ID 形式顯示 | `test_s9_no_hours_is_unknown_and_every_later_fuel_value_is_null`（3 例）、`test_an_open_station_after_an_unknown_one_does_not_bring_the_fuel_back`、`test_s9_v8_rejects_a_fuel_value_after_an_unknown_station`、`test_unknown_station_without_a_name_is_labelled_with_its_id` |
+| (3) ETA 未知 | 抵達時間全部 `null`、每個計畫加油站 UNKNOWN、第一個計畫加油站之後的油量 `null`；沒有計畫加油站時仍是 `R2_ETA_UNKNOWN`（不是 PASS）；不讀任何列的時間 | `test_eta_unknown_makes_every_planned_station_unknown_and_later_fuel_null`、`test_eta_unknown_without_planned_stations_keeps_the_fuel_and_is_still_unknown`、`test_an_unknown_eta_reads_no_row_times` |
+| (4) FU-5 | 缺油箱、缺油耗、兩者都缺：全部油量與 `reserve_l` 是 `null`，`R2_PROFILE_INCOMPLETE`（`MISSING_INPUT`、5.3 的指引），`{missing}` 三種文字；營業時段照常判定 | `test_fu5_a_missing_profile_value_gives_null_fuel_and_profile_incomplete`（3 例） |
+| (4) 不預設滿油 | 出發油量 0% → 起點 0.0 公升，終點 −0.4 公升，`R2_BELOW_RESERVE`；出發油量依比例（50%、100、12.5%）；保留油量依比例 | `test_no_full_tank_is_assumed_a_start_of_zero_starts_from_zero`、`test_the_start_fuel_is_the_given_share_of_the_tank`（3 例）、`test_the_reserve_is_the_given_share_of_the_tank` |
+| (5) R2-1 每一種結果 | `R2_FUEL_OK`（有站／沒有站，兩種文字）、`R2_BELOW_RESERVE`（第一個）、`R2_STATION_CLOSED`（第一個與它的時段）、`R2_STATION_HOURS_UNKNOWN`（第一個）、`R2_PROFILE_INCOMPLETE`、`R2_ETA_UNKNOWN`；六個代碼都由 `compute_fuel_plan` 產生 | `test_r2_fuel_ok_with_planned_stations`、`test_r2_fuel_ok_without_planned_stations_leaves_the_station_clause_out`、`test_r2_below_reserve_names_the_first_checkpoint_below`、`test_r2_station_closed_names_the_first_closed_station_and_its_window`、`test_r2_hours_unknown_names_the_first_station_without_hours`、`test_r2_every_result_is_reachable_and_valid` |
+| (5) 組合 | 低於保留＋另一站沒有營業時間 → FAIL；CLOSED＋ETA 未知 → FAIL（手組，D-16）；ETA 未知＋缺 Profile → `R2_ETA_UNKNOWN`；另：低於保留先於 CLOSED、ETA 未知＋低於保留 → FAIL、ETA 未知＋沒有營業時間 → `R2_ETA_UNKNOWN`、缺 Profile 先於沒有營業時間 | `test_r2_below_reserve_and_another_station_without_hours_is_fail`、`test_r2_closed_and_eta_unknown_together_is_fail`、`test_r2_eta_unknown_and_missing_profile_together_is_eta_unknown`、`test_r2_below_reserve_comes_before_closed`、`test_r2_below_reserve_and_eta_unknown_together_is_fail`、`test_r2_eta_unknown_and_station_hours_unknown_together_is_eta_unknown`、`test_r2_missing_profile_comes_before_hours_unknown` |
+| (6) 未取位 | 3.96 公升對 4.0 公升 → FAIL，FuelPlan 兩者都顯示 4.0，`reason` 是「4.0 公升，低於安全保留油量 4.0 公升」；剛好等於保留油量不是低於；精確計算（float 會誤判）；規則 2 讀清單、不讀取位後的數 | `test_3_96_litres_against_a_4_0_reserve_is_fail_although_both_show_4_0`、`test_exactly_the_reserve_is_not_below_it`、`test_the_comparison_is_exact_not_in_floating_point`、`test_rule2_reads_the_lists_not_the_rounded_numbers` |
+| (6) 起點不比較 | 出發油量低於保留油量時起點不列入 `below_reserve` | `test_the_start_is_never_compared_with_the_reserve` |
+| (7) 起點的計畫加油站 | `after_seg_count = 0` 的計畫加油站以出發油量（1.2 公升 < 2.4）抵達，抵達時段是出發時間，`R2_BELOW_RESERVE`；之後加滿 | `test_a_planned_station_at_the_start_with_a_low_start_fuel_is_fail` |
+| (8) `refuel_checkpoint_ids` | 起點、途經點、終點、折返點、其他路線的站、不存在的 ID、重複、sentinel → `ValueError`；字串、集合、非字串的項目、`None` → `TypeError` | `test_refuel_ids_must_be_fuel_stations_of_this_route`（7 例）、`test_the_turnaround_is_not_a_station`、`test_refuel_ids_must_be_a_list_of_str`（4 例） |
+| (9) E-8 | 每一個 FuelPlan 嵌進合成 PlanResult 通過 `validate_plan_response`（D-19）；每一個規則 2 結果通過 `validate_rule_result`；`plan` 與 `infeasible` 的整合 | 上列全部（經 `fuel()`、`r2()`）；`test_e8_a_plan_result_with_val2_fuel_plans_and_rule2_results_passes_validation`、`test_e8_an_infeasible_rule2_result_in_a_plan_result_passes_validation` |
+| (9) E-9 | AST（`fuel.py`、`sources/__init__.py`、`rule2.py`、`validator/__init__.py`）與檢查器自測；三個 `python -I` 子行程；匯出 | `test_the_fuel_import_checker_catches_what_it_must`、`test_e9_ast_fuel_imports_only_what_dd_val_2_allows`、`test_e9_ast_sources_package_imports_only_its_fuel_module`、`test_e9_ast_rule2_and_the_validator_package_import_only_what_dd_val_2_allows`（2 例）、`test_e9_python_isolated_import_validator_loads_no_sources_planner_llm_or_http`、`test_e9_python_isolated_bare_import_validator_loads_no_rule_module`、`test_e9_python_isolated_import_sources_loads_no_planner_llm_or_http`、`test_package_exports` |
+| (9) C-5 | `tests/test_rule3.py` 未修改，全部通過（`import moto_copilot.validator.rule3` 仍只載入標準函式庫） | `tests/test_rule3.py` 全部；M38 |
+| FU-8、不合格的輸入 | 36 種參數錯誤；25 種路線目錄錯誤（含 `seg_index`／`after_seg_count` 的 `float` 與 `bool`）；折返點在端點；16 種 ETA 錯誤；`station_evidence_id` 何時可以是 `None`；輸入不變、輸出是新的；極大的值是固定錯誤 | `test_fu8_and_malformed_arguments_are_errors`（36 例）、`test_malformed_catalogs_are_errors`（25 例）、`test_a_turnaround_at_an_end_of_the_route_is_an_error`、`test_malformed_etas_are_errors`（16 例）、`test_station_evidence_may_be_none_when_no_planned_station_has_hours`、`test_inputs_are_not_changed_and_outputs_are_new`、`test_values_too_large_to_write_are_a_fixed_error` |
+| R2 的輸入 | 合格的手組 computation；21 種不一致或不合格的 computation；`eta_unknown_detail`、`checkpoint_labels`、`evidence_ids` 的錯誤；`reason` 指名的檢查點必須有標籤；輸入不變 | `test_a_hand_made_computation_that_holds_together_is_judged`、`test_a_computation_that_does_not_hold_together_is_an_error`（21 例）、`test_judge_rule2_argument_errors`（3 例）、`test_eta_unknown_needs_a_detail`（3 例）、`test_the_label_of_the_named_checkpoint_is_required`、`test_judge_rule2_does_not_change_the_computation` |
+| DD-VAL-3 | 28 種錯誤以 sentinel（`SENTINEL7731`、`7731`、`07:31`、`7:31:31`、`CP77`、座標樣式）觸發，訊息、`args`、`repr` 都不含它們，而且沒有例外鏈 | `test_errors_do_not_echo_input_values`（28 例） |
+| E-7、已知行為 | 四個模組與測試檔的禁用詞掃描（CON-1 的掃描器）；模組說明寫明第 4.5 節的已知行為 | `test_e7_wording`（5 例）、`test_the_module_docstring_states_the_known_behaviours` |
+
+### E-3 合成資料
+
+測試只用合成的值：合成的路線與檢查點代號（`RS-00000000a1`～`RS-00000000e5`）、整數或任意的路段長度、(0, 0) 附近的佔位終點座標（不是任何地點）、合成的加油站代號（`SYN-ST-A` 等）與名稱（「合成加油站甲」）、合成日 2026-11-21 的時刻與營業時段、`tests/test_eta.py` 的合成配速表、`tests/test_plan_con2.py` 的合成 PlanResult。符合座標對樣式的字串只有 V-9 的 sentinel「24.7731, 120.7731」，不對應任何真實位置。沒有真實加油站資料（G-SRC）。沒有讀 `data/`、任何 GPX、保留行程或 `.env`；測試讀取的檔案只有 `src/moto_copilot/{sources,validator}/*.py`、本測試檔與 `test_plan_con1.py` 既有的 SPEC-001 讀取。
+
+### E-4 沒有網路請求，沒有 LLM 呼叫
+
+新模組沒有網路程式（E-9 的 AST 與子行程）。測試唯一的子程序是本機的 `python -I -c …`。沒有建立 Anthropic client，沒有 API 支出。沒有執行 `experiments/` 的腳本。
+
+### E-5 既有檔案與「不得修改」的路徑
+
+```text
+$ git diff --stat 17585d0..7eaa55c
+ .../records/run/run-20261120-oc1-run4.md           |    3 +-
+ src/moto_copilot/sources/__init__.py               |   16 +
+ src/moto_copilot/sources/fuel.py                   |  517 ++++++++
+ src/moto_copilot/validator/__init__.py             |   15 +-
+ src/moto_copilot/validator/rule2.py                |  223 ++++
+ tests/test_sources_fuel_val2.py                    | 1282 ++++++++++++++++++++
+ 6 files changed, 2050 insertions(+), 6 deletions(-)
+
+$ git diff --name-only 17585d0..7eaa55c -- src/moto_copilot/contracts src/moto_copilot/ingest src/moto_copilot/pace experiments/e1_lite
+（空）
+```
+
+run record 的 3 行是 Orchestrator 在派工之後的 record-only commit `d33a97b`，不是本 Ticket 的變更。另以 `git diff --name-only 17585d0..7eaa55c -- src/moto_copilot/plan src/moto_copilot/validator/rule3.py src/moto_copilot/validator/results.py src/moto_copilot/validator/rules.py src/moto_copilot/validator/status.py src/moto_copilot/routing src/moto_copilot/routes experiments app DESIGN.md README.md docs/spec docs/ui docs/requirement prototype pyproject.toml ANALYSIS_PLAN.md tests/conftest.py tests/test_rule3.py tests/test_plan_con1.py tests/test_plan_con2.py tests/test_validator_val1.py tests/test_eta.py` 核對：空。`git diff --name-status`：`validator/__init__.py` 是 `M`（範圍內），其他四個是 `A`。`git ls-files` 不含 `.env`、`*.gpx`、`*.fit`、`*.key`、`data/raw/`、`data/private/`、`data/bmw/`。staged 清單在 commit 前核對過，只有上述五個檔，沒有 `.env`、GPX、`data/`、run record 或 `docs/review/ui-delta-review-20261120.zip`。
+
+### E-6 高風險類別的 self-verification（H-4；高風險 record §5 的清單；不是 audit）
+
+- **H-1～H-3：不涉及**（判定依高風險 record 3.1～3.3）：沒有憑證、付費呼叫、外部端點（H-1）；沒有私有資料、位置或軌跡，測試資料全部合成（H-2）；沒有實驗結果、狀態宣稱或固定文字的新增（文字都取自 `plan/texts.py`，H-3）。以最終 diff 重新判定，結論相同。
+- **H-4 判定 3.4 第 1 項（規則 2 的判定）**：R2-1 的六個結果與六個組合都有測試；FAIL 先於 UNKNOWN（M29、M30、M45）；UNKNOWN 的順序（M31、M32）；第一個（M34）；沒有站時的文字（M35）。規則 2 只讀 computation 的未取位清單（`test_rule2_reads_the_lists_not_the_rounded_numbers`），不一致的 computation 是錯誤，不會得到 PASS（D-15；M36）。
+- **H-4 判定 3.4 第 3 項（油量工具的缺漏處理、不預設滿油）**：
+  - 缺 Profile → 全部 `null` 與 UNKNOWN，不以預設值代替（M12、M44）；出發油量依給定的比例，0% 從 0 開始（M4）；只有 OPEN 加滿（M7），CLOSED 不加；
+  - 沒有營業時段 → UNKNOWN，之後全部 `null`（M8、M9、M10、M40），不是 OPEN 或 CLOSED；ETA 未知 → 每個計畫加油站 UNKNOWN、`R2_ETA_UNKNOWN`，沒有計畫加油站時也不是 PASS（M11）；
+  - 比較用未取位、精確的值（M1、M2、M22）；時刻不截斷（M21）；起點不比較（M3），計畫加油站要比較（M41）；
+  - 清單只含起點、計畫加油站、折返點、終點（M15、M16），旅行順序（M18），抵達時間（M42、M43），距離與單位（M13、M14），取位（M19、M20）；
+  - 不合格的輸入都是固定訊息的錯誤，不是 UNKNOWN 或預設值（M17、M23～M25、M46～M48）；訊息不回顯值、沒有例外鏈（M26、M27）。
+- **Planner 不能改寫狀態**：`judge_rule2` 只讀工具的結構化輸出；`eta_unknown_detail` 與標籤只進文字，不影響結果。
+- **匯入限制（AB-7）**：AST 與 `python -I` 子行程（M28、M37、M38）；`tests/test_rule3.py` 的 CL-B1-6 檢查不受影響。
+
+### Mutation checks（暫時性；self-verification，不是 audit）
+
+以 `C:/Users/yotsu/AppData/Local/Temp/claude/8019b8ae4c4de958/4aa33b53-7e44-4d34-b9b8-e631fb6f55c2/scratchpad/mutate_val2.py` 執行：每一項只改 `sources/fuel.py`、`validator/rule2.py` 或 `validator/__init__.py` 的一處（先確認樣式恰好出現一次），執行 `pytest -x -q -p no:cacheprovider tests/test_sources_fuel_val2.py tests/test_rule3.py tests/test_validator_val1.py`，再以原始位元組還原；結束後 `sha256sum -c` 確認三個模組與測試檔都與 mutation 前相同（全部 `OK`）。
+
+第一輪 48 項中 **M19 存活**（litres 以 `round()` half to even 取位）：既有測試的值沒有落在 .x5 的邊界。補強：新增 `test_fu7_litres_and_percent_are_rounded_half_up_on_one_decimal`（5.25 → 5.3、−0.275 → −0.3、−2.75 → −2.8）。補強後在最終的測試檔上重跑全部 48 項：
+
+| # | Mutation | 抓到的測試（第一個失敗） |
+| --- | --- | --- |
+| M1 | 低於保留：`<` 改 `<=` | `test_exactly_the_reserve_is_not_below_it` |
+| M2 | 以取位後的值比較 | `test_3_96_litres_against_a_4_0_reserve_is_fail_although_both_show_4_0` |
+| M3 | 起點也比較 | `test_no_full_tank_is_assumed_a_start_of_zero_starts_from_zero` |
+| M4 | 出發時預設滿油 | `test_s21_round_trip_lists_the_same_station_twice_with_different_ids` |
+| M5 | OPEN 只看 `arrival_typ` | `test_window_inside_the_hours_is_open_and_refills_otherwise_closed[…CLOSED]` |
+| M6 | OPEN 要求 `typ` 嚴格晚於開門 | `test_window_inside_the_hours_is_open_and_refills_otherwise_closed[…OPEN]` |
+| M7 | CLOSED 也加滿 | `test_fu3_fu4_fuel_use_equals_the_hand_computation` |
+| M8 | UNKNOWN 之後不設為 `null` | `test_s9_no_hours_is_unknown_and_every_later_fuel_value_is_null[hours0]` |
+| M9 | UNKNOWN 之後的 OPEN 恢復油量 | 同上 |
+| M10 | 沒有鍵視為當天不營業 | `test_s9_…[hours1]` |
+| M11 | ETA 未知視為 OPEN | `test_eta_unknown_makes_every_planned_station_unknown_and_later_fuel_null` |
+| M12 | 缺油箱時以 12 公升代替 | `test_fu5_…[None-4.0-…]` |
+| M13 | FU-3 多算一段 | `test_s21_…` |
+| M14 | FU-3 單位錯（÷1000） | `test_s21_…` |
+| M15 | 列入途經點 | `test_s81_one_way_lists_start_planned_stations_and_end_only` |
+| M16 | 列入沒有安排的站 | 同上 |
+| M17 | 不核對 `refuel_checkpoint_ids` | `test_refuel_ids_must_be_fuel_stations_of_this_route[planned0]` |
+| M18 | 依輸入順序而不是編號 | `test_travel_order_is_the_checkpoint_number_not_the_input_order` |
+| M19 | 公升以 half to even 取位 | `test_fu7_litres_and_percent_are_rounded_half_up_on_one_decimal`（第一輪存活，補強後 KILLED） |
+| M20 | 百分比由取位後的公升計算 | `test_fu3_fu4_fuel_use_equals_the_hand_computation` |
+| M21 | 時間小數截到 6 位 | `test_station_window_is_compared_exactly_beyond_microseconds[…0000001…CLOSED]` |
+| M22 | 以 float 計算 | `test_the_comparison_is_exact_not_in_floating_point` |
+| M23 | 不核對 `eta_typ ≤ eta_safe` | `test_malformed_etas_are_errors[<lambda>-ValueError10]` |
+| M24 | `reserve_pct` 含 0 與 100 | `test_fu8_and_malformed_arguments_are_errors[overrides0-ValueError]` |
+| M25 | 整數欄位接受 `bool` | `test_malformed_catalogs_are_errors[<lambda>-TypeError1]` |
+| M26 | 訊息回顯 `reserve_pct` | `test_errors_do_not_echo_input_values[case00]` |
+| M27 | 在 `except` 內拋出（留下例外鏈） | `test_errors_do_not_echo_input_values[case10]` |
+| M28 | `fuel.py` 匯入 `socket` | `test_e9_ast_fuel_imports_only_what_dd_val_2_allows` |
+| M29 | CLOSED 先於低於保留 | `test_r2_below_reserve_names_the_first_checkpoint_below` |
+| M30 | ETA 未知先於低於保留 | `test_r2_below_reserve_and_eta_unknown_together_is_fail` |
+| M31 | 缺 Profile 先於 ETA 未知 | `test_r2_eta_unknown_and_missing_profile_together_is_eta_unknown` |
+| M32 | 沒有營業時間先於缺 Profile | `test_r2_missing_profile_comes_before_hours_unknown` |
+| M33 | 沒有營業時間判為 PASS | `test_s9_…[hours0]` |
+| M34 | `reason` 用最後一個 | `test_r2_below_reserve_names_the_first_checkpoint_below` |
+| M35 | 沒有站時仍用含站的文字 | `test_r2_fuel_ok_without_planned_stations_leaves_the_station_clause_out` |
+| M36 | 不核對沒有解釋的 UNKNOWN 站 | `test_a_computation_that_does_not_hold_together_is_an_error[<lambda>-ValueError6]` |
+| M37 | `rule2.py` 匯入 `sources` | `test_e9_ast_rule2_and_the_validator_package_import_only_what_dd_val_2_allows[rule2.py]` |
+| M38 | `__init__.py` 直接匯入 `rule2`（不延後） | `test_e9_python_isolated_bare_import_validator_loads_no_rule_module`（`tests/test_rule3.py` 的 runtime 檢查也會失敗） |
+| M39 | 兩者都缺時寫成只缺油箱 | `test_fu5_…[None-None-…]` |
+| M40 | 不記錄 `hours_unknown` | `test_s9_…[hours0]` |
+| M41 | 計畫加油站不比較 | `test_r2_below_reserve_names_the_first_checkpoint_below` |
+| M42 | 抵達時間取前一個邊界 | `test_s81_…` |
+| M43 | 起點有抵達時間 | `test_s81_…` |
+| M44 | 缺油耗時保留 `reserve_l` | `test_fu5_…[12.0-None-…]` |
+| M45 | ETA 未知先於 CLOSED | `test_r2_closed_and_eta_unknown_together_is_fail` |
+| M46 | 接受重複的 ETA 列 | `test_malformed_etas_are_errors[<lambda>-ValueError6]` |
+| M47 | 接受重複的 refuel ID | `test_refuel_ids_must_be_fuel_stations_of_this_route[planned5]` |
+| M48 | 接受 `open == close` 的時段 | `test_fu8_and_malformed_arguments_are_errors[overrides26-ValueError]` |
+
+最後一輪：**48 項全部 KILLED**，還原後 `sha256sum -c` 全部 `OK`；之後 commit，再跑 full pytest 即 E-1。
+
+### E-7 用語
+
+程式、例外訊息、測試與本 worklog 沒有把保守估計稱為 P90 或任何百分位數，沒有把降雨機率 ≥70% 的提醒寫成官方警特報，沒有宣稱個人配速比 Google Maps 或一般導航準，沒有把折返判斷或任何門檻寫成已驗證，沒有宣稱檔案只留在使用者的電腦上；合成資料的測試結果沒有寫成產品表現。測試以 CON-1 的禁用詞掃描器掃描四個模組與測試檔。
+
+## 8. Concerns（都不阻擋）
+
+| # | Concern | Owner |
+| --- | --- | --- |
+| C-1 | 派工內容寫「把 VAL-2 的匯出（`rule2`，以及 `sources` 的公開名稱）加入 `validator/__init__.py` 的延後載入清單」。`sources` 的部分與 DD-VAL-2（`validator/` 不匯入 `sources`）及 VAL-1 既有的 E-9 測試（`import *` 不得載入 `moto_copilot.sources`）衝突；本實作依 Spec：`validator` 只延後匯出 `judge_rule2`，`compute_fuel_plan`、`FuelComputation` 由 `moto_copilot.sources` 匯出（D-1）。若派工的本意不同，需要改 DD-VAL-2 | Orchestrator（確認派工文字的本意）；Design Authority（只在要改 DD-VAL-2 時） |
+| C-2 | R2-1 只寫了參數名稱 `checkpoint_labels`；本實作解讀為「`checkpoint_id` → TX-CPLABEL 文字」的 mapping（D-13），因為 FuelPlan 沒有檢查點的名稱。SPEC-PLN 的呼叫者需要以 `plan.checkpoint_label(name, kind, checkpoint_id)` 由路線目錄建立它 | Orchestrator（PLN 派工時告知）；Design Authority（只在要不同的形狀時） |
+| C-3 | FU-7「`fuel_on_arrival_pct`＝公升 ÷ 油箱 × 100 取小數一位」沒有寫公升是否先取位；本實作用未取位的公升（D-10），與「比較一律用未取位的值」與不失精度的原則一致。兩種做法最多差 0.1 個百分點；規則 5 以 FuelPlan 的值比對，兩種都可追溯 | Design Authority（只在要改為由取位後的公升計算時） |
+| C-4 | 剩餘油量可以是負數並照實輸出（D-8），例如 `reason`「抵達終點時的剩餘油量 -0.4 公升，低於安全保留油量 2.4 公升。」判定正確（FAIL）；顯示是否要改寫（例如「不足」）不屬本 Ticket。同樣地，AC(6) 的 3.96 公升顯示為「4.0 公升，低於 4.0 公升」（DF-6 的已知顯示結果，與 #30 C-4 同類） | Design Authority（文字契約，若要改善）；G-APP 知悉 |
+| C-5 | `FuelComputation` 在 FU-7 列出的欄位之外，另有三個只供核對的欄位 `leg_distance_m`、`leg_fuel_l`、`unrounded_fuel_l`（D-11），使 AC(2) 的 1e-9 比對能在未取位的值上進行；規則 2 不讀它們，它們不進 Plan Schema | Design Authority（只在不要這些欄位時） |
+| C-6 | UNKNOWN 的站之後，再遇到 OPEN 的站也不恢復油量（D-7）。依 FU-4「之後每個檢查點的剩餘油量都未知」與 V-8；這比物理上的「加滿之後已知」保守，結果只會是 UNKNOWN 或已有的 FAIL，不會因此 PASS | Design Authority（知悉；只在要放寬時） |
+| C-7 | ETA 未知而營業時段已知時，計畫加油站的 `station_evidence_id` 仍是 `station_evidence_id`（FU-7 的條件只看營業時段是否為 `None`），狀態是 UNKNOWN（D-10） | Design Authority（只在要改為 `null` 時） |
+| C-8 | AC(5) 的「CLOSED 與 ETA 未知同時」由 `compute_fuel_plan` 產生不出來，以手組的 `FuelComputation` 在 `judge_rule2` 上測試（D-16） | Reviewer 知悉 |
+| C-9 | 6 位以上小數的精度測試手寫 ETA 紀錄，欄位形狀依契約 4、數值是佔位值，不宣稱滿足契約 4 的全部不變條件；AC(1) 的主要資料由 `pace.compute_eta` 產生並通過 `validate_eta_output`（D-17） | Reviewer 知悉 |
+| C-10 | `compute_fuel_plan` 自己核對它用到的契約 2、4 的形狀與順序（D-2、D-4），不呼叫 `contracts.validate_route_catalog`／`validate_eta_output`（DD-VAL-2 只允許匯入 `checkpoint_arrival`）；完整的契約核對由上游（RTE、`pace`）與 SPEC-PLN 負責 | Orchestrator（PLN 派工時告知） |
+| C-11 | 輸入由 SPEC-PLN 與 G-SRC 提供：`station_hours`（FU-6 的形狀，含 24 小時與跨日的時段）、`refuel_checkpoint_ids`、`eta_unknown_detail`（EV-7）、`checkpoint_labels`、`evidence_ids`。本 Ticket 沒有真實加油站資料上的證據（NOT VERIFIED，G-SRC） | Orchestrator（PLN、G-SRC 派工時告知）；acceptor（真實資料，RB-7） |
+
+## 9. Audit status
+
+Formal：每張 Ticket 的 independent audit 必要（Bindings 第 5 節；高風險類別 H-4，R1 依高風險 record §5 的 H-4 最低核對範圍）。**尚未進行**；由 Orchestrator 依 Bindings 第 3.7 節派工。本 worklog 的 self-verification 與 mutation checks 不是 audit。
+
+## 10. Remaining work
+
+- Independent audit（R1）與其後的 disposition：Orchestrator。
+- Ticket closure：Orchestrator 依 orch-default §7。SPEC-VAL 的 Spec Integration Audit 在 VAL-1～VAL-3 結案後。
+- 沒有未完成的必要實作或驗證。沒有 push、沒有 PR（RB-1）。
