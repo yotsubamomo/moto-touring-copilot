@@ -160,3 +160,22 @@
 讀過：W-FREEZE worklog 全文（未追蹤，沒有 stage）；`prefreeze_checks.py` 第 95～300 行；`run_m1b.py` 檔首與第 40～131 行的寫出段落；`holdout_eval.py` 的 `_trip_entries`；`run_e1.py` 對 `load_manifest` 的匯入行；先前讀過的 `ingest/__main__.py` 的 `load_manifest`、`freeze.py` 的 `_trip_roles`（freeze preparation record 第 13 節）。執行：`git branch --show-current`、`git log`、`git status --short`、`sed`、`grep`（只在 `docs/governance/records/`、`experiments/`、`src/`）。沒有讀取、列出或搜尋 `data/`，沒有讀 `.env` 或 GPX，沒有執行 `experiments/` 的任何腳本，沒有網路請求；沒有修改程式、測試或其他 record；沒有派工任何 subagent。本 DA 在 topic branch `e1-freeze-20261120` 作本機 commit（SA-1），只 stage 本檔；沒有 push。
 
 Decision: 對 R0 而言，被排除行程的 `trip_role` 為 `null` 或缺少是合法的輸入（CL-R0-1）；下游的 `ingest`、`freeze.py`、`holdout_eval.py` 不接受它而且不修改，所以凍結必須使用 `align-roles` 的對齊檔；新增 M5 與無代號的診斷計數（CL-R0-3）；修正由新的 Lightweight work item W-PREP-2 進行（H-2／H-3，一次 R1）；四個空目錄以 `rmdir` 移除；重跑需要 acceptor 核准第 5 節的單一請求（含 (a′) 的 FAIL 集合擴充為 {M2}、{M2, M4}、{M5}、{M2, M5}、{M2, M4, M5}）。不改變 accepted 語義或 SPEC-E1；沒有 escalation；真實凍結仍是 BLOCKED。
+
+## 10. Clarification（2026-11-20）：W-PREP-2 audit 的 Q-DA-PREP2-01
+
+由 Design Authority 依 W-PREP-2 R1 audit（`docs/governance/records/audit/20261120-e1-freeze-prep2-c1-r1.md`，commit `a0b0112`，`Verdict: PASS`）第 6 節的 routing signal Q-DA-PREP2-01（Executor 的 C-2）寫定。只追加，上文沒有改動；與上文衝突時以本節為準。治理 §5.3 第 2 類，不改變 accepted 語義。
+
+**CL-R0-5：結構錯誤時三個計數的讀法。確認現行實作，不需要程式變更。** 第 2 節第 3 項「該欄位不符合更正後規則的項目數」讀作：
+1. 計數的單位是 `trips` 陣列中的元素。
+2. 不是物件的元素，視為一個沒有任何鍵的項目：`trip_id` 與 `inventory_status` 都缺少，各計入一次；`trip_role` 缺少是合法的（CL-R0-1 第 2 項），不計入。所以單一個非物件元素得到 (1, 0, 1)。
+3. 對照表不是物件、沒有 `trips`，或 `trips` 不是陣列時，沒有任何項目可以投影，三個數都是 (0, 0, 0)。標準錯誤第一行的結構訊息（`the trip manifest is not an object with a list of trip objects`）已經指出原因。
+
+依據：這是第 2 節第 3 項與 CL-R0-1 第 2 項的直接合成，不新增規則。這一行只是診斷，不影響任何判定。所有這些輸入的結果都不變：`trip_manifest_shape`、exit 2、沒有標準輸出與判定、不寫出任何檔、不讀取指定檔。`prefreeze_checks.py` 的 `_shape_problems` 與 `tests/test_e1_prefreeze_checks.py` 的 `test_prep2_ac3_shape_problem_counts_equal_an_independent_count` 符合本列。
+
+**W-PREP-2 的結案。** 可以結案，條件如下：
+1. dispatcher 依 audit 的 N-PREP2-01，把 Executor 與本次 `primary_reviewer` 派工的 binding 與存取核對證據寫入 W-PREP-2 worklog 並建立引用：thread／assignment、實際 model／effort／sandbox、則數、record 原樣複製後的 SHA-256。
+2. worklog 引用本節作為 Q-DA-PREP2-01 與 C-2 的處置。
+
+R1 PASS，沒有 blocking finding，不需要 R2 或其他 audit。N-PREP2-01 若發現 mapping 或存取不符，依 Bindings 第 3.1、3.3 節的規則處理，本節不替它作判定。
+
+**第 5 節的重跑請求不變。** 給 acceptor 的請求維持第 5 節的原文，包含 (a′) 的五個 FAIL 集合與 `rmdir` 的步驟。它的第 1 項前提（W-PREP-2 已 commit、其 independent audit 已 closure）在上述結案條件成立時滿足。在 acceptor 核准之前，W-FREEZE 維持 BLOCKED，沒有任何重跑或私有資料讀取。
