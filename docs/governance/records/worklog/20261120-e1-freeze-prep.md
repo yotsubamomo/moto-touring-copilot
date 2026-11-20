@@ -247,7 +247,31 @@ tests/test_e1_prefreeze_checks.py
 
 ### Independent audit
 
-（由派工者填寫：audit record 路徑、reviewer binding、subject、R1 結果、findings 與 dispositions、closure。）
+下列 binding 證據由派工者（無角色主 session）記錄，本 Executor 依派工者 2026-11-20 的指示轉錄（N-PREP-01）；audit 的內容與 verdict 以 audit record 原文為準，本節不改寫、不篩選。
+
+- **Audit record**：`docs/governance/records/audit/20261120-e1-freeze-prep-c1-r1.md`（commit `54a379f`；SHA-256 `ebfe61a97fee5bd5cbaf6a276af7e450d3cc100fbbbad2a0ca873c90f6f1d5bd`，本 Executor 以 `sha256sum` 重算相符）。Reviewer 自寫；由派工者自 worktree 原樣複製，兩邊 SHA-256 相同。
+- **Round**：R1（cycle 1）。**Subject**：`661b3048a0636690112e68142eb002bd9cfcc1fe`（`e13513f` 的程式與測試＋本 worklog 的第一版）。
+- **角色與 mapping**：`primary_reviewer`；有效 mapping 是 Codex（Bindings m3 O-6：`gpt-6.1-sol`／`high`）。`codex login status` → Logged in using ChatGPT。
+- **Independent context**：fresh（`--fresh`）thread，專用 worktree `C:/Users/yotsu/AppData/Local/Temp/cxprepr1`：
+  - 建立時 detached 於 `661b3048a0636690112e68142eb002bd9cfcc1fe`；
+  - 建立時沒有 `data/`，也沒有 `.env`；
+  - PATH 第一順位是該 worktree 自己的 `.venv`；
+  - `PYTEST_DEBUG_TEMPROOT` 設在該 worktree 之內。
+- **Binding 證據**：thread `01a1f6c0-3428-7d40-8cfa-be5cefbccc47`；rollout `~/.codex/sessions/2026/11/20/rollout-2026-11-20T10-19-13-01a1f6c0-3428-7d40-8cfa-be5cefbccc47.jsonl`。`turn_context` 的集合 ＝ {(`gpt-6.1-sol`, `high`, `workspace-write`)}，只有一個元素，等於有效 mapping。Companion exit 0；沒有 usage-limit 訊息；沒有替代或 escalation。
+- **存取核對**（派工者）：23 次 tool call、10 次路徑樣式命中，全部逐一核對：
+  - call 0：`git ls-files 'data/*' '*.gpx' '.env'`，只列追蹤中的檔；
+  - call 15：對 `git ls-files` 輸出的記憶體內檢查，只印計數；
+  - call 21：record 的文字。
+  沒有任何 call 讀取、列出或搜尋 `data/` 或 `.env`。結束時 worktree 的 `git status` 只有 `?? docs/governance/records/audit/20261120-e1-freeze-prep-c1-r1.md`。
+- **Verdict：PASS**。沒有 blocking implementation finding。Routing signals：Q-DA-PREP-01（本 worklog C-1：AC(1) 的單碼 FAIL 與 §5.1 的耦合定義）、Q-DA-PREP-02（`align-roles`／(a′) 的操作前提與工具明列的拒絕條件）。
+- **Routing signals 的處置**（Design Authority）：`docs/governance/records/decisions/decision-20261120-e1-freeze-prep-qda.md`（commit `9d193db`；SHA-256 `38debe2bf82ea846a6a8522b204e6fd2aa929f69f59aa124e2ca123aa6db42d6`，本 Executor 重算相符）：
+  - **Q-DA-PREP-01**：AC(1) 由 exact FAIL-set 的斷言滿足；M4 依設計是冗餘檢查，不可能單獨 FAIL；實作符合。
+  - **Q-DA-PREP-02**：(a′) 的前提更正為「D1、D2、D3、M1、M3 都 OK，而 FAIL 集合恰為 {M2} 或 {M2, M4}」；工具的拒絕集合（D1～D3、M1）不變。(a′) 仍待 acceptor 授權。
+  - **C-2**：DA 的筆誤，依第 9 節的順序（本 worklog D-2 的作法）。**C-3**：不加標籤（D-5 不變）。
+  - 不需要任何程式或測試變更；不需要 R2；W-PREP 可以結案。
+- **Model diversity**：無 model diversity 的主張。Executor 是 `claude-opus-5-5`，Primary Reviewer 是 Codex；Bindings m3 第 5 節沒有宣告任何 diversity 關係，不記 `diversity_lost`。
+- **Executor binding 的派工者核對**（Bindings 第 3.6 節，全程）：agentId `ad48ed21301386064`，(`claude-opus-5-5`, `high`) 84 則，集合只有 1 個元素。這取代第 2 節的自我觀測（70 則，只到寫 worklog 之前）。
+- **N-PREP-01**：由本節滿足。
 
 ## 11. Concerns（都不阻擋本 work item；owner 寫在各列）
 
@@ -267,3 +291,10 @@ tests/test_e1_prefreeze_checks.py
 - **Design Authority**：C-1～C-3 的文字確認（不阻擋）。
 - **acceptor**：Q-1；授權 (a)、(a′)、(b)、(c)、(d)（record 第 6 節）。W-FREEZE 在 audit closure 與授權之後才開始。
 - push、PR、merge：保留給 acceptor（RB-1），本次不進行。
+
+## 13. 結案（2026-11-20）
+
+- **W-PREP 完成**：self-verification（第 7、8 節）加上一次 independent audit closure：R1 `Verdict: PASS`，沒有 blocking finding（`20261120-e1-freeze-prep-c1-r1.md`，`54a379f`）。兩個 routing signal Q-DA-PREP-01、Q-DA-PREP-02 由 Design Authority 裁決關閉（`decision-20261120-e1-freeze-prep-qda.md`，`9d193db`），C-1～C-3 一併處置。沒有程式或測試變更，沒有 R2。第 10 節「尚未進行」與第 12 節的派工者、Reviewer、DA 項目都以本節與第 10 節「Independent audit」為準，已完成。
+- **受審的實作**：`e13513f`（`experiments/e1_prep/prefreeze_checks.py`、`tests/test_e1_prefreeze_checks.py`），結案時未變。
+- **仍是 NOT RUN**：以真實資料執行的 R0、G-REG、AQ-1 與真實凍結（W-FREEZE），以及 E1 Lite。它們需要 acceptor 對 Q-1 的答覆與授權 (a)、(a′)（依 `decision-20261120-e1-freeze-prep-qda.md` 第 2 節的最終文字）、(b)、(c)、(d)。C-4～C-6 留給 acceptor 與 W-FREEZE。
+- **Git**：沒有 push、沒有開 PR、沒有合併（RB-1）。
