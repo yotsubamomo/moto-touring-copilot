@@ -392,3 +392,14 @@ git commit                             # 訊息依 docs/conventions/git-commit-r
 沒有讀取、列出或搜尋 `data/`（含 `data/private/`），沒有讀 `.env`、任何 GPX 或保留行程；沒有執行 `experiments/` 下的任何腳本；沒有網路請求、沒有 API 支出；沒有修改程式、測試、計畫、`DESIGN.md`、`docs/spec/` 或其他 record；沒有派工任何 subagent。本 record 依派工指示由本 DA 在 topic branch 作本機 commit（SA-1），只 stage 本檔；沒有 push。
 
 Decision: E1 Lite freeze preparation — FM-6 範圍與計畫檔自 SPEC-E1 phase acceptance 起未變（含 `ui0-primary-color-theme` 的四個 commits）；執行順序更正為 R0 → G-8 → G-REG → AQ-1 → `freeze.py`（配速表＋凍結清單）→ 凍結後核對 → commit；R0、G-REG、AQ-1 的工具由 Lightweight W-PREP 以合成資料實作（第 5 節，可立即開始）；AQ-1 的操作定義不在 repo，列為 acceptor 問題 Q-1（建議 A：只報告）；`E1-AP-v1` 不改版（除非 Q-1 選 B）；`landmarks: null` 與計畫一致；授權 (a)、(a′)、(b)、(c)、(d) 分開請求；W-PREP 與 W-FREEZE 都是 Lightweight、涉及 H-2／H-3、各一次 independent audit。不改變 accepted 語義；在 OC-1 boundary 內；不改變 SPEC-E1；沒有 escalation。12/5 凍結未完成；E1 Lite NOT RUN。
+
+## 14. Clarifications（2026-11-20）
+
+由 Design Authority 依 W-PREP R1 audit（`docs/governance/records/audit/20261120-e1-freeze-prep-c1-r1.md`）的 routing signals Q-DA-PREP-01、Q-DA-PREP-02 與 worklog 的 C-2、C-3 寫定；完整的裁決與依據在 `docs/governance/records/decisions/decision-20261120-e1-freeze-prep-qda.md`。治理 §5.3 第 2 類，不改變 accepted 語義，不擴大 RB-7。上文的既有文字沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PREP-1 | §5.6 AC(1)、§5.1 | 「只有該代碼 FAIL」讀作：每個變體的測試斷言的 FAIL 集合，恰為 §5.1 的定義對該輸入必然產生的集合（含該代碼）。可能單獨 FAIL 的代碼另須至少一例只有它 FAIL。M4 是冗餘檢查：D3 與 M2 都 OK 時它必然 OK，不可能單獨 FAIL；它的 AC(1) 由耦合集合（{M2, M4}、{D3, M4} 等）中的測試滿足 |
+| CL-PREP-2 | §5.5、§6 (a′)、§9 第 2 步的註解 | (a′)／`align-roles` 的呼叫前提是：D1、D2、D3、M1、M3 都 OK，而且 FAIL 集合恰為 {M2} 或 {M2, M4}。原文的「只有 M2 FAIL」依此讀。其他組合停止並回報 acceptor。工具的拒絕集合（D1～D3、M1）不變。新檔必須重跑 `roles` 並 `verdict: PASS` 才可進入 S2。給 acceptor 的 (a′) 文字以 `decision-20261120-e1-freeze-prep-qda.md` 第 2 節為準 |
+| CL-PREP-3 | §5.6 AC(10) | 箭頭順序依第 9 節：`roles` → `ingest` 的 `main`（帶 `--manifest`）→ `greg` → `scope` → `freeze.freeze(...)` → `read_manifest`／`verify_freeze`。原箭頭把 `ingest` 寫在 `roles` 之前，是筆誤 |
+| CL-PREP-4 | §5.5、§5.6 AC(6) | `align-roles` 不印標籤；AC(6) 的標籤要求只適用於 `roles`、`greg`、`scope` |
