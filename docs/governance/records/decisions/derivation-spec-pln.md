@@ -450,3 +450,11 @@ Decision: SPEC-CON v1、SPEC-VAL v1、SPEC-PLN v1 derived — 在 OC-1 boundary 
 | ID | 對象 | Clarification |
 | --- | --- | --- |
 | CL-PLN-4 | AS-3（S3／S3r、S4）、AS-4、LM-9 的 EXPLAIN 輸入；PLN-5、PLN-6 | (1) **S3／S3r**：道路名稱＝`route.road_names` 的每一個名稱去掉前後空白、去掉空字串、依序去掉重複；這份清單非空而且每一個名稱 `validator.is_road_name_usable(name)` 都成立時用 S3r（照去掉前後空白的原字串、以「、」相接），否則用 S3，不列道路名稱，不得只列出一部分。(2) **S4**：計畫加油站的 `name` 不是 `null` 而且 `validator.is_mask_eligible(name)` 成立時以去掉前後空白的 `name` 指名，否則以 `checkpoint_label(None, "fuel_station", checkpoint_id)` 指名（判斷式的內容依 SPEC-VAL CL-VAL-11）；指名的站都是推薦候選 `fuel_plan.checkpoints` 中的檢查點。(3) `mask_names` 照 AS-4，至少包含 S4 以名稱指名的每一個名稱。(4) **EXPLAIN 的輸入**：`road_names`＝S3r 列出的清單（用 S3 時是空清單），`refuel_names`＝S4 的標籤。(5) PLN-6 只以這兩個判斷式決定模板的形狀，不以試呼叫 `check_traceability` 決定；依 (1)～(3) 組成的固定模板在規則 5 下 PASS（SPEC-VAL 的 INV-T），FAIL 是程式錯誤，結果照 SPEC-001 7.7 第 3 步是 `output_validation_error`（R-32-PLN6-3 不變）；模板與 Planner 文字各自 PASS 時 `final_output` 的檢查必然 PASS（INV-J） |
+
+**Clarifications（2026-11-21，續）。** 由 Design Authority 依 Issue #33 R1 audit 的 routing signals QDA-33-01～03 寫定（治理 §5.3 第 2 類，不改變 accepted 語義）；完整內容、案例與 R-33-1～R-33-6、R-33-PLN2-1、R-33-PLN5-1、R-33-KB-1、R-33-DOC-1 在 `docs/governance/records/decisions/decision-20261121-issue33-qda.md`。上文沒有改動。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PLN-5 | GD-1；PLN-1 | 「16 個字元以內」只計街道用語之後、最後一段數字之前的填充字元；最後一段數字與其後到「號」之間的空白不計入、不限長度 |
+| CL-PLN-6 | GD-1、§7.12 第 2、4 項、U-1；PLN-1、G-KB | 「公路的寫法不得被擋下」的驗收範圍是 SPEC-VAL R5-4 的 P1～P6 寫法與詞彙表中的公路名稱（單獨出現或接在街道名稱之後）；其他與門牌同形的寫法是 §7.12 第 4 項容許的誤擋 |
+| CL-PLN-7 | GD-1、GD-2、新增 GD-6、GD-7、LM-6；PLN-1、PLN-5 | GD-1、GD-2 的數字接受 ASCII 數字與中文數字 `〇零一二兩三四五六七八九十百千`（填充字元加入 `〇零兩千`）；GD-6：ASCII 以外的 `Nd` 數字以 `free_text_blocked` 擋下；GD-7：GD-1～GD-5 另在去掉 `Cf`、`Co`、`Cn` 字元的看法上判定，任一成立就擋下；LM-6 同樣在兩種看法上檢查；`has_high_precision_decimal` 維持 ASCII |
