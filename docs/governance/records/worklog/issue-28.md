@@ -368,3 +368,20 @@ CON-1 測試檔：`99 passed`（原 90 個＋9 個）。
 - Correction commit：`4038063`；本節在另外的 record-only commit。沒有 push。
 - R1-28-01 的 closure 由 Reviewer 判定（R2）；本 worklog 不宣告 closure。
 - 新的 concerns：無。第 8 節的 C-1～C-5 依 R1 record 第 6 節的處置，本次不動作。
+
+## 12. Independent audit 與結案
+
+本節依 dispatcher（Orchestrator）記錄的 audit evidence 轉錄（run record `run-20261120-oc1-run4.md` 的 events 5–7）；Executor 另以 `sha256sum` 與 `git log` 核對了兩份 record 的雜湊與 commit。本節之前的各節維持原文。
+
+| 項目 | 內容 |
+| --- | --- |
+| R1 | Codex `gpt-6.1-sol`／`high`，thread `01a1f897-f1a7-76d3-b526-665e001020ab`，turn_context 相符。Record `docs/governance/records/audit/issue-28-c1-r1.md`（SHA-256 `0d1dd5070088b9f86fe2de53a75e314221e5081cdf0d27aee5a35e44910f4289`，commit `301cd50`）。Verdict：**BLOCKING**（R1-28-01）。C-1～C-5：在契約內，不需要 DA 裁決；C-3、C-4 只在之後的 Ticket 需要 `datetime` 輸入或不同的負數政策時，才成為 DA 的問題 |
+| Correction | `4038063`（R1-28-01 的 targeted correction）；worklog 第 11 節在 `cbadc81` |
+| R2 | Codex `gpt-6.1-sol`／`high`，thread `01a1f8ab-55cd-7071-822d-60a220c6334a`，turn_context 相符。Record `docs/governance/records/audit/issue-28-c1-r2.md`（SHA-256 `218858fb306e7daa7a14eb15c2f71507931ee0a43435b41d157df085a1797018`，commit `85dfb20`）。Verdict：**PASS**——R1-28-01 RESOLVED，沒有新的 finding |
+| Executor binding | Dispatcher 核對本 Executor 的整個 session：(`claude-opus-5-5`, `high`)，135 則，集合只有 1 個元素。Executor 是 Claude、Reviewer 是 Codex，但本專案不宣告 diversity 關係（Bindings 第 5 節），不主張 model diversity |
+
+**結案。**
+
+- Issue #28（CON-1）完成：R1 的 blocking finding 經 targeted correction 後由 R2 判定 RESOLVED，沒有未解的 blocking finding。
+- Tracked items：C-3、C-4 是有條件的 DA 問題（只在之後的 Ticket 需要時成立）；C-5 是 G-DOC 的維護注意事項，owner 是 Orchestrator。C-1、C-2 依 R1 處置，不需要動作。
+- 沒有 push。
