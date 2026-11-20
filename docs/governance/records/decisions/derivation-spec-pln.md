@@ -458,3 +458,9 @@ Decision: SPEC-CON v1、SPEC-VAL v1、SPEC-PLN v1 derived — 在 OC-1 boundary 
 | CL-PLN-5 | GD-1；PLN-1 | 「16 個字元以內」只計街道用語之後、最後一段數字之前的填充字元；最後一段數字與其後到「號」之間的空白不計入、不限長度 |
 | CL-PLN-6 | GD-1、§7.12 第 2、4 項、U-1；PLN-1、G-KB | 「公路的寫法不得被擋下」的驗收範圍是 SPEC-VAL R5-4 的 P1～P6 寫法與詞彙表中的公路名稱（單獨出現或接在街道名稱之後）；其他與門牌同形的寫法是 §7.12 第 4 項容許的誤擋 |
 | CL-PLN-7 | GD-1、GD-2、新增 GD-6、GD-7、LM-6；PLN-1、PLN-5 | GD-1、GD-2 的數字接受 ASCII 數字與中文數字 `〇零一二兩三四五六七八九十百千`（填充字元加入 `〇零兩千`）；GD-6：ASCII 以外的 `Nd` 數字以 `free_text_blocked` 擋下；GD-7：GD-1～GD-5 另在去掉 `Cf`、`Co`、`Cn` 字元的看法上判定，任一成立就擋下；LM-6 同樣在兩種看法上檢查；`has_high_precision_decimal` 維持 ASCII |
+
+**Clarification（2026-11-21，續二）。** 由 Design Authority 依 Issue #33 的 BLOCKED-33-1 與 C-10 寫定；完整內容在 `decision-20261121-issue33-qda.md` 第 7 節。上文沒有改動。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PLN-8 | GD-1、GD-7、LM-6；PLN-1、PLN-5 | GD-1 從任何一個街道用語（含「段」「巷」「弄」）起算；`decision-20261121-issue33-qda.md` 第 2.1 節第 7 列依第 7.1 節更正為「擋下」。GD-7 的第二種看法去掉 `Cf`、`Co`、`Cn`、`M*`、`S*` 類的字元（不去掉標點）；LM-6 使用同一份類別 |
