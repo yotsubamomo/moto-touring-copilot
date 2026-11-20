@@ -15,6 +15,7 @@ from __future__ import annotations
 import ast
 import builtins
 import datetime as dt
+import hashlib
 import importlib.util
 import io
 import json
@@ -984,6 +985,45 @@ def freeze_mod():
     return _load("e1_prep_rehearsal_freeze", REPO_ROOT / "experiments" / "e1_lite" / "freeze.py")
 
 
+REPO_FREEZE_DIR = REPO_ROOT / "experiments" / "freeze"
+
+
+def freeze_dir_snapshot(directory: Path):
+    """Whether `directory` exists, and every file below it (relative POSIX path) with the SHA-256 of
+    its raw bytes. A rehearsal must leave this exactly as it found it: no file added, removed or
+    changed, and a folder that was absent stays absent."""
+    if not directory.exists():
+        return False, {}
+    files = {}
+    for folder, _, names in os.walk(directory):
+        for name in names:
+            path = Path(folder) / name
+            files[path.relative_to(directory).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return True, files
+
+
+def test_freeze_dir_snapshot_detects_any_change(tmp_path):
+    """Mutation check of the snapshot used by the rehearsals, on a synthetic copy only."""
+    copy = tmp_path / "freeze"
+    assert freeze_dir_snapshot(copy) == (False, {})
+    copy.mkdir()
+    assert freeze_dir_snapshot(copy) == (True, {})
+    (copy / "FM-20991231-01.json").write_bytes(b'{"synthetic": true}\n')
+    before = freeze_dir_snapshot(copy)
+    assert before == freeze_dir_snapshot(copy)
+    (copy / "FM-20991231-02.json").write_bytes(b"{}\n")                    # a stray file
+    assert freeze_dir_snapshot(copy) != before
+    (copy / "FM-20991231-02.json").unlink()
+    assert freeze_dir_snapshot(copy) == before
+    (copy / "FM-20991231-01.json").write_bytes(b'{"synthetic": false}\n')  # a changed file
+    assert freeze_dir_snapshot(copy) != before
+    (copy / "FM-20991231-01.json").unlink()                                 # a removed file
+    assert freeze_dir_snapshot(copy) != before
+    (copy / "nested").mkdir()
+    (copy / "nested" / "x.json").write_bytes(b"{}\n")                        # a file in a subfolder
+    assert freeze_dir_snapshot(copy) == (True, {"nested/x.json": hashlib.sha256(b"{}\n").hexdigest()})
+
+
 def test_ac10_synthetic_rehearsal_of_the_freeze_procedure(tmp_path, freeze_mod, monkeypatch, capsys):
     """Section 9 steps 2 to 7 on synthetic data: roles -> ingest (with --manifest) -> greg -> scope ->
     freeze.freeze (synthetic, no landmarks) -> read_manifest and verify_freeze. The holdout and the
@@ -1011,6 +1051,7 @@ def test_ac10_synthetic_rehearsal_of_the_freeze_procedure(tmp_path, freeze_mod, 
         stated.append(_norm(path) if isinstance(path, (str, os.PathLike)) else path)
         return real_lstat(path, *args, **kwargs)
 
+    repo_freeze_before = freeze_dir_snapshot(REPO_FREEZE_DIR)
     _OPENED = []
     monkeypatch.setattr(os, "stat", stat)
     monkeypatch.setattr(os, "lstat", lstat)
@@ -1065,7 +1106,8 @@ def test_ac10_synthetic_rehearsal_of_the_freeze_procedure(tmp_path, freeze_mod, 
     assert not set(opened) & untouchable, "a holdout or excluded synthetic GPX file was opened"
     assert not set(stated) & untouchable, "a holdout or excluded synthetic GPX file was stat-ed"
     assert {_norm(gpx_dir / f"synthetic-{t}.gpx") for t in PACE_IDS} <= set(opened)
-    assert not (REPO_ROOT / "experiments" / "freeze").exists()
+    assert freeze_dir_snapshot(REPO_FREEZE_DIR) == repo_freeze_before, \
+        "the rehearsal added, removed or changed something in the repository's experiments/freeze"
 
 
 # =====================================================================================================
@@ -1397,6 +1439,7 @@ def test_prep2_ac6_rehearsal_r0_align_r0_ingest_greg_scope_freeze_verify(tmp_pat
         stated.append(_norm(path) if isinstance(path, (str, os.PathLike)) else path)
         return real_lstat(path, *args, **kwargs)
 
+    repo_freeze_before = freeze_dir_snapshot(REPO_FREEZE_DIR)
     _OPENED = []
     monkeypatch.setattr(os, "stat", stat)
     monkeypatch.setattr(os, "lstat", lstat)
@@ -1440,4 +1483,5 @@ def test_prep2_ac6_rehearsal_r0_align_r0_ingest_greg_scope_freeze_verify(tmp_pat
     assert original.read_bytes() == original_bytes  # the original manifest is not changed
     assert not set(opened) & untouchable, "a holdout or excluded synthetic GPX file was opened"
     assert not set(stated) & untouchable, "a holdout or excluded synthetic GPX file was stat-ed"
-    assert not (REPO_ROOT / "experiments" / "freeze").exists()
+    assert freeze_dir_snapshot(REPO_FREEZE_DIR) == repo_freeze_before, \
+        "the rehearsal added, removed or changed something in the repository's experiments/freeze"
