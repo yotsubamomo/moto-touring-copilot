@@ -151,8 +151,6 @@ def template(cand: dict, route: dict, station_labels=(), unknown_rules=()) -> st
 
 NAMED_STATION = "合成加油站"
 UNNAMED_STATION = checkpoint_label(None, "fuel_station", con2.cp(2))  # 加油站（RS-…-CP02）
-# CL-VAL-5 (v) on 加油站（RS-0a1b2c3d4e-CP02）: the ASCII digits left in the checkpoint ID.
-UNNAMED_LABEL_DIGITS = ("-0", "1", "2", "3", "4", "02")
 
 
 def test_ac1_template_text_passes():
@@ -169,10 +167,10 @@ def test_ac1_template_text_passes():
                                       ("台9線加油站", NAMED_STATION)])
 @pytest.mark.parametrize("unknown_rules", [(), (2, 4)])
 def test_ac1_every_tested_template_shape_passes(eta_known, roads, stations, unknown_rules):
-    """S1, S2a or S2b, S3r or S3, with or without S4 and S5: 48 shapes. Every one PASS, except
-    the 12 whose S4 names an unnamed station by its TX-CPLABEL label: under CL-VAL-5 (v) the ASCII
-    digits of the checkpoint ID in the label are untraceable (R-32-5 conversion; reported to the
-    Design Authority as BLOCKED-32-1, since R-32-4 expects every template to pass)."""
+    """S1, S2a or S2b, S3r or S3, with or without S4 and S5: 48 shapes, every one PASS. The 12
+    whose S4 names an unnamed station by its TX-CPLABEL label pass because rule 5 masks the
+    checkpoint IDs of the candidate's fuel plan (CL-VAL-7; decision-20261121-issue32-qda 8.1,
+    which resolved BLOCKED-32-1)."""
     cand = candidate(plan_status="CONDITIONAL" if unknown_rules else "FEASIBLE")
     if not eta_known:
         cand.update(eta_typ_end=None, eta_safe_end=None, time_margin_s=None)
@@ -180,11 +178,7 @@ def test_ac1_every_tested_template_shape_passes(eta_known, roads, stations, unkn
             row.update(arrival_typ=None, arrival_safe=None)
     route = route_summary(road_names=list(roads))
     masks = [s for s in stations if s != UNNAMED_STATION]  # checkpoint names (AS-4)
-    got = check(template(cand, route, stations, unknown_rules), cand, route, masks)
-    if UNNAMED_STATION in stations:
-        assert got == Rule5Check("FAIL", UNNAMED_LABEL_DIGITS)
-    else:
-        assert got == PASS_CHECK
+    assert check(template(cand, route, stations, unknown_rules), cand, route, masks) == PASS_CHECK
 
 
 @pytest.mark.parametrize("distance_m", [0, 999, 12345, 12350, 84049, 84050, 1_000_000])
@@ -336,8 +330,8 @@ def test_ac3_rule_and_sequence_numbers_do_not_affect_the_result():
     assert untraceable("需要自行確認：規則 1、規則 4。第 2 站加油，經過 3 個檢查點，第 12 段。") == (
         "2", "3", "12")
     assert untraceable("規則 2 與第 2 站；路線約 12 公里。") == ("2", "12 公里")
-    assert untraceable("RS-0a1b2c3d4e-CP02、0.20、8 趟。") == (
-        "-0", "1", "2", "3", "4", "02", "8")
+    # RS-0a1b2c3d4e-CP02 is a checkpoint ID of the candidate's fuel plan, so it is masked (CL-VAL-7)
+    assert untraceable("RS-0a1b2c3d4e-CP02、0.20、8 趟。") == ("8",)
     assert untraceable("需要自行確認：規則 1、規則 4。預設的餘裕係數 0.20。") == ()
     assert untraceable("規則1、規則 5。") == ()
     assert untraceable("規則 6、規則 12、規則 -1、規則 1.5。") == ("6", "12", "-1", "1.5")
@@ -577,9 +571,8 @@ def test_r5_5_a_check_that_does_not_hold_together_is_an_error(bad, error):
 
 
 def test_r5_5_fragments_are_recorded_as_they_stand_in_the_normalised_text():
-    # NFKC writes ， as , so the 12 right after it is not a value fragment (CL-VAL-5 (iii)) and is
-    # left over (CL-VAL-5 (v))
-    assert untraceable("１０：１６，縣道 118 ，１２ 公里。") == ("10:16", "縣道 118 ", "12")
+    # NFKC writes ， as ,; the , does not follow a digit, so 12 公里 is a value fragment (CL-VAL-9)
+    assert untraceable("１０：１６，縣道 118 ，１２ 公里。") == ("10:16", "縣道 118 ", "12 公里")
     assert untraceable("１０：１６，縣道 118 ， １２ 公里。") == ("10:16", "縣道 118 ", "12 公里")
 
 
@@ -1039,7 +1032,8 @@ def test_cl_val_6_names_that_qualify_for_masking(name, qualifies):
     text = f"在{name.strip()} 999 公里處。" if name.strip() else "在 999 公里處。"
     got = untraceable(text, masks=[name])
     assert ("999 公里" in got) is True  # a qualifying name never hides the value after it
-    assert rule5_module._qualifies_for_masking(unicodedata.normalize("NFKC", name).strip()) is qualifies
+    assert rule5_module.is_mask_eligible(name) is qualifies
+    assert validator.is_mask_eligible(name) is qualifies
 
 
 def test_cl_val_6_a_qualifying_name_is_masked_and_one_that_does_not_is_not():
@@ -1118,16 +1112,19 @@ def test_cl_val_3_fragments_are_recorded_in_order_of_appearance_in_the_normalise
 
 
 @pytest.mark.parametrize("eta_known", [True, False])
-@pytest.mark.parametrize("roads", [["台 9 線", "縣道 136"], ["台9線", "投71線"], ["鄉道投 71 線"], []])
+@pytest.mark.parametrize("roads", [["台 9 線", "縣道 136"], ["台9線", "投71線"], ["鄉道投 71 線"], [],
+                                   ["61"], ["61", "台 9 線"]])
 @pytest.mark.parametrize("stations", [(), (NAMED_STATION,), ("台9線加油站", NAMED_STATION),
-                                      ("合成 12 公里站",)])
+                                      ("合成 12 公里站",), (UNNAMED_STATION,),
+                                      (UNNAMED_STATION, NAMED_STATION)])
 @pytest.mark.parametrize("unknown_rules", [(), (1,), (2, 4), (1, 2, 3, 4)])
 @pytest.mark.parametrize("distance_m, margin_s", [(84000, 19800), (12345, 0), (0, 59), (999, 119)])
 def test_r_32_4_every_fixed_template_shape_passes_under_the_new_rules(
         eta_known, roads, stations, unknown_rules, distance_m, margin_s):
     """TX-EXPL S1 to S5 (S2a and S2b, S3 and S3r, with and without S4, with and without S5) in the
-    DF formats, with named stations (AS-4 masks the checkpoint names): 512 shapes, every one PASS.
-    A station named only by its checkpoint ID is BLOCKED-32-1 (next test)."""
+    DF formats, with named stations (AS-4 masks the checkpoint names), unnamed stations named by
+    their TX-CPLABEL label (CL-VAL-7) and road names without a letter (CL-VAL-8): 1152 shapes,
+    every one PASS."""
     cand = candidate(plan_status="CONDITIONAL" if unknown_rules else "FEASIBLE",
                      time_margin_s=margin_s)
     if not eta_known:
@@ -1135,15 +1132,108 @@ def test_r_32_4_every_fixed_template_shape_passes_under_the_new_rules(
         for row in cand["fuel_plan"]["checkpoints"]:
             row.update(arrival_typ=None, arrival_safe=None)
     route = route_summary(road_names=list(roads), distance_m=distance_m)
-    assert check(template(cand, route, stations, unknown_rules), cand, route, list(stations)) == PASS_CHECK
+    masks = [s for s in stations if s != UNNAMED_STATION]  # the label is no checkpoint name
+    assert check(template(cand, route, stations, unknown_rules), cand, route, masks) == PASS_CHECK
 
 
-def test_blocked_32_1_a_template_naming_an_unnamed_station_by_its_id_fails():
-    """BLOCKED-32-1 (reported to the Design Authority): TX-CPLABEL names a fuel station whose name
-    is null 加油站（{checkpoint_id}）; AS-4 masks checkpoint names only, and CL-VAL-5 (v) has no
-    exception for a checkpoint ID, so the S4 of such a template fails. This test records the
-    behaviour of the rules as written; it is not a ruling that the behaviour is wanted."""
+def test_blocked_32_1_resolved_a_template_naming_an_unnamed_station_by_its_id_passes():
+    """BLOCKED-32-1, resolved by decision-20261121-issue32-qda 8.1 (CL-VAL-7): TX-CPLABEL names a
+    fuel station whose name is null 加油站（{checkpoint_id}）; rule 5 masks the checkpoint IDs of
+    the candidate's fuel plan, so the template passes."""
     cand, route = candidate(), route_summary()
     text = template(cand, route, [UNNAMED_STATION])
     assert "加油站（RS-0a1b2c3d4e-CP02）" in text
-    assert untraceable(text, cand=cand, route=route) == UNNAMED_LABEL_DIGITS
+    assert untraceable(text, cand=cand, route=route) == ()
+
+
+# ================================================================ decision-20261121-issue32-qda 8: CL-VAL-7 to CL-VAL-9
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("在 RS-0a1b2c3d4e-CP05 結束。", ()),          # the end checkpoint of the fuel plan
+    ("路線 RS-0a1b2c3d4e，快照 SN-0a1b2c3d4e，折返點 RS-0a1b2c3d4e-CP03。", ()),
+    ("在 RS-0a1b2c3d4e-CP04 休息。", ("04",)),    # not a checkpoint of the fuel plan
+    ("在 RS-0a1b2c3d4e-CP09 休息。", ("09",)),
+    ("在 RS-ffffffff00-CP02 休息。", ("00", "02")),  # another route: only its letters are left
+    ("RS-0a1b2c3d4e-CP02 12 公里。", ("12 公里",)),
+])
+def test_cl_val_7_identifiers_of_the_checked_structures_are_masked(text, expected):
+    assert untraceable(text) == expected
+
+
+def test_cl_val_7_identifiers_are_masked_without_the_eligibility_test():
+    route = route_summary(snapshot_id=None, turnaround_checkpoint_id=None)
+    # without the snapshot in the route summary its digits are left over (the - is the sign of 0)
+    assert untraceable("快照 SN-0a1b2c3d4e。", route=route) == ("-0", "1", "2", "3", "4")
+    # CP04 is no fuel checkpoint: it is masked only as the route summary's turnaround checkpoint
+    assert untraceable("折返點 RS-0a1b2c3d4e-CP04。", route=route) == ("04",)
+    turn = route_summary(turnaround_checkpoint_id="RS-0a1b2c3d4e-CP04")
+    assert untraceable("折返點 RS-0a1b2c3d4e-CP04。", route=turn) == ()
+
+
+@pytest.mark.parametrize("where, value, error", [
+    ("checkpoint", "RS-0a1b2c3d4e-CPX", ValueError), ("checkpoint", None, ValueError),
+    ("checkpoint", 7731, ValueError), ("checkpoint", "rs-0a1b2c3d4e-CP02", ValueError),
+    ("route_id", "RS-0A1B2C3D4E", ValueError), ("route_id", None, ValueError),
+    ("snapshot_id", "SN-xyz", ValueError), ("snapshot_id", 12, ValueError),
+    ("turnaround_checkpoint_id", "RS-0a1b2c3d4e", ValueError),
+    ("turnaround_checkpoint_id", "RS-0a1b2c3d4e-CP03\n", ValueError),
+])
+def test_cl_val_7_identifiers_must_match_their_pattern(where, value, error):
+    cand, route = candidate(), route_summary()
+    if where == "checkpoint":
+        cand["fuel_plan"]["checkpoints"][1]["checkpoint_id"] = value
+    else:
+        route[where] = value
+    with pytest.raises(error):
+        check_traceability("沒有數值的文字。", candidate=cand, route_summary=route, mask_names=[])
+
+
+def test_cl_val_7_a_missing_identifier_field_is_an_error():
+    cand = candidate()
+    del cand["fuel_plan"]["checkpoints"][0]["checkpoint_id"]
+    with pytest.raises(ValueError):
+        check_traceability("x", candidate=cand, route_summary=route_summary(), mask_names=[])
+    route = route_summary()
+    del route["snapshot_id"]
+    with pytest.raises(ValueError):
+        check_traceability("x", candidate=candidate(), route_summary=route, mask_names=[])
+
+
+def test_cl_val_8_road_names_are_masked_without_the_eligibility_test():
+    route = route_summary(road_names=["61"])
+    assert not validator.is_mask_eligible("61")
+    assert untraceable("主要道路：61。", route=route) == ()
+    assert untraceable("走 61 分鐘。", route=route) == ("\ufffc 分鐘",)   # CL-VAL-2
+    assert untraceable("主要道路：61。") == ("61",)                       # not a road name here
+    assert untraceable("主要道路：61。", masks=["61"]) == ("61",)          # a caller name must qualify
+    assert untraceable("主要道路：61。", route=route_summary(road_names=["  61  "])) == ()  # stripped
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("距離，12.3 公里。", ()),                      # NFKC: ,12.3 公里; the , follows no digit
+    ("距離，12 公里。", ("12 公里",)),
+    ("距離、12.3 公里。", ()),
+    ("約 1,200 公里。", ("1,200 公里",)),
+    ("約 1.30 天。", ("1.30 天",)),
+    ("約 12,3 公里。", ("12", "3")),                # 3 follows a , that follows a digit
+    ("約 12.3.4 公里。", ("12.3", "4")),         # 4 follows a . that follows a digit
+])
+def test_cl_val_9_numbers_after_punctuation(text, expected):
+    assert untraceable(text, route=route_summary(distance_m=12345)) == expected
+
+
+@pytest.mark.parametrize("name, eligible", [
+    ("合成加油站", True), ("  合成站  ", True), ("台9線加油站", True), ("Ｈｉｌｌ", True),
+    ("101", False), ("", False), ("站", False), ("12 公里", False), ("ｋｍ", False),
+])
+def test_is_mask_eligible(name, eligible):
+    assert validator.is_mask_eligible(name) is eligible
+
+
+@pytest.mark.parametrize("name", [None, 101, b"name", ["合成站"]])
+def test_is_mask_eligible_rejects_a_name_that_is_not_a_str(name):
+    with pytest.raises(TypeError) as info:
+        validator.is_mask_eligible(name)
+    assert info.value.__context__ is None and "101" not in val1._chain_text(info.value)
+    assert str(info.value) == "name must be a str"  # the module's fixed message

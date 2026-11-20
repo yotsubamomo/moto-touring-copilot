@@ -1,10 +1,11 @@
-"""Rule 5, traceability of the displayed text (SPEC-VAL v1 R5-1 to R5-6 with CL-VAL-2 to CL-VAL-6;
-SPEC-001 4.10, 5.2, 7.7; decision-20261121-issue32-qda).
+"""Rule 5, traceability of the displayed text (SPEC-VAL v1 R5-1 to R5-6 with CL-VAL-2 to CL-VAL-9;
+SPEC-001 4.10, 5.2, 7.7; decision-20261121-issue32-qda, sections 3 and 8).
 
 `check_traceability(text, *, candidate, route_summary, mask_names)` checks one text against the
 recommended candidate and the route summary and returns `Rule5Check(result, untraceable)`;
 `rule5_result(check)` is rule 5's RuleResult; `rule5_attempt(attempt, text_origin, check,
-checked_at)` is the Rule5Attempt of `rule5_log`.
+checked_at)` is the Rule5Attempt of `rule5_log`; `is_mask_eligible(name)` is the CL-VAL-6 test of
+a caller's mask name.
 
 **Values (R5-1).** The only sources are the candidate and the route summary. Times are the DF-1
 form of the candidate's `departure_time`, `eta_typ_end`, `eta_safe_end`, `time_limit` and the
@@ -22,11 +23,18 @@ value.
    text is untraceable (one fragment per character, recorded as its code point, for example
    `U+200B`); every run of digits of category Nd other than ASCII 0-9 is untraceable (one fragment
    per run).
-3. Masking (R5-2, CL-VAL-6): a name of `route_summary.road_names` or `mask_names` is used only
-   when, after NFKC and with leading and trailing white space removed, it has at least two
-   characters and still has a letter (category L*) once its ASCII digits, white space,
-   punctuation and unit words are removed. Names that qualify, longest first, are replaced where
-   they occur word for word by U+FFFC; the others are not used (not an error).
+3. Masking (R5-2, CL-VAL-6 to CL-VAL-8), longest first, word for word, by U+FFFC; every name is
+   NFKC-normalised and stripped of leading and trailing white space:
+   - every non-empty name of `route_summary.road_names` (CL-VAL-8, no eligibility test);
+   - the identifiers of the two checked structures (CL-VAL-7, no eligibility test): every
+     `checkpoint_id` of the candidate's `fuel_plan.checkpoints`, and the route summary's
+     `route_id`, `snapshot_id` and `turnaround_checkpoint_id` when not null; each must match its
+     ID pattern, or the input is an error;
+   - a name of `mask_names` only when it is eligible (CL-VAL-6, `is_mask_eligible`): at least two
+     characters, and still a letter (category L*) once its ASCII digits, white space,
+     punctuation and unit words are removed. A name that is not eligible is not used (not an
+     error).
+   An identifier that is not in the two structures is not masked, so its digits fail in step 7.
 4. Road writings (R5-4, CL-VAL-4), patterns P1 to P6 in order. A writing and each road name are
    compared with white space removed and 臺 written 台; for P3 to P5 one final 線 is dropped from
    both. The writing is traceable when it occurs in a road name with no ASCII digit just before it
@@ -38,8 +46,10 @@ value.
    traceable; metres, seconds and days are traceable only as the 5.4 settings (200, 100, 50; 3,
    180; 30); times (padded to HH:MM), percentages, minutes, kilometres and litres must be in their
    value set or, where R5-3 names them, be a 5.4 setting. A number is written
-   `[-+−]?[0-9]+(,[0-9]{3})*(\\.[0-9]+)?` and must not follow an ASCII digit, `.` or `,`; it is
-   compared as written (− read as -), so `12` and `12.0`, `330` and `-330` differ.
+   `[-+−]?[0-9]+(,[0-9]{3})*(\\.[0-9]+)?`; it must not follow an ASCII digit, nor a `.` or `,`
+   that follows an ASCII digit (CL-VAL-9: after NFKC 「，12 公里」 is `,12 公里` and 12 is a
+   number; 1,200 and 1.30 stay whole numbers). It is compared as written (− read as -), so `12`
+   and `12.0`, `330` and `-330` differ.
 7. CL-VAL-5 (v): every ASCII digit still left (with its sign and decimals) is untraceable, except
    1 to 5 after 規則 (a rule number) and `0.20` (the 5.4 default margin coefficient).
 
@@ -49,8 +59,8 @@ otherwise FAIL (`R5_UNTRACEABLE`, R5-5). `untraceable` holds the untraceable fra
 they appear in the NFKC-normalised text (CL-VAL-3); it goes only into `rule5_log` and is never
 displayed. Rule 5's RuleResult has no evidence IDs.
 
-**Limits (R5-6).** Every ASCII digit of the text must fall inside a traceable fragment, a name that
-qualifies for masking or a road writing. Chinese numerals without a unit (for example 三個加油站)
+**Limits (R5-6).** Every ASCII digit of the text must fall inside a traceable fragment, a masked
+road name, identifier or eligible name, or a road writing. Chinese numerals without a unit (for example 三個加油站)
 and numbers written out in words are not checked. This is pattern matching; it
 does not claim to find every error in an explanation.
 
@@ -80,7 +90,7 @@ from ..plan import (
     fmt_time,
 )
 from ..plan.display import TAIPEI
-from ..plan.schema import TEXT_ORIGINS
+from ..plan.schema import CHECKPOINT_ID, ROUTE_ID, SNAPSHOT_ID, TEXT_ORIGINS
 from ..plan.texts import TX_REASON
 from .results import FAIL, PASS, make_rule_result
 
@@ -121,7 +131,8 @@ MASK_BEFORE_UNIT = re.compile(
 UNIT_WORDS_IN_NAME = re.compile(_CHINESE_UNIT_WORDS + "|" + _ENGLISH_UNIT_WORDS)
 
 # CL-VAL-5 (iii): how a number is written in a value fragment of R5-3 (b) and (d) to (g).
-NUMBER = r"(?<![0-9.,])(?P<num>[-+\u2212]?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)"
+# CL-VAL-9: not after an ASCII digit, nor after a . or , that follows an ASCII digit.
+NUMBER = r"(?<![0-9])(?<![0-9][.,])(?P<num>[-+\u2212]?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)"
 # CL-VAL-5 (iv): unit writings.
 UNIT_KM = r"(?:公里|千米|(?i:km)" + _NOT_A_LETTER + ")"
 UNIT_LITERS = r"(?:公升|升|(?:(?i:liters?|litres?)|L|l)" + _NOT_A_LETTER + ")"
@@ -360,10 +371,10 @@ def _road_traceable(writing: str, pattern_index: int, road_names: tuple[str, ...
     return False
 
 
-def _qualifies_for_masking(name: str) -> bool:
-    """CL-VAL-6: `name` (already NFKC and stripped) has at least two characters and still has a
-    letter once ASCII digits, white space, punctuation and unit words are removed (repeated until
-    nothing more is removed, so the check is as strict as the removal allows)."""
+def _eligible(name: str) -> bool:
+    """CL-VAL-6 for a name already NFKC-normalised and stripped: at least two characters, and a
+    letter left once ASCII digits, white space, punctuation and unit words are removed (repeated
+    until nothing more is removed, so the test is as strict as the removal allows)."""
     if len(name) < MASK_NAME_MIN_LENGTH:
         return False
     rest = name
@@ -377,10 +388,51 @@ def _qualifies_for_masking(name: str) -> bool:
     return any(unicodedata.category(c).startswith("L") for c in rest)
 
 
-def _masked(work: str, names: tuple[str, ...]) -> str:
-    """R5-2 with CL-VAL-6: the names that qualify, longest first (ties keep the given order),
-    replaced by as many U+FFFC as they have characters."""
-    usable = [n for n in (_nfkc(name).strip() for name in names) if _qualifies_for_masking(n)]
+def is_mask_eligible(name) -> bool:
+    """CL-VAL-6: whether a caller's mask name is used to mask. The name is NFKC-normalised and
+    stripped of leading and trailing white space; it must then have at least two characters and
+    still have a letter (Unicode category L*) once its ASCII digits, white space, punctuation and
+    CL-VAL-2 unit words are removed. A name that is not a str is an error."""
+    if not isinstance(name, str):
+        raise TypeError("name must be a str")
+    return _eligible(_nfkc(name).strip())
+
+
+def _identifier(value, pattern: str, name: str, *, nullable: bool) -> str | None:
+    """CL-VAL-7: an identifier of the checked structures, matching its ID pattern."""
+    if value is None:
+        if nullable:
+            return None
+        raise ValueError(f"{name} must not be null")
+    if not isinstance(value, str) or re.match(pattern, value) is None:
+        raise ValueError(f"{name} does not match its ID pattern")
+    return value
+
+
+def _structure_identifiers(candidate: Mapping, route_summary: Mapping) -> tuple[str, ...]:
+    """CL-VAL-7: every `checkpoint_id` of the candidate's fuel checkpoints, then the route
+    summary's `route_id`, `snapshot_id` and `turnaround_checkpoint_id` (when not null)."""
+    out: list[str] = []
+    for row in candidate["fuel_plan"]["checkpoints"]:  # checked in _value_sets
+        out.append(_identifier(_field(row, "checkpoint_id", "fuel checkpoint"),
+                               CHECKPOINT_ID["pattern"], "fuel checkpoint checkpoint_id",
+                               nullable=False))
+    for key, pattern, nullable in (("route_id", ROUTE_ID["pattern"], False),
+                                   ("snapshot_id", SNAPSHOT_ID["pattern"], True),
+                                   ("turnaround_checkpoint_id", CHECKPOINT_ID["pattern"], True)):
+        value = _identifier(_field(route_summary, key, "route_summary"), pattern,
+                            f"route_summary {key}", nullable=nullable)
+        if value is not None:
+            out.append(value)
+    return tuple(out)
+
+
+def _masked(work: str, structure_names: tuple[str, ...], caller_names: tuple[str, ...]) -> str:
+    """R5-2 with CL-VAL-6 to CL-VAL-8: the road names and identifiers of the checked structures
+    (every non-empty one) and the eligible caller names, longest first (ties keep the given
+    order), replaced by as many U+FFFC as they have characters."""
+    usable = [n for n in (_nfkc(name).strip() for name in structure_names) if n]
+    usable += [n for n in (_nfkc(name).strip() for name in caller_names) if _eligible(n)]
     for name in sorted(usable, key=len, reverse=True):
         work = work.replace(name, MASK * len(name))
     return work
@@ -413,7 +465,7 @@ def _written_number(match: re.Match) -> str:
 
 
 def check_traceability(text, *, candidate, route_summary, mask_names) -> Rule5Check:
-    """R5-1 to R5-5 with CL-VAL-2 to CL-VAL-6: check `text` against the recommended `candidate`
+    """R5-1 to R5-5 with CL-VAL-2 to CL-VAL-9: check `text` against the recommended `candidate`
     (SPEC-001 4.5) and the `route_summary` (4.12); `mask_names` are the caller's names to mask
     (SPEC-PLN AS-4: gazetteer names and aliases, the departure anchor's name, the route
     catalogue's checkpoint names).
@@ -426,6 +478,7 @@ def check_traceability(text, *, candidate, route_summary, mask_names) -> Rule5Ch
     road_names = _strings(_field(route_summary, "road_names", "route_summary"),
                           "route_summary road_names")
     masks = _strings(mask_names, "mask_names")
+    identifiers = _structure_identifiers(candidate, route_summary)
 
     found: list[tuple[int, str, bool]] = []
     work = _nfkc(text)                                                    # step 1
@@ -436,7 +489,7 @@ def check_traceability(text, *, candidate, route_summary, mask_names) -> Rule5Ch
             work = _blank(work, index, index + 1)
     work = _scan(work, OTHER_SCRIPT_DIGITS, lambda m: False, found)       # CL-VAL-5 (ii)
 
-    work = _masked(work, road_names + masks)                              # step 3
+    work = _masked(work, road_names + identifiers, masks)                 # step 3
 
     names = tuple(name for name in road_names if name)                    # step 4
     for index, pattern in enumerate(ROAD_PATTERNS):
