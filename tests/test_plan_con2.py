@@ -795,7 +795,8 @@ def test_enumerations_come_from_the_tables():
     assert "R3_AREA_UNMAPPED" not in rp["reason_code"]["enum"]
     assert rp["reason_class"]["anyOf"][0]["enum"] == list(tables.REASON_CLASSES)
     assert S.EVIDENCE["properties"]["source_type"]["enum"] == list(tables.SOURCE_TYPES)
-    assert S.EVALUATION["properties"]["step_min"] == {"const": tables.CANDIDATE_STEP_MIN}
+    assert S.EVALUATION["properties"]["step_min"] == {"type": "integer",
+                                                      "const": tables.CANDIDATE_STEP_MIN}
     assert S.PLAN_RESULT["properties"]["plan_schema_version"] == {"const": tables.PLAN_SCHEMA_VERSION}
     assert set(S.CHANGE_KINDS) == set(texts.TX_CHG) == {
         "add_refuel", "remove_refuel", "add_break", "remove_break", "change_break_duration"}
@@ -1457,3 +1458,403 @@ def test_the_number_and_integer_types():
                                    (None, False, False), (10 ** 30, True, True)]:
         assert V._is_integer(None, value) is integer, value
         assert V._is_number(None, value) is number, value
+
+
+# ================================================================ correction of R1 cycle 1 (Issue #29)
+# R1-29-01, R1-29-02, R1-29-03 (audit/issue-29-c1-r1.md) and R-29-1 to R-29-3
+# (decision-20261120-issue29-qda.md; derivation-spec-con.md 13, CL-CON-1 and CL-CON-2).
+
+
+def _frac(hms: str, fraction: str) -> str:
+    return f"{DAY}T{hms}.{fraction}+08:00"
+
+
+# ---------------------------------------------------------------- R1-29-01: exact times
+
+
+def test_r1_29_01_reviewer_probes():
+    """The four probes of the R1 record: fractions below one microsecond decide V-15, V-12, V-16."""
+    r = plan_result()
+    r["candidates"][0].update(time_limit=_frac("17:00:00", "0000001"),
+                              eta_safe_end=_frac("17:00:00", "0000002"), time_margin_s=-1)
+    assert validate_plan_response(r) == []
+    r["candidates"][0]["time_margin_s"] = 0
+    assert validate_plan_response(r) == [
+        "V-15: candidates/0/time_margin_s: must be floor(time_limit - eta_safe_end) in seconds"]
+    r = plan_result()
+    r["candidates"][1] = candidate(0, "08:00")
+    r["candidates"][0].update(departure_time=_frac("08:00:00", "0000001"), plan_id="P0-a")
+    r["candidates"][1].update(departure_time=_frac("08:00:00", "0000002"), plan_id="P0-b")
+    r["recommended_plan_id"] = "P0-a"
+    assert validate_plan_response(r) == [
+        "V-12: recommended_plan_id: the last round has a candidate that ranks higher (7.3)"]
+    r["recommended_plan_id"] = "P0-b"
+    assert validate_plan_response(r) == []
+    r = plan_result()
+    r["adopted_conditions"].update(earliest_departure=_frac("08:00:00", "0000001"),
+                                   latest_arrival=_frac("08:00:00", "0000002"))
+    assert validate_plan_response(r) == []
+    r["adopted_conditions"]["latest_arrival"] = _frac("08:00:00", "00000010")  # equal value
+    assert "V-16" in _ids(validate_plan_response(r))
+
+
+@pytest.mark.parametrize("limit,eta,margin", [
+    (_frac("17:00:00", "5"), _frac("17:00:00", "49999999999999999999"), 0),
+    (_frac("17:00:00", "49999999999999999999"), _frac("17:00:00", "5"), -1),
+    (_frac("17:00:01", "0"), _frac("17:00:00", "9" * 40), 0),
+    (_frac("17:00:00", "9" * 40), _frac("17:00:01", "0"), -1),
+    (_frac("17:00:00", "1" + "0" * 30), _frac("17:00:00", "1"), 0),  # equal fractions
+    (t("17:00"), _frac("16:59:59", "0" * 30 + "1"), 0),
+    (t("17:00"), _frac("17:00:00", "0" * 30 + "1"), -1),
+    (f"{DAY}T00:00:00+08:00", "2026-11-20T23:59:59.5+08:00", 0),  # across midnight
+    ("2026-11-22T17:00:00+08:00", t("16:59"), 86460),
+])
+def test_v15_floor_is_exact_for_any_fraction(limit, eta, margin):
+    r = plan_result()
+    r["candidates"][0].update(time_limit=limit, eta_safe_end=eta, time_margin_s=margin)
+    assert validate_plan_response(r) == []
+    r["candidates"][0]["time_margin_s"] = margin + 1
+    assert _ids(validate_plan_response(r)) == {"V-15"}
+
+
+def test_v12_v16_compare_long_fractions_exactly():
+    long_a, long_b = "1" * 5000 + "1", "1" * 5000 + "2"  # longer than an int may be printed
+    r = plan_result()
+    r["candidates"][1] = candidate(0, "08:00")
+    r["candidates"][0].update(departure_time=_frac("08:00:00", long_a), plan_id="P0-a")
+    r["candidates"][1].update(departure_time=_frac("08:00:00", long_b), plan_id="P0-b")
+    r["recommended_plan_id"] = "P0-a"
+    assert _ids(validate_plan_response(r)) == {"V-12"}
+    r["recommended_plan_id"] = "P0-b"
+    assert validate_plan_response(r) == []
+    r = plan_result()
+    r["adopted_conditions"].update(earliest_departure=_frac("08:00:00", long_b),
+                                   latest_arrival=_frac("08:00:00", long_a))
+    assert _ids(validate_plan_response(r)) == {"V-16"}
+
+
+def test_long_fractions_are_real_datetimes():
+    r = plan_result()
+    r["created_at"] = _frac("07:01:00", "7" * 6000)
+    assert validate_plan_response(r) == []
+    r["created_at"] = "2026-02-30T07:01:00." + "7" * 6000 + "+08:00"
+    assert validate_plan_response(r) == ["V-1: created_at: not a real date or date and time"]
+
+
+def test_instant_keys():
+    assert V._instant(t("08:00")) == (V._instant(_frac("08:00:00", "000"))[0], "")
+    assert V._instant(_frac("08:00:00", "10")) == V._instant(_frac("08:00:00", "1"))
+    assert V._instant(_frac("08:00:00", "05")) < V._instant(_frac("08:00:00", "5"))
+    assert V._instant(_frac("08:00:00", "12")) < V._instant(_frac("08:00:00", "2"))
+    assert V._instant(_frac("08:00:00", "9" * 30)) < V._instant(t("08:00")[:16] + ":01+08:00")
+    assert V._floor_seconds_between(t("08:00"), t("07:59")) == 60
+
+
+# ---------------------------------------------------------------- R1-29-02: step_min is an int
+
+
+@pytest.mark.parametrize("value,ok", [(15, True), (15.0, False), (True, False), ("15", False),
+                                      (30, False), (None, False), (15.5, False)], ids=repr)
+def test_r1_29_02_step_min_is_the_int_15(value, ok):
+    r = plan_result()
+    r["evaluation"]["step_min"] = value
+    messages = validate_plan_response(r)
+    if ok:
+        assert messages == []
+    else:
+        assert messages and all(m.startswith("V-1: evaluation/step_min: ") for m in messages)
+    assert validate_plan_response(json.loads(json.dumps(r))) == messages
+
+
+def test_step_min_15_0_after_a_json_round_trip():
+    r = plan_result()
+    r["evaluation"]["step_min"] = 15.0
+    again = json.loads(json.dumps(r))
+    assert again["evaluation"]["step_min"] == 15.0
+    assert validate_plan_response(again) == [
+        "V-1: evaluation/step_min: wrong type, expected integer"]
+
+
+# ---------------------------------------------------------------- R1-29-03: never raises
+
+
+HUGE = 10 ** 5000
+
+
+class _Hostile:
+    """An object whose repr, str, equality and hash all raise."""
+
+    def __repr__(self):
+        raise RuntimeError("SENTINEL7731")
+
+    __str__ = __repr__
+
+    def __eq__(self, other):
+        raise RuntimeError("SENTINEL7731")
+
+    def __hash__(self):
+        raise RuntimeError("SENTINEL7731")
+
+
+def _nested(depth: int, leaf, kind=list):
+    value = leaf
+    for _ in range(depth):
+        value = [value] if kind is list else {"k": value}
+    return value
+
+
+def _probe_objects():
+    cases = []
+    for path in [("created_at",), ("result_kind",), ("adopted_conditions", "start_fuel_pct"),
+                 ("candidates", 0, "rule_results", 0, "rule_id"), ("route", "ridden_share_pct"),
+                 ("evaluation", "step_min"), ("candidates", 0, "weather"),
+                 ("adopted_conditions", "route_request", "via", 0, "kind")]:
+        for value in (HUGE, -HUGE, _Hostile(), _nested(5000, 1), _nested(5000, 1, dict)):
+            cases.append(_deep(plan_result, path, value))
+    cases.append(_extra(plan_result, (), HUGE, 1))
+    cases.append(_extra(plan_result, ("candidates", 0), HUGE, HUGE))
+    cases.append(_extra(plan_result, (), "SENTINEL7731", _Hostile()))
+    cases += [HUGE, -HUGE, _Hostile(), {HUGE: HUGE}, _nested(100000, 1), _nested(100000, 1, dict),
+              {"questions": [{"topic": HUGE, "text": HUGE, "options": [HUGE]}], "request_id": HUGE},
+              {**clarification(), "request_id": _Hostile()}]
+    return cases
+
+
+def test_r1_29_03_reviewer_probes():
+    for function, obj, key in [(validate_plan_response, plan_result(), "created_at"),
+                               (validate_rule_result, rr("R4_NO_EVENT"), "rule_id"),
+                               (validate_evidence, _evidence()[0], "source")]:
+        obj[key] = HUGE
+        messages = function(obj)
+        assert messages and all(m.startswith("V-1: ") for m in messages), function.__name__
+        _assert_no_sentinel(messages)
+
+
+def test_r1_29_03_no_public_validator_raises():
+    rule_cases = [{**rr("R4_NO_EVENT"), key: value} for key in ("rule_id", "reason", "reason_code",
+                                                              "evidence_ids")
+                  for value in (HUGE, _Hostile(), _nested(5000, 1))]
+    evidence_cases = [{**_evidence()[0], key: value} for key in ("source", "simulated", "built_at")
+                      for value in (HUGE, _Hostile(), _nested(5000, 1, dict))]
+    plan_cases = _probe_objects()
+    for function, cases in [(validate_plan_response, plan_cases),
+                            (validate_rule_result, rule_cases + plan_cases[-8:]),
+                            (validate_evidence, evidence_cases + plan_cases[-8:])]:
+        for obj in cases:
+            messages = function(obj)
+            assert isinstance(messages, list) and messages, function.__name__
+            assert all(isinstance(m, str) and m.startswith("V-1: ") for m in messages)
+            _assert_no_sentinel(messages)
+
+
+def test_uncheckable_is_one_fixed_message():
+    assert validate_plan_response(_nested(100000, 1)) == [V.UNCHECKABLE]
+    assert V.UNCHECKABLE == "V-1: (root): the object cannot be checked against the Schema"
+    for function in (validate_plan_response, validate_rule_result, validate_evidence):
+        assert function.__name__ in function.__qualname__
+        assert "Never raises" in function.__doc__
+
+
+def test_a_huge_int_in_an_unbounded_field_is_checked_without_echo():
+    r = plan_result()
+    r["candidates"][0]["time_margin_s"] = HUGE
+    assert validate_plan_response(r) == [
+        "V-15: candidates/0/time_margin_s: must be floor(time_limit - eta_safe_end) in seconds"]
+    r = plan_result()
+    r["route"]["distance_m"] = HUGE
+    assert validate_plan_response(r) == []
+
+
+# ---------------------------------------------------------------- R-29-1: V-13 and CL-CON-1
+
+
+def _three_round_infeasible(stop):
+    r = infeasible_result()
+    r["replan_rounds"][1]["stop_reason"] = None
+    third = replan_round(2, stop=stop, best="INFEASIBLE", evaluated=1, changes=[dict(REMOVE_BREAK)])
+    r["replan_rounds"].append(third)
+    r["candidates"].append(candidate(2, "08:00", FAIL1_CODES, eta_safe="17:20"))
+    r["infeasibility_report"]["representative"]["plan_id"] = "P2-20261121-0800"
+    return r
+
+
+def _stop(stop, k=-1):
+    return lambda r: r["replan_rounds"][k].update(stop_reason=stop)
+
+
+CL_CON_1_VIOLATIONS = [
+    # (a) plan and output_validation_error end with found
+    ("a", plan_result, _stop(None), "must be found for the result_kind"),
+    ("a", plan_result, _stop("max_replans"), "must be found for the result_kind"),
+    ("a", plan_result, _stop("no_valid_change"), "must be found for the result_kind"),
+    ("a", output_validation_error_result, _stop(None), "must be found for the result_kind"),
+    ("a", output_validation_error_result, _stop("not_materially_different"),
+     "must be found for the result_kind"),
+    # (b) infeasible: max_replans exactly with 3 rounds; the other two only with 1 or 2
+    ("b", infeasible_result, _stop("max_replans"), "max_replans only after 3 rounds"),
+    ("b", infeasible_result, _stop(None),
+     "must be max_replans, no_valid_change or not_materially_different for the result_kind"),
+    ("b", infeasible_result, _stop("found"),
+     "must be max_replans, no_valid_change or not_materially_different for the result_kind"),
+    ("b", lambda: _three_round_infeasible("no_valid_change"), lambda r: None,
+     "after 3 rounds it must be max_replans"),
+    ("b", lambda: _three_round_infeasible("not_materially_different"), lambda r: None,
+     "after 3 rounds it must be max_replans"),
+    # (c) evaluation_failed: null on every round
+    ("c", evaluation_failed_result, _stop("found"),
+     "must be null when result_kind is evaluation_failed"),
+    ("c", evaluation_failed_result, _stop("no_valid_change"),
+     "must be null when result_kind is evaluation_failed"),
+    # (d) found needs a usable candidate in the last round
+    ("d", plan_result, lambda r: [c.update(candidate(0, c["departure_time"][11:16], FAIL1_CODES,
+                                                     eta_safe="17:20")) for c in r["candidates"]],
+     "found needs a candidate that is not INFEASIBLE in the last round"),
+    ("d", infeasible_result, _stop("found"),
+     "found needs a candidate that is not INFEASIBLE in the last round"),
+]
+
+
+@pytest.mark.parametrize("part,builder,mutate,rule", CL_CON_1_VIOLATIONS,
+                         ids=[f"{c[0]}-{i}" for i, c in enumerate(CL_CON_1_VIOLATIONS)])
+def test_r_29_1_v13_rejects(part, builder, mutate, rule):
+    r = builder()
+    mutate(r)
+    messages = validate_plan_response(r)
+    k = len(r["replan_rounds"]) - 1
+    assert f"V-13: replan_rounds/{k}/stop_reason: {rule}" in messages, messages
+    _assert_shape(messages)
+
+
+CL_CON_1_PASSES = [
+    ("a", plan_result, lambda r: None),
+    ("a", output_validation_error_result, lambda r: None),
+    ("b", infeasible_result, lambda r: None),  # 2 rounds, no_valid_change
+    ("b", infeasible_result, _stop("not_materially_different")),
+    ("b", lambda: _three_round_infeasible("max_replans"), lambda r: None),
+    ("b", lambda: {**infeasible_result(), "replan_rounds": [replan_round(
+        0, stop="no_valid_change", best="INFEASIBLE", evaluated=2)],
+        "candidates": infeasible_result()["candidates"][:2]}, lambda r: r[
+        "infeasibility_report"]["representative"].update(plan_id="P0-20261121-0815")),
+    ("c", evaluation_failed_result, lambda r: None),
+    ("c", evaluation_failed_result, lambda r: r.update(  # stopped before the first candidate
+        candidates=[], replan_rounds=[replan_round(0, best="NO_CANDIDATES", evaluated=0)],
+        evaluation={**r["evaluation"], "candidates_evaluated": 0})),
+    ("d", plan_result, lambda r: r["candidates"][1].update(  # one usable candidate is enough
+        candidate(0, "08:15", FAIL1_CODES, eta_safe="17:20"))),
+]
+
+
+@pytest.mark.parametrize("part,builder,mutate", CL_CON_1_PASSES,
+                         ids=[f"{c[0]}-{i}" for i, c in enumerate(CL_CON_1_PASSES)])
+def test_r_29_1_v13_accepts(part, builder, mutate):
+    r = builder()
+    mutate(r)
+    assert validate_plan_response(r) == []
+
+
+def test_r_29_1_every_part_has_both_cases():
+    assert {c[0] for c in CL_CON_1_VIOLATIONS} == {c[0] for c in CL_CON_1_PASSES} == set("abcd")
+
+
+def test_r_29_1_earlier_rounds_stay_null():
+    r = _three_round_infeasible("max_replans")
+    r["replan_rounds"][1]["stop_reason"] = "no_valid_change"
+    assert validate_plan_response(r) == [
+        "V-13: replan_rounds/1/stop_reason: only the last round has a value"]
+
+
+# ---------------------------------------------------------------- R-29-2: the three predicates
+
+
+PREDICATE_CASES = [
+    # text, has_coordinate_pair, has_gpx_name, starts_like_path
+    ("24.1234, 120.5678", True, False, False),
+    ("120.5678 24.1234", True, False, False),
+    ("２４．１２３４，１２０．５６７８", True, False, False),
+    ("24.123、120.567", True, False, False),
+    ("12.5, 30.25", False, False, False),
+    ("台 9 線 120.5 公里處", False, False, False),
+    ("124.1234, 120.5678", False, False, False),
+    ("ride.gpx", False, True, False),
+    ("RIDE.GPX", False, True, False),
+    ("合成．ＧＰＸ", False, True, False),
+    ("合成 GPX 路線", False, False, False),
+    ("/home/x", False, False, True),
+    ("  /home/x", False, False, True),
+    ("／home／x", False, False, True),
+    ("\\\\server\\share", False, False, True),
+    ("C:\\Users\\x", False, False, True),
+    ("ｃ：＼x", False, False, True),
+    ("C:/x", False, False, False),
+    ("去程 /tmp/a 休息", False, False, False),
+    ("x/home", False, False, False),
+    ("台 9 線", False, False, False),
+    ("國道 3 號", False, False, False),
+    ("", False, False, False),
+    ("C:\\24.1234, 120.5678.gpx", True, True, True),
+]
+
+
+@pytest.mark.parametrize("text,coordinate,gpx,path", PREDICATE_CASES, ids=repr)
+def test_r_29_2_predicates(text, coordinate, gpx, path):
+    assert plan.has_coordinate_pair(text) is coordinate
+    assert plan.has_gpx_name(text) is gpx
+    assert plan.starts_like_path(text) is path
+    problems = (["contains a coordinate pair"] * coordinate + ["contains .gpx"] * gpx
+                + ["starts like a file path"] * path)
+    assert V._privacy_problems(text) == problems  # V-9 is these three, in this order
+
+
+def test_r_29_2_predicates_apply_nfkc_themselves():
+    import unicodedata
+    for text, *_ in PREDICATE_CASES:
+        norm = unicodedata.normalize("NFKC", text)
+        for f in (plan.has_coordinate_pair, plan.has_gpx_name, plan.starts_like_path):
+            assert f(text) is f(norm), (f.__name__, text)
+
+
+def test_r_29_2_predicates_are_exported_and_reject_non_strings_without_echo():
+    for name in ("has_coordinate_pair", "has_gpx_name", "starts_like_path"):
+        function = getattr(plan, name)
+        assert function is getattr(V, name) and name in plan.__all__
+        for bad in (None, 7731, b"SENTINEL7731", ["SENTINEL7731"]):
+            with pytest.raises(TypeError) as error:
+                function(bad)
+            assert str(error.value) == f"{name} takes a str"
+            assert "SENTINEL" not in repr(error.value.args) and "7731" not in str(error.value)
+
+
+def test_r_29_2_v9_calls_the_public_predicates(monkeypatch):
+    calls = []
+    for name in ("has_coordinate_pair", "has_gpx_name", "starts_like_path"):
+        real = getattr(V, name)
+        monkeypatch.setattr(V, name, lambda text, _r=real, _n=name: calls.append(_n) or _r(text))
+    assert validate_plan_response(plan_result()) == []
+    assert set(calls) == {"has_coordinate_pair", "has_gpx_name", "starts_like_path"}
+
+
+# ---------------------------------------------------------------- R-29-3: TX_GUARD_FILE
+
+
+DECISION_QDA = con1.ROOT / "docs" / "governance" / "records" / "decisions" / \
+    "decision-20261120-issue29-qda.md"
+
+
+def test_r_29_3_tx_guard_file_is_verbatim():
+    row = next(line for line in DECISION_QDA.read_text(encoding="utf-8").splitlines()
+               if line.startswith("| R-29-3 |"))
+    quoted = re.findall(r"「([^」]+)」", row)
+    assert quoted == [texts.TX_GUARD_FILE]
+    assert texts.TX_GUARD_FILE == (
+        "行程描述中有看起來像檔案名稱或檔案路徑的內容，系統沒有送出這段文字。"
+        "請刪除這段內容後重新規劃；目標路線 GPX 請另外以檔案提供。")
+    assert "{" not in texts.TX_GUARD_FILE and texts.TX_GUARD_FILE == texts.TX_GUARD_FILE.strip()
+
+
+def test_r_29_3_tx_guard_file_follows_e7_and_the_other_texts_are_unchanged():
+    assert con1._wording_violations(f'X = "{texts.TX_GUARD_FILE}"', con1.SPEC_5_5) == []
+    assert con1._wording_violations((con1.PLAN_DIR / "texts.py").read_text(encoding="utf-8"),
+                                    con1.SPEC_5_5) == []
+    public = {n for n in dir(texts) if n.isupper() and not n.startswith("_")}
+    assert public - con1.TEXT_CONSTANT_NAMES == set()
+    assert "TX_GUARD_FILE" in public

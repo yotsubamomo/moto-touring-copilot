@@ -46,7 +46,14 @@ from .tables import (
     reason_code_entry,
 )
 from .texts import RouteErrorText, checkpoint_label
-from .validate import validate_evidence, validate_plan_response, validate_rule_result
+from .validate import (
+    has_coordinate_pair,
+    has_gpx_name,
+    starts_like_path,
+    validate_evidence,
+    validate_plan_response,
+    validate_rule_result,
+)
 
 __all__ = [
     "CANDIDATE_STEP_MIN",
@@ -80,7 +87,10 @@ __all__ = [
     "fmt_pct1",
     "fmt_time",
     "guidance",
+    "has_coordinate_pair",
+    "has_gpx_name",
     "reason_code_entry",
+    "starts_like_path",
     "validate_evidence",
     "validate_plan_response",
     "validate_rule_result",

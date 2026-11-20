@@ -199,7 +199,7 @@ EVALUATION = _record({
     "candidates_evaluated": COUNT,
     "completed": BOOLEAN,
     "failure": _nullable(TEXT),
-    "step_min": {"const": CANDIDATE_STEP_MIN},
+    "step_min": {"type": "integer", "const": CANDIDATE_STEP_MIN},  # an int, and 15 (R1-29-02)
 })
 
 # ------------------------------------------------------------------ 4.6 RuleResult

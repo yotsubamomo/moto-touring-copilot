@@ -9,9 +9,18 @@ found nothing; a Schema violation alone already makes the list non-empty (fail c
 A message is "<V-ID>: <path>: <rule>". The path is made of Schema field names and list indices and
 the rule is fixed text, so no message contains a value of the object that was checked: not the
 value of a field, not the name of a property the Schema does not list, and not jsonschema's own
-message, which quotes the value (DD-CON-2). No function here raises for any input.
+message, which quotes the value (DD-CON-2). The three validate_* functions never raise: an
+object that the checks cannot process is one fixed V-1 violation (R1-29-03). The three string
+predicates raise a TypeError with fixed text for a value that is not a str.
 
 Codes, guidance and source types are read from `tables.py` (SCON-AC2); nothing is defined twice.
+
+Times are compared exactly (R1-29-01): SC-1 accepts any number of fractional-second digits, and
+`datetime` keeps only six, so V-12, V-15 and V-16 compare the whole seconds and the fraction digits
+themselves instead of converting to `datetime`.
+
+The three string predicates of V-9 are public (`has_coordinate_pair`, `has_gpx_name`,
+`starts_like_path`; CL-CON-2), so SPEC-PLN's input guard and LM-6 use the same implementation.
 """
 from __future__ import annotations
 
@@ -20,7 +29,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 import jsonschema
 
@@ -61,7 +70,7 @@ def _is_real_datetime(value) -> bool:
     if not isinstance(value, str) or re.match(DATETIME_PATTERN, value) is None:
         return True
     try:
-        datetime.fromisoformat(value)
+        _whole_seconds(value)
     except (ValueError, OverflowError):
         return False
     return True
@@ -152,8 +161,30 @@ def _schema_violations(validator, obj) -> list[str]:
 # ================================================================== helpers
 
 
-def _dt(value: str) -> datetime:
-    return datetime.fromisoformat(value)  # V-1 has passed, so the string is a real SC-1 datetime
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def _whole_seconds(value: str) -> int:
+    """Seconds from the epoch to the SC-1 datetime with its fraction dropped. Raises ValueError for
+    a date or time that does not exist. The fraction is not parsed here: it can be longer than
+    `datetime` keeps (R1-29-01)."""
+    delta = datetime.fromisoformat(value[:19] + "+08:00") - _EPOCH
+    return delta.days * 86400 + delta.seconds
+
+
+def _instant(value: str) -> tuple[int, str]:
+    """An exact, comparable key for an SC-1 datetime (V-1 has passed): the whole seconds and the
+    fraction digits without trailing zeros. For two such digit strings, string order is the order
+    of the fractions they write, so no digit is lost and no long digit string becomes an int."""
+    fraction = value[20:-6] if value[19] == "." else ""
+    return _whole_seconds(value), fraction.rstrip("0")
+
+
+def _floor_seconds_between(later: str, earlier: str) -> int:
+    """Exact floor(later - earlier) in seconds: the whole-second difference, minus one when the
+    later time's fraction is smaller (the fractions are both in [0, 1))."""
+    (a, fa), (b, fb) = _instant(later), _instant(earlier)
+    return a - b - (1 if fa < fb else 0)
 
 
 def _v(vid: str, path: str, rule: str) -> str:
@@ -271,17 +302,40 @@ def _coordinate_pairs(text: str) -> bool:
     return False
 
 
+def _nfkc(text, name: str) -> str:
+    if not isinstance(text, str):
+        raise TypeError(f"{name} takes a str")  # fixed text: the value is not echoed (DD-CON-2)
+    return unicodedata.normalize("NFKC", text)
+
+
+def has_coordinate_pair(text: str) -> bool:
+    """V-9 and SPEC-PLN GD-3 (CL-CON-2): after NFKC, two adjacent decimals with only commas, 、,
+    slashes or white space between them, each with at least 3 decimal places, one within -90 to 90
+    and the other within -180 to 180 (either order)."""
+    return _coordinate_pairs(_nfkc(text, "has_coordinate_pair"))
+
+
+def has_gpx_name(text: str) -> bool:
+    """V-9 (CL-CON-2): after NFKC, the text contains `.gpx` in any letter case."""
+    return ".gpx" in _nfkc(text, "has_gpx_name").casefold()
+
+
+def starts_like_path(text: str) -> bool:
+    """V-9 (CL-CON-2): after NFKC and with leading white space removed, the text starts with a
+    drive letter and a backslash (`[A-Za-z]:\\`), a slash or a backslash."""
+    start = _nfkc(text, "starts_like_path").lstrip()
+    return _DRIVE.match(start) is not None or start.startswith(("/", "\\"))
+
+
 def _privacy_problems(text: str) -> list[str]:
-    """V-9 on one string (NFKC first, so full-width forms are caught too): the fixed names of the
-    problems found, never a part of the text."""
-    norm = unicodedata.normalize("NFKC", text)
-    start = norm.lstrip()
+    """V-9 on one string through the three public predicates: the fixed names of the problems
+    found, in this order, never a part of the text."""
     problems = []
-    if _coordinate_pairs(norm):
+    if has_coordinate_pair(text):
         problems.append("contains a coordinate pair")
-    if ".gpx" in norm.casefold():
+    if has_gpx_name(text):
         problems.append("contains .gpx")
-    if _DRIVE.match(start) or start.startswith(("/", "\\")):
+    if starts_like_path(text):
         problems.append("starts like a file path")
     return problems
 
@@ -512,7 +566,7 @@ _RANK = {"FEASIBLE": 2, "CONDITIONAL": 1}
 
 
 def _rank(cand: dict) -> tuple:
-    return (_RANK[cand["plan_status"]], _dt(cand["departure_time"]))
+    return (_RANK[cand["plan_status"]], _instant(cand["departure_time"]))
 
 
 def _v12(r: dict) -> list[str]:
@@ -563,8 +617,7 @@ def _v13(r: dict) -> list[str]:
         path = _path("replan_rounds", k)
         if rnd["round_index"] != k:
             out.append(_v("V-13", _path(path, "round_index"), "rounds are numbered 0, 1, 2 in order"))
-        # "Only the last round has a stop_reason": earlier rounds have none. Whether the last one
-        # must have one is not written (no stop reason fits evaluation_failed), so it is not checked.
+        # "Only the last round has a stop_reason": earlier rounds have none (the last round: below).
         if k < len(rounds) - 1 and rnd["stop_reason"] is not None:
             out.append(_v("V-13", _path(path, "stop_reason"), "only the last round has a value"))
         if k == 0:
@@ -578,6 +631,39 @@ def _v13(r: dict) -> list[str]:
             if rnd["change_summary"] is None:
                 out.append(_v("V-13", _path(path, "change_summary"),
                               "must have a value after round 0"))
+    if rounds:
+        out += _last_stop_reason(r)
+    return out
+
+
+_INFEASIBLE_STOPS = ("max_replans", "no_valid_change", "not_materially_different")
+
+
+def _last_stop_reason(r: dict) -> list[str]:
+    """CL-CON-1 (decision-20261120-issue29-qda, QDA-29-01): the last round's stop_reason agrees
+    with result_kind, and `found` needs a usable candidate in the last round."""
+    out = []
+    rounds = r["replan_rounds"]
+    path = _path("replan_rounds", len(rounds) - 1, "stop_reason")
+    stop, kind = rounds[-1]["stop_reason"], r["result_kind"]
+    if kind in ("plan", "output_validation_error") and stop != "found":
+        out.append(_v("V-13", path, "must be found for the result_kind"))
+    elif kind == "infeasible":
+        if stop not in _INFEASIBLE_STOPS:
+            out.append(_v("V-13", path, "must be max_replans, no_valid_change or "
+                                        "not_materially_different for the result_kind"))
+        elif stop == "max_replans" and len(rounds) != 3:
+            out.append(_v("V-13", path, "max_replans only after 3 rounds"))
+        elif stop != "max_replans" and len(rounds) == 3:
+            out.append(_v("V-13", path, "after 3 rounds it must be max_replans"))
+    elif kind == "evaluation_failed" and stop is not None:
+        out.append(_v("V-13", path, "must be null when result_kind is evaluation_failed"))
+    if stop == "found":
+        last = rounds[-1]["round_index"]
+        if not any(c["round_index"] == last and c["plan_status"] != "INFEASIBLE"
+                   for c in r["candidates"]):
+            out.append(_v("V-13", path,
+                          "found needs a candidate that is not INFEASIBLE in the last round"))
     return out
 
 
@@ -609,8 +695,7 @@ def _v15(r: dict) -> list[str]:
             if margin is not None:
                 out.append(_v("V-15", path, "must be null when eta_safe_end is null"))
             continue
-        delta = _dt(cand["time_limit"]) - _dt(eta)
-        expected = delta.days * 86400 + delta.seconds  # floor; microseconds are never negative
+        expected = _floor_seconds_between(cand["time_limit"], eta)  # exact, any fraction digits
         if margin != expected:
             out.append(_v("V-15", path, "must be floor(time_limit - eta_safe_end) in seconds"))
     return out
@@ -648,7 +733,7 @@ def _v16(r: dict) -> list[str]:
         if refuel_breaks[s["checkpoint_id"]] != 1:
             out.append(_v("V-16", _path("adopted_conditions", "refuel_stops", k),
                           "a refuel stop needs exactly one refuel break there"))
-    if not _dt(ac["latest_arrival"]) > _dt(ac["earliest_departure"]):
+    if not _instant(ac["latest_arrival"]) > _instant(ac["earliest_departure"]):
         out.append(_v("V-16", "adopted_conditions/latest_arrival",
                       "must be later than earliest_departure"))
     rq = ac["route_request"]
@@ -674,9 +759,30 @@ def _plan_result_violations(r: dict) -> list[str]:
     return out
 
 
+# A fixed V-1 message for an object that the Schema check itself cannot process (R1-29-03): for
+# example an int too long for Python's integer-to-string limit (jsonschema builds its own
+# messages with repr), or nesting deeper than the recursion limit. The exception, its message and
+# its chain are not kept.
+UNCHECKABLE = "V-1: (root): the object cannot be checked against the Schema"
+
+
+def _never_raises(check):
+    """Run a public check; any exception becomes the fixed UNCHECKABLE violation (fail closed)."""
+    def public(obj) -> list[str]:
+        try:
+            return check(obj)
+        except Exception:  # noqa: BLE001 - nothing of the exception is returned or kept
+            return [UNCHECKABLE]
+    public.__name__, public.__qualname__, public.__doc__ = (
+        check.__name__, check.__qualname__, check.__doc__)
+    return public
+
+
+@_never_raises
 def validate_plan_response(response) -> list[str]:
     """SC-7: a PlanResult or a ClarificationRequest. V-1, then V-2 to V-16 for a PlanResult and
-    V-9 for a ClarificationRequest. Returns every violation; an empty list means it conforms."""
+    V-9 for a ClarificationRequest. Returns every violation; an empty list means it conforms.
+    Never raises: an object the checks cannot process is one V-1 violation."""
     if not _PLAN_RESPONSE.is_valid(response):
         if isinstance(response, dict) and "questions" in response and "result_kind" not in response:
             found = _schema_violations(_CLARIFICATION_REQUEST, response)
@@ -688,17 +794,19 @@ def validate_plan_response(response) -> list[str]:
     return _plan_result_violations(response)
 
 
+@_never_raises
 def validate_rule_result(obj) -> list[str]:
-    """One RuleResult (4.6): V-1, V-4 and V-9."""
+    """One RuleResult (4.6): V-1, V-4 and V-9. Never raises."""
     found = _schema_violations(_RULE_RESULT, obj)
     if found:
         return found
     return _rule_result_violations(obj, "") + _v9(obj)
 
 
+@_never_raises
 def validate_evidence(obj) -> list[str]:
     """One Evidence (4.11): V-1, V-6, the part of V-7 that needs no data_mode (EV-ETA and
-    EV-PROFILE are never live_api) and V-9."""
+    EV-PROFILE are never live_api) and V-9. Never raises."""
     found = _schema_violations(_EVIDENCE, obj)
     if found:
         return found

@@ -86,6 +86,13 @@ TX_INPUT_GUARD = (
 )
 """The trip description contains something that looks like a street address or coordinates."""
 
+TX_GUARD_FILE = (
+    "行程描述中有看起來像檔案名稱或檔案路徑的內容，系統沒有送出這段文字。"
+    "請刪除這段內容後重新規劃；目標路線 GPX 請另外以檔案提供。"
+)
+"""The trip description contains something that looks like a file name or a file path (SPEC-PLN
+GD-5). Added by decision-20261120-issue29-qda R-29-3 (CL-CON-2); not a SPEC-001 5.5 text."""
+
 TX_FORECAST_PERIOD_NOTE = (
     "降雨機率是所列預報時段的數值，不是抵達那一刻的預報；各列採用的預報時段與時段長度見表中的欄位。"
 )
