@@ -110,4 +110,27 @@ Outcome Contract 是 acceptor 在對話中的直接指示（Bindings 第 2.3 節
 
 ## 9. 瀏覽器驗證證據（派工者補記）
 
-（尚未補記。）
+來源：派工者（無角色 main session）於內建瀏覽器量測（Chromium，`getComputedStyle`）。證據頁與原始量測：`docs/review/ui-delta-review-20261120/fix-primary-color/README.md`、`before-s8.json`、`before-s13-s15.json`、`after-s8.json`、`after-s13-s15.json` 與 `before-*`／`after-*` 截圖（未追蹤，沒有 commit）。本節由 Executor 依派工者指示轉錄成摘要；徽章色碼的前後一致與下列對比值，Executor 另以這四個 JSON 重新比對與計算，結果相同。
+
+- **Server**：`localhost:8501` 在含 `54aa0c3` 設定的工作樹上重新啟動後量測。Before 取自修正前同一個 server 的同一套操作。
+- **強調色**（指示第 1、2 項）：
+
+  | 元件 | Before | After |
+  | --- | --- | --- |
+  | 「規劃」按鈕（靜止） | `rgb(197, 57, 72)` ≈ `#C53948` | `rgb(30, 64, 175)` = `#1E40AF` |
+  | 「規劃」按鈕（停留或按下） | 未量 | `rgb(18, 40, 109)` ≈ `#12286D` |
+  | Radio 選取的圓點 | 紅 | `#1E40AF` |
+  | Tabs 選取中的標籤與底線 | 紅 | `rgb(30, 64, 175)` |
+  | 焦點提示（日期欄位被選取的段落與欄框） | 段落底色紅 | 白字 on `#1E40AF`，欄框 `#1E40AF` |
+
+  s8、s13、s15 的整頁掃描都找不到舊的 `rgb(197, 57, 72)`（`after-*.json` 的 `oldPrimaryRemaining` 皆為空）。
+- **狀態色不變**（指示第 3 項）：s8、s13、s15 修正前後的徽章色碼逐字相同。
+  - FEASIBLE／PASS：`rgb(12, 90, 68)` on `rgb(241, 251, 246)`
+  - CONDITIONAL：`rgb(149, 107, 15)` on `rgb(255, 250, 229)`
+  - INFEASIBLE／FAIL：`rgb(158, 48, 59)` on `rgb(255, 241, 242)`
+  - UNKNOWN：`rgb(104, 98, 85)` on `rgb(245, 244, 242)`
+- **對比**（WCAG 相對亮度公式）：白字 on `#1E40AF` = 8.72:1；停留或按下時白字 on `#12286D` = 13.55:1；修正前白字 on `#C53948` = 5.18:1。
+- **375 px**（指示第 4 項）：375×812 下 s8 的規劃（含 Validation 分頁與展開的全部候選表），`documentElement`、`body`、`stMain` 的 `scrollWidth` 都是 375；未被裁切的超寬元素 0 個。全部候選表仍只在自己的容器內橫向捲動。
+- **回歸測試**：派工者重跑 `tests/test_streamlit_theme.py` 與 `tests/test_ui0_skeleton.py`：`59 passed`。
+- **指示第 5、6 項**：第 5 項（追問後不回填行程型態）未修改；第 6 項的 NOT VERIFIED 項目維持 NOT VERIFIED。
+- **Gate**：UI Delta Gate 的最終 PASS 保留給 acceptor，本節不宣告。
