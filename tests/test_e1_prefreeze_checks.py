@@ -286,7 +286,7 @@ def test_ac1_roles_each_failure_gives_exactly_its_codes(tmp_path, case):
     result = RolesInputs(tmp_path, entries, record).check(**{**extra, **expected})
     assert failed_codes(result) == codes
     assert not result.passed
-    assert len(result.codes) == 7  # every code is computed and reported
+    assert len(result.codes) == 8  # every code is computed and reported (D1-D3, M1-M5; W-PREP-2 added M5)
 
 
 def test_ac1_every_code_has_a_case_where_only_it_fails():
@@ -663,7 +663,12 @@ def test_ac5_sockets_are_blocked():
 # --- AC(6): standard output whitelist ----------------------------------------------------------------
 HEX = r"[0-9a-f]{64}"
 ROLES_WHITELIST = [re.escape(pfc.ROLES_LABEL), r"manifest entries: \d+", r"pace: \d+", r"holdout: \d+",
-                   r"other role: \d+", r"provisional role_status: \d+", r"k: -?\d+",
+                   r"other role: \d+", r"trip_role null: \d+", r"trip_role absent: \d+",
+                   r"no-role entries in designation excluded_pending_ruling: \d+",
+                   r"no-role entries in designation pace or holdout: \d+",
+                   r"no-role entries not in designation: \d+",
+                   r"no-role entries with inventory_status included: \d+",
+                   r"provisional role_status: \d+", r"k: -?\d+",
                    rf"holdout list sha256 \(trip manifest\): ({HEX}|not computable)",
                    rf"trip manifest sha256 \(rule B\): {HEX}", rf"holdout designation sha256 \(rule B\): {HEX}",
                    *[rf"{code}: (OK|FAIL)" for code in pfc.CODES], r"verdict: (PASS|FAIL)"]
@@ -1060,4 +1065,379 @@ def test_ac10_synthetic_rehearsal_of_the_freeze_procedure(tmp_path, freeze_mod, 
     assert not set(opened) & untouchable, "a holdout or excluded synthetic GPX file was opened"
     assert not set(stated) & untouchable, "a holdout or excluded synthetic GPX file was stat-ed"
     assert {_norm(gpx_dir / f"synthetic-{t}.gpx") for t in PACE_IDS} <= set(opened)
+    assert not (REPO_ROOT / "experiments" / "freeze").exists()
+
+
+# =====================================================================================================
+# W-PREP-2 (decision-20261120-e1-freeze-r0-shape sections 1 to 3): trip_role null or absent.
+# The manifests below copy the structure `experiments/m1b_spike/run_m1b.py` writes: a top-level
+# `note` and `trips`; the excluded entry has inventory_status "excluded", trip_role null, route_id
+# null and exclusion_reason, and no role_status; every other entry has role_status. The codes and
+# the texts are synthetic.
+# =====================================================================================================
+ABSENT = object()  # a trip_role key that is not there at all
+
+
+def m1b_manifest(roles: dict | None = None) -> dict:
+    """A synthetic manifest in the run_m1b.py format. `roles` overrides trip_role per trip (None for
+    JSON null, ABSENT to drop the key); by default pace and holdout trips carry their designation
+    role and the excluded trip has trip_role null."""
+    roles = roles or {}
+    trips = []
+    for trip_id in ALL_IDS:
+        if trip_id == EXCLUDED_ID:
+            entry = {"trip_id": trip_id, "source_file": f"synthetic-{trip_id}.gpx", "inventory_status": "excluded",
+                     "trip_role": None, "route_id": None, "exclusion_reason": "synthetic exclusion reason"}
+        else:
+            entry = {"trip_id": trip_id, "source_file": f"synthetic-{trip_id}.gpx", "inventory_status": "included",
+                     "trip_role": "pace" if trip_id in PACE_IDS else "holdout", "route_id": None,
+                     "role_status": "synthetic: assigned by rule"}
+        if trip_id in roles:
+            if roles[trip_id] is ABSENT:
+                del entry["trip_role"]
+            else:
+                entry["trip_role"] = roles[trip_id]
+        trips.append(entry)
+    return {"note": "SYNTHETIC. The structure of run_m1b.py; not an inventory.", "trips": trips}
+
+
+def _spike_roles() -> dict:
+    """Spike-era roles: two old holdout trips (pace in the designation) are holdout, the four new
+    holdout trips are pace; the excluded trip stays null."""
+    roles = {trip_id: "holdout" for trip_id in PACE_IDS[:2]}
+    roles.update({trip_id: "pace" for trip_id in HOLDOUT_IDS})
+    return roles
+
+
+NULL_ROLE_CASES = {
+    "excluded trip_role null": ({}, {"M5"}),
+    "excluded trip_role key absent": ({EXCLUDED_ID: ABSENT}, {"M5"}),
+    "spike roles and excluded null": (_spike_roles(), {"M2", "M4", "M5"}),
+    "a pace trip_role null": ({PACE_IDS[0]: None}, {"M2", "M5"}),
+    "a holdout trip_role null": ({HOLDOUT_IDS[0]: None}, {"M2", "M4", "M5"}),
+    "a pace trip_role key absent": ({PACE_IDS[0]: ABSENT}, {"M2", "M5"}),
+    "every role a correct string": ({EXCLUDED_ID: "excluded"}, set()),
+}
+
+
+class M1bInputs(RolesInputs):
+    def __init__(self, base: Path, roles: dict | None = None, record=None):
+        super().__init__(base, record=record)
+        self.manifest_obj = m1b_manifest(roles)
+        write_json(self.manifest, self.manifest_obj)
+
+    def argv(self, command="roles") -> list[str]:
+        return [command, "--trip-manifest", str(self.manifest), "--designation", str(self.designation)]
+
+
+def independent_diagnostics(manifest: dict, record: dict) -> dict[str, int]:
+    """CL-R0-3 item 1, counted without the module."""
+    entries = manifest["trips"]
+    no_role = [e for e in entries if e.get("trip_role") is None]
+    pace_or_holdout = set(record["pace"]) | set(record["holdout"])
+    excluded = set(record["excluded_pending_ruling"])
+    return {
+        "other role": sum(1 for e in entries if isinstance(e.get("trip_role"), str)
+                          and e["trip_role"] not in ("pace", "holdout")),
+        "trip_role null": sum(1 for e in entries if "trip_role" in e and e["trip_role"] is None),
+        "trip_role absent": sum(1 for e in entries if "trip_role" not in e),
+        "no-role entries in designation excluded_pending_ruling": sum(1 for e in no_role if e["trip_id"] in excluded),
+        "no-role entries in designation pace or holdout": sum(1 for e in no_role if e["trip_id"] in pace_or_holdout),
+        "no-role entries not in designation": sum(1 for e in no_role
+                                                  if e["trip_id"] not in pace_or_holdout | excluded),
+        "no-role entries with inventory_status included": sum(1 for e in no_role
+                                                              if e["inventory_status"] == "included"),
+    }
+
+
+DIAGNOSTIC_NAMES = ["trip_role null", "trip_role absent", "no-role entries in designation excluded_pending_ruling",
+                    "no-role entries in designation pace or holdout", "no-role entries not in designation",
+                    "no-role entries with inventory_status included"]
+
+
+# --- AC(1): the corrected shape rule ------------------------------------------------------------------
+@pytest.mark.parametrize("roles", [{EXCLUDED_ID: None}, {EXCLUDED_ID: ABSENT}, {PACE_IDS[0]: None},
+                                   {HOLDOUT_IDS[0]: ABSENT}])
+def test_prep2_ac1_a_null_or_absent_trip_role_is_not_refused(tmp_path, roles):
+    inputs = M1bInputs(tmp_path, roles)
+    result = inputs.check()
+    assert len(result.codes) == 8 and not result.codes["M5"]
+
+
+@pytest.mark.parametrize("command", ["roles", "align-roles"])
+@pytest.mark.parametrize("value", ["", 0, 1.5, True, False, [], ["pace"], {}, {"role": "pace"}])
+def test_prep2_ac1_a_trip_role_of_another_type_or_empty_is_refused(tmp_path, capsys, command, value):
+    inputs = M1bInputs(tmp_path, {EXCLUDED_ID: value})
+    function = pfc.check_roles if command == "roles" else (
+        lambda m, d, **kw: pfc.align_roles(m, d, tmp_path / "aligned.json", **kw))
+    with pytest.raises(pfc.Refused) as caught:
+        function(inputs.manifest, inputs.designation, **SYN)
+    assert caught.value.reason == "trip_manifest_shape"
+    argv = inputs.argv(command) + (["--out", str(tmp_path / "aligned.json")] if command == "align-roles" else [])
+    assert pfc.main(argv) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    lines = err.splitlines()
+    assert len(lines) == 2 and lines[0].startswith("refused (trip_manifest_shape)")
+    assert lines[1] == "shape problems (entries): trip_id 0, trip_role 1, inventory_status 0"
+    assert not (tmp_path / "aligned.json").exists()
+
+
+def test_prep2_ac1_trip_id_and_inventory_status_rules_are_unchanged(tmp_path):
+    for field, value in (("trip_id", None), ("trip_id", ""), ("inventory_status", None), ("inventory_status", 3)):
+        manifest = m1b_manifest()
+        manifest["trips"][0][field] = value
+        write_json(tmp_path / "trip_manifest.json", manifest)
+        write_json(tmp_path / "holdout_designation.json", designation())
+        with pytest.raises(pfc.Refused) as caught:
+            pfc.check_roles(tmp_path / "trip_manifest.json", tmp_path / "holdout_designation.json", **SYN)
+        assert caught.value.reason == "trip_manifest_shape"
+
+
+@pytest.mark.parametrize("obj, expected", [
+    ({"trips": [{"trip_id": "", "trip_role": 5, "inventory_status": "included"},
+                {"trip_id": "T101", "trip_role": None},
+                {"trip_role": "", "inventory_status": ""}]}, (2, 2, 2)),
+    ({"trips": ["T101", {"trip_id": "T102", "inventory_status": "included", "trip_role": []}]}, (1, 1, 1)),
+    ({"trips": {}}, (0, 0, 0)),
+    ([1, 2], (0, 0, 0)),
+])
+def test_prep2_ac3_shape_problem_counts_equal_an_independent_count(tmp_path, capsys, obj, expected):
+    inputs = RolesInputs(tmp_path)
+    write_json(inputs.manifest, obj)
+    assert pfc.main(["roles", "--trip-manifest", str(inputs.manifest), "--designation", str(inputs.designation)]) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    trip_id, trip_role, inventory = expected
+    assert err.splitlines()[1] == (f"shape problems (entries): trip_id {trip_id}, trip_role {trip_role}, "
+                                   f"inventory_status {inventory}")
+    _assert_no_private_shapes(err, tmp_path)
+
+
+# --- AC(2): M2 and M5 on run_m1b.py-format manifests ----------------------------------------------------
+@pytest.mark.parametrize("case", sorted(NULL_ROLE_CASES))
+def test_prep2_ac2_exact_fail_sets_on_run_m1b_format_manifests(tmp_path, case):
+    roles, codes = NULL_ROLE_CASES[case]
+    result = M1bInputs(tmp_path, roles).check()
+    assert failed_codes(result) == codes
+    assert result.passed is (codes == set())
+    assert {"D1", "D2", "D3", "M1", "M3"}.isdisjoint(failed_codes(result))
+
+
+def test_prep2_ac2_m5_alone_and_the_w_prep_cases_keep_their_sets():
+    assert NULL_ROLE_CASES["excluded trip_role null"][1] == {"M5"}
+    assert all("M5" not in codes for *_, codes in ROLES_CASES.values())  # string roles everywhere: M5 OK
+
+
+# --- AC(3): the diagnostic lines ------------------------------------------------------------------------
+@pytest.mark.parametrize("case", sorted(NULL_ROLE_CASES))
+def test_prep2_ac3_diagnostic_lines_equal_an_independent_count(tmp_path, capsys, case):
+    roles, codes = NULL_ROLE_CASES[case]
+    inputs = M1bInputs(tmp_path, roles)
+    pfc.main(inputs.argv())
+    lines = _assert_whitelist(capsys.readouterr().out, ROLES_WHITELIST, tmp_path, pfc.ROLES_LABEL)
+    at = lines.index(next(line for line in lines if line.startswith("other role: ")))
+    assert [line.split(": ")[0] for line in lines[at + 1:at + 7]] == DIAGNOSTIC_NAMES
+    assert lines[at + 7].startswith("provisional role_status: ")
+    printed = dict(line.rsplit(": ", 1) for line in lines[at:at + 7])
+    expected = independent_diagnostics(inputs.manifest_obj, designation())
+    assert {name: int(value) for name, value in printed.items()} == expected
+    assert lines[-2] == f"M5: {'FAIL' if 'M5' in codes else 'OK'}" and lines[-9] == "D1: OK"
+
+
+def test_prep2_ac3_the_hypothesis_criterion_of_cl_r0_3(tmp_path, capsys):
+    """CL-R0-3 item 4 on the synthetic case the decision record expects: the excluded trip null."""
+    inputs = M1bInputs(tmp_path)
+    pfc.main(inputs.argv())
+    lines = capsys.readouterr().out.splitlines()
+    assert "trip_role null: 1" in lines and "trip_role absent: 0" in lines
+    assert "no-role entries in designation excluded_pending_ruling: 1" in lines
+    assert "no-role entries in designation pace or holdout: 0" in lines
+    assert "no-role entries not in designation: 0" in lines
+    assert "no-role entries with inventory_status included: 0" in lines
+    assert "M3: OK" in lines and "other role: 0" in lines
+
+
+def test_prep2_ac3_other_role_counts_role_strings_only(tmp_path):
+    result = M1bInputs(tmp_path, {EXCLUDED_ID: "excluded", PACE_IDS[0]: None}).check()
+    assert (result.other_role, result.role_null, result.no_role_in_pace_or_holdout) == (1, 1, 1)
+
+
+def test_prep2_ac3_a_no_role_entry_outside_the_designation_is_counted(tmp_path):
+    inputs = M1bInputs(tmp_path)
+    inputs.manifest_obj["trips"].append({"trip_id": "T999", "source_file": "synthetic-T999.gpx",
+                                         "inventory_status": "included"})
+    write_json(inputs.manifest, inputs.manifest_obj)
+    result = inputs.check()
+    assert (result.role_absent, result.no_role_not_in_designation, result.no_role_included) == (1, 1, 1)
+    assert failed_codes(result) == {"M1", "M5"}
+
+
+# --- AC(4): align-roles on null and absent roles ----------------------------------------------------------
+@pytest.mark.parametrize("case", sorted(NULL_ROLE_CASES))
+def test_prep2_ac4_align_fills_every_role_and_then_roles_passes(tmp_path, case):
+    roles, _ = NULL_ROLE_CASES[case]
+    inputs = M1bInputs(tmp_path, roles)
+    out_path = tmp_path / "aligned.json"
+    result = pfc.align_roles(inputs.manifest, inputs.designation, out_path, **SYN)
+    old = inputs.manifest_obj
+    data = out_path.read_bytes()
+    new = json.loads(data.decode("utf-8"))
+    assert b"\r" not in data and data.decode("utf-8") == json.dumps(new, ensure_ascii=False, indent=2) + "\n"
+    assert list(new) == ["note", "trips"] and new["note"] == old["note"]
+    expected_changed = 0
+    for o, n in zip(old["trips"], new["trips"], strict=True):
+        target = "pace" if o["trip_id"] in PACE_IDS else "holdout" if o["trip_id"] in HOLDOUT_IDS else "excluded"
+        assert n["trip_role"] == target
+        expected_changed += o.get("trip_role") != target
+        if "trip_role" in o:
+            assert list(n) == list(o)  # null or string: changed in place
+        else:
+            assert list(n) == list(o) + ["trip_role"]  # a missing key is added last
+        assert {k: v for k, v in o.items() if k != "trip_role"} == {k: v for k, v in n.items() if k != "trip_role"}
+    assert result.changed == expected_changed and result.excluded == 1
+    after = pfc.check_roles(out_path, inputs.designation, **SYN)
+    assert after.passed and after.codes["M5"]
+    assert (after.role_null, after.role_absent) == (0, 0)
+
+
+def test_prep2_ac4_align_rejection_set_is_unchanged(tmp_path):
+    inputs = M1bInputs(tmp_path, _spike_roles(), record=designation(holdout_sha256="0" * 64))
+    with pytest.raises(pfc.Refused) as caught:
+        pfc.align_roles(inputs.manifest, inputs.designation, tmp_path / "aligned.json", **SYN)
+    assert caught.value.reason == "not_alignable" and str(caught.value).endswith("D3 not OK; the trip manifest is "
+                                                                                 "not aligned")
+    assert not (tmp_path / "aligned.json").exists()
+
+
+# --- AC(5): downstream behaviour, recorded (ingest is not changed) ------------------------------------------
+def test_prep2_ac5_ingest_refuses_a_null_role_manifest_and_accepts_the_aligned_one(tmp_path, capsys):
+    global _OPENED
+    gpx_dir = tmp_path / "gpx"
+    gpx_dir.mkdir()
+    for trip_id in ALL_IDS:
+        (gpx_dir / f"synthetic-{trip_id}.gpx").write_text("not a GPX file\n", encoding="utf-8")
+    inputs = M1bInputs(tmp_path)
+    _OPENED = []
+    try:
+        with pytest.raises(ingest_cli.ManifestError):
+            ingest_cli.load_manifest(inputs.manifest)
+        code = ingest_cli.main(["--gpx-dir", str(gpx_dir), "--out", str(tmp_path / "rebuild"),
+                                "--manifest", str(inputs.manifest)])
+        out = capsys.readouterr().out
+        opened = list(_OPENED)
+    finally:
+        _OPENED = None
+    assert code == 2 and out.startswith("refused: ")
+    assert not [p for p in opened if p.endswith(".gpx")]
+    assert not (tmp_path / "rebuild").exists()
+    aligned = tmp_path / "aligned.json"
+    pfc.align_roles(inputs.manifest, inputs.designation, aligned, **SYN)
+    trips = ingest_cli.load_manifest(aligned)
+    assert [t["trip_role"] for t in trips].count("pace") == 16
+
+
+# --- AC(7): the minimal reading still holds on a run_m1b.py-format manifest -----------------------------------
+def test_prep2_ac7_roles_still_opens_only_the_two_inputs(tmp_path, monkeypatch):
+    inputs = M1bInputs(tmp_path, _spike_roles())
+    opened, other = [], []
+    real_open = builtins.open
+
+    def recording_open(file, mode="r", *args, **kwargs):
+        opened.append((_norm(file), mode))
+        return real_open(file, mode, *args, **kwargs)
+
+    def forbid(name):
+        def wrapper(*args, **kwargs):
+            other.append(name)
+            raise AssertionError(f"{name} called")
+        return wrapper
+
+    monkeypatch.setattr(builtins, "open", recording_open)
+    monkeypatch.setattr(io, "open", recording_open)
+    for name in ("listdir", "scandir", "stat", "lstat"):
+        monkeypatch.setattr(os, name, forbid(name))
+    monkeypatch.setattr(Path, "iterdir", forbid("iterdir"))
+    try:
+        result = pfc.check_roles(inputs.manifest, inputs.designation, **SYN)
+    finally:
+        monkeypatch.undo()
+    assert failed_codes(result) == {"M2", "M4", "M5"}
+    assert opened == [(_norm(inputs.manifest), "rb"), (_norm(inputs.designation), "rb")] and other == []
+
+
+# --- AC(6): the extended synthetic rehearsal ------------------------------------------------------------------
+def test_prep2_ac6_rehearsal_r0_align_r0_ingest_greg_scope_freeze_verify(tmp_path, freeze_mod, monkeypatch,
+                                                                         capsys):
+    """Section 9 with (a'): a run_m1b.py-format manifest with Spike roles and the excluded trip null ->
+    roles FAIL {M2, M4, M5} -> align-roles -> roles PASS -> ingest main (the new file) -> greg -> scope
+    -> freeze.freeze (synthetic, no landmarks) -> read_manifest / verify_freeze. The holdout and the
+    excluded synthetic GPX files are never opened or stat-ed."""
+    global _OPENED
+    gpx_dir, out = tmp_path / "gpx", tmp_path / "e1_freeze"
+    rebuild, frozen, manifests = out / "rebuild", out / "frozen", tmp_path / "manifests"
+    for d in (gpx_dir, out, frozen, manifests):
+        d.mkdir()
+    for n, trip_id in enumerate(ALL_IDS, start=1):
+        path = gpx_dir / f"synthetic-{trip_id}.gpx"
+        path.write_text(_gpx_text(_track(n)) if trip_id in PACE_IDS else "not a GPX file\n", encoding="utf-8")
+    untouchable = {_norm(gpx_dir / f"synthetic-{t}.gpx") for t in HOLDOUT_IDS + [EXCLUDED_ID]}
+    original = write_json(tmp_path / "trip_manifest.json", m1b_manifest(_spike_roles()))
+    original_bytes = original.read_bytes()
+    record = write_json(tmp_path / "holdout_designation.json", designation())
+    aligned = out / "trip_manifest_e1.json"
+    stated = []
+    real_stat, real_lstat = os.stat, os.lstat
+
+    def stat(path, *args, **kwargs):
+        stated.append(_norm(path) if isinstance(path, (str, os.PathLike)) else path)
+        return real_stat(path, *args, **kwargs)
+
+    def lstat(path, *args, **kwargs):
+        stated.append(_norm(path) if isinstance(path, (str, os.PathLike)) else path)
+        return real_lstat(path, *args, **kwargs)
+
+    _OPENED = []
+    monkeypatch.setattr(os, "stat", stat)
+    monkeypatch.setattr(os, "lstat", lstat)
+    try:
+        first = pfc.check_roles(original, record, **SYN)                           # S1: FAIL
+        assert failed_codes(first) == {"M2", "M4", "M5"}
+        pfc.align_roles(original, record, aligned, **SYN)                          # (a')
+        second = pfc.check_roles(aligned, record, **SYN)                           # S1 again: PASS
+        assert second.passed
+        assert not [p for p in _OPENED if p.endswith(".gpx")], "a GPX file was opened before R0 passed"
+        code = ingest_cli.main(["--gpx-dir", str(gpx_dir), "--out", str(rebuild), "--manifest", str(aligned)])
+        ingest_out = capsys.readouterr().out
+        assert code == 0
+        summary = next(line for line in ingest_out.splitlines() if line.startswith("ingest "))
+        assert "pace trips: 16" in summary and "non-pace entries not opened: 5" in summary
+        assert [line for line in ingest_out.splitlines() if line.startswith("contract check (")] == [
+            "contract check (private): OK", "contract check (public): OK", "contract check (pair): OK"]
+        derived = rebuild / "derived_segments_private.json"
+        greg = pfc.check_greg(derived, aligned)                                    # S3
+        assert greg.trips == 16 and greg.verdict == "PASS"
+        scope = pfc.check_scope(derived, aligned)                                  # S4
+        assert sum(s.segments for s in scope.categories) > 0
+        manifest_path = manifests / "FM-20261120-01.json"
+        result = freeze_mod.freeze(derived_path=derived, trip_manifest_path=aligned, out_dir=frozen,  # S5
+                                   research_number=1, plan_path=REPO_ROOT / "experiments" / "e1_lite" /
+                                   "ANALYSIS_PLAN.md", plan_id="E1-AP-v1", manifest_id="FM-20261120-01",
+                                   manifest_path=manifest_path, landmarks_path=None, landmarks_basis=None,
+                                   data_origin="synthetic", repo_root=REPO_ROOT,
+                                   now=dt.datetime(2026, 11, 20, 9, 0, tzinfo=TAIPEI))
+        assert (result.pace_trips, result.holdout_trips) == (16, 4)
+        loaded = fm.read_manifest(manifest_path)                                   # S6
+        fm.verify_freeze(loaded.manifest, frozen, REPO_ROOT)
+        fm.verify_landmarks_file(loaded.manifest, None)
+    finally:
+        opened, _OPENED = _OPENED, None
+        monkeypatch.undo()
+    m = loaded.manifest
+    assert m["holdout"]["count"] == 4 and m["holdout"]["list_sha256"] == SYNTHETIC_HOLDOUT_SHA256
+    assert m["landmarks"] is None and m["data_origin"] == "synthetic"
+    assert set(m["code"]["files"]) == FM6_FILES
+    assert original.read_bytes() == original_bytes  # the original manifest is not changed
+    assert not set(opened) & untouchable, "a holdout or excluded synthetic GPX file was opened"
+    assert not set(stated) & untouchable, "a holdout or excluded synthetic GPX file was stat-ed"
     assert not (REPO_ROOT / "experiments" / "freeze").exists()

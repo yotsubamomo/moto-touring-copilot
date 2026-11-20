@@ -1,4 +1,5 @@
-"""Checks before the E1 Lite freeze (W-PREP, decision-20261120-e1-freeze-preparation section 5).
+"""Checks before the E1 Lite freeze (W-PREP, decision-20261120-e1-freeze-preparation section 5; W-PREP-2,
+decision-20261120-e1-freeze-r0-shape sections 1 and 2).
 
     PYTHONPATH=src python experiments/e1_prep/prefreeze_checks.py roles \
         --trip-manifest <trip manifest> --designation <holdout designation>
@@ -11,8 +12,12 @@
 
 Four subcommands, each defined by the decision record above:
 - `roles` (section 5.1, R0, SPEC-E1 G-4): the trip manifest's roles against the CR-01 section 13
-  designation: codes D1 to D3 and M1 to M4, then PASS or FAIL. It opens the two given files once
-  each, in "rb", and no other path: nothing is listed and nothing else is stat-ed.
+  designation: codes D1 to D3 and M1 to M5, then PASS or FAIL. It opens the two given files once
+  each, in "rb", and no other path: nothing is listed and nothing else is stat-ed. A manifest entry
+  whose `trip_role` is JSON null or absent (how `run_m1b.py` writes the excluded trip) is valid input
+  and means "neither pace nor holdout" (CL-R0-1); M5 reports whether every entry has a role string,
+  which `ingest`, `freeze.py` and `holdout_eval.py` require. Count-only diagnostic lines say where
+  the entries without a role are (CL-R0-3).
 - `greg` (section 5.2, G-REG, SPEC-RESOLUTION-001 section 1.6): the leave-one-trip-out mean signed
   ride-time error of the stop-allowance model on the pace trips, from `pace.loo_folds`, against the
   +-10% limit (end points included). Fewer than 3 counted folds is INCONCLUSIVE and no mean is
@@ -21,8 +26,9 @@ Four subcommands, each defined by the decision record above:
 - `scope` (section 5.3, AQ-1 option A): a descriptive, report-only summary per curvature category.
   It produces no exclusion rule and changes no computation. It is to be run only when the acceptor
   has adopted option A of Q-1.
-- `align-roles` (section 5.5): only with authorisation (a'), when R0 failed on M2 alone. Writes a new
-  trip manifest (create only, never overwriting) in which only `trip_role` differs.
+- `align-roles` (section 5.5, CL-R0-2): only with authorisation (a'). Writes a new trip manifest
+  (create only, never overwriting) in which only `trip_role` differs: every entry gets a role string,
+  so the new file is M5 OK (a missing `trip_role` key is added as the entry's last key).
 
 What none of them does: open a GPX file (no GPX reader is imported), send a network request, or
 write anything except the one new file of `align-roles`. Every path comes from the command line;
@@ -72,7 +78,7 @@ EXCLUDED = "excluded"     # the trip_role align-roles gives the excluded trip (s
 INCLUDED = "included"
 PROVISIONAL = "provisional"
 DESIGNATION_KEYS = frozenset({"rule", "k", "holdout", "pace", "excluded_pending_ruling", "holdout_sha256"})
-CODES = ("D1", "D2", "D3", "M1", "M2", "M3", "M4")
+CODES = ("D1", "D2", "D3", "M1", "M2", "M3", "M4", "M5")
 ALIGN_REQUIRED = ("D1", "D2", "D3", "M1")
 
 ROLES_LABEL = "R0 trip role check (SPEC-E1 G-4); metadata only; not an E1 Lite result"
@@ -87,11 +93,13 @@ EXIT_PASS, EXIT_REFUSED, EXIT_FAIL, EXIT_INCONCLUSIVE = 0, 2, 3, 4
 
 class Refused(Exception):
     """The input was refused before any verdict. `reason` names the rule; the message never carries
-    a trip id, a path, a file name or an input value."""
+    a trip id, a path, a file name or an input value. `detail` is an optional second line of counts
+    only (CL-R0-3 item 3)."""
 
-    def __init__(self, reason: str, message: str):
+    def __init__(self, reason: str, message: str, detail: str | None = None):
         super().__init__(f"refused ({reason}): {message}")
         self.reason = reason
+        self.detail = detail
 
 
 # --- reading ----------------------------------------------------------------------------------
@@ -114,16 +122,42 @@ def _nonempty_string(value) -> bool:
     return isinstance(value, str) and value != ""
 
 
+def _role_shape_ok(entry: dict) -> bool:
+    """CL-R0-1 item 2: trip_role is a non-empty string, JSON null, or absent."""
+    return "trip_role" not in entry or entry["trip_role"] is None or _nonempty_string(entry["trip_role"])
+
+
+def _has_role(entry: dict) -> bool:
+    """False for the "no-role" entries of CL-R0-3: trip_role null or absent."""
+    return entry.get("trip_role") is not None
+
+
+def _shape_problems(trips) -> str:
+    """CL-R0-3 item 3: per field, the number of entries that break the corrected rule (an entry may
+    count under several fields). An entry that is not an object has no trip_id and no
+    inventory_status (counted under both) and no trip_role (absent, which is allowed). When there is
+    no list of entries, every count is 0."""
+    entries = trips if isinstance(trips, list) else []
+    objects = [entry if isinstance(entry, dict) else {} for entry in entries]
+    trip_id = sum(1 for entry in objects if not _nonempty_string(entry.get("trip_id")))
+    trip_role = sum(1 for entry in objects if not _role_shape_ok(entry))
+    inventory = sum(1 for entry in objects if not _nonempty_string(entry.get("inventory_status")))
+    return f"shape problems (entries): trip_id {trip_id}, trip_role {trip_role}, inventory_status {inventory}"
+
+
 def _roles_manifest_entries(parsed) -> list[dict]:
-    """Section 5.1 shape: an object with `trips`, a list of objects whose trip_id, trip_role and
-    inventory_status are non-empty strings (role_status may be present or not)."""
+    """The R0 shape (CL-R0-1 item 2, correcting section 5.1): an object with `trips`, a list of
+    objects whose trip_id and inventory_status are non-empty strings and whose trip_role is a
+    non-empty string, JSON null or absent (role_status may be present or not)."""
     trips = parsed.get("trips") if isinstance(parsed, dict) else None
     if not isinstance(trips, list) or not all(isinstance(entry, dict) for entry in trips):
-        raise Refused("trip_manifest_shape", "the trip manifest is not an object with a list of trip objects")
-    for entry in trips:
-        if not all(_nonempty_string(entry.get(key)) for key in ("trip_id", "trip_role", "inventory_status")):
-            raise Refused("trip_manifest_shape", "a trip manifest entry has no non-empty trip_id, trip_role or "
-                          "inventory_status string")
+        raise Refused("trip_manifest_shape", "the trip manifest is not an object with a list of trip objects",
+                      _shape_problems(trips))
+    if not all(_nonempty_string(entry.get("trip_id")) and _nonempty_string(entry.get("inventory_status"))
+               and _role_shape_ok(entry) for entry in trips):
+        raise Refused("trip_manifest_shape", "a trip manifest entry has no non-empty trip_id or inventory_status "
+                      "string, or a trip_role that is not a non-empty string, null or absent",
+                      _shape_problems(trips))
     return trips
 
 
@@ -155,6 +189,12 @@ class RolesResult:
     pace: int
     holdout: int
     other_role: int
+    role_null: int
+    role_absent: int
+    no_role_in_excluded: int
+    no_role_in_pace_or_holdout: int
+    no_role_not_in_designation: int
+    no_role_included: int
     provisional: int
     k: int
     manifest_holdout_sha256: str | None
@@ -190,10 +230,11 @@ def _roles_codes(entries: list[dict], designation: dict, *, expected_holdout_sha
     by_id: dict[str, list[dict]] = {}
     for entry in entries:
         by_id.setdefault(entry["trip_id"], []).append(entry)
-    manifest_pace = {entry["trip_id"] for entry in entries if entry["trip_role"] == PACE}
-    manifest_holdout_ids = [entry["trip_id"] for entry in entries if entry["trip_role"] == HOLDOUT]
+    manifest_pace = {entry["trip_id"] for entry in entries if entry.get("trip_role") == PACE}
+    manifest_holdout_ids = [entry["trip_id"] for entry in entries if entry.get("trip_role") == HOLDOUT]
+    # CL-R0-1 item 3: a null or absent trip_role is neither pace nor holdout.
     codes["M2"] = (manifest_pace == pace_set and set(manifest_holdout_ids) == holdout_set
-                   and all(entry["trip_role"] not in (PACE, HOLDOUT)
+                   and all(entry.get("trip_role") not in (PACE, HOLDOUT)
                            for trip_id in excluded_set for entry in by_id.get(trip_id, [])))
     codes["M3"] = (all(trip_id in by_id and all(entry["inventory_status"] == INCLUDED for entry in by_id[trip_id])
                        for trip_id in pace_set | holdout_set)
@@ -201,6 +242,8 @@ def _roles_codes(entries: list[dict], designation: dict, *, expected_holdout_sha
                            for trip_id in excluded_set for entry in by_id.get(trip_id, [])))
     manifest_hash = _list_hash(manifest_holdout_ids)
     codes["M4"] = manifest_hash is not None and manifest_hash == expected_holdout_sha256
+    # CL-R0-1 item 4: every entry has a role string (what ingest, freeze.py and holdout_eval.py require).
+    codes["M5"] = all(_nonempty_string(entry.get("trip_role")) for entry in entries)
     return codes, manifest_hash
 
 
@@ -221,12 +264,21 @@ def check_roles(trip_manifest_path, designation_path, *, expected_holdout_sha256
     codes, manifest_hash = _roles_codes(entries, designation, expected_holdout_sha256=expected_holdout_sha256,
                                         expected_k=expected_k, expected_pace=expected_pace,
                                         expected_holdout=expected_holdout, expected_excluded=expected_excluded)
-    roles = [entry["trip_role"] for entry in entries]
+    roles = [entry.get("trip_role") for entry in entries]
+    no_role = [entry for entry in entries if not _has_role(entry)]
+    designated = set(designation["pace"]) | set(designation["holdout"])
+    excluded = set(designation["excluded_pending_ruling"])
     return RolesResult(
         manifest_entries=len(entries), pace=roles.count(PACE), holdout=roles.count(HOLDOUT),
-        other_role=sum(1 for role in roles if role not in (PACE, HOLDOUT)),
+        other_role=sum(1 for role in roles if role is not None and role not in (PACE, HOLDOUT)),
+        role_null=sum(1 for entry in entries if "trip_role" in entry and entry["trip_role"] is None),
+        role_absent=sum(1 for entry in entries if "trip_role" not in entry),
+        no_role_in_excluded=sum(1 for entry in no_role if entry["trip_id"] in excluded),
+        no_role_in_pace_or_holdout=sum(1 for entry in no_role if entry["trip_id"] in designated),
+        no_role_not_in_designation=sum(1 for entry in no_role if entry["trip_id"] not in designated | excluded),
+        no_role_included=sum(1 for entry in no_role if entry["inventory_status"] == INCLUDED),
         provisional=sum(1 for entry in entries
-                        if entry["trip_role"] in (PACE, HOLDOUT) and entry.get("role_status") == PROVISIONAL),
+                        if entry.get("trip_role") in (PACE, HOLDOUT) and entry.get("role_status") == PROVISIONAL),
         k=designation["k"], manifest_holdout_sha256=manifest_hash,
         trip_manifest_sha256=rule_b_sha256(manifest_bytes), designation_sha256=rule_b_sha256(designation_bytes),
         codes=codes)
@@ -238,6 +290,12 @@ def roles_lines(result: RolesResult) -> list[str]:
              f"pace: {result.pace}",
              f"holdout: {result.holdout}",
              f"other role: {result.other_role}",
+             f"trip_role null: {result.role_null}",
+             f"trip_role absent: {result.role_absent}",
+             f"no-role entries in designation excluded_pending_ruling: {result.no_role_in_excluded}",
+             f"no-role entries in designation pace or holdout: {result.no_role_in_pace_or_holdout}",
+             f"no-role entries not in designation: {result.no_role_not_in_designation}",
+             f"no-role entries with inventory_status included: {result.no_role_included}",
              f"provisional role_status: {result.provisional}",
              f"k: {result.k}",
              f"holdout list sha256 (trip manifest): {result.manifest_holdout_sha256 or 'not computable'}",
@@ -280,8 +338,8 @@ def align_roles(trip_manifest_path, designation_path, out_path, *,
     changed = 0
     for entry in aligned["trips"]:
         new_role = role_of[entry["trip_id"]]  # M1: every entry is in the designation
-        changed += entry["trip_role"] != new_role
-        entry["trip_role"] = new_role
+        changed += entry.get("trip_role") != new_role  # a null or absent role counts as changed
+        entry["trip_role"] = new_role  # in place; a missing key is added as the entry's last key
     data = (json.dumps(aligned, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     try:
         with open(out_path, "xb") as handle:  # "x": an existing file is never touched
@@ -542,6 +600,8 @@ def main(argv: list[str] | None = None) -> int:
             lines, code = align_lines(align_roles(args.trip_manifest, args.designation, args.out)), EXIT_PASS
     except Refused as error:  # messages carry no value, path or trip id
         print(error, file=sys.stderr)
+        if error.detail is not None:
+            print(error.detail, file=sys.stderr)
         return EXIT_REFUSED
     except Exception as error:  # anything else: the type only, its message may hold a path or a value
         print(f"refused (unexpected_error): {type(error).__name__}", file=sys.stderr)
