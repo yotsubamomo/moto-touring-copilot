@@ -16,10 +16,14 @@ The order of the UNKNOWN reasons (R2-2): with the ETA unknown every planned stat
 decision reads the unrounded lists of the computation, never the rounded FuelPlan numbers; the
 FuelPlan is read only for the reason text (DF-1 times, DF-6 litres).
 
-The computation is checked before it is judged: the lists hold checkpoint IDs of its FuelPlan of the
-right kind and status, every CLOSED or UNKNOWN station of the FuelPlan is accounted for, and the
-reserve is null exactly when a profile value is missing. A computation that does not hold together
-is an error, never a PASS.
+The computation is checked before it is judged: every FuelCheckpoint field rule 2 relies on has a
+valid kind, status, arrival and fuel value (finite numbers, never a bool); the fuel values are null
+exactly where a missing profile value or an earlier UNKNOWN station makes them unknown (FU-4,
+FU-5) and known everywhere else; the lists hold checkpoint IDs of its FuelPlan, in travel order, of
+the right kind and status; every CLOSED or UNKNOWN station of the FuelPlan is accounted for; and
+the reserve is null exactly when a profile value is missing. A computation that does not hold
+together is an error, never a PASS. The decision still reads only the lists, never a value
+recomputed from the rounded numbers.
 
 This module does not import `sources` (DD-VAL-2): the computation is read by its field names.
 Malformed input raises TypeError or ValueError with fixed text that contains no value (DD-VAL-3).
@@ -34,6 +38,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 
 from ..plan import DATETIME_PATTERN, fmt_liters, fmt_time
+from ..plan.schema import CHECKPOINT_ID
 from ..plan.texts import (
     TX_REASON,
     TX_REASON_MISSING_BOTH,
@@ -51,6 +56,10 @@ _MISSING_TEXT = {
     (TANK, CONSUMPTION): TX_REASON_MISSING_BOTH,
 }
 _COMPARED_KINDS = ("fuel_station", "turnaround", "end")
+_KINDS = ("start", "fuel_station", "turnaround", "end")  # a waypoint is never listed (FU-1, V-8)
+_STATION_STATUSES = ("OPEN", "CLOSED", "UNKNOWN")
+_ROW_KEYS = ("checkpoint_id", "kind", "arrival_typ", "arrival_safe", "fuel_on_arrival_pct",
+             "fuel_on_arrival_l", "refuel_planned", "station_status")
 _FIELDS = ("plan", "below_reserve", "closed", "hours_unknown", "eta_unknown", "profile_missing")
 
 
@@ -95,8 +104,71 @@ def _liters(value) -> str:
     return text
 
 
+def _rows(plan: Mapping) -> list[Mapping]:
+    """The FuelCheckpoints of the plan, every field that rule 2 relies on checked (R1-31-01): a
+    non-empty list in travel order (checkpoint numbers increasing, one route) with one `start`
+    first, one `end` last and at most one `turnaround`; no waypoint (FU-1, V-8); a station status
+    of OPEN, CLOSED or UNKNOWN on a `fuel_station` and NOT_APPLICABLE elsewhere; `refuel_planned`
+    exactly on the stations; both arrival times null or both real SC-1 times, null at the start;
+    each fuel value null or a finite number (not a bool), litres and percent null together."""
+    rows = plan["checkpoints"]
+    if isinstance(rows, (str, bytes)) or not isinstance(rows, Sequence):
+        raise TypeError("computation plan checkpoints must be a list")
+    if not rows:
+        raise ValueError("computation plan checkpoints must not be empty")
+    out: list[Mapping] = []
+    previous = None
+    for row in rows:
+        if not isinstance(row, Mapping) or not all(k in row for k in _ROW_KEYS):
+            raise TypeError("computation plan checkpoints must be FuelCheckpoint dicts")
+        cid = row["checkpoint_id"]
+        if not isinstance(cid, str) or re.match(CHECKPOINT_ID["pattern"], cid) is None:
+            raise ValueError("computation plan checkpoints need valid checkpoint IDs")
+        prefix, number = cid.rsplit("-CP", 1)
+        if previous is not None and (prefix != previous[0] or int(number) <= previous[1]):
+            raise ValueError("computation plan checkpoints must be of one route, in travel order")
+        previous = (prefix, int(number))
+        kind = row["kind"]
+        if not isinstance(kind, str) or kind not in _KINDS:
+            raise ValueError("computation plan checkpoints need a kind of a FuelPlan")
+        status = row["station_status"]
+        allowed = _STATION_STATUSES if kind == "fuel_station" else ("NOT_APPLICABLE",)
+        if not isinstance(status, str) or status not in allowed:
+            raise ValueError("computation plan checkpoints need a station_status that fits the kind")
+        if not isinstance(row["refuel_planned"], bool) or row["refuel_planned"] != (
+                kind == "fuel_station"):
+            raise ValueError("computation plan checkpoints need refuel_planned exactly on stations")
+        typ, safe = row["arrival_typ"], row["arrival_safe"]
+        if not ((typ is None and safe is None) or (_sc1(typ) and _sc1(safe))):
+            raise ValueError("computation plan arrival times must both be null or both SC-1 times")
+        if kind == "start" and typ is not None:
+            raise ValueError("computation plan start must have no arrival time")
+        liters, pct = row["fuel_on_arrival_l"], row["fuel_on_arrival_pct"]
+        for value in (liters, pct):
+            if value is not None and not _finite(value):
+                raise ValueError("computation plan fuel values must be null or finite numbers")
+        if (liters is None) != (pct is None):
+            raise ValueError("computation plan fuel litres and percent must be null together")
+        out.append(row)
+    kinds = [row["kind"] for row in out]
+    if (kinds[0] != "start" or kinds[-1] != "end" or kinds.count("start") != 1
+            or kinds.count("end") != 1 or kinds.count("turnaround") > 1):
+        raise ValueError("computation plan checkpoints need one start first, one end last and at "
+                         "most one turnaround")
+    return out
+
+
+def _in_order(ids: tuple[str, ...], index: dict[str, int], name: str) -> None:
+    positions = [index.get(cid) for cid in ids]
+    if any(p is None for p in positions) or positions != sorted(positions):
+        raise ValueError(f"computation {name} must hold checkpoints of the plan in travel order")
+
+
 def _read(computation) -> dict:
-    """The six fields of a FuelComputation, checked for shape and for holding together."""
+    """The six fields of a FuelComputation, checked for shape and for holding together. The fuel
+    values must be null exactly where FU-4 and FU-5 make them null (a missing profile value, or a
+    checkpoint after an UNKNOWN station) and a finite number everywhere else, so a missing or broken
+    value cannot reach R2_FUEL_OK (SVAL-AC3; R1-31-01)."""
     fields = {}
     for name in _FIELDS:
         if not hasattr(computation, name):
@@ -105,19 +177,9 @@ def _read(computation) -> dict:
     plan = fields["plan"]
     if not isinstance(plan, Mapping) or "reserve_l" not in plan or "checkpoints" not in plan:
         raise TypeError("computation plan must be a FuelPlan dict")
-    rows = plan["checkpoints"]
-    if isinstance(rows, (str, bytes)) or not isinstance(rows, Sequence):
-        raise TypeError("computation plan checkpoints must be a list")
-    by_id: dict[str, Mapping] = {}
-    for row in rows:
-        if not isinstance(row, Mapping) or not all(
-                k in row for k in ("checkpoint_id", "kind", "arrival_typ", "arrival_safe",
-                                   "fuel_on_arrival_l", "station_status")):
-            raise TypeError("computation plan checkpoints must be FuelCheckpoint dicts")
-        cid = row["checkpoint_id"]
-        if not isinstance(cid, str) or cid in by_id:
-            raise ValueError("computation plan checkpoints need distinct checkpoint IDs")
-        by_id[cid] = row
+    rows = _rows(plan)
+    by_id = {row["checkpoint_id"]: row for row in rows}
+    index = {row["checkpoint_id"]: i for i, row in enumerate(rows)}
 
     below = _ids(fields["below_reserve"], "below_reserve")
     closed = _ids(fields["closed"], "closed")
@@ -129,6 +191,9 @@ def _read(computation) -> dict:
     if missing and missing not in _MISSING_TEXT:
         raise ValueError("computation profile_missing must name tank_capacity_l and/or "
                          "consumption_l_per_100km, in that order")
+    for ids, name in ((below, "below_reserve"), (closed, "closed"),
+                      (hours_unknown, "hours_unknown")):
+        _in_order(ids, index, name)
 
     reserve_l = plan["reserve_l"]
     if missing:
@@ -138,23 +203,31 @@ def _read(computation) -> dict:
         if below:
             raise ValueError("computation below_reserve must be empty when a profile value is "
                              "missing")
-    elif not _finite(reserve_l):
-        raise ValueError("computation plan reserve_l must be a finite number")
+    elif not _finite(reserve_l) or not reserve_l > 0:
+        raise ValueError("computation plan reserve_l must be a finite number greater than 0")
+
+    after_unknown = False
+    for row in rows:
+        if (row["fuel_on_arrival_l"] is None) != (bool(missing) or after_unknown):
+            raise ValueError("computation plan fuel values must be null exactly where a missing "
+                             "profile value or an earlier UNKNOWN station makes them unknown")
+        if row["station_status"] == "UNKNOWN":
+            after_unknown = True
 
     for cid in below:
-        row = by_id.get(cid)
-        if row is None or row["kind"] not in _COMPARED_KINDS or not _finite(row["fuel_on_arrival_l"]):
+        row = by_id[cid]
+        if row["kind"] not in _COMPARED_KINDS or row["fuel_on_arrival_l"] is None:
             raise ValueError("computation below_reserve holds an ID that is not a compared "
                              "checkpoint with a fuel value")
     for cid in closed:
-        row = by_id.get(cid)
-        if (row is None or row["kind"] != "fuel_station" or row["station_status"] != "CLOSED"
-                or not _sc1(row["arrival_typ"]) or not _sc1(row["arrival_safe"])):
+        row = by_id[cid]
+        if (row["kind"] != "fuel_station" or row["station_status"] != "CLOSED"
+                or row["arrival_typ"] is None):
             raise ValueError("computation closed holds an ID that is not a CLOSED station with an "
                              "arrival")
     for cid in hours_unknown:
-        row = by_id.get(cid)
-        if row is None or row["kind"] != "fuel_station" or row["station_status"] != "UNKNOWN":
+        row = by_id[cid]
+        if row["kind"] != "fuel_station" or row["station_status"] != "UNKNOWN":
             raise ValueError("computation hours_unknown holds an ID that is not an UNKNOWN station")
     for cid, row in by_id.items():
         if row["station_status"] == "CLOSED" and cid not in closed:
@@ -163,7 +236,7 @@ def _read(computation) -> dict:
             raise ValueError("computation leaves an UNKNOWN station of the plan unexplained")
     return {"by_id": by_id, "reserve_l": reserve_l, "below": below, "closed": closed,
             "hours_unknown": hours_unknown, "eta_unknown": eta_unknown, "missing": missing,
-            "has_stations": any(row["kind"] == "fuel_station" for row in by_id.values())}
+            "has_stations": any(row["kind"] == "fuel_station" for row in rows)}
 
 
 def _label(checkpoint_labels: Mapping, cid: str) -> str:

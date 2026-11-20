@@ -1053,6 +1053,178 @@ def test_rule2_reads_the_lists_not_the_rounded_numbers():
     assert j(comp, lab={cid(SOLO, 2): "終點"})["reason_code"] == "R2_FUEL_OK"
 
 
+# ================================================================ R1-31-01: a broken computation is never PASS
+
+
+def _good() -> FuelComputation:
+    """A computation from compute_fuel_plan that rule 2 judges R2_FUEL_OK (the R1 reproduction's
+    starting point): single leg, 20 L tank, 5 L/100 km, reserve 20 %, full start."""
+    comp = fuel(single_leg(), [], tank=20, consumption=5, reserve=20, start=100)
+    assert r2(comp, single_leg())["reason_code"] == "R2_FUEL_OK"
+    return comp
+
+
+def _broken(change) -> FuelComputation:
+    comp = copy.deepcopy(_good())
+    change(comp.plan["checkpoints"])
+    return comp
+
+
+@pytest.mark.parametrize("value", [None, float("nan"), float("inf"), True, "合成字串", {"l": 1.0}],
+                         ids=["None", "nan", "inf", "True", "str", "dict"])
+def test_r1_31_01_a_broken_end_fuel_value_is_an_error_not_pass(value):
+    """The reviewer's six end values: rule 2 must refuse, never R2_FUEL_OK."""
+    comp = _broken(lambda rows: rows[-1].update(fuel_on_arrival_l=value))
+    with pytest.raises((TypeError, ValueError)) as info:
+        r2(comp, single_leg())
+    assert info.value.__cause__ is None and info.value.__context__ is None
+
+
+def test_r1_31_01_reproduction_a_null_end_with_null_percent_is_an_error():
+    comp = _broken(lambda rows: rows[-1].update(fuel_on_arrival_l=None, fuel_on_arrival_pct=None))
+    assert plan.validate_plan_response(embed(comp.plan, ONE)) == []  # the Schema does not catch it
+    with pytest.raises(ValueError):
+        r2(comp, single_leg())
+
+
+@pytest.mark.parametrize("change", [
+    lambda rows: rows.clear(),                                        # empty checkpoints
+    lambda rows: rows[-1].update(station_status="SOMETIMES"),         # undefined status
+    lambda rows: rows[-1].update(kind=["end"]),                       # kind is a list
+], ids=["empty", "status", "kind-list"])
+def test_r1_31_01_the_reviewers_further_cases_are_errors(change):
+    with pytest.raises((TypeError, ValueError)):
+        r2(_broken(change), single_leg())
+
+
+def _station_comp() -> FuelComputation:
+    cat = one_way()
+    comp = fuel(cat, [cid(OW, 2), cid(OW, 3)])
+    assert r2(comp, cat)["reason_code"] == "R2_FUEL_OK"
+    return comp
+
+
+@pytest.mark.parametrize("change, error", [
+    (lambda r: r[1].update(station_status="NOT_APPLICABLE"), ValueError),   # station without status
+    (lambda r: r[0].update(station_status="OPEN"), ValueError),             # start with a status
+    (lambda r: r[1].update(station_status=None), ValueError),
+    (lambda r: r[1].update(kind="waypoint"), ValueError),                   # waypoint listed
+    (lambda r: r[1].update(kind=None), ValueError),
+    (lambda r: r[1].update(refuel_planned=False), ValueError),
+    (lambda r: r[0].update(refuel_planned=1), ValueError),
+    (lambda r: r[0].update(arrival_typ=r[1]["arrival_typ"], arrival_safe=r[1]["arrival_safe"]),
+     ValueError),                                                           # start with an arrival
+    (lambda r: r[1].update(arrival_safe=None), ValueError),                 # one of two arrivals
+    (lambda r: r[1].update(arrival_typ="2026-02-30T08:00:00+08:00"), ValueError),
+    (lambda r: r[1].update(arrival_typ=7731), ValueError),
+    (lambda r: r[2].update(fuel_on_arrival_pct=None), ValueError),          # litres without percent
+    (lambda r: r[2].update(fuel_on_arrival_pct=float("nan")), ValueError),
+    (lambda r: r[2].update(fuel_on_arrival_pct=False), ValueError),
+    (lambda r: r[0].update(fuel_on_arrival_l=None, fuel_on_arrival_pct=None), ValueError),  # start
+    (lambda r: r[1].update(fuel_on_arrival_l=None, fuel_on_arrival_pct=None), ValueError),  # station
+    (lambda r: r[1].update(fuel_on_arrival_l=-float("inf")), ValueError),
+    (lambda r: r.reverse(), ValueError),                                    # not in travel order
+    (lambda r: r.insert(1, dict(r[0])), ValueError),                        # repeated checkpoint
+    (lambda r: r.pop(0), ValueError),                                       # no start
+    (lambda r: r.pop(), ValueError),                                        # no end
+    (lambda r: r.append(dict(r[-1], checkpoint_id=cid(OW, 7))), ValueError),  # two ends
+    (lambda r: r[1].update(checkpoint_id=cid(RT, 2)), ValueError),          # another route
+    (lambda r: r[1].update(checkpoint_id="CP02"), ValueError),
+    (lambda r: r[1].pop("refuel_planned"), TypeError),
+    (lambda r: r.__setitem__(1, None), TypeError),
+])
+def test_r1_31_01_every_field_rule_2_relies_on_is_checked(change, error):
+    comp = copy.deepcopy(_station_comp())
+    change(comp.plan["checkpoints"])
+    with pytest.raises(error):
+        r2(comp, one_way())
+
+
+def test_r1_31_01_an_unknown_station_nothing_explains_is_an_error_even_with_null_fuel_after_it():
+    # Every row is well formed and the fuel is null after the UNKNOWN station as FU-4 says, but
+    # neither hours_unknown nor eta_unknown explains the UNKNOWN: an error, not R2_FUEL_OK.
+    rows = [fcp(1, "start", arrival=False), fcp(2, "fuel_station", "UNKNOWN"),
+            fcp(3, "end", liters=None)]
+    with pytest.raises(ValueError):
+        j(computation(rows))
+    assert j(computation(copy.deepcopy(rows), hours_unknown=[cid(SOLO, 2)]))["reason_code"] == (
+        "R2_STATION_HOURS_UNKNOWN")
+
+
+@pytest.mark.parametrize("order", [("fuel_station", "start", "end"), ("start", "end", "fuel_station")],
+                         ids=["start-not-first", "end-not-last"])
+def test_r1_31_01_start_first_and_end_last(order):
+    rows = []
+    for n, kind in enumerate(order, start=1):
+        r = fcp(n, kind, "OPEN" if kind == "fuel_station" else "NOT_APPLICABLE",
+                arrival=kind != "start")
+        rows.append(r)
+    with pytest.raises(ValueError):
+        j(computation(rows))
+
+
+@pytest.mark.parametrize("kind", ["waypoint", "depot"])
+def test_r1_31_01_a_row_of_another_kind_with_valid_fields_is_an_error(kind):
+    comp = copy.deepcopy(_station_comp())
+    rows = comp.plan["checkpoints"]
+    rows.insert(3, dict(rows[3], checkpoint_id=cid(OW, 4), kind=kind))  # between CP03 and the end
+    with pytest.raises(ValueError):
+        r2(comp, one_way())
+
+
+def test_r1_31_01_a_fuel_value_after_an_unknown_station_is_an_error():
+    cat = one_way()
+    comp = fuel(cat, [cid(OW, 2), cid(OW, 3)], hours={"SYN-ST-B": ALL_DAY})  # CP02 UNKNOWN
+    assert r2(comp, cat)["reason_code"] == "R2_STATION_HOURS_UNKNOWN"
+    bad = copy.deepcopy(comp)
+    bad.plan["checkpoints"][-1].update(fuel_on_arrival_l=9.0, fuel_on_arrival_pct=75.0)
+    with pytest.raises(ValueError):
+        r2(bad, cat)
+
+
+def test_r1_31_01_a_fuel_value_with_a_missing_profile_value_is_an_error():
+    cat = one_way()
+    comp = fuel(cat, [cid(OW, 2)], tank=None)
+    assert r2(comp, cat)["reason_code"] == "R2_PROFILE_INCOMPLETE"
+    bad = copy.deepcopy(comp)
+    bad.plan["checkpoints"][0].update(fuel_on_arrival_l=6.0, fuel_on_arrival_pct=50.0)
+    with pytest.raises(ValueError):
+        r2(bad, cat)
+
+
+@pytest.mark.parametrize("reserve", [0, 0.0, -2.4])
+def test_r1_31_01_a_reserve_that_is_not_positive_is_an_error(reserve):
+    comp = copy.deepcopy(_station_comp())
+    comp.plan["reserve_l"] = reserve
+    with pytest.raises(ValueError):
+        r2(comp, one_way())
+
+
+def test_r1_31_01_lists_out_of_travel_order_are_an_error():
+    cat = round_trip()
+    comp = fuel(cat, [cid(RT, 2), cid(RT, 5)], tank=10.0, consumption=5.0, start=20.0,
+                hours={"SYN-ST-A": []})
+    assert r2(comp, cat)["reason_code"] == "R2_BELOW_RESERVE"
+    for field in ("below_reserve", "closed"):
+        bad = comp._replace(**{field: tuple(reversed(getattr(comp, field)))})
+        with pytest.raises(ValueError):
+            r2(bad, cat)
+
+
+def test_r1_31_01_unknown_propagation_and_eta_unknown_are_still_accepted():
+    """The checks do not reject what FU-4 and FU-5 produce: null after an UNKNOWN station, null
+    everywhere with a missing profile value, an ETA unknown with null arrivals, and the hand-made
+    CLOSED station with an unknown ETA (C-8)."""
+    cat, rt = one_way(), round_trip()
+    assert r2(fuel(cat, [cid(OW, 2), cid(OW, 3)], hours={}), cat)["result"] == "UNKNOWN"
+    assert r2(fuel(cat, [cid(OW, 2)], tank=None, consumption=None), cat)["result"] == "UNKNOWN"
+    assert r2(fuel(rt, [cid(RT, 2), cid(RT, 5)], eta=eta_for(rt, c3=False)), rt,
+              DETAIL)["reason_code"] == "R2_ETA_UNKNOWN"
+    comp = computation([fcp(1, "start", arrival=False), fcp(2, "fuel_station", "CLOSED"),
+                        fcp(3, "end")], closed=[cid(SOLO, 2)], eta_unknown=True)
+    assert r2(comp, solo(), DETAIL)["reason_code"] == "R2_STATION_CLOSED"
+
+
 # ================================================================ AC(9) E-8 with the whole PlanResult
 
 
@@ -1126,6 +1298,15 @@ def _error_cases():
                                  GOOD_ROWS[2]], closed=[cid(SOLO, 2)]))
     yield lambda: j(computation(copy.deepcopy(GOOD_ROWS), below=[cid(SOLO, 3)]),
                     lab={cid(SOLO, 3): SENTINEL + " 24.7731, 120.7731"})  # V-9 in the self-check
+    yield lambda: j(computation([dict(GOOD_ROWS[0], station_status=SENTINEL)] + GOOD_ROWS[1:]))
+    yield lambda: j(computation([dict(GOOD_ROWS[0], kind=SENTINEL)] + GOOD_ROWS[1:]))
+    yield lambda: j(computation(GOOD_ROWS[:2] + [dict(GOOD_ROWS[2], fuel_on_arrival_l=SENTINEL)]))
+    yield lambda: j(computation(GOOD_ROWS[:2] + [dict(GOOD_ROWS[2], fuel_on_arrival_l=7731.5e400)]))
+    yield lambda: j(computation([dict(GOOD_ROWS[0], checkpoint_id=SENTINEL)] + GOOD_ROWS[1:]))
+    yield lambda: j(computation(GOOD_ROWS[:1] + [dict(GOOD_ROWS[1],
+                                                       arrival_typ="7731-02-30T07:31:00+08:00")]
+                                + GOOD_ROWS[2:]))
+    yield lambda: j(computation(GOOD_ROWS, reserve_l=-7731.0))
     yield lambda: getattr(validator, SENTINEL)
 
 
