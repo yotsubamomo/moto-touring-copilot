@@ -337,3 +337,228 @@ Formal：每張 Ticket 的 independent audit 必要（Bindings 第 5 節；高�
 - Independent audit（R1）與其後的 disposition：Orchestrator。
 - Ticket closure：Orchestrator 依 orch-default §7。SPEC-VAL 的 Spec Integration Audit 在 VAL-1～VAL-3 結案後。
 - 沒有未完成的必要實作或驗證。沒有 push、沒有 PR（RB-1）。
+
+## 11. Targeted correction：R1-31-01（cycle 1）
+
+本節依 Orchestrator 的續派（同一 cycle 的 targeted correction）追加；本節之前的各節維持原文。
+
+| 項目 | 內容 |
+| --- | --- |
+| 依據 | R1 record `docs/governance/records/audit/issue-31-c1-r1.md`（Codex，`Verdict: BLOCKING`，commit `f41b0b4`）第 3 節 R1-31-01 與第 7 節 C-1～C-11 的 disposition（全部判為契約內，沒有 DA routing signal） |
+| Correction BASE | `f41b0b4`（續派時的 HEAD） |
+| 程式與測試的 commit | `2eafb02`（`[Modify] – Make rule 2 refuse broken fuel computations instead of passing them (R1-31-01)`）。本節在另一個 record-only commit |
+| 修改的檔 | `src/moto_copilot/validator/rule2.py`、`tests/test_sources_fuel_val2.py`。`sources/fuel.py` **沒有修改**：finding 在 consumer 邊界（`judge_rule2`），`compute_fuel_plan` 的合法輸出不需要改變（R1 第 3 節「影響界限」）。`plan/`、VAL-1 的模組、`rule3.py`、`validator/__init__.py`、FM-6 檔案與其他既有測試都沒有修改 |
+| 契約 | 沒有修改契約，也沒有放寬 UNKNOWN 的傳播；不需要 DA |
+
+### 11.1 Finding
+
+R1-31-01（Medium，blocking）：`judge_rule2` 只對已列在 `below_reserve` 的 row 檢查油量是有限數；沒有任何異常清單時無條件回傳 `R2_FUEL_OK`。終點的 `fuel_on_arrival_l` 是 `None`、NaN、inf、`True`、字串或 dict，或 checkpoints 是空的、`station_status` 是未定義的字串、`kind` 是 list 時，都得到 PASS；`None` 的情形嵌進 PlanResult 後 `validate_plan_response` 也回傳 `[]`。違反 SVAL-AC3、DD-VAL-3 與 H-4 record §5。本 Executor 同意這個 finding：原本的一致性核對（第 5 節 D-15）只涵蓋清單裡的 ID，沒有涵蓋 FuelPlan 中**沒有被任何清單提到**的 row，而 PASS 正是由「沒有清單」得到的。
+
+### 11.2 修正（`rule2.py`）
+
+`_read` 在判定之前多做下列核對；任何一項不成立都以固定訊息拋出 `TypeError`／`ValueError`（不回顯值，在 `except` 之外拋出，沒有例外鏈），不回傳 PASS：
+
+| # | 核對 | 依據 |
+| --- | --- | --- |
+| K-1 | `checkpoints` 是非空的 `list`／`tuple`；每一列是 mapping，含 `checkpoint_id`、`kind`、`arrival_typ`、`arrival_safe`、`fuel_on_arrival_pct`、`fuel_on_arrival_l`、`refuel_planned`、`station_status` | SPEC-001 4.7；R1-31-01「必要的檢查點結構是空的」 |
+| K-2 | `checkpoint_id` 符合 SC-1 的樣式（`plan.schema.CHECKPOINT_ID`），同一條路線、編號遞增（旅行順序，與 V-8 相同；也排除重複） | FU-1；V-8 |
+| K-3 | `kind` 是 `start`、`fuel_station`、`turnaround`、`end` 之一（`str`；`waypoint` 不列入 FuelPlan）；恰一個 `start` 在第一列、恰一個 `end` 在最後一列、最多一個 `turnaround` | FU-1；V-8；R1-31-01「無效的 kind」 |
+| K-4 | `station_status`：`fuel_station` 是 OPEN、CLOSED 或 UNKNOWN，其他種類是 NOT_APPLICABLE；`refuel_planned` 是 `bool`，恰好在 `fuel_station` 為真 | FU-4、FU-7；V-8；R1-31-01「無效的 status」 |
+| K-5 | 兩個抵達時間都是 `null` 或都是 SC-1 的真實時間；`start` 沒有抵達時間 | FU-2 |
+| K-6 | `fuel_on_arrival_l`、`fuel_on_arrival_pct` 各是 `null` 或有限的 `int`／`float`（`bool`、字串、dict、NaN、±inf 是錯誤），兩者同時為 `null` | FU-7；R1-31-01「非有限值、bool 或非數值」 |
+| K-7 | **油量的 `null` 恰好在 FU-4、FU-5 讓它未知的地方**：缺 Profile 時每一列都是 `null`；否則一列是 `null` 若且唯若它在一個 UNKNOWN 的站之後（不含該站本身）。所以「缺油量而 Profile 缺漏與 UNKNOWN 傳播都解釋不了」是錯誤，「UNKNOWN 之後仍有數值」也是錯誤。ETA 未知經由「每個計畫加油站都是 UNKNOWN」使之後的油量為 `null`（FU-2、FU-4），本身不另外解釋 `null` | FU-4、FU-5；V-8；R1-31-01「缺油量，而且無法由 Profile 缺漏、ETA 未知或 UNKNOWN 傳播解釋」 |
+| K-8 | 有 Profile 時 `reserve_l` 是有限且 ＞ 0 的數（FU-8：`reserve_pct` ＞ 0、油箱 ＞ 0） | FU-7、FU-8 |
+| K-9 | `below_reserve`、`closed`、`hours_unknown` 的 ID 都在 FuelPlan 中，**依旅行順序**（`reason` 用「第一個」，所以順序必須是路線的順序） | R2-1「第一個」 |
+
+不變的部分：判定仍只依 FU-7 的未取位清單（`below_reserve` 等），不由取位後的 `fuel_on_arrival_l` 重算是否低於保留油量（`test_rule2_reads_the_lists_not_the_rounded_numbers` 照舊）；原有的清單核對（D-15）保留。K-1～K-9 都不要求 ETA 未知時抵達時間為 `null`，所以 AC(5) 手組的「CLOSED＋ETA 未知」照舊判為 `R2_STATION_CLOSED`（C-8；`test_r2_closed_and_eta_unknown_together_is_fail` 與新的 `test_r1_31_01_unknown_propagation_and_eta_unknown_are_still_accepted`）。`compute_fuel_plan` 的每一個合法輸出都通過 K-1～K-9：測試中所有 `fuel()` 的結果都經 `judge_rule2`（ok、UNKNOWN 傳播、缺 Profile、ETA 未知、負油量、起點的站）。
+
+### 11.3 Evidence
+
+- **Reviewer 的重現程式**（R1 record 第 3 節）在 `2eafb02` 上執行：`ValueError computation plan fuel values must be null exactly where a missing profile value or an earlier UNKNOWN station makes them unknown`，`__cause__`、`__context__` 都是 `None`。
+- **新測試**（`tests/test_sources_fuel_val2.py`，新增 55 個，合計 282 個）：
+
+| 測試 | 內容 |
+| --- | --- |
+| `test_r1_31_01_a_broken_end_fuel_value_is_an_error_not_pass`（6 例） | Reviewer 的六個終點值：`None`、NaN、inf、`True`、字串、dict；都是錯誤，沒有例外鏈 |
+| `test_r1_31_01_reproduction_a_null_end_with_null_percent_is_an_error` | Reviewer 的重現：終點兩個油量都是 `null`；先確認 `validate_plan_response` 接受它（Schema 抓不到），再確認規則 2 拒絕 |
+| `test_r1_31_01_the_reviewers_further_cases_are_errors`（3 例） | 清空 checkpoints、未定義的 `station_status`、`kind` 是 list |
+| `test_r1_31_01_every_field_rule_2_relies_on_is_checked`（26 例） | K-1～K-6 的每一項：站的狀態是 NOT_APPLICABLE、起點有狀態、狀態是 `None`、列出途經點、`kind` 是 `None`、`refuel_planned` 錯或不是 `bool`、起點有抵達時間、只有一個抵達時間、不存在的日期、非字串的時間、公升有值而百分比是 `null`、百分比是 NaN 或 `bool`、起點或站的油量 `null`、−inf、順序顛倒、重複的列、沒有起點、沒有終點、兩個終點、其他路線的 ID、不合格的 ID、缺 `refuel_planned` 鍵、列不是 mapping |
+| `test_r1_31_01_an_unknown_station_nothing_explains_is_an_error_even_with_null_fuel_after_it` | UNKNOWN 的站之後油量正確為 `null`，但 `hours_unknown` 與 `eta_unknown` 都沒有解釋它 → 錯誤；補上 `hours_unknown` 就是 `R2_STATION_HOURS_UNKNOWN` |
+| `test_r1_31_01_start_first_and_end_last`（2 例） | 起點不在第一列、終點不在最後一列 |
+| `test_r1_31_01_a_row_of_another_kind_with_valid_fields_is_an_error`（2 例） | 其他欄位都合格的 `waypoint`、`depot` 列 |
+| `test_r1_31_01_a_fuel_value_after_an_unknown_station_is_an_error` | K-7：UNKNOWN 之後仍有數值 |
+| `test_r1_31_01_a_fuel_value_with_a_missing_profile_value_is_an_error` | K-7：缺 Profile 而有數值 |
+| `test_r1_31_01_a_reserve_that_is_not_positive_is_an_error`（3 例） | K-8：0、0.0、−2.4 |
+| `test_r1_31_01_lists_out_of_travel_order_are_an_error` | K-9：`below_reserve`、`closed` 反序 |
+| `test_r1_31_01_unknown_propagation_and_eta_unknown_are_still_accepted` | 修正沒有過嚴：沒有營業時間、兩個 Profile 值都缺、ETA 未知都仍是 UNKNOWN；手組的 CLOSED＋ETA 未知仍是 `R2_STATION_CLOSED`（C-8） |
+| `test_errors_do_not_echo_input_values`（新增 7 例，合計 35 例） | 新核對的錯誤以 sentinel（狀態、種類、油量、極大的油量、ID、不存在的日期、負的保留油量）觸發，訊息與 `args` 不含它們，沒有例外鏈 |
+
+- **新測試能抓到原本的缺陷**：把 `rule2.py` 暫時換回 `7eaa55c` 的版本執行 `-k "r1_31_01 or errors_do_not_echo"`：47 個失敗（含 reviewer 的六例、三個補充情況與 7 個新的 sentinel 例），之後以位元組比對還原（`cmp` 相同）。當時兩個新測試（重複的列、列不是 mapping）在舊版本也已是錯誤，所以通過。這一次的檢查在新增 `waypoint`／`depot`、未解釋的 UNKNOWN、起點與終點位置的測試之前執行。
+- **相關測試**：`tests/test_sources_fuel_val2.py tests/test_rule3.py tests/test_validator_val1.py` 全部通過；`tests/test_rule3.py` 未修改。
+- **範圍**：
+
+```text
+$ git diff --stat f41b0b4..2eafb02
+ src/moto_copilot/validator/rule2.py | 129 +++++++++++++++++++------
+ tests/test_sources_fuel_val2.py     | 181 ++++++++++++++++++++++++++++++++++++
+ 2 files changed, 282 insertions(+), 28 deletions(-)
+```
+
+`git diff --name-only f41b0b4..2eafb02 -- src/moto_copilot/plan src/moto_copilot/contracts src/moto_copilot/ingest src/moto_copilot/pace src/moto_copilot/sources src/moto_copilot/validator/rule3.py src/moto_copilot/validator/results.py src/moto_copilot/validator/rules.py src/moto_copilot/validator/status.py src/moto_copilot/validator/__init__.py experiments tests/test_rule3.py tests/test_validator_val1.py tests/test_plan_con1.py tests/test_plan_con2.py tests/test_eta.py tests/conftest.py`：空（FM-6 不受影響）。staged 清單在 commit 前核對過，只有兩個檔；沒有 `.env`、GPX、`data/`、run record 或 `docs/review/ui-delta-review-20261120.zip`。兩個檔 `git ls-files --eol` 都是 `i/lf w/lf`。
+
+### 11.4 Mutation checks（暫時性；self-verification，不是 audit）
+
+以 `C:/Users/yotsu/AppData/Local/Temp/claude/8019b8ae4c4de958/4aa33b53-7e44-4d34-b9b8-e631fb6f55c2/scratchpad/mutate_val2_r1.py`（原有 M1～M48 加上 M49～M64）執行，做法同第 7 節；結束後 `sha256sum -c` 確認三個模組與測試檔都與 mutation 前相同（全部 `OK`）。
+
+第一輪 64 項中 **M36 與 M61 存活**：
+- M36（不核對沒有解釋的 UNKNOWN 站）：原本抓到它的手組案例（UNKNOWN 的站之後終點仍有油量）現在先被 K-7 擋下，所以 M36 的核對沒有被單獨證明；它仍是必要的（UNKNOWN 之後油量正確為 `null` 而沒有解釋時，少了它會得到 PASS）。補強：`test_r1_31_01_an_unknown_station_nothing_explains_is_an_error_even_with_null_fuel_after_it`。
+- M61（不核對起點在第一列、終點在最後一列）：個數的核對仍在。補強：`test_r1_31_01_start_first_and_end_last`。另以 `test_r1_31_01_a_row_of_another_kind_with_valid_fields_is_an_error` 單獨證明 K-3 的種類核對（M54）。
+
+補強後在最終的測試檔上重跑全部 64 項：**64 項全部 KILLED**（原有 M1～M48 仍全部被抓到；抓到 M36、M61 的是上列的新測試）。新增的 16 項：
+
+| # | Mutation | 抓到的測試（第一個失敗） |
+| --- | --- | --- |
+| M49 | 不核對油量的 `null` 位置（K-7） | `test_r1_31_01_reproduction_a_null_end_with_null_percent_is_an_error` |
+| M50 | K-7 不跟隨 UNKNOWN 的傳播 | `test_s9_no_hours_is_unknown_and_every_later_fuel_value_is_null[hours0]`（合法輸出被拒絕） |
+| M51 | 不核對油量是有限數（K-6） | `test_r1_31_01_a_broken_end_fuel_value_is_an_error_not_pass[nan]` |
+| M52 | `bool` 算作數 | `test_a_computation_that_does_not_hold_together_is_an_error[<lambda>-ValueError13]` |
+| M53 | 接受空的 checkpoints | `test_r1_31_01_the_reviewers_further_cases_are_errors[empty]` |
+| M54 | 不核對 `kind` | `test_r1_31_01_a_row_of_another_kind_with_valid_fields_is_an_error[waypoint]` |
+| M55 | 不核對 `station_status` | `test_r1_31_01_the_reviewers_further_cases_are_errors[status]` |
+| M56 | 不核對 `refuel_planned` | `test_r1_31_01_every_field_rule_2_relies_on_is_checked[<lambda>-ValueError5]` |
+| M57 | 不核對抵達時間 | `test_r1_31_01_every_field_rule_2_relies_on_is_checked[<lambda>-ValueError8]` |
+| M58 | 起點可以有抵達時間 | `test_r1_31_01_every_field_rule_2_relies_on_is_checked[<lambda>-ValueError7]` |
+| M59 | 公升與百分比不必同時為 `null` | `test_r1_31_01_every_field_rule_2_relies_on_is_checked[<lambda>-ValueError11]` |
+| M60 | 不核對旅行順序與同一路線 | `test_r1_31_01_every_field_rule_2_relies_on_is_checked[<lambda>-ValueError22]` |
+| M61 | 不核對起點在第一列、終點在最後一列 | `test_r1_31_01_start_first_and_end_last[start-not-first]`（第一輪存活，補強後 KILLED） |
+| M62 | 保留油量不必 ＞ 0 | `test_r1_31_01_a_reserve_that_is_not_positive_is_an_error[0]` |
+| M63 | 接受不依旅行順序的清單 | `test_r1_31_01_lists_out_of_travel_order_are_an_error` |
+| M64 | 不要求 `refuel_planned` 鍵 | `test_r1_31_01_every_field_rule_2_relies_on_is_checked[<lambda>-TypeError0]` |
+
+原有 48 項的抓到者與第 7 節相同，只有 M36 改由新測試抓到（見上）。完整輸出在 `C:/Users/yotsu/AppData/Local/Temp/claude/8019b8ae4c4de958/4aa33b53-7e44-4d34-b9b8-e631fb6f55c2/scratchpad/mutate_val2_r1_out.txt`。
+
+### 11.5 E-1 pytest（subject `2eafb02`；工作目錄除了未追蹤的 `docs/review/ui-delta-review-20261120.zip` 之外乾淨）
+
+`.venv/Scripts/python.exe -m pytest -q` 的完整輸出（在 mutation 的最後一輪與還原核對、以及 commit 之後執行，exit code 0；沒有新增 xfail／skip）：
+
+```text
+........................................................................ [  1%]
+........................................................................ [  2%]
+........................................................................ [  3%]
+........................................................................ [  4%]
+........................................................................ [  5%]
+........................................................................ [  6%]
+........................................................................ [  7%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 11%]
+........................................................................ [ 12%]
+........................................................................ [ 13%]
+........................................................................ [ 14%]
+........................................................................ [ 15%]
+........................................................................ [ 16%]
+........................................................................ [ 17%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 21%]
+........................................................................ [ 22%]
+........................................................................ [ 23%]
+........................................................................ [ 24%]
+........................................................................ [ 25%]
+........................................................................ [ 26%]
+........................................................................ [ 27%]
+........................................................................ [ 28%]
+........................................................................ [ 30%]
+........................................................................ [ 31%]
+........................................................................ [ 32%]
+........................................................................ [ 33%]
+........................................................................ [ 34%]
+........................................................................ [ 35%]
+........................................................................ [ 36%]
+........................................................................ [ 37%]
+........................................................................ [ 38%]
+........................................................................ [ 40%]
+........................................................................ [ 41%]
+........................................................................ [ 42%]
+........................................................................ [ 43%]
+........................................................................ [ 44%]
+........................................................................ [ 45%]
+........................................................................ [ 46%]
+........................................................................ [ 47%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 51%]
+........................................................................ [ 52%]
+........................................................................ [ 53%]
+........................................................................ [ 54%]
+........................................................................ [ 55%]
+........................................................................ [ 56%]
+........................................................................ [ 57%]
+........................................................................ [ 59%]
+........................................................................ [ 60%]
+........................................................................ [ 61%]
+........................................................................ [ 62%]
+........................................................................ [ 63%]
+........................................................................ [ 64%]
+........................................................................ [ 65%]
+........................................................................ [ 66%]
+........................................................................ [ 67%]
+........................................................................ [ 69%]
+........................................................................ [ 70%]
+........................................................................ [ 71%]
+........................................................................ [ 72%]
+........................................................................ [ 73%]
+........................................................................ [ 74%]
+........................................................................ [ 75%]
+........................................................................ [ 76%]
+........................................................................ [ 77%]
+........................................................................ [ 79%]
+........................................................................ [ 80%]
+........................................................................ [ 81%]
+........................................................................ [ 82%]
+........................................................................ [ 83%]
+........................................................................ [ 84%]
+........................................................................ [ 85%]
+........................................................................ [ 86%]
+........................................................................ [ 87%]
+........................................................................ [ 89%]
+........................................................................ [ 90%]
+........................................................................ [ 91%]
+........................................................................ [ 92%]
+........................................................................ [ 93%]
+........................................................................ [ 94%]
+........................................................................ [ 95%]
+........................................................................ [ 96%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+..........................................................               [100%]
+6466 passed in 267.55s (0:04:27)
+```
+
+本 Ticket 的測試檔單獨執行：`282 passed`；與 `tests/test_rule3.py` 一起：`375 passed`。
+
+### 11.6 H-4 self-verification（修正部分；不是 audit）
+
+- 缺漏與畸形的油量、空的結構、無效的種類與狀態，現在都是明確的錯誤，不是 PASS（K-1～K-9、M49～M64）。沒有任何新的路徑把缺漏判為 PASS；修正只增加拒絕，不改變任何合格 computation 的結果（合格輸出的全部 AC 測試照舊通過）。
+- UNKNOWN 的傳播沒有放寬：K-7 要求的 `null` 位置與 FU-4、FU-5、V-8 相同；ETA 未知仍是 `R2_ETA_UNKNOWN`；手組的 CLOSED＋ETA 未知仍是 FAIL（C-8）。
+- 判定仍只依未取位的清單（第 11.2 節）。
+- H-1～H-3：仍不涉及（修正沒有憑證、外部端點、位置資料或新的固定文字）。
+
+### 11.7 Binding
+
+Executor 與第 2 節相同（agentId `a14bc7ccee1ed25bd`，同一個 subagent 由 Orchestrator 續派）。撰寫本節時的自我觀測：assistant 訊息 (`claude-opus-5-5`, `high`) 153 則，集合有 1 個元素（含第 2 節之前的 116 則）。**這是自我觀測，不是派工者的核對。** 沒有使用 bounded assignment，沒有派工 subagent。
+
+### 11.8 Concerns（新增；都不阻擋）
+
+| # | Concern | Owner |
+| --- | --- | --- |
+| C-12 | 規則 2 現在要求 FuelPlan 的形狀與 `compute_fuel_plan` 的輸出一致（K-1～K-9）。之後若有其他程式組成或修改 `FuelComputation`（例如 SPEC-PLN 在重新規劃時），必須由 `compute_fuel_plan` 重新計算，不能手動改 `plan` 的數值；否則會得到錯誤而不是結果。這是 fail closed 的預期行為 | Orchestrator（PLN 派工時告知） |
+| C-13 | K-7 不接受「ETA 未知但沒有 UNKNOWN 的站」而油量為 `null` 的 computation（`compute_fuel_plan` 產生不出來：沒有計畫加油站時 ETA 未知不影響油量）。若 DA 認為 ETA 未知本身也可以解釋油量的 `null`，需要放寬 K-7；本修正依 FU-4 的字面不放寬 | Design Authority（只在要放寬時） |
+| C-14 | `judge_rule2` 仍不核對 FuelPlan 的數值彼此一致（例如 `below_reserve` 是空的而某一列取位後的油量明顯低於保留油量）：依 finding 的要求，判定只依未取位的清單，不從取位後的數值重算。這類矛盾只能來自手改的 computation（見 C-12） | Reviewer 知悉 |
+
+第 8 節的 C-1～C-11 依 R1 第 7 節全部判為契約內；本修正沒有改變它們。
+
+### 11.9 Remaining work
+
+- R2 scoped closure review：Orchestrator 依 Bindings 第 3.7 節派工（同一 cycle）。
+- Ticket closure：Orchestrator 依 orch-default §7。沒有 push、沒有 PR（RB-1）。
