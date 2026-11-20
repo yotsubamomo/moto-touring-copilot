@@ -9,18 +9,20 @@ What exists here:
 - `rule2`: rule 2 from the fuel tool's result (`judge_rule2`; SPEC-VAL R2-1). The fuel computation
   itself is `sources.compute_fuel_plan` (FU-1 to FU-8); this package does not import `sources`, it
   reads the computation it is given.
+- `rule5`: rule 5, the traceability check of the displayed text (`check_traceability`,
+  `Rule5Check`, `rule5_result`, `rule5_attempt`; SPEC-VAL R5-1 to R5-6). It is pattern matching:
+  it stops only the value and road writings in the forms R5-3 and R5-4 list.
 - `status`: plan status, ranking, representative failure, FAIL counts, best status and the
   evaluation record (SPEC-VAL ST-1 to ST-6).
-
-Rule 5 is SPEC-VAL VAL-3 and is not built yet.
 
 This package must not import `planner` or any LLM client (DESIGN.md §9.2). Its modules import only
 the standard library, `moto_copilot.plan` and this package (SPEC-VAL DD-VAL-2); the rule 3 module
 imports the standard library only (SPEC-B1 CL-B1-6 item 1). None of them imports `sources`,
 `routing`, `routes`, `pace`, `ingest`, `experiments`, `anthropic` or an HTTP client.
 
-`results`, `rules`, `rule2` and `status` are loaded on first use of one of their names, so that
-importing `moto_copilot.validator.rule3` still loads the standard library only (CL-B1-6 item 1).
+`results`, `rules`, `rule2`, `rule5` and `status` are loaded on first use of one of their names,
+so that importing `moto_copilot.validator.rule3` still loads the standard library only (CL-B1-6
+item 1).
 """
 from .rule3 import FAIL, PASS, UNKNOWN, Rule3Outcome, judge_rule3
 
@@ -32,6 +34,10 @@ _LAZY = {
     "judge_rule1": "rules",
     "judge_rule4": "rules",
     "judge_rule2": "rule2",
+    "Rule5Check": "rule5",
+    "check_traceability": "rule5",
+    "rule5_result": "rule5",
+    "rule5_attempt": "rule5",
     "FEASIBLE": "status",
     "CONDITIONAL": "status",
     "INFEASIBLE": "status",
@@ -52,9 +58,10 @@ def __getattr__(name: str):
     module_name = _LAZY.get(name)
     if module_name is None:
         raise AttributeError("moto_copilot.validator has no attribute of that name")
-    from . import results, rule2, rules, status
+    from . import results, rule2, rule5, rules, status
 
-    modules = {"results": results, "rules": rules, "rule2": rule2, "status": status}
+    modules = {"results": results, "rules": rules, "rule2": rule2, "rule5": rule5,
+               "status": status}
     value = getattr(modules[module_name], name)
     globals()[name] = value
     return value
