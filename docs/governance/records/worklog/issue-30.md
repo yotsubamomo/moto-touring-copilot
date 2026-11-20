@@ -320,3 +320,51 @@ Formal：每張 Ticket 的 independent audit 必要（Bindings 第 5 節；高�
 - Independent audit（R1）與其後的 disposition：Orchestrator。
 - Ticket closure：Orchestrator 依 orch-default §7。SPEC-VAL 的 Spec Integration Audit 在 VAL-1～VAL-3 結案後。
 - 沒有未完成的必要實作或驗證。沒有 push、沒有 PR（RB-1）。
+
+## 11. R1 independent audit 與結案
+
+本節依 dispatcher（Orchestrator）記錄的 audit evidence 轉錄（run record `run-20261120-oc1-run4.md` 的事件 19、20）；Executor 另以 `sha256sum` 與 `git log` 核對了 R1 record 與 DA record 的雜湊與 commit。本節之前的各節維持原文。
+
+| 項目 | 內容 |
+| --- | --- |
+| R1 | Codex `gpt-6.1-sol`／`high`，worktree `cx30r1`（detached `5633e86`，BASE `0728af4`），thread `01a1f9c4-1261-7913-9160-8477d7004f0c`，`turn_context` 集合 {(`gpt-6.1-sol`, `high`, `workspace-write`)} 相符（事件 19）。Record `docs/governance/records/audit/issue-30-c1-r1.md`（commit `b5c6778`，SHA-256 `e16c4ee17f1e97dc0d3876118253dc1c024ef7217cf5f22b54ad7a2721a5ded5`，本 Executor 重算相同）。Verdict：**PASS**——沒有 blocking 或 non-blocking finding；C-2～C-7 判為在契約內；routing signal QDA-30-01（C-1）交 DA。R1 PASS，依治理不需要 R2 |
+| DA 裁決 | QDA-30-01：`docs/governance/records/decisions/decision-20261121-issue30-qda.md`（SHA-256 `c6b97c47c95f7594989c0361229cdda4eebee34c50b37f014378effabe88cec3`，本 Executor 重算相同）與 `derivation-spec-val.md` §13 CL-VAL-1，commit `a48ea12`（事件 20）。ST-2 的「先解析為 `datetime`」是依時刻比較的語義，不是公開型別的要求；目前的 `rank_key` 在契約內，產物不需要修改；`rank_key` 只供比較 |
+| Executor binding | Dispatcher 核對本 Executor（agentId `a042af25a5e995642`）的全程：(`claude-opus-5-5`, `high`) 125 則，集合只有 1 個元素，**符合**（事件 19）。第 2 節的 124 則是 worklog commit 前的自我觀測。Executor 是 Claude、Reviewer 是 Codex，但本專案不宣告 diversity 關係（Bindings 第 5 節），不主張 model diversity |
+
+### 11.1 Concerns 的 closure
+
+| 項目 | Disposition | Owner |
+| --- | --- | --- |
+| C-1（`rank_key` 的時間元素形狀） | **結案**：依 QDA-30-01（CL-VAL-1），現在的 `(整秒的有時區 datetime, 去掉結尾 0 的小數位數字)` 合乎契約；`status.py`、測試與 D-9 都不需要修改 | Design Authority（已裁決） |
+| C-2（重複的 evidence ID 是錯誤） | 契約內的 HOW（R1 §7；DA record §4 同意），不需要修改；只有日後要改為自動去重時才需新的契約 | Design Authority（只在要改時） |
+| C-3（完全平手、標錯 `plan_status` 是錯誤） | 契約內（R1 §7：S11 要求順序無關，標錯狀態違反 ST-1／V-11），不需要修改 | Design Authority（只在有爭議時） |
+| C-4（DF-1 捨去秒造成相同的分鐘顯示） | 契約內的已知顯示結果，判定用完整時刻，維持現狀 | Design Authority（文字契約，若要改善）；G-APP 知悉 |
+| C-5（`validator/__init__.py` 延後載入） | 契約內的整合注意事項；VAL-2、VAL-3 的新匯出必須加入 `_LAZY` | Orchestrator（VAL-2、VAL-3 派工時傳遞） |
+| C-6（`eta_safe_end` 必須是終點的保守估計） | 契約內的責任分工（SPEC-001 4.5、SPEC-PLN EV-6）；由 PLN-3 的整合測試核對接線 | Orchestrator／PLN-3 Executor |
+| C-7（status 函式需要完整的候選，含 `rule_results`） | 契約內（SPEC-VAL §4.4：候選是 SPEC-001 4.5 的 dict）；R1 另註明它不是完整的 Candidate validator | Orchestrator（PLN-3、PLN-4 派工時傳遞） |
+
+### 11.2 R1 的 NOT VERIFIED／NOT RUN（R1 record 第 8 節）
+
+| ID | 項目 | Owner 與現況 |
+| --- | --- | --- |
+| NV-30-01 | 本次 R1 的 runtime binding 在受審 snapshot 尚無事件 | dispatcher／Orchestrator：**已補齊**（run record 事件 19：Codex `turn_context` 相符、record SHA-256 原樣複製後相同） |
+| NV-30-02 | #30 Executor 完成後的全程 binding 核對 | dispatcher／Orchestrator：**已補齊**（事件 19：125 則，符合） |
+| NV-30-03 | 真實騎乘、暮光終、路況來源上的產品效果 NOT VERIFIED | acceptor（RB-7；外部憑證與費用另依 RB-3／RB-4）：仍未授權，也不是本合成資料 Ticket 的必要輸入；維持 NOT VERIFIED |
+| NR-30-01 | 50 項 mutation checks 沒有由 Reviewer 重做（腳本在 Executor 的 scratchpad，派工為唯讀） | Executor：它是 self-verification 的原始 evidence（第 7 節），不是新增的 gate；R1 以自己的 full pytest、source 閱讀與 P1～P8 判定，不需要補驗 |
+
+### 11.3 交給之後 Ticket 的 tracked items
+
+| ID | Ticket | 要求（摘要；全文以來源 record 為準） |
+| --- | --- | --- |
+| C-5 | VAL-2、VAL-3 | `rule2`、`rule5` 的匯出加入 `validator/__init__.py` 的 `_LAZY`，不在 `__init__.py` 直接匯入（否則 `tests/test_rule3.py` 的 CL-B1-6 runtime 檢查失敗） |
+| C-6 | PLN-3 | `judge_rule1` 的 `eta_safe_end` 取 ETA 最後一段的 `eta_safe`（EV-6）；整合測試證明來回行程以回到出發點判定（D16） |
+| C-7 | PLN-3、PLN-4 | 呼叫 `status.py` 的函式時傳入完整的 SPEC-001 4.5 候選（含 `rule_results`） |
+| R-30-PLN3-1 | PLN-3 | 推薦候選只用 `validator.recommend`；排序只比較 `rank_key` 的回傳值，不拆開或重新組成它；`plan_id` 由候選的出發 `datetime` 產生（DA record 第 3 節） |
+| R-30-PLN4-1 | PLN-4 | `best_status`、`found` 與 RP-1 的結束只用 `validator.best_status`、`recommend`，不自行實作排序 |
+| R-30-PLN6-1 | PLN-6 | `representative` 只用 `validator.representative_failure`；固定模板中的出發時間以 DF-1 由 `departure_time` 格式化，不由 `rank_key` 取得 |
+
+### 11.4 結案
+
+- Issue #30（VAL-1）完成：R1 PASS，沒有 blocking 或 non-blocking finding；唯一的 routing signal QDA-30-01 已由 DA 裁決，產物不需要修改。Ticket closure 的判定由 Orchestrator 依 orch-default §7 進行。
+- 最終 audit subject：`5633e86`（實作 `0d8ea9e`）；之後只有 record-only 的變更（`0fc1bc8` run record、`b5c6778` R1 record、`a48ea12` DA record 與 CL-VAL-1，以及本節）。本節寫入前的 HEAD 是 `a48ea12`；本節在另一個 record-only commit。
+- 沒有 push。
