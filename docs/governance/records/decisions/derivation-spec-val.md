@@ -273,3 +273,16 @@ Decision: SPEC-VAL v1 derived — 在 OC-1 boundary 內；不改變 accepted 語
 | CL-VAL-7 | R5-1、R5-2；VAL-3 | 規則 5 自動遮蔽候選 `fuel_plan.checkpoints[].checkpoint_id` 與路線摘要的 `route_id`、`snapshot_id`、`turnaround_checkpoint_id`（非 `null` 時），不經 CL-VAL-6；其他識別碼不遮蔽 |
 | CL-VAL-8 | CL-VAL-6、R5-2 | CL-VAL-6 只適用於 `mask_names`；`road_names` 的非空名稱一律遮蔽 |
 | CL-VAL-9 | CL-VAL-5 (iii) | 數值片段的開頭不得緊接在 ASCII 數字之後，也不得緊接在「前面是 ASCII 數字的 `.` 或 `,`」之後（「，12 公里」是片段；「1,200」「1.30」仍是完整的片段） |
+
+**Clarifications（2026-11-21，續三）。** 由 Design Authority 以 escalated mapping（E-DA/D2）依 Issue #32 R2 audit 的 routing signals QDA-R2-32-01、QDA-R2-32-02（含 C-16）與 R2-32-01 的片段格式寫定（治理 §5.3 第 2 類，不改變 accepted 語義）。完整的內容、論證、限制、R-32-14～R-32-27 與其測試表、R-32-PLN5-2、R-32-PLN6-4、R-32-PLN6-5、R-32-KB-2、R-32-SRC-2、R-32-RTE-1、R-32-DOC-2、R-32-SIA-1 在 `docs/governance/records/decisions/decision-20261121-issue32-qda.md` 第 10 節，本表只是摘要，以該節全文為準。上文沒有改動；**與 R5-2、CL-VAL-2、CL-VAL-5 (iv)、CL-VAL-6、CL-VAL-7、CL-VAL-8 及「固定模板一律 PASS」的敘述衝突時，以本表與該節為準**（取代關係見該節 10.8）。
+
+| ID | 對象（取代／補充） | Clarification（摘要） |
+| --- | --- | --- |
+| CL-VAL-10 | 取代 CL-VAL-2 的單位詞清單與 CL-VAL-5 (iv) 的列舉；CL-VAL-6 的單位詞 | **單位表只有一份**：公里（`公里`、`千米`、`km`）、公升（`公升`、`升`、`L`、`l`、`liter(s)`、`litre(s)`）、分鐘（`分鐘`、`分`、`min`、`mins`、`minute(s)`）、`%`、公尺（`公尺`、`米`、`m`、`meter(s)`、`metre(s)`）、小時（`小時`、`個小時`、`hr`、`hrs`、`hour(s)`、`h`）、秒、天、點；R5-3、CL-VAL-2、CL-VAL-6 都由它產生。CL-VAL-2 的規則本身維持 |
+| CL-VAL-11 | 取代 CL-VAL-8；擴充 CL-VAL-6；R5-2 | **可以用來遮蔽的名稱**（NFKC、去前後空白之後）：U1 非空；U2 不含 CL-VAL-5 (i)(ii) 的字元；U3 不含「。」；U4 R5-3 (a)～(g) 的樣式在名稱中沒有比對結果（不像數值）。`road_names` 可用就使用（不經 CL-VAL-6）；CL-VAL-7 的識別碼照舊；`mask_names` 還要符合 CL-VAL-6，而且不以 ASCII 數字開頭或結尾。不使用的名稱不是錯誤 |
+| CL-VAL-12 | 取代 R5-2 的「由長到短、逐字出現的地方」與 CL-VAL-7、CL-VAL-8 的「逐字遮蔽」；C-16 | **可以遮蔽的出現處，聯集遮蔽**：在 CL-VAL-5 (i)(ii) 之後的同一份文字上，名稱的出現處只有在 (b1) 兩端合乎邊界（不含字母的名稱：左是文字開頭、`:` `、` `。`，右是文字結尾、`、` `。`；含字母的名稱與識別碼：數字端點的外側要是分隔符號、括號、引號或文字的開頭／結尾，ASCII 英文字母端點的外側不得緊接 ASCII 英文字母或數字）而且 (b2) 不切開受保護的片段（P1～P6、R5-3 的樣式、`規則\s*[1-5]`、數字串 `[0-9]+([.,:][0-9]+)*` 的比對結果）時才遮蔽；所有可以遮蔽的出現處一起遮蔽，順序與長度沒有語義 |
+| CL-VAL-13 | 取代 `decision-20261121-issue32-qda.md` 第 3 節末段的順序 | NFKC → CL-VAL-5 (i)(ii) → 遮蔽（CL-VAL-11、CL-VAL-12）→ R5-4（CL-VAL-4）→ CL-VAL-2（CL-VAL-10）→ R5-3 (a)～(g) → CL-VAL-5 (v) |
+| CL-VAL-14 | 補充 CL-VAL-3、CL-VAL-5 (ii)（R2-32-01） | 其他文字系統數字的片段：每一段一個片段，記為各字元的碼位，以一個 ASCII 空白相接（`U+0669 U+0669 U+0669`） |
+| CL-VAL-15 | R-32-11；VAL-3；PLN-6 | 公開的判斷式：`is_road_name_usable(name)`（CL-VAL-11 的「可用」）與 `is_mask_eligible(name)`（CL-VAL-11 對 `mask_names` 的全部條件）；不是 `str` 是固定訊息的 `TypeError` |
+
+**不變條件（第 10.4 節）。** INV-V：R5-3 樣式的比對結果不被遮到，帶單位的數字、時間、日期一定經過比對；INV-R：道路寫法不被名稱切開；INV-D：被遮蔽的數字都在名稱或識別碼合乎邊界的逐字出現處之內；INV-J：以「。」結尾的文字與後面的文字各自檢查的結果相接就是合起來檢查的結果；INV-T：依 SPEC-PLN CL-PLN-4 組成的固定模板一律 PASS（取代 VAL-3 AC(1) 之外各處「固定模板一律 PASS」的敘述；不能安全顯示的名稱在模板中不顯示）。限制 L1～L7 見該節，R5-6 的說明依其改寫。VAL-3 的 AC(1)～(8) 文字不變；AC(4) 的「道路名稱中的數字不被當成數值」適用於可用的名稱。

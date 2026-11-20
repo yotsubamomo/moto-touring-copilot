@@ -444,3 +444,9 @@ Decision: SPEC-CON v1、SPEC-VAL v1、SPEC-PLN v1 derived — 在 OC-1 boundary 
 | ID | 對象 | Clarification |
 | --- | --- | --- |
 | CL-PLN-3 | AS-3（S4）、AS-4；PLN-6 | S4 指名計畫加油站時，`name` 是 `null` 或 `validator.is_mask_eligible(name)` 不成立，就以 `plan.texts.checkpoint_label(None, "fuel_station", checkpoint_id)` 的標籤指名；`mask_names` 只放合格的名稱。固定模板在規則 5 下必須 PASS（規則 5 依 SPEC-VAL CL-VAL-7、CL-VAL-8 自動遮蔽識別碼與 `road_names`） |
+
+**Clarification（2026-11-21，續）。** 由 Design Authority 以 escalated mapping（E-DA/D2）依 Issue #32 R2 audit 的 QDA-R2-32-01、QDA-R2-32-02 寫定（治理 §5.3 第 2 類，不改變 accepted 語義）；完整內容、論證與 R-32-PLN5-2、R-32-PLN6-4、R-32-PLN6-5 在 `decision-20261121-issue32-qda.md` 第 10 節（10.3 的 CL-PLN-4、10.4、10.6）。上文沒有改動；**CL-PLN-3 的規則不變，它的末句（「固定模板在規則 5 下必須 PASS（…CL-VAL-8…）」）由 CL-PLN-4 第 5 點取代**；AS-3 與本項衝突時以本項為準。TX-EXPL、TX-CPLABEL（SPEC-CON，CON-1）不變；AS-4 不變。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PLN-4 | AS-3（S3／S3r、S4）、AS-4、LM-9 的 EXPLAIN 輸入；PLN-5、PLN-6 | (1) **S3／S3r**：道路名稱＝`route.road_names` 的每一個名稱去掉前後空白、去掉空字串、依序去掉重複；這份清單非空而且每一個名稱 `validator.is_road_name_usable(name)` 都成立時用 S3r（照去掉前後空白的原字串、以「、」相接），否則用 S3，不列道路名稱，不得只列出一部分。(2) **S4**：計畫加油站的 `name` 不是 `null` 而且 `validator.is_mask_eligible(name)` 成立時以去掉前後空白的 `name` 指名，否則以 `checkpoint_label(None, "fuel_station", checkpoint_id)` 指名（判斷式的內容依 SPEC-VAL CL-VAL-11）；指名的站都是推薦候選 `fuel_plan.checkpoints` 中的檢查點。(3) `mask_names` 照 AS-4，至少包含 S4 以名稱指名的每一個名稱。(4) **EXPLAIN 的輸入**：`road_names`＝S3r 列出的清單（用 S3 時是空清單），`refuel_names`＝S4 的標籤。(5) PLN-6 只以這兩個判斷式決定模板的形狀，不以試呼叫 `check_traceability` 決定；依 (1)～(3) 組成的固定模板在規則 5 下 PASS（SPEC-VAL 的 INV-T），FAIL 是程式錯誤，結果照 SPEC-001 7.7 第 3 步是 `output_validation_error`（R-32-PLN6-3 不變）；模板與 Planner 文字各自 PASS 時 `final_output` 的檢查必然 PASS（INV-J） |
