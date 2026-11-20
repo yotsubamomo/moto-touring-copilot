@@ -107,3 +107,25 @@ GD-5 是 DESIGN §9.2 已接受限制的輸入端實作，與 7.12 第 1、3、6
 讀過本 record 檔首「讀過的證據」所列檔案與段落；執行 `git log --oneline -6`（HEAD `60597ee`）、`git status --short`、限定在 `src/moto_copilot/plan/` 與 `docs/governance/records/` 的搜尋。沒有讀取、列出或搜尋 `data/`，沒有讀 `.env`，沒有執行任何腳本或測試，沒有網路或 API 請求，沒有修改程式；沒有派工任何 subagent。本 record 與兩份 derivation record 的追加段落由本 DA 在 topic branch 作本機 commit（SA-1），不 push。
 
 Decision: QDA-29-01 — 評估完成的結果最後一輪 `stop_reason` 必填並與 `result_kind` 一致；`evaluation_failed` 全部 `null`、必須有第 0 輪；路線目錄建立失敗改為 `PreparationFailed`（CL-CON-1、CL-PLN-2）。QDA-29-02 — 在輸入端以 GD-5 擋下 GPX 檔名與檔案路徑，V-9 不放寬；三個判斷式在 `plan` 公開並共用（CL-PLN-1）。#29 的修正：R-29-1～R-29-3。不改變 accepted 語義；沒有 escalation。
+
+## 7. 追加裁決：QDA-29-03（2026-11-20；#29 R2 的 routing signal C-9）
+
+| 欄位 | 內容 |
+| --- | --- |
+| 來源 | `docs/governance/records/audit/issue-29-c1-r2.md` 第 3 節「QDA-29-03」（R2 `Verdict: PASS`，commit `e5c55c7`）；`worklog/issue-29.md` C-9（第 401 行）與第 347、505 行；correction commit `5341fad` 中 `tests/test_plan_con1.py` 的 diff（`TEXT_CONSTANT_NAMES` 增加一行 `"TX_GUARD_FILE"`，第 511 行；第 529 行的集合相等檢查不變）；`src/moto_copilot/plan/texts.py` 第 89 行 |
+| 決定者 | Design Authority（以 `gov-design-authority` 續派；binding 由派工者核對） |
+
+**問題。** R-29-3（新增 `TX_GUARD_FILE`）的授權是否涵蓋 `tests/test_plan_con1.py` 中 exact-set 期待值的這一行同步？本 record 第 3.1 節末句「CON-1（#28）的既有測試不得修改」與第 5 節「CON-1 的既有測試不變」是否只限於測試邏輯與既有文字的驗證不變？
+
+**裁決：涵蓋；不需要再改產物。**
+
+1. **第 3.1 節末句與第 5 節的意思**（clarification，CL-QDA-29-03）：CON-1 的既有測試不得**放寬、刪除或改變其邏輯**，既有常數的逐字驗證與它們的期待值不得改變，也不得以排除或跳過的方式讓新常數避開檢查。它**不禁止**為 R-29-3 新增的常數，在列舉 `plan.texts` 全部公開常數的 exact-set 期待值中加入該常數的名稱：那是 R-29-3 的必然結果。`test_texts_module_has_no_text_constant_that_is_not_checked_above` 的用意是「每一個公開文字常數都有對照來源的檢查」；不加這一行，R-29-3 就無法在不弱化這個守門的前提下完成，因為唯一的替代做法是放寬集合相等，或把新常數排除在檢查之外，兩者都正是那句話要禁止的。
+2. **與產物核對。** `5341fad` 對 `tests/test_plan_con1.py` 的 diff 只有一行新增的集合元素。R2 reviewer 以 AST 確認移除這一個元素之後，檔案與 BASE `9370ce0` 完全相同；第 529 行的集合相等檢查保留；`TX_GUARD_FILE` 的逐字核對在 `tests/test_plan_con2.py`。這符合第 1 點：既有測試的邏輯、既有常數的驗證與檢查的強度都沒有改變。所以產物**不需要**修改，C-9 依本節結案。
+3. **R-29-3 的「涉及的檔」一欄**沒有列出 `tests/test_plan_con1.py`，那是本 DA 的漏列，不是 Executor 越權。本節把它補為：R-29-3 涉及 `plan/texts.py`（只增加）、`tests/test_plan_con2.py`（逐字核對），以及 `tests/test_plan_con1.py`（**只**在 `TEXT_CONSTANT_NAMES` 加入 `"TX_GUARD_FILE"`）。上文原有的文字不刪除，以本節為準。
+4. **之後的同類情形。** 之後任何經 DA 授權而在 `plan/texts.py` 新增公開常數的 Ticket，同樣只能在 `TEXT_CONSTANT_NAMES` 加入新名稱，並在該 Ticket 的測試中逐字核對新常數；不得修改這個集合中已有的名稱、其他斷言或檢查方式。
+
+**是否改變 accepted 語義：否。** 這是本 DA 自己的 decision record 的措辭澄清與範圍欄的補漏（治理 §5.3 第 2 類）；R-29-3 的內容、CON-1 的 AC 與任何守門的強度都不變。**Boundary：在 OC-1 boundary 內。** **Escalation：沒有**（E-DA/D1：只有一種讀法能同時滿足 R-29-3 與 CON-1 守門的用意；E-DA/D2：沒有 FA ruling 或 finding 爭議本 DA 的先前決定，R2 reviewer 只要求確認）。
+
+**受影響的 work items。** #29：C-9 的 DA 確認自本節起成立；ticket completion 依 orch-default §7 核對 P6 時引用本節。沒有需要 Executor 進行的修改，也沒有新的 audit round。本節由本 DA 追加，沒有刪除或改寫上文；依派工指示不由本 DA commit。本 DA 只讀了「來源」列的檔案與 commit，沒有讀取 `data/`、`.env`，沒有執行任何程式。
+
+Decision (QDA-29-03): R-29-3 的授權涵蓋在 `TEXT_CONSTANT_NAMES` 加入 `"TX_GUARD_FILE"` 這一行；「CON-1 的既有測試不得修改」指不放寬、不改邏輯、不改既有期待值，不禁止為新常數同步 exact-set 期待值；產物不需要再改；不改變 accepted 語義；沒有 escalation。
