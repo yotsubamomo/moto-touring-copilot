@@ -19,6 +19,7 @@ import subprocess
 import sys
 import time
 import types
+import unicodedata
 from datetime import date, datetime, timedelta, timezone, tzinfo
 
 import pytest
@@ -226,25 +227,30 @@ def test_gd1_at_most_16_characters_between_the_street_word_and_the_number():
     assert has_street_number("合成路" + " " * 16 + "3號")
     assert not has_street_number("合成路" + " " * 17 + "3號")
     assert has_street_number("合成路" + "一" * 16 + "3號")
-    assert not has_street_number("合成路" + "一" * 17 + "3號")
+    # R-33 changed this assertion (was `not`): CL-PLN-7 makes 一 a digit, so 一 x 17 + 3 is the
+    # last number (no length limit, CL-PLN-5), not 17 filler characters.
+    assert has_street_number("合成路" + "一" * 17 + "3號")
+    assert not has_street_number("合成路" + "之" * 17 + "3號")  # 17 filler characters (R-33)
     assert has_street_number("合成路" + "之-" * 8 + "3 號")
     assert not has_street_number("合成路" + "之-" * 8 + "之3 號")
     # Digits may also be in the 16 characters; then any run of digits completes the number.
     assert has_street_number("合成路" + "1" * 40 + "號")
 
 
-@pytest.mark.parametrize("ch", list(" 0123456789一二三四五六七八九十百段巷弄之-"))
+# R-33 (CL-PLN-7): 〇零兩千 added; 零兩〇 moved here from the next test (they are digits now).
+@pytest.mark.parametrize("ch", list(" 0123456789〇零一二兩三四五六七八九十百千段巷弄之-"))
 def test_gd1_each_allowed_character_may_be_between(ch):
     assert has_street_number(f"合成路{ch}3號")
 
 
-@pytest.mark.parametrize("ch", list("零兩〇上下左右口與和,.、/A"))
+@pytest.mark.parametrize("ch", list("上下左右口與和,.、/A"))
 def test_gd1_other_characters_end_the_house_number_context(ch):
     assert not has_street_number(f"合成路{ch}3號")
 
 
 def test_gd1_the_number_must_be_digits_and_then_hao():
-    assert not has_street_number("合成路三號")       # Chinese numerals only: not a GD-1 number
+    # R-33 changed this assertion (was `not`): CL-PLN-7 makes Chinese numerals GD-1 digits.
+    assert has_street_number("合成路三號")
     assert not has_street_number("合成路 3 線")
     assert not has_street_number("合成道 3 號")       # 道 alone is not a street word (大道 is)
     assert has_street_number("合成路 3\u3000號")
@@ -670,6 +676,215 @@ def test_fm2_the_length_is_counted_on_the_text_as_written():
     assert check_form(form(free_text=ligature * 1001)).codes == ("free_text_too_long",)
 
 
+# ================================================================ R-33: CL-PLN-5 to CL-PLN-7
+
+# CL-PLN-5: decision-20261121-issue33-qda 2.1, rows 1 to 6 of the case table. Row 7
+# (「合成路一段」 + 15 spaces + 「123 號」, expected not blocked) is not here: 段 is itself a GD-1
+# street word, and 段 + 15 spaces + 123 號 matches GD-1 as written, so the row cannot be met
+# without changing GD-1; it is routed to the Design Authority (worklog section 11).
+CL_PLN_5_CASES = [
+    ("合成路" + " " * 16 + "7號", True),
+    ("合成路" + " " * 17 + "7號", False),
+    ("合成路" + "1" * 40 + "號", True),
+    ("合成路7" + " " * 40 + "號", True),
+    ("合成路100巷5弄3號", True),
+    ("合成路一段" + " " * 12 + "123 號", True),
+]
+
+
+@pytest.mark.parametrize("text, blocked", CL_PLN_5_CASES)
+def test_r33_cl_pln_5_the_16_characters_are_filler_only(text, blocked):
+    assert has_street_number(text) is blocked
+    assert check_free_text(text) == (("free_text_blocked",) if blocked else ())
+
+
+# CL-PLN-6: decision 2.2. The two allowed over-blocks, and the road writings P1 to P6 of SPEC-VAL
+# R5-4 (also with Chinese numerals), alone and after a street name.
+ALLOWED_OVER_BLOCKS = ["合成路 3 號線", "快速道路 1 號"]
+ROAD_WRITINGS = [
+    "國道 3 號", "國道3號", "國道三號",                         # P1
+    "台 9 線", "臺9線", "台7甲線", "台三線",                    # P2
+    "縣道 118", "縣道118線", "縣道一一八",                      # P3
+    "市道 101", "市道101甲線",                                  # P4
+    "鄉道", "鄉道投 71 線",                                     # P5
+    "投71線",                                                   # P6
+]
+ROAD_AFTER_STREET = [
+    "從合成路上國道 3 號", "從合成路上國道三號", "合成路國道 3 號", "合成路 國道3號",
+    "合成路接台 9 線", "合成路接台三線", "合成路台9線", "合成段臺 9 線",
+    "合成路往縣道 118", "合成路往縣道一一八", "合成街縣道118線",
+    "合成路接市道 101", "合成巷市道101甲線",
+    "合成路轉鄉道投 71 線", "合成路鄉道",
+    "合成路接投71線", "合成大道 投71線",
+]
+
+
+@pytest.mark.parametrize("text", ALLOWED_OVER_BLOCKS)
+def test_r33_cl_pln_6_allowed_over_blocks_are_blocked(text):
+    assert check_free_text(text) == ("free_text_blocked",)
+    assert has_street_number(text)
+
+
+@pytest.mark.parametrize("text", ROAD_WRITINGS + ROAD_AFTER_STREET)
+def test_r33_cl_pln_6_road_writings_are_not_blocked(text):
+    assert check_free_text(text) == ()
+    assert check_form(form(free_text=text)).ok
+    assert check_free_text(full_width(text)) == ()
+
+
+# CL-PLN-7 point 1: Chinese numerals as GD-1 and GD-2 digits.
+CHINESE_BLOCKED = [("合成路一二三號", "GD-1"), ("合成路三十五號", "GD-1"), ("合成路一段三號", "GD-1"),
+                   ("三號五樓", "GD-2"), ("一二三號 五樓", "GD-2"),
+                   # more cases
+                   ("合成路〇零兩千號", "GD-1"), ("合成路千 3號", "GD-1"), ("合成路 12 巷三號", "GD-1"),
+                   ("合成街二十 號", "GD-1"), ("十二號 3 樓", "GD-2"), ("12號三樓", "GD-2")]
+CHINESE_NOT_BLOCKED = ["國道三號", "從合成路上國道三號", "台三線", "縣道一一八", "第三號出口",
+                       # more cases
+                       "三號", "合成路三線", "三號樓", "合成路口三號", "合成路一段"]
+
+
+@pytest.mark.parametrize("text, gd", CHINESE_BLOCKED)
+def test_r33_cl_pln_7_chinese_numeral_house_numbers_are_blocked(text, gd):
+    assert check_free_text(text) == ("free_text_blocked",)
+    assert {"GD-1": has_street_number, "GD-2": has_floor_number}[gd](text)
+
+
+@pytest.mark.parametrize("text", CHINESE_NOT_BLOCKED)
+def test_r33_cl_pln_7_chinese_numeral_road_writings_are_not_blocked(text):
+    assert check_free_text(text) == ()
+    assert not has_street_number(text) and not has_floor_number(text)
+
+
+@pytest.mark.parametrize("ch", list("〇零兩千"))
+def test_r33_cl_pln_7_the_new_filler_characters(ch):
+    """Followed by white space, so the character is filler and not part of the last number."""
+    assert has_street_number(f"合成路{ch} 3號")
+
+
+# CL-PLN-7 point 2, GD-6: other Nd digits.
+GD6_BLOCKED = ["合成路 ١٢٣ 號", "١٢٣ 號 ٥ 樓", "合成路 १२३ 號", "٣",
+               # more cases
+               "合成山莊 ๓ 點", "走台 9 線 ৯", "٢٥.٣٤٥٦,١٢١.٦٧٨٩"]
+
+
+@pytest.mark.parametrize("text", GD6_BLOCKED)
+def test_r33_gd6_other_digits_are_blocked_with_u2(text):
+    assert check_free_text(text) == ("free_text_blocked",)
+    assert check_form(form(free_text=text)).errors == (FormError("free_text_blocked", U2_TEXT),)
+
+
+def test_r33_gd6_digits_that_nfkc_makes_ascii_are_gd1_not_gd6():
+    assert check_free_text("合成山莊 𝟙𝟚𝟛 公里") == ()      # mathematical digits: NFKC gives 123
+    assert check_free_text("合成路 𝟙𝟚𝟛 號") == ("free_text_blocked",)
+    assert check_free_text("合成山莊 ３ 公里") == ()
+
+
+def test_r33_has_high_precision_decimal_stays_ascii():
+    assert not has_high_precision_decimal("٢٤.١٢٣٤٥")
+    assert not has_high_precision_decimal("२४.१२३४५")
+    assert has_high_precision_decimal("24.12345")
+
+
+# CL-PLN-7 point 3, GD-7: the view without Cf, Co and Cn characters.
+GD7_BLOCKED = [
+    ("合成路\u200b123號", ("free_text_blocked",)),           # R1 section 6
+    ("合成路12\u200b3號", ("free_text_blocked",)),           # R1 section 6
+    ("\u200b/home/synthetic", ("free_text_has_file_name",)),  # R1 section 6
+    ("ride.g\u200bpx", ("free_text_has_file_name",)),         # R1 section 6
+    ("25.3456\u200b,121.6789", ("free_text_blocked",)),      # R1 section 6
+    # more cases: other Cf characters, Co (private use) and Cn (unassigned)
+    ("合成路\u2060123號", ("free_text_blocked",)),
+    ("合成路\ufeff123號", ("free_text_blocked",)),
+    ("1\u00ad號2樓", ("free_text_blocked",)),
+    ("合成路\ue000123號", ("free_text_blocked",)),
+    ("ride.g\u0378px", ("free_text_has_file_name",)),
+    ("\U000e0001C:\\synthetic", ("free_text_has_file_name",)),
+    ("去程 \u200d/tmp/a 休息", ("free_text_has_file_name",)),
+    ("合成路\u200b1號 \u200b/x", ("free_text_blocked", "free_text_has_file_name")),
+    ("5\u200b24.1234, 120.5678", ("free_text_blocked",)),     # only the first view has the pair
+]
+GD7_NOT_BLOCKED = ["👨\u200d👩\u200d👧 合成山莊休息", "合成山莊\u200b休息 30 分鐘",
+                   "走台 9 線\u200d到合成山莊", "\ufeff國道 3 號", "🏍\ufe0f 去/回"]
+
+
+@pytest.mark.parametrize("text, expected", GD7_BLOCKED)
+def test_r33_gd7_hidden_characters_do_not_hide_a_pattern(text, expected):
+    assert check_free_text(text) == expected
+    assert check_form(form(free_text=text)).codes == expected
+
+
+def test_r33_gd7_the_public_predicates_use_both_views():
+    assert has_street_number("合成路\u200b123號")
+    assert has_floor_number("1\u200b號2\u200b樓")
+    assert has_file_name_or_path("\u200b/home/synthetic") and has_file_name_or_path("ride.g\u200bpx")
+    assert not has_street_number("合成山莊\u200b休息")
+
+
+def test_r33_gd7_both_views_matter():
+    """「5」+U+200B+「24.1234, 120.5678」 is a pair only on the first view (on the second the number
+    is 524.1234); 「合成路」+U+200B+「123號」 only on the second."""
+    assert plan.has_coordinate_pair("5\u200b24.1234, 120.5678")
+    assert not plan.has_coordinate_pair("524.1234, 120.5678")
+    assert not has_street_number("合成路\u200b") and not G._STREET_NUMBER.search("合成路\u200b123號")
+
+
+@pytest.mark.parametrize("text", GD7_NOT_BLOCKED)
+def test_r33_gd7_hidden_characters_alone_are_not_blocked(text):
+    assert check_free_text(text) == ()
+    f = form(free_text=text)
+    assert check_form(f).ok
+    assert f.free_text == text  # the text that is sent is not changed
+
+
+def test_r33_gd7_removes_only_cf_co_cn():
+    """Other categories stay in the second view, as CL-PLN-7 writes it: a combining mark (Mn) or a
+    symbol (So) between the street word and the number is not removed, so these pass GD-1 (worklog
+    section 11, concern C-10)."""
+    for text in ("合成路́123號", "合成路★123號", "合成路🏍123號"):
+        assert check_free_text(text) == ()
+    assert G._views("合成山莊́") == ("合成山莊́",)
+    assert G._views("a​b") == ("a​b", "ab")
+
+
+def test_r33_gd7_gd3_and_gd5_still_call_the_plan_functions_on_both_views(monkeypatch):
+    pair_inputs, path_inputs = [], []
+    monkeypatch.setattr(G, "has_coordinate_pair", lambda t: pair_inputs.append(t) or False)
+    monkeypatch.setattr(G, "starts_like_path", lambda t: path_inputs.append(t) or False)
+    check_free_text("25.3456\u200b,121.6789 \u200b/x")
+    assert pair_inputs == ["25.3456\u200b,121.6789 \u200b/x", "25.3456,121.6789 /x"]
+    assert path_inputs == ["25.3456\u200b,121.6789", "\u200b/x", "25.3456,121.6789", "/x"]
+
+
+def test_r33_gd7_on_generated_texts():
+    """3000 seeded random texts over an alphabet with Cf, Co, Cn and Nd characters and Chinese
+    numerals: each one that passes GD-1 to GD-7 has none of the three V-9 problems on either view
+    and no other Nd digit, and every 10th is also checked through `validate_plan_response`."""
+    rng = random.Random(20261122)
+    alphabet = ["/", "\\", ":", ".", "C", "g", "p", "x", "gpx", " ", "\u3000", "1", "2", "24", "120",
+                ",", "路", "號", "樓", "段", "一", "三", "十", "百", "兩", "〇", "台", "線", "國道",
+                "\u200b", "\u200d", "\ufeff", "\u00ad", "\ue000", "\u0378", "٣", "१", "👨"]
+    passed = 0
+    for i in range(3000):
+        text = "".join(rng.choice(alphabet) for _ in range(rng.randint(1, 10)))
+        if check_free_text(text):
+            continue
+        passed += 1
+        for view in G._views(unicodedata.normalize("NFKC", text)):
+            assert not plan.has_coordinate_pair(view), text
+            assert not plan.has_gpx_name(view), text
+            assert not plan.starts_like_path(view), text
+        assert not G._OTHER_DIGIT.search(unicodedata.normalize("NFKC", text)), text
+        if i % 10 == 0:
+            assert plan.validate_plan_response(_with_free_text(text)) == [], text
+    assert passed > 300
+
+
+R33_TEXTS = ([t for t, _ in CL_PLN_5_CASES] + ALLOWED_OVER_BLOCKS + ROAD_WRITINGS
+             + [full_width(t) for t in ROAD_WRITINGS] + ROAD_AFTER_STREET
+             + [t for t, _ in CHINESE_BLOCKED] + CHINESE_NOT_BLOCKED + GD6_BLOCKED
+             + [t for t, _ in GD7_BLOCKED] + GD7_NOT_BLOCKED)
+
+
 # ================================================================ R-29-PLN1-1: V-9 consistency
 
 OTHER_PASSING_TEXTS = [
@@ -688,6 +903,7 @@ def _candidate_texts() -> list[str]:
     texts_ += [c.get("free_text", form().free_text) for c, _ in FM2_CASES]
     texts_ += [c.get("free_text", form().free_text) for c in FM2_PASSING]
     texts_ += OTHER_PASSING_TEXTS
+    texts_ += R33_TEXTS
     return list(dict.fromkeys(t for t in texts_ if t is not None))
 
 
@@ -702,13 +918,23 @@ def test_r29_pln1_1_the_passing_set_is_what_the_cases_say():
     assert not passing & {t for t, _ in BLOCKED_ADDRESS}
     assert not passing & set(FILE_NAME_BLOCKED)
     assert {"", "   ", "合成" * 500, "合成" * 500 + "多", " " * 1001} <= passing
-    assert len(passing) == 54
+    assert len(passing) == 104  # R-33 changed this assertion: was 54; the R-33 cases are added
 
 
 def _with_free_text(text: str) -> dict:
     result = con2.plan_result()
     result["adopted_conditions"]["free_text"] = text
     return result
+
+
+def test_r33_the_passing_set_includes_the_r33_cases():
+    passing = set(_passing_texts())
+    assert set(ROAD_WRITINGS + ROAD_AFTER_STREET + CHINESE_NOT_BLOCKED + GD7_NOT_BLOCKED) <= passing
+    assert {full_width(t) for t in ROAD_WRITINGS} <= passing
+    assert {t for t, blocked in CL_PLN_5_CASES if not blocked} <= passing
+    blocked = ({t for t, b in CL_PLN_5_CASES if b} | set(ALLOWED_OVER_BLOCKS) | set(GD6_BLOCKED)
+               | {t for t, _ in CHINESE_BLOCKED} | {t for t, _ in GD7_BLOCKED})
+    assert not passing & blocked
 
 
 def test_v9_consistency_the_fixture_passes_unchanged():
@@ -1002,5 +1228,6 @@ def test_the_check_does_not_change_its_input():
 
 
 def test_the_guard_patterns_are_the_documented_sets():
-    assert G._STREET_FILLER == r"[\s0-9一二三四五六七八九十百段巷弄之\-]"
+    # R-33 changed this assertion: CL-PLN-7 adds 〇零兩千 to the filler.
+    assert G._STREET_FILLER == r"[\s0-9〇零一二兩三四五六七八九十百千段巷弄之\-]"
     assert re.fullmatch(r"\(\?:路\|街\|大道\|巷\|弄\|段\).*", G._STREET_NUMBER.pattern)
