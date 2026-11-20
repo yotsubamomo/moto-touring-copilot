@@ -156,3 +156,46 @@ Decision (QDA-32-01～05): 規則 5 以 CL-VAL-2～CL-VAL-6 收緊（緊接單�
 本節由本 DA 追加，上文沒有刪除或改寫；與上文衝突時以本節為準（第 5 節「固定模板不受影響」自本節起依 CL-VAL-7～9 成立）。只讀了「來源」列的檔案；沒有讀取 `data/`、`.env`，沒有執行任何程式或測試，沒有修改程式或測試；依派工指示不由本 DA commit。
 
 Decision (BLOCKED-32-1, C-11, C-14): 規則 5 自動遮蔽候選與路線摘要中的識別碼（CL-VAL-7）；`road_names` 不經資格檢查（CL-VAL-8）；數值片段可以接在非數字之後的標點後面（CL-VAL-9）；Executor 依 R-32-8～R-32-13 修改；PLN-6 依 R-32-PLN6-2、R-32-PLN6-3；C-12、C-13 在契約內；不改變 accepted 語義；沒有 escalation。
+
+## 9. QDA-R2-32-01、QDA-R2-32-02（含 C-16）：**E-DA/D2，本 DA 不作裁決，需要 escalation**（2026-11-21）
+
+| 欄位 | 內容 |
+| --- | --- |
+| 來源 | `docs/governance/records/audit/issue-32-c1-r2.md`（R2，`Verdict: BLOCKING`，commit `d2eb4fc`）第 4 節 R-32-4 列、第 6 節 R2-32-01、第 7 節 QDA-R2-32-01／02、第 8 節 C-16；`rule5.py` 的遮蔽與 CL-VAL-2 的實作（R2 所引行號）；本 record 第 3、8 節；`derivation-spec-val.md` §13 CL-VAL-2、CL-VAL-5～CL-VAL-9；`derivation-spec-pln.md` CL-PLN-3；`plan/texts.py` 的 TX-EXPL 與 `checkpoint_label` |
+| 決定者 | Design Authority（以 `gov-design-authority` 續派；binding 由派工者核對） |
+| **Trigger** | **E-DA/D2**（Bindings 第 3.2 節；Profile §3.1） |
+
+### 9.1 為什麼是 D2
+
+兩個問題問的都是本 DA 先前對**同一問題**的決定，而經 route 的 Reviewer 以可重現的證據實質推翻或爭議它們：
+
+| 本 DA 先前的決定 | R2 的證據（第 7 節） |
+| --- | --- |
+| 第 8 節開頭與 8.7：「固定模板在規則 5 下一律 PASS」由 CL-VAL-7～9 成立；R-32-4、R-32-12、CL-PLN-3 以此為要求 | `road_names=["330"]`、`time_margin_s=19800` 時，以真實 TX-EXPL／DF 組成、通過 `plan.validate_plan_response` 的固定模板得到 `FAIL`（`'￼ 分鐘'`）；名稱 `1`、`00`、`84.0` 拆開時間或公里。**直接推翻**「一律 PASS」 |
+| CL-VAL-8：`road_names` 的非空名稱一律、逐字遮蔽；CL-VAL-7：識別碼逐字遮蔽 | `["61"]` 使「台61線」「國道61號」「縣道 61」PASS；已知 `CP02` 使 `…CP020.20` PASS；`["999 公里"]` 使「999 公里」PASS。**實質爭議**第 8.2 節「安全性」的論證（本 DA 當時只考慮了「名稱＋單位」） |
+| CL-VAL-2 的單位詞清單（第 3 節）與 CL-VAL-5 (iv) 的單位寫法是分開列的 | 遮蔽後「61 meters」「61 h」PASS，因為兩份清單不一致。**實質爭議** CL-VAL-2 的涵蓋範圍 |
+
+這是本 DA 在 #32 上第二次修正自己的規則（第 8 節是第一次，起因是 Executor 的 BLOCKED）；這一次的反例出自依第 8 節實作後的獨立審查。依 E-DA 的規則，本 DA 對這兩個問題**不作裁決**，由派工者以 escalated mapping（F-DA\*：`gov-design-authority`＋`effort: xhigh`，Fable 5.2；fallback Opus 5.5／`xhigh`）fresh 重派。
+
+### 9.2 交給 escalated DA 的問題（原樣）
+
+1. **QDA-R2-32-01。** R-32-4、第 8 節、CL-PLN-3 要求固定模板必須 PASS；CL-VAL-8 要求每一個非空道路名稱全域逐字遮蔽；CL-VAL-2 要求「遮蔽＋單位」FAIL。道路名稱是數字、而且與模板中的時間、分鐘或公里相同時，三者如何同時成立？請明定遮蔽的上下文、優先順序，或其他合法的修訂，以及對 PLN-6（AS-3、AS-4、CL-PLN-3）的影響。限制（R2 原文）：不得擅自跳過 CL-VAL-2、拒絕合格的道路名稱、修改 TX-EXPL，或只支援特定名稱。
+2. **QDA-R2-32-02。** CL-VAL-7／8 承認結構中的值，是承認任意位置的逐字子字串，還是必須是完整的識別碼或完整的道路名稱 token？若維持前者，請明定它對 S20、AB-10 與「不放寬其他數字」主張的限制；若要禁止 R2 第 7 節表中的結果，請定義邊界，並說明 CL-VAL-2 的單位清單如何與 CL-VAL-5 (iv) 對齊。一併決定 C-16（同長名稱的遮蔽順序是否另有語義，或維持「長到短、同長依來源順序」的 HOW）。
+
+### 9.3 escalated DA 需要知道的限制與事實（不是裁決）
+
+- **不變的部分。** DESIGN §4.2 規則 5 的 PASS 條件、SPEC-001 7.7 的方法與兩個例外、固定模板優先與「沒通過就不顯示、不重新產生」；7.7 第 3 步本身允許「固定模板沒通過時 `output_validation_error`」，「固定模板一律 PASS」是本 DA 在 SPEC-VAL／SPEC-PLN 加上的較強不變條件，不是 acceptor 的裁決，可以由 DA 改寫或附條件。TX-EXPL 與 `checkpoint_label` 是已結案 CON-1（#28）的產物；AS-3、AS-4、CL-PLN-3 是 SPEC-PLN（PLN-6 尚未實作）的內容。
+- **路線引擎的 `road_names`** 由 SPEC-R1 的 CL-R1-6 定義，格式沒有限制；真實輸出 NOT VERIFIED（SPEC-R1 NV-1）。
+- **R2-32-01**（CL-VAL-5 (ii) 的片段要記成碼位）是 implementation finding，不在本 escalation 內；Executor 可以照 R2 的要求修正，不需要等待。
+- **時序。** 依治理 §4.4，#32 之後只有一次 Alternate Review。建議 Orchestrator 在 escalated DA 的裁決與其實作完成之前**不派**那一次 Alternate Review，使它一次涵蓋 R2-32-01 的修正與 escalated 裁決的實作。這是 routing 的建議，屬 Orchestrator 的決定。
+- **本 DA 的分析（不是裁決，escalated DA 可以採用、修改或否決）。** 一個看起來能同時滿足 R2 限制的方向：(1) 遮蔽改為**有邊界的 token**：不含字母的名稱（例如 `330`、`1`、`84.0`）只在前後（略過空白）都不是字母、前後不是 ASCII 數字、不是「ASCII 數字旁的 `.`、`:`、`,`」、前面不是正負號時才遮蔽——「餘裕 330 分鐘」「約 84.0 公里」「11:30」中的出現因此不遮蔽、交給 R5-3 照常比對，而「主要道路：330。」中的出現被遮蔽；含字母的名稱與識別碼只在前後不是 ASCII 字母或數字、不是「ASCII 數字旁的 `.`、`:`、`,`」時遮蔽（`…CP020.20`、`ab12` 都不遮蔽）。(2) CL-VAL-2 的單位詞改為 R5-3 與 CL-VAL-5 (iv) 全部單位寫法的聯集，只維持一份清單。(3) 名稱本身含「ASCII 數字＋單位詞」或 CL-VAL-5 (i)(ii) 的字元時，任何來源都不用來遮蔽；PLN-6 的 S3r 只列出不含這兩種內容的道路名稱，S4 對這種站名改用 `checkpoint_label(None, …)`；「固定模板一律 PASS」改寫為「對這樣過濾後組成的固定模板一律 PASS」，並以一組刻意讓數字名稱與時間、分鐘、公里碰撞的模板集合測試（例如道路名稱 `330`、`1`、`0`、`00`、`84.0`、`08:00`、`61`、`61x`、`台9線`，餘裕 330 與 0 分鐘，距離 84.0 與 12.3 公里，沒有名稱與名稱含數字的加油站，有與沒有 S5）。本 DA 沒有完成這個方向在所有輸入上的證明，這正是需要 escalation 的原因之一。
+
+### 9.4 不寫入的內容
+
+本節**沒有**新增 clarification 列，也沒有修改 R-32-1～R-32-13 的要求；`derivation-spec-val.md`、`derivation-spec-pln.md` 不追加。第 8 節的 CL-VAL-7～9 與 CL-PLN-3 在 escalated DA 的裁決之前照舊有效，但「固定模板一律 PASS」的主張依 R2 的證據**目前不成立**，不得被引用為已完成；#32 的 P6 不得視為完成。
+
+**是否改變 accepted 語義：** 本節不作裁決，所以不改變。**需要的 authority：** escalated Design Authority（E-DA/D2）。是否需要 acceptor，由 escalated DA 判定（本 DA 的看法：兩個問題都可在 SPEC-VAL／SPEC-PLN 內解決，不需要改變 OC-1）。
+
+只讀了「來源」列的檔案；沒有讀取 `data/`、`.env`，沒有執行任何程式或測試，沒有修改程式或測試；依派工指示不由本 DA commit。
+
+Escalation (QDA-R2-32-01, QDA-R2-32-02, C-16): E-DA/D2 — 本 DA 的 CL-VAL-7、CL-VAL-8、CL-VAL-2 的單位清單與「固定模板一律 PASS」被 #32 R2 的證據推翻或實質爭議；本 DA 不作裁決，需以 escalated mapping（Fable 5.2／`xhigh`）fresh 重派。R2-32-01 不受影響。
