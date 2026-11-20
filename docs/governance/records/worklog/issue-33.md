@@ -356,3 +356,338 @@ Independent audit（R1）尚未進行，由 Orchestrator 依 Bindings 第 3.7 �
 - R1 audit；之後依 findings 做 targeted correction（若有）。
 - 不在本 Ticket、仍待之後的工作：PLN-6 以計數的假 `PlannerSteps` 證明擋下時沒有呼叫 Planner；PLN-5 的 LM-6 接線（呼叫 `has_high_precision_decimal` 與 `plan` 的三個判斷式）；PLN-2 的 UN-2a；G-APP 的介面文字與 U-3；G-E2 的題目檢查；G-DOC 的限制說明。
 - NOT RUN：真實的語言模型呼叫（W-PLN-LIVE，本 Ticket 不需要）；Streamlit 介面（G-APP）。
+
+## 11. Targeted correction：DA 裁決 QDA-33-01～03（R-33-1～R-33-6；R1 之後）
+
+本節是追加的紀錄；第 1～10 節的文字不改。
+
+| 欄位 | 內容 |
+| --- | --- |
+| 依據 | R1 audit `docs/governance/records/audit/issue-33-c1-r1.md`（Codex，commit `0c87cad`，`Verdict: PASS`，沒有 implementation finding；第 7 節把 C-1～C-3 提為 routing signals QDA-33-01～03）；DA 裁決 `docs/governance/records/decisions/decision-20261121-issue33-qda.md` 與 `derivation-spec-pln.md` §13 的 CL-PLN-5～CL-PLN-7（commit `0c702b1`）。全文讀過，以 record 的原文與表格為準 |
+| 派工 | Orchestrator 以 `SendMessage` 續派同一個 Executor（agentId `a5f5305d4d969c0c7`），起點 HEAD `0c702b1` |
+| 範圍 | 只改 `src/moto_copilot/planner/guard.py`、`tests/test_planner_pln1.py` 與本 worklog（R-33 第 4.1 節）。`form.py`、`__init__.py`、`plan/`、`validator/`、`sources/`、其他既有測試、FM-6 的檔都沒有改（E-5）。沒有新增代碼、文字常數或公開名稱（GD-6、GD-7 的輔助函式是私有的，`guard.__all__` 不變，所以不需要改 `__init__.py`） |
+| 狀態 | **R-33-1～R-33-4、R-33-6 完成；R-33-5 除了一列以外完成；回報 `BLOCKED`（只限那一列）**：record 第 2.1 節案例表第 7 列與 GD-1 原文矛盾（第 11.1 節），required authority = Design Authority。其他部分不受影響，照做並驗證 |
+
+### 11.1 BLOCKED-33-1：CL-PLN-5 案例表第 7 列
+
+record 第 2.1 節第 7 列：`合成路一段`＋15 個空白＋`123 號` → 「不擋下（填充 17 個）」。17 是從「路」起算（「一段」＋15 個空白）。但「段」本身也是 GD-1 的街道用語（GD-1：「路」「街」「大道」「巷」「弄」「段」），從「段」起算的填充只有 15 個空白（≤ 16），接著是 `123 號`，所以依 GD-1 的原文**必然擋下**。實測：修改前的程式（`d4c0526`）與修改後都是 `has_street_number(...) == True`；只看 `段`＋15 個空白＋`123 號` 也是 `True`。要讓第 7 列成立，只能改 GD-1 的規則（例如某些街道用語不另起算），那不是 Executor 可以做的事。
+
+**給 Design Authority 的問題**：「段」同時是 GD-1 的街道用語與填充字元。`合成路一段`＋15 個空白＋`123 號` 從「段」起算只有 15 個填充字元。請裁決：
+- (a) 第 7 列改為「擋下」：GD-1 不變，任何一個街道用語起算符合就擋下（與 record 第 2.1 節「限制長度只會讓更長的號碼繞過檢查（fail open）」的方向一致）；或
+- (b) 改寫 GD-1，讓「段」「巷」「弄」在前面已經有街道用語時不另外起算。這是 GD-1 的規則變更，會讓 `合成路一段`＋13～16 個空白＋`號` 這類寫法不被擋下（fail open 的方向）；需要寫出新的規則與驗收案例。
+
+在裁決之前，測試只放第 1～6 列（`test_r33_cl_pln_5_the_16_characters_are_filler_only`，6 例），第 7 列不寫成任何一種期待值；程式照 GD-1 的原文（結果是擋下）。
+
+### 11.2 實作（`guard.py`）
+
+| R | 實作 |
+| --- | --- |
+| R-33-1（CL-PLN-7 第 1 點；CL-PLN-5 不變） | `_DIGIT = 0-9〇零一二兩三四五六七八九十百千`。GD-1：`(?:路\|街\|大道\|巷\|弄\|段)[\s` `_DIGIT` `段巷弄之\-]{0,16}?[` `_DIGIT` `]++\s*+號`；填充字元因此加入 `〇零兩千`（原有的一～十、百仍在）。GD-2：`(?<![` `_DIGIT` `])[` `_DIGIT` `]++\s*+號\s*+[` `_DIGIT` `]++\s*+樓`。一段數字可以混用兩類字元。CL-PLN-5 的讀法不變：16 只計填充字元，最後一段數字與「號」前的空白不限長度。possessive 量詞的論證不變（較短的一段數字之後一定還是數字，不可能接空白與「號」） |
+| R-33-2（GD-6） | `_OTHER_DIGIT = (?![0-9])\d`：`str` 樣式的 `\d` 是 Unicode `Nd`，前瞻排除 ASCII 0～9。在 NFKC 之後的文字上判斷（NFKC 會把全形數字與數學數字變成 ASCII，所以「𝟙𝟚𝟛」不是 GD-6，而是照 ASCII 數字處理）。代碼 `free_text_blocked`，訊息 U-2；沒有新增代碼或文字。中文數字是 `Lo`、〇 是 `Nl`，不是 `Nd`，所以不受 GD-6 影響 |
+| R-33-3（GD-7） | `_views(normalized)`：NFKC 之後的文字，以及去掉 `unicodedata.category` 為 `Cf`、`Co`、`Cn` 的字元之後的文字（兩者相同時只有一份）。`check_free_text` 與公開的 `has_street_number`、`has_floor_number`、`has_file_name_or_path` 都在每一份上判定，任一份成立就擋下。GD-3 對每一份呼叫 `plan.has_coordinate_pair`，GD-5 對每一份呼叫 `plan.has_gpx_name` 與（每一段）`plan.starts_like_path`；沒有另寫座標或路徑的判斷。去掉字元的副本只用來判定，不回傳、不保存；送出的文字（`PlanForm.free_text`）不改。GD-6 在第一份上判定（去掉 `Cf`／`Co`／`Cn` 不會增加或減少 `Nd` 字元） |
+| R-33-4 | 模組說明改寫：數字的字元集、CL-PLN-5 的讀法、GD-6、GD-7、`has_high_precision_decimal` 維持 ASCII；限制段落列出 record 第 2.3 節「維持為已知限制」的各項（與其他文字黏連的路徑、括號中的路徑、不寫「號」的門牌、以地名、店名或敘述透露的位置）與第 2.2 節容許的誤擋（`合成路 3 號線`、`快速道路 1 號`）；並寫明 P1～P6 的道路寫法不被擋下。原有的限制句（只擋下常見的寫法、「我家巷口的超商」、不宣稱一定不含私人地址）保留 |
+| CL-PLN-7 第 4 點 | `has_high_precision_decimal` 不變（ASCII）；測試 `test_r33_has_high_precision_decimal_stays_ascii` |
+
+### 11.3 R-33-5 的測試（全部 PASS；`tests/test_planner_pln1.py` 新增的 R-33 一節）
+
+| 要求 | 測試（案例數） |
+| --- | --- |
+| record 2.1 的案例（第 1～6 列；第 7 列見 11.1） | `test_r33_cl_pln_5_the_16_characters_are_filler_only`（6） |
+| 2.2 的兩個誤擋（擋下） | `test_r33_cl_pln_6_allowed_over_blocks_are_blocked`（2） |
+| CL-PLN-6：P1～P6 單獨出現與接在街名之後都不擋下 | `test_r33_cl_pln_6_road_writings_are_not_blocked`（32：P1「國道 3 號」「國道3號」「國道三號」；P2「台 9 線」「臺9線」「台7甲線」「台三線」；P3「縣道 118」「縣道118線」「縣道一一八」；P4「市道 101」「市道101甲線」；P5「鄉道」「鄉道投 71 線」；P6「投71線」；接在街名之後 17 例，含 record 的「從合成路上國道 3 號」「合成路接台 9 線」「合成路往縣道 118」，以及沒有連接詞的「合成路國道 3 號」「合成路台9線」「合成段臺 9 線」「合成街縣道118線」「合成巷市道101甲線」「合成路鄉道」等；每一例也核對全形版本與 `check_form`） |
+| 2.3 第 1 點：中文數字的擋下 | `test_r33_cl_pln_7_chinese_numeral_house_numbers_are_blocked`（11：record 的五例「合成路一二三號」「合成路三十五號」「合成路一段三號」「三號五樓」「一二三號 五樓」，另加 6 例）、`test_r33_cl_pln_7_the_new_filler_characters`（4：〇零兩千之後接空白，確認是填充字元） |
+| 2.3 第 1 點：中文數字的不擋下 | `test_r33_cl_pln_7_chinese_numeral_road_writings_are_not_blocked`（10：record 的五例「國道三號」「從合成路上國道三號」「台三線」「縣道一一八」「第三號出口」，另加 5 例） |
+| GD-6 | `test_r33_gd6_other_digits_are_blocked_with_u2`（7：record 的「合成路 ١٢٣ 號」「١٢٣ 號 ٥ 樓」「合成路 १२३ 號」與單獨的「٣」，另加泰文、孟加拉數字與 R1 的「٢٥.٣٤٥٦,١٢١.٦٧٨٩」；結果恰為 `FormError("free_text_blocked", U-2)`）、`test_r33_gd6_digits_that_nfkc_makes_ascii_are_gd1_not_gd6`、`test_r33_has_high_precision_decimal_stays_ascii` |
+| GD-7：R1 的五個零寬繞過擋下 | `test_r33_gd7_hidden_characters_do_not_hide_a_pattern`（14：R1 第 6 節的 `合成路​123號`、`合成路12​3號`、`​/home/synthetic`、`ride.g​px`、`25.3456​,121.6789`；另加 U+2060、U+FEFF、U+00AD、私用區 U+E000（Co）、未指派 U+0378（Cn）、標籤字元 U+E0001、U+200D 前置的路徑、同時兩個代碼、只在第一份看法成立的座標對）、`test_r33_gd7_the_public_predicates_use_both_views`、`test_r33_gd7_both_views_matter` |
+| GD-7：只含這類字元不擋下、送出的文字不改 | `test_r33_gd7_hidden_characters_alone_are_not_blocked`（5：零寬連接字的家庭表情符號、U+200B、U+200D、U+FEFF、U+FE0F；每一例 `PlanForm.free_text` 在檢查之後與原文相同）、`test_r33_gd7_removes_only_cf_co_cn` |
+| GD-3、GD-5 仍呼叫 `plan`，只多一份輸入 | `test_r33_gd7_gd3_and_gd5_still_call_the_plan_functions_on_both_views`（記下 `has_coordinate_pair` 收到的兩份文字與 `starts_like_path` 收到的四段）；既有的 `test_gd3_uses_the_same_function_as_v9`、`test_gd3_gd5_the_guard_calls_the_plan_predicates` 不變並通過 |
+| 「通過 GD 就沒有 V-9 違反」涵蓋新的合格案例 | `_candidate_texts()` 加入全部 R-33 案例（`R33_TEXTS`），通過 GD 的從 54 個變成 104 個，`test_r29_pln1_1_every_passing_text_gives_no_v9_violation`（104）都通過；`test_r33_the_passing_set_includes_the_r33_cases` 核對 R-33 的不擋下案例都在內、擋下的都不在內；另加 `test_r33_gd7_on_generated_texts`（3000 個固定種子的合成字串，字母表含 Cf、Co、Cn、Nd 字元與中文數字；通過 GD 的超過 300 個，每一個在兩份看法上都沒有三個 V-9 問題、沒有 GD-6 的數字，每第 10 個也經過 `validate_plan_response`）。宣稱只限於這些案例與字串 |
+
+### 11.4 改動的既有斷言（R-33-5；沒有刪除任何案例）
+
+| # | 測試 | 原斷言 | 新斷言 | 理由 |
+| --- | --- | --- | --- | --- |
+| A-1 | `test_gd1_at_most_16_characters_between_the_street_word_and_the_number` | `assert not has_street_number("合成路" + "一" * 17 + "3號")` | `assert has_street_number(...)`；並新增 `assert not has_street_number("合成路" + "之" * 17 + "3號")`，保留「17 個填充字元不擋下」的邊界 | CL-PLN-7：「一」是 GD-1 的數字，`一`×17＋`3` 是最後一段數字（CL-PLN-5：不限長度），不再是 17 個填充字元 |
+| A-2 | `test_gd1_other_characters_end_the_house_number_context` 與 `test_gd1_each_allowed_character_may_be_between` | 「零」「兩」「〇」在前者（期待不擋下） | 三者移到後者（期待擋下）；後者另加「千」。前者 15 → 12 例，後者 27 → 31 例，案例沒有刪除 | CL-PLN-7：〇零兩千加入填充字元，也是數字 |
+| A-3 | `test_gd1_the_number_must_be_digits_and_then_hao` | `assert not has_street_number("合成路三號")` | `assert has_street_number("合成路三號")` | CL-PLN-7：中文數字是 GD-1 的數字 |
+| A-4 | `test_r29_pln1_1_the_passing_set_is_what_the_cases_say` | `assert len(passing) == 54` | `assert len(passing) == 104` | R-33-5 要求「通過 GD 就沒有 V-9」的檢查涵蓋新的合格案例，`_candidate_texts()` 因此加入 R-33 的案例；原有的 54 個都還在（同一個測試的其他斷言不變並通過） |
+| A-5 | `test_the_guard_patterns_are_the_documented_sets` | `G._STREET_FILLER == r"[\s0-9一二三四五六七八九十百段巷弄之\-]"` | `== r"[\s0-9〇零一二兩三四五六七八九十百千段巷弄之\-]"` | CL-PLN-7：填充字元加入 〇零兩千 |
+
+另外只增加、不改斷言的修改：`_candidate_texts()` 加一行 `texts_ += R33_TEXTS`；匯入 `unicodedata`。其他既有測試（含 `NOT_BLOCKED` 的 22 例、`BLOCKED_ADDRESS` 的 24 例、R-29 的案例、兩個 GD-3／GD-5 的替換測試、5000 個合成字串的測試）都沒有改並且通過：GD-7 在兩份看法相同時只有一份，所以既有替換測試記下的呼叫不變。
+
+### 11.5 Mutation checks（暫時性；self-verification，不是 audit）
+
+方法同第 7 節：scratchpad 的腳本 `pln1_mutate_r33.py`（由 `pln1_mutate.py` 複製）對每一項 mutation 以精確字串取代（每個樣式必須正好出現一次），執行 `pytest -q -x -p no:cacheprovider tests/test_planner_pln1.py`，結束後寫回原始位元組；結束時三個檔的 SHA-256 與開始時相同（`guard.py` `72cdc38d…`，等於 commit `11713de` 的內容；`form.py` `8b55d440…`、`__init__.py` `9713bad1…` 不變）。
+
+- **原有的 62 項全部再跑一次**：`form.py`、`__init__.py` 的 mutation 與 `guard.py` 中樣式沒有變的 mutation 照原字串；`guard.py` 程式改過的 7 項（M06、M07、M11～M15）改寫成對新程式的同一個語義改動（例如 M11「拿掉 GD-2」現在拿掉 `or _floor_number(views)`；M07「填充字元去掉百」現在是 `_DIGIT.replace("百", "")` 只用在填充字元）。
+- **新增 18 項**（N01～N18）：中文數字（最後一段數字、GD-2、填充字元的 〇零兩千、單獨去掉千或兩）、GD-6（拿掉、連 ASCII 也擋、代碼錯）、GD-7（拿掉、只留第二份看法、只去掉 Cf、只去掉 Cf 與 Co、多去掉 Mn 與 So、三個公開判斷式只看一份、GD-3 只看第一份）、`has_high_precision_decimal` 接受其他 `Nd`。
+- 第一次執行在印出第 66 項的結果時因主控台編碼（cp950）中斷（檔案已在 `finally` 中還原）；以 `PYTHONIOENCODING=utf-8` 重跑全部。N18 的樣式第一次寫錯縮排（腳本回報「pattern occurs 0 times」而停止，沒有改任何檔），修正樣式後單獨執行。
+
+**結果：80 項（原有 62＋新增 18），80 KILLED，0 SURVIVED。**
+
+| # | Mutation | 結果 | 抓到它的測試（第一個失敗） |
+| --- | --- | --- | --- |
+| M01 | GD-1/GD-2 without NFKC | KILLED | `test_ac1_full_width_public_road_descriptions_are_not_blocked` |
+| M02 | GD-1 bound 16 -> 17 | KILLED | `test_gd1_at_most_16_characters_between_the_street_word_and_the_number` |
+| M03 | GD-1 bound 16 -> 15 | KILLED | `test_gd1_at_most_16_characters_between_the_street_word_and_the_number` |
+| M04 | GD-1 without 大道 | KILLED | `test_ac1_blocked_addresses_and_coordinates` |
+| M05 | GD-1 without 街 | KILLED | `test_ac1_blocked_addresses_and_coordinates` |
+| M06 | GD-1 no white space before 號 | KILLED | `test_ac1_blocked_addresses_and_coordinates` |
+| M07 | GD-1 filler without 百 | KILLED | `test_ac1_blocked_addresses_and_coordinates` |
+| M08 | GD-1 filler without - | KILLED | `test_ac1_blocked_addresses_and_coordinates` |
+| M09 | GD-1 filler without 之 | KILLED | `test_ac1_blocked_addresses_and_coordinates` |
+| M10 | GD-1 filler with 上 | KILLED | `test_gd1_other_characters_end_the_house_number_context` |
+| M11 | GD-2 removed | KILLED | `test_ac1_blocked_addresses_and_coordinates` |
+| M12 | GD-3 removed | KILLED | `test_ac1_blocked_addresses_and_coordinates` |
+| M13 | GD-5 whole text only | KILLED | `test_gd3_gd5_the_guard_calls_the_plan_predicates` |
+| M14 | GD-5 without has_gpx_name | KILLED | `test_gd3_gd5_the_guard_calls_the_plan_predicates` |
+| M15 | GD-5 split at ' ' only | KILLED | `test_gd3_gd5_the_guard_calls_the_plan_predicates` |
+| M16 | 5 decimals -> 4 | KILLED | `test_ac4_not_high_precision_decimals` |
+| M17 | <= 180 -> < 180 | KILLED | `test_ac4_high_precision_decimals` |
+| M18 | <= 180 -> < 181 | KILLED | `test_ac4_not_high_precision_decimals` |
+| M19 | integer part not whole | KILLED | `test_ac4_not_high_precision_decimals` |
+| M20 | high precision without NFKC | KILLED | `test_ac4_high_precision_decimals` |
+| M21 | blocked message None | KILLED | `test_ac2_the_message_is_u2_word_for_word` |
+| M22 | guard accepts str subclasses | KILLED | `test_ac2_other_malformed_calls_raise_fixed_messages` |
+| M23 | guard error echoes the value | KILLED | `test_ac2_other_malformed_calls_raise_fixed_messages` |
+| M24 | guard writes its own coordinate test | KILLED | `test_gd3_uses_the_same_function_as_v9 - as...` |
+| M25 | guard imports anthropic | KILLED | `test_e9_ast_pln1_modules_import_only_the_standard_library_and_plan` |
+| M26 | missing start fuel accepted | KILLED | `test_ac2_only_the_guard_codes_carry_a_text` |
+| M27 | start fuel defaults to a full tank | KILLED | `test_ac3_h4_start_fuel_is_required_and_never_defaulted` |
+| M28 | start fuel 0 excluded | KILLED | `test_ac3_passing_forms` |
+| M29 | start fuel 100 excluded | KILLED | `test_ac3_passing_forms` |
+| M30 | turnaround: isfinite on every number | KILLED | `test_ac3_each_code` |
+| M31 | turnaround: no non-finite check | KILLED | `test_ac3_each_code` |
+| M62 | start fuel compared as float | KILLED | `test_ac3_each_code` |
+| M32 | white space only is not blank | KILLED | `test_ac3_each_code` |
+| M33 | no_route_input ignores the GPX | KILLED | `test_ac3_passing_forms` |
+| M34 | too long at 1000 | KILLED | `test_ac3_passing_forms` |
+| M35 | length after NFKC | KILLED | `test_fm2_the_length_is_counted_on_the_text_as_written` |
+| M36 | guard not called | KILLED | `test_ac1_blocked_addresses_and_coordinates` |
+| M37 | GPX ref upper case allowed | KILLED | `test_ac3_each_code` |
+| M38 | GPX ref match not fullmatch | KILLED | `test_ac3_each_code` |
+| M39 | turnaround_without_gpx removed | KILLED | `test_ac2_only_the_guard_codes_carry_a_text` |
+| M40 | turnaround 0 allowed | KILLED | `test_ac3_each_code` |
+| M41 | departure date in UTC | KILLED | `test_ac2_a_form_changed_after_construction_is_checked_again` |
+| M42 | check_form does not convert again | KILLED | `test_ac2_a_form_changed_after_construction_is_checked_again` |
+| M43 | PlanForm does not convert | KILLED | `test_fm1_fields_and_conversion_to_plus_8` |
+| M44 | deadline equal accepted | KILLED | `test_ac3_each_code` |
+| M45 | window of exactly 24 h rejected | KILLED | `test_ac3_passing_forms` |
+| M46 | naive_datetime removed | KILLED | `test_ac3_each_code` |
+| M47 | only the first error | KILLED | `test_guard_codes_are_in_order_and_both_can_be_present` |
+| M48 | FormCheck keeps the trip description | KILLED | `test_ac2_the_result_keeps_no_part_of_the_trip_description` |
+| M49 | PlanForm repr shows the trip description | KILLED | `test_ac2_the_result_keeps_no_part_of_the_trip_description` |
+| M50 | bool accepted as a number | KILLED | `test_ac2_malformed_forms_raise_fixed_messages_without_the_trip_description` |
+| M51 | datetime accepted as plan_date | KILLED | `test_ac2_malformed_forms_raise_fixed_messages_without_the_trip_description` |
+| M52 | check_form does not check types again | KILLED | `test_ac2_a_form_changed_after_construction_is_checked_again` |
+| M53 | type error echoes the value | KILLED | `test_ac2_malformed_forms_raise_fixed_messages_without_the_trip_description` |
+| M54 | chained exception kept | KILLED | `test_ac2_unreadable_time_zones_raise_fixed_messages` |
+| M55 | overflow not caught | KILLED | `test_ac2_unreadable_time_zones_raise_fixed_messages` |
+| M56 | trip_type values not checked | KILLED | `test_ac2_malformed_forms_raise_fixed_messages_without_the_trip_description` |
+| M57 | data_mode values not checked | KILLED | `test_ac2_malformed_forms_raise_fixed_messages_without_the_trip_description` |
+| M58 | file-name message is the address message | KILLED | `test_r29_pln1_1_file_names_and_paths_are_blocked` |
+| M59 | check_form accepts anything | KILLED | `test_ac2_other_malformed_calls_raise_fixed_messages` |
+| M60 | export missing | KILLED | `test_package_exports - AssertionError: ass...` |
+| M61 | package imports an HTTP client | KILLED | `test_e9_ast_pln1_modules_import_only_the_standard_library_and_plan` |
+| N01 | GD-1 last number ASCII only | KILLED | `test_gd1_at_most_16_characters_between_the_street_word_and_the_number` |
+| N02 | GD-2 numbers ASCII only | KILLED | `test_r33_cl_pln_7_chinese_numeral_house_numbers_are_blocked` |
+| N03 | filler without 〇零兩千 | KILLED | `test_r33_cl_pln_7_chinese_numeral_house_numbers_are_blocked` |
+| N04 | digits without 千 | KILLED | `test_gd1_each_allowed_character_may_be_between` |
+| N05 | digits without 兩 | KILLED | `test_gd1_each_allowed_character_may_be_between` |
+| N06 | GD-6 removed | KILLED | `test_r33_gd6_other_digits_are_blocked_with_u2` |
+| N07 | GD-6 also ASCII digits | KILLED | `test_ac1_public_road_descriptions_are_not_blocked` |
+| N08 | GD-7 removed | KILLED | `test_r33_gd7_hidden_characters_do_not_hide_a_pattern` |
+| N09 | GD-7 second view replaces the first | KILLED | `test_r33_gd7_hidden_characters_do_not_hide_a_pattern` |
+| N10 | GD-7 removes Cf only | KILLED | `test_r33_gd7_hidden_characters_do_not_hide_a_pattern` |
+| N11 | GD-7 removes Cf and Co only | KILLED | `test_r33_gd7_hidden_characters_do_not_hide_a_pattern` |
+| N12 | GD-7 also removes Mn and So | KILLED | `test_r33_gd7_removes_only_cf_co_cn - Asser...` |
+| N13 | has_street_number one view | KILLED | `test_r33_gd7_the_public_predicates_use_both_views` |
+| N14 | has_floor_number one view | KILLED | `test_r33_gd7_the_public_predicates_use_both_views` |
+| N15 | has_file_name_or_path one view | KILLED | `test_r33_gd7_the_public_predicates_use_both_views` |
+| N16 | GD-3 on the first view only | KILLED | `test_r33_gd7_hidden_characters_do_not_hide_a_pattern` |
+| N17 | high precision accepts other Nd | KILLED | `test_r33_has_high_precision_decimal_stays_ascii` |
+| N18 | GD-6 code is the file-name code | KILLED | `test_r33_gd6_other_digits_are_blocked_with_u2` |
+
+### 11.6 E-1 pytest（subject `11713de`；工作目錄除了未追蹤的 `docs/review/ui-delta-review-20261120.zip` 與本 worklog 之外乾淨）
+
+指令：`.venv/Scripts/python.exe -m pytest -q`（Git Bash，repo 根目錄）。結果：**8966 passed**，exit 0；沒有新增 xfail／skip。`tests/test_planner_pln1.py` 從 413 個變成 563 個（8816 − 413 ＋ 563 ＝ 8966）。完整輸出：
+
+```text
+........................................................................ [  0%]
+........................................................................ [  1%]
+........................................................................ [  2%]
+........................................................................ [  3%]
+........................................................................ [  4%]
+........................................................................ [  4%]
+........................................................................ [  5%]
+........................................................................ [  6%]
+........................................................................ [  7%]
+........................................................................ [  8%]
+........................................................................ [  8%]
+........................................................................ [  9%]
+........................................................................ [ 10%]
+........................................................................ [ 11%]
+........................................................................ [ 12%]
+........................................................................ [ 12%]
+........................................................................ [ 13%]
+........................................................................ [ 14%]
+........................................................................ [ 15%]
+........................................................................ [ 16%]
+........................................................................ [ 16%]
+........................................................................ [ 17%]
+........................................................................ [ 18%]
+........................................................................ [ 19%]
+........................................................................ [ 20%]
+........................................................................ [ 20%]
+........................................................................ [ 21%]
+........................................................................ [ 22%]
+........................................................................ [ 23%]
+........................................................................ [ 24%]
+........................................................................ [ 24%]
+........................................................................ [ 25%]
+........................................................................ [ 26%]
+........................................................................ [ 27%]
+........................................................................ [ 28%]
+........................................................................ [ 28%]
+........................................................................ [ 29%]
+........................................................................ [ 30%]
+........................................................................ [ 31%]
+........................................................................ [ 32%]
+........................................................................ [ 32%]
+........................................................................ [ 33%]
+........................................................................ [ 34%]
+........................................................................ [ 35%]
+........................................................................ [ 36%]
+........................................................................ [ 36%]
+........................................................................ [ 37%]
+........................................................................ [ 38%]
+........................................................................ [ 39%]
+........................................................................ [ 40%]
+........................................................................ [ 40%]
+........................................................................ [ 41%]
+........................................................................ [ 42%]
+........................................................................ [ 43%]
+........................................................................ [ 44%]
+........................................................................ [ 44%]
+........................................................................ [ 45%]
+........................................................................ [ 46%]
+........................................................................ [ 47%]
+........................................................................ [ 48%]
+........................................................................ [ 48%]
+........................................................................ [ 49%]
+........................................................................ [ 50%]
+........................................................................ [ 51%]
+........................................................................ [ 52%]
+........................................................................ [ 53%]
+........................................................................ [ 53%]
+........................................................................ [ 54%]
+........................................................................ [ 55%]
+........................................................................ [ 56%]
+........................................................................ [ 57%]
+........................................................................ [ 57%]
+........................................................................ [ 58%]
+........................................................................ [ 59%]
+........................................................................ [ 60%]
+........................................................................ [ 61%]
+........................................................................ [ 61%]
+........................................................................ [ 62%]
+........................................................................ [ 63%]
+........................................................................ [ 64%]
+........................................................................ [ 65%]
+........................................................................ [ 65%]
+........................................................................ [ 66%]
+........................................................................ [ 67%]
+........................................................................ [ 68%]
+........................................................................ [ 69%]
+........................................................................ [ 69%]
+........................................................................ [ 70%]
+........................................................................ [ 71%]
+........................................................................ [ 72%]
+........................................................................ [ 73%]
+........................................................................ [ 73%]
+........................................................................ [ 74%]
+........................................................................ [ 75%]
+........................................................................ [ 76%]
+........................................................................ [ 77%]
+........................................................................ [ 77%]
+........................................................................ [ 78%]
+........................................................................ [ 79%]
+........................................................................ [ 80%]
+........................................................................ [ 81%]
+........................................................................ [ 81%]
+........................................................................ [ 82%]
+........................................................................ [ 83%]
+........................................................................ [ 84%]
+........................................................................ [ 85%]
+........................................................................ [ 85%]
+........................................................................ [ 86%]
+........................................................................ [ 87%]
+........................................................................ [ 88%]
+........................................................................ [ 89%]
+........................................................................ [ 89%]
+........................................................................ [ 90%]
+........................................................................ [ 91%]
+........................................................................ [ 92%]
+........................................................................ [ 93%]
+........................................................................ [ 93%]
+........................................................................ [ 94%]
+........................................................................ [ 95%]
+........................................................................ [ 96%]
+........................................................................ [ 97%]
+........................................................................ [ 97%]
+........................................................................ [ 98%]
+........................................................................ [ 99%]
+......................................                                   [100%]
+8966 passed in 137.32s (0:02:17)
+```
+
+### 11.7 E-5、E-6、E-7
+
+```text
+$ git diff --stat 0c702b1..11713de
+ src/moto_copilot/planner/guard.py | 130 +++++++++++++++------
+ tests/test_planner_pln1.py        | 239 +++++++++++++++++++++++++++++++++++++-
+ 2 files changed, 325 insertions(+), 44 deletions(-)
+
+$ git diff --name-only 0c702b1..11713de -- src/moto_copilot/contracts src/moto_copilot/ingest src/moto_copilot/pace experiments/e1_lite
+（空）
+
+$ git diff --name-only 0c702b1..11713de -- src/moto_copilot/plan src/moto_copilot/planner/form.py src/moto_copilot/planner/__init__.py src/moto_copilot/validator src/moto_copilot/sources src/moto_copilot/routing src/moto_copilot/routes experiments app DESIGN.md README.md docs/spec docs/ui prototype pyproject.toml tests/conftest.py ANALYSIS_PLAN.md
+（空）
+
+$ git diff --name-status 0c702b1..11713de
+M	src/moto_copilot/planner/guard.py
+M	tests/test_planner_pln1.py
+```
+
+`git ls-files` 不含 `.env`、`*.gpx`、`*.fit`、`data/raw/`、`data/private/`、`data/bmw/`。兩個檔 `git ls-files --eol` 都是 `i/lf w/lf`。
+
+- **H-2**：GD 擋下更多私人位置的寫法（中文數字門牌、其他文字系統的數字、Cf／Co／Cn 字元的繞過），不擋下 P1～P6 的道路寫法（32 例）；結果與例外仍不保存或回顯行程描述（既有的哨兵測試不變並通過；GD-7 的副本只在函式內）；送出的文字不改；仍不匯入 HTTP client 或 `anthropic`（E-9 不變並通過）。測試資料都是合成的（虛構地名、Spec 與 record 的範例字串、R1 自行設計的合成輸入）。
+- **H-3**：模組說明依 R-33-4 寫出限制（第 11.2 節）；沒有「行程描述一定不含私人位置」或「檔案只留在使用者的電腦上」的宣稱（`test_ac5_*` 不變並通過）。
+- **H-4**：`form.py` 沒有改，出發油量的檢查不變（M26、M27 仍 KILLED）。
+- **E-7**：新文字不含 P90、百分位、官方警特報、Google Maps、已驗證的宣稱。
+
+### 11.8 C-1～C-3 的處置（R-33-6）
+
+| Concern | 處置 |
+| --- | --- |
+| C-1（GD-1 的 16 個字元） | 依 `decision-20261121-issue33-qda.md` 第 2.1 節（CL-PLN-5）：維持現行讀法；第 1～6 列有測試。**第 7 列與 GD-1 原文矛盾，BLOCKED-33-1**（第 11.1 節），required authority = Design Authority |
+| C-2（與門牌同形的道路寫法） | 依同一 record 第 2.2 節（CL-PLN-6）：`合成路 3 號線`、`快速道路 1 號` 是 7.12 第 4 項容許的誤擋（測試擋下）；P1～P6 與接在街名之後的寫法不擋下（32 例）。詞彙表的公路名稱屬 R-33-KB-1（G-KB） |
+| C-3（擋不住的寫法） | 依同一 record 第 2.3 節（CL-PLN-7）：中文數字門牌、其他 `Nd` 數字（GD-6）與零寬字元的繞過（GD-7）改為擋下；黏連的路徑、括號中的路徑、不寫「號」的門牌、以敘述透露的位置維持為已知限制，寫在模組說明（R-33-4），介面與報告的說明屬 R-33-DOC-1（G-APP、G-DOC） |
+
+### 11.9 新的 concerns（都不阻擋，BLOCKED-33-1 除外）
+
+| # | Concern | Owner |
+| --- | --- | --- |
+| BLOCKED-33-1 | 第 11.1 節：CL-PLN-5 案例表第 7 列與 GD-1 原文矛盾 | **Design Authority**（阻擋 R-33-5 的這一列；其他部分已完成） |
+| C-10 | GD-7 只去掉 `Cf`、`Co`、`Cn`。組合記號（`Mn`，例如 U+0301）、符號（`So`，例如 ★、🏍）放在街道用語與數字之間時不去掉，`合成路́123號`、`合成路★123號` 不被擋下（`test_r33_gd7_removes_only_cf_co_cn` 照 CL-PLN-7 的字面寫定這個結果）。擴大要由 DA 決定 | Design Authority；限制說明屬 G-APP、G-DOC |
+| C-9 | 中文數字加入之後，「合成路兩號出口」「合成路十字口三號」這類與門牌同形的寫法也會擋下（7.12 第 4 項的同類）；P1～P6 不受影響 | Design Authority 知悉 |
+| C-8 | GD-6 會擋下任何含其他文字系統數字的行程描述，即使數字與位置無關（例如「合成山莊 ๓ 點」）；這是 record 第 2.3 節第 2 點的裁決 | Design Authority 知悉；介面說明屬 G-APP |
+
+### 11.10 Binding
+
+自行觀測（同一 agentId `a5f5305d4d969c0c7`，續派之後的訊息也在同一個 `agent-a5f5305d4d969c0c7.jsonl`）：assistant 訊息 (`claude-opus-5-5`, `high`) 171 則（含第 1～10 節的工作），集合有 1 個元素。這是自我觀測，不是派工者的核對。沒有使用 bounded assignment 或 subagent。
+
+### 11.11 Audit status 與 remaining work
+
+修改在 R1 之後而且涉及 H-2，需要一次 independent review；形式（R2 或新的 cycle）由 Orchestrator 依 orch-default 決定（record 第 4.1 節末段）。BLOCKED-33-1 等 DA 裁決；若裁決 (a)，只需在 CL-PLN-5 的測試加入第 7 列（期待擋下），程式不改；若裁決 (b)，要依新的 GD-1 修改 `guard.py`。
