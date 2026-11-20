@@ -678,10 +678,9 @@ def test_fm2_the_length_is_counted_on_the_text_as_written():
 
 # ================================================================ R-33: CL-PLN-5 to CL-PLN-7
 
-# CL-PLN-5: decision-20261121-issue33-qda 2.1, rows 1 to 6 of the case table. Row 7
-# (「合成路一段」 + 15 spaces + 「123 號」, expected not blocked) is not here: 段 is itself a GD-1
-# street word, and 段 + 15 spaces + 123 號 matches GD-1 as written, so the row cannot be met
-# without changing GD-1; it is routed to the Design Authority (worklog section 11).
+# CL-PLN-5: decision-20261121-issue33-qda 2.1, rows 1 to 6 of the case table. Row 7 was routed
+# as BLOCKED-33-1; the corrected row 7 and two more rows (decision 7.1, CL-PLN-8) are
+# CL_PLN_5_CORRECTED below. Row 6 is blocked from 段 (12 spaces), as decision 7.1 reads it.
 CL_PLN_5_CASES = [
     ("合成路" + " " * 16 + "7號", True),
     ("合成路" + " " * 17 + "7號", False),
@@ -836,14 +835,23 @@ def test_r33_gd7_hidden_characters_alone_are_not_blocked(text):
     assert f.free_text == text  # the text that is sent is not changed
 
 
-def test_r33_gd7_removes_only_cf_co_cn():
-    """Other categories stay in the second view, as CL-PLN-7 writes it: a combining mark (Mn) or a
-    symbol (So) between the street word and the number is not removed, so these pass GD-1 (worklog
-    section 11, concern C-10)."""
-    for text in ("合成路́123號", "合成路★123號", "合成路🏍123號"):
-        assert check_free_text(text) == ()
-    assert G._views("合成山莊́") == ("合成山莊́",)
-    assert G._views("a​b") == ("a​b", "ab")
+def test_r33_gd7_removes_exactly_the_cl_pln_8_categories():
+    """R-33-8 rewrote this test (it was `test_r33_gd7_removes_only_cf_co_cn`, which asserted that
+    Mn and So stay): CL-PLN-8 removes Cf, Co, Cn, M* and S*, and keeps punctuation, letters,
+    digits and white space."""
+    assert G._HIDDEN_CATEGORIES == {"Cf", "Co", "Cn", "Mn", "Mc", "Me", "Sm", "Sc", "Sk", "So"}
+    removed = {"Cf": "\u200b", "Co": "\ue000", "Cn": "\u0378", "Mn": "\u0301", "Mc": "\u0903",
+               "Me": "\u20dd", "Sm": "+", "Sc": "$", "Sk": "^", "So": "\u2605"}
+    for category, ch in removed.items():
+        assert unicodedata.category(ch) == category
+        assert G._without_hidden(f"a{ch}b") == "ab", category
+    kept = {"Po": "/", "Pd": "-", "Ps": "(", "Pe": ")", "Lo": "路", "Ll": "x", "Nd": "3", "Zs": " "}
+    for category, ch in kept.items():
+        assert unicodedata.category(ch) == category
+        assert G._without_hidden(f"a{ch}b") == f"a{ch}b", category
+    assert G._views("合成山莊\u0301") == ("合成山莊\u0301", "合成山莊")
+    assert G._views("a\u200bb") == ("a\u200bb", "ab")
+    assert G._views("合成山莊") == ("合成山莊",)
 
 
 def test_r33_gd7_gd3_and_gd5_still_call_the_plan_functions_on_both_views(monkeypatch):
@@ -879,10 +887,75 @@ def test_r33_gd7_on_generated_texts():
     assert passed > 300
 
 
+# decision-20261121-issue33-qda 7.1 (R-33-7): the corrected row 7 and two more rows.
+CL_PLN_5_CORRECTED = [
+    ("合成路一段" + " " * 15 + "123 號", True),    # from 段: 15 filler characters
+    ("段" + " " * 15 + "123 號", True),            # the street word alone
+    ("合成路一段" + " " * 17 + "123 號", False),   # 17 from 段, 19 from 路
+]
+
+
+@pytest.mark.parametrize("text, blocked", CL_PLN_5_CORRECTED)
+def test_r33_7_corrected_rows_any_street_word_counts(text, blocked):
+    assert has_street_number(text) is blocked
+    assert check_free_text(text) == (("free_text_blocked",) if blocked else ())
+
+
+# decision 7.2 (R-33-8, CL-PLN-8): marks and symbols do not hide a pattern.
+CL_PLN_8_BLOCKED = [
+    ("合成路\u0301123號", ("free_text_blocked",)),        # decision 7.2
+    ("合成路★123號", ("free_text_blocked",)),              # decision 7.2
+    ("合成路🏍123號", ("free_text_blocked",)),             # decision 7.2
+    ("25.3456★,121.6789", ("free_text_blocked",)),        # decision 7.2
+    ("ride.g★px", ("free_text_has_file_name",)),          # decision 7.2
+    # more cases: one per other category, and a floor number
+    ("合成路\u0903123號", ("free_text_blocked",)),        # Mc
+    ("合成路\u20dd123號", ("free_text_blocked",)),        # Me
+    ("合成路+123號", ("free_text_blocked",)),              # Sm
+    ("合成路$123號", ("free_text_blocked",)),              # Sc
+    ("合成路^123號", ("free_text_blocked",)),              # Sk
+    ("1★號2★樓", ("free_text_blocked",)),
+    ("★/home/synthetic", ("free_text_has_file_name",)),
+]
+CL_PLN_8_NOT_BLOCKED = ["台 9 線 🏍 出發",                 # decision 7.2
+                        "合成山莊 ★★★ 推薦", "走台 9 線 ☕ 休息", "國道 3 號 → 合成山莊",
+                        "合成山莊\u0301休息", "🏍 合成路 → 台 9 線"]
+# decision 7.2 and 2.3: known writings that still pass (punctuation or a bracket is kept).
+CL_PLN_8_KNOWN_LIMITS = ["合成路（123號）", "合成路,123號", "去程/tmp/x", "（/home/x）", "合成路 123"]
+
+
+@pytest.mark.parametrize("text, expected", CL_PLN_8_BLOCKED)
+def test_r33_8_marks_and_symbols_do_not_hide_a_pattern(text, expected):
+    assert check_free_text(text) == expected
+    assert check_form(form(free_text=text)).codes == expected
+
+
+@pytest.mark.parametrize("text", CL_PLN_8_NOT_BLOCKED)
+def test_r33_8_marks_and_symbols_alone_are_not_blocked(text):
+    assert check_free_text(text) == ()
+    f = form(free_text=text)
+    assert check_form(f).ok and f.free_text == text  # the text that is sent is not changed
+
+
+@pytest.mark.parametrize("text", CL_PLN_8_KNOWN_LIMITS)
+def test_r33_8_known_limits_still_pass(text):
+    """Pins the stated limit (decision 7.2): these pass GD; the module docstring names them."""
+    assert check_free_text(text) == ()
+
+
+def test_r33_8_the_docstring_names_the_known_limits():
+    doc = " ".join(G.__doc__.split())
+    for phrase in ("「合成路（123號）」", "「去程/tmp/x」", "「（/home/x）」", "a house number written without 號",
+                   "Punctuation (`P*`) is kept", "`Mn`, `Mc`, `Me`", "`Sm`, `Sc`, `Sk`, `So`"):
+        assert phrase in doc, phrase
+
+
 R33_TEXTS = ([t for t, _ in CL_PLN_5_CASES] + ALLOWED_OVER_BLOCKS + ROAD_WRITINGS
              + [full_width(t) for t in ROAD_WRITINGS] + ROAD_AFTER_STREET
              + [t for t, _ in CHINESE_BLOCKED] + CHINESE_NOT_BLOCKED + GD6_BLOCKED
-             + [t for t, _ in GD7_BLOCKED] + GD7_NOT_BLOCKED)
+             + [t for t, _ in GD7_BLOCKED] + GD7_NOT_BLOCKED
+             + [t for t, _ in CL_PLN_5_CORRECTED] + [t for t, _ in CL_PLN_8_BLOCKED]
+             + CL_PLN_8_NOT_BLOCKED + CL_PLN_8_KNOWN_LIMITS)
 
 
 # ================================================================ R-29-PLN1-1: V-9 consistency
@@ -918,7 +991,8 @@ def test_r29_pln1_1_the_passing_set_is_what_the_cases_say():
     assert not passing & {t for t, _ in BLOCKED_ADDRESS}
     assert not passing & set(FILE_NAME_BLOCKED)
     assert {"", "   ", "合成" * 500, "合成" * 500 + "多", " " * 1001} <= passing
-    assert len(passing) == 104  # R-33 changed this assertion: was 54; the R-33 cases are added
+    # R-33 changed this assertion (54 -> 104), and R-33-7/R-33-8 again (104 -> 116): cases added.
+    assert len(passing) == 116
 
 
 def _with_free_text(text: str) -> dict:
@@ -935,6 +1009,14 @@ def test_r33_the_passing_set_includes_the_r33_cases():
     blocked = ({t for t, b in CL_PLN_5_CASES if b} | set(ALLOWED_OVER_BLOCKS) | set(GD6_BLOCKED)
                | {t for t, _ in CHINESE_BLOCKED} | {t for t, _ in GD7_BLOCKED})
     assert not passing & blocked
+
+
+def test_r33_8_the_passing_set_includes_the_cl_pln_8_cases():
+    passing = set(_passing_texts())
+    assert set(CL_PLN_8_NOT_BLOCKED + CL_PLN_8_KNOWN_LIMITS) <= passing
+    assert {t for t, blocked in CL_PLN_5_CORRECTED if not blocked} <= passing
+    assert not passing & ({t for t, _ in CL_PLN_8_BLOCKED}
+                          | {t for t, blocked in CL_PLN_5_CORRECTED if blocked})
 
 
 def test_v9_consistency_the_fixture_passes_unchanged():

@@ -1,5 +1,5 @@
 """Input protection of the trip description (SPEC-PLN GD-1 to GD-7; SPEC-001 7.12; CL-PLN-1,
-CL-PLN-5 to CL-PLN-7).
+CL-PLN-5 to CL-PLN-8).
 
 The trip description (`free_text`) is sent to a language model, and the language model's API is a
 third party (SPEC-001 section 2). This module is the local check that runs before that, as part of
@@ -9,7 +9,8 @@ Limit (SPEC-001 7.12 item 5). This is pattern matching. It blocks only the commo
 street address, coordinates, a GPX file name or a file path. A home location given by a place name,
 a shop name or a description (for example 「我家巷口的超商」) is not caught. Neither this module
 nor the product claims that a trip description that passes contains no private address. Known
-writings that pass (decision-20261121-issue33-qda 2.3): a path stuck to other text
+writings that pass (decision-20261121-issue33-qda 2.3 and 7.2): punctuation or a bracket between
+the street word and the number (「合成路（123號）」, 「合成路,123號」); a path stuck to other text
 (「去程/tmp/x」); a path in brackets (「（/home/x）」); a house number written without 號; a
 location given by a place name, a shop name or a description. The same limit is stated in the
 interface and in the final report (U-3; G-APP, G-DOC). It also blocks some public writings that
@@ -36,9 +37,11 @@ the two kinds.
 - GD-6, a digit of another writing system: any Unicode `Nd` character other than ASCII 0 to 9
   (for example 「١٢٣」 or 「१२३」), with the code and the text of GD-1 to GD-3 (CL-PLN-7).
 - GD-7, a second view: GD-1, GD-2, GD-3 and GD-5 are also decided on the NFKC text with every
-  character of the Unicode categories `Cf`, `Co` and `Cn` removed (for example U+200B, a zero-width
-  space); either view is enough to block. A text is not blocked only because it has such
-  characters (an emoji joined by U+200D passes when nothing else matches), and the text that is
+  character of the Unicode categories `Cf`, `Co`, `Cn` (for example U+200B, a zero-width space),
+  `Mn`, `Mc`, `Me` (combining marks) and `Sm`, `Sc`, `Sk`, `So` (symbols, for example ★ or an
+  emoji) removed (CL-PLN-7, CL-PLN-8); either view is enough to block. Punctuation (`P*`) is kept:
+  GD-3 and GD-5 depend on it. A text is not blocked only because it has such characters (「台 9 線
+  🏍 出發」 or an emoji joined by U+200D passes when nothing else matches), and the text that is
   sent is not changed. GD-3 and GD-5 still call the `plan` functions, on both views.
 
 When it blocks (GD-4, 7.12 items 3 and 6), the form check returns the code and the fixed message of
@@ -99,8 +102,9 @@ _FLOOR_NUMBER = re.compile(r"(?<![" + _DIGIT + r"])[" + _DIGIT + r"]++\s*+號\s*
 # GD-6. `\d` of a str pattern is every Unicode Nd character; the look-ahead leaves out ASCII 0-9.
 _OTHER_DIGIT = re.compile(r"(?![0-9])\d")
 
-# GD-7. The categories removed for the second view.
-_HIDDEN_CATEGORIES = frozenset(("Cf", "Co", "Cn"))
+# GD-7. The categories removed for the second view (CL-PLN-8): format, private use, unassigned,
+# marks and symbols; not punctuation. LM-6 is to use the same set (R-33-PLN5-1).
+_HIDDEN_CATEGORIES = frozenset(("Cf", "Co", "Cn", "Mn", "Mc", "Me", "Sm", "Sc", "Sk", "So"))
 
 # has_high_precision_decimal: an optional integer part (whole, so 「1000.12345」 is 1000.12345 and
 # not 0.12345) and at least 5 decimal places.
@@ -114,11 +118,15 @@ def _nfkc(text, name: str) -> str:
     return unicodedata.normalize("NFKC", text)
 
 
+def _without_hidden(text: str) -> str:
+    """GD-7 (CL-PLN-8): `text` without the characters of `_HIDDEN_CATEGORIES`. The one place that
+    defines the second view; for deciding only, nothing is sent from it."""
+    return "".join(ch for ch in text if unicodedata.category(ch) not in _HIDDEN_CATEGORIES)
+
+
 def _views(normalized: str) -> tuple[str, ...]:
-    """GD-7: the NFKC text, and the same text without `Cf`, `Co` and `Cn` characters when that is
-    different. Only for deciding; nothing is sent from here."""
-    visible = "".join(ch for ch in normalized
-                      if unicodedata.category(ch) not in _HIDDEN_CATEGORIES)
+    """GD-7: the NFKC text, and `_without_hidden` of it when that is different."""
+    visible = _without_hidden(normalized)
     return (normalized,) if visible == normalized else (normalized, visible)
 
 
