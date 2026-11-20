@@ -27,6 +27,7 @@ import copy
 import json
 import subprocess
 import sys
+import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -150,6 +151,8 @@ def template(cand: dict, route: dict, station_labels=(), unknown_rules=()) -> st
 
 NAMED_STATION = "合成加油站"
 UNNAMED_STATION = checkpoint_label(None, "fuel_station", con2.cp(2))  # 加油站（RS-…-CP02）
+# CL-VAL-5 (v) on 加油站（RS-0a1b2c3d4e-CP02）: the ASCII digits left in the checkpoint ID.
+UNNAMED_LABEL_DIGITS = ("-0", "1", "2", "3", "4", "02")
 
 
 def test_ac1_template_text_passes():
@@ -166,7 +169,10 @@ def test_ac1_template_text_passes():
                                       ("台9線加油站", NAMED_STATION)])
 @pytest.mark.parametrize("unknown_rules", [(), (2, 4)])
 def test_ac1_every_tested_template_shape_passes(eta_known, roads, stations, unknown_rules):
-    """S1, S2a or S2b, S3r or S3, with or without S4 and S5: 48 shapes, every one PASS."""
+    """S1, S2a or S2b, S3r or S3, with or without S4 and S5: 48 shapes. Every one PASS, except
+    the 12 whose S4 names an unnamed station by its TX-CPLABEL label: under CL-VAL-5 (v) the ASCII
+    digits of the checkpoint ID in the label are untraceable (R-32-5 conversion; reported to the
+    Design Authority as BLOCKED-32-1, since R-32-4 expects every template to pass)."""
     cand = candidate(plan_status="CONDITIONAL" if unknown_rules else "FEASIBLE")
     if not eta_known:
         cand.update(eta_typ_end=None, eta_safe_end=None, time_margin_s=None)
@@ -174,7 +180,11 @@ def test_ac1_every_tested_template_shape_passes(eta_known, roads, stations, unkn
             row.update(arrival_typ=None, arrival_safe=None)
     route = route_summary(road_names=list(roads))
     masks = [s for s in stations if s != UNNAMED_STATION]  # checkpoint names (AS-4)
-    assert check(template(cand, route, stations, unknown_rules), cand, route, masks) == PASS_CHECK
+    got = check(template(cand, route, stations, unknown_rules), cand, route, masks)
+    if UNNAMED_STATION in stations:
+        assert got == Rule5Check("FAIL", UNNAMED_LABEL_DIGITS)
+    else:
+        assert got == PASS_CHECK
 
 
 @pytest.mark.parametrize("distance_m", [0, 999, 12345, 12350, 84049, 84050, 1_000_000])
@@ -201,7 +211,8 @@ AC2_CASES = [
     ("08:01 出發。", ("08:01",)),
     ("10:15 到折返點。", ()),
     ("24:00 之前。", ("24:00",)),
-    ("代碼 123:45 與 12:345。", ()),  # digits next to the time: not a time (R5-3 (c))
+    # digits next to the time: not a time (R5-3 (c)); the digits are left over (CL-VAL-5 (v))
+    ("代碼 123:45 與 12:345。", ("123", "45", "12", "345")),
     # (e) minutes: one minute off fails
     ("餘裕 330 分鐘。", ()),
     ("餘裕 331 分鐘。", ("331 分鐘",)),
@@ -224,7 +235,7 @@ AC2_CASES = [
     ("油箱 12L。", ("12L",)),
     ("保留 3 公升。", ("3 公升",)),
     ("剩 7.35 公升。", ("7.35 公升",)),
-    ("型號 12LX。", ()),  # L followed by a letter is not a litre (R5-3 (g))
+    ("型號 12LX。", ("12",)),  # L followed by a letter is not a litre; 12 is left over
     # (f) kilometres
     ("路線約 84.0 公里。", ()),
     ("路線約 84 公里。", ("84 公里",)),
@@ -320,9 +331,17 @@ def test_ac2_only_the_recommended_candidate_and_the_route_are_sources():
 
 
 def test_ac3_rule_and_sequence_numbers_do_not_affect_the_result():
-    assert untraceable("需要自行確認：規則 1、規則 4。第 2 站加油，經過 3 個檢查點，第 12 段。") == ()
-    assert untraceable("規則 2 與第 2 站；路線約 12 公里。") == ("12 公里",)
-    assert untraceable("RS-0a1b2c3d4e-CP02、0.20、8 趟。") == ()
+    """CL-VAL-5 (v): rule numbers 1 to 5 after 規則 and the bare setting 0.20 do not affect the
+    result; every other number without a unit (a sequence number, a count) is untraceable."""
+    assert untraceable("需要自行確認：規則 1、規則 4。第 2 站加油，經過 3 個檢查點，第 12 段。") == (
+        "2", "3", "12")
+    assert untraceable("規則 2 與第 2 站；路線約 12 公里。") == ("2", "12 公里")
+    assert untraceable("RS-0a1b2c3d4e-CP02、0.20、8 趟。") == (
+        "-0", "1", "2", "3", "4", "02", "8")
+    assert untraceable("需要自行確認：規則 1、規則 4。預設的餘裕係數 0.20。") == ()
+    assert untraceable("規則1、規則 5。") == ()
+    assert untraceable("規則 6、規則 12、規則 -1、規則 1.5。") == ("6", "12", "-1", "1.5")
+    assert untraceable("係數 0.2、0.200、-0.20、10.20。") == ("0.2", "0.200", "-0.20", "10.20")
 
 
 # ================================================================ AC(4) R5-4 road writings and masking
@@ -390,6 +409,10 @@ def test_r5_2_longest_name_first():
     assert untraceable(text, masks=["路", "路 5 公里處"]) == ()
     assert untraceable(text, masks=["路 5 公里處", "路"]) == ()
     assert untraceable(text, masks=["路"]) == ("5 公里",)
+    text = "在路段 5 公里處休息。"  # CL-VAL-6: 路 alone has one character and is not used
+    assert untraceable(text, masks=["路段", "路段 5 公里處"]) == ()
+    assert untraceable(text, masks=["路段 5 公里處", "路段"]) == ()
+    assert untraceable(text, masks=["路段"]) == ("5 公里",)
 
 
 def test_r5_2_empty_names_are_skipped():
@@ -414,7 +437,9 @@ S20_ROADS = ["台 9 線", "縣道 136", "投71線"]
 
 @pytest.mark.parametrize("planner_text, expected", [
     ("沿臺9線北上，再接縣道136。", ()),
-    ("沿台9線、投 71 線與縣道 136 走。", ()),
+    # 投 71 線 is no road writing (P6 needs the digits next to 投); its 71 is left over
+    ("沿台9線、投 71 線與縣道 136 走。", ("71",)),
+    ("沿台9線、投71線與縣道 136 走。", ()),
     ("沿台9線轉國道 1 號。", ("國道 1 號",)),
     ("沿台9線轉台 3 線，再走縣道 137。", ("台 3 線", "縣道 137")),
 ])
@@ -552,7 +577,10 @@ def test_r5_5_a_check_that_does_not_hold_together_is_an_error(bad, error):
 
 
 def test_r5_5_fragments_are_recorded_as_they_stand_in_the_normalised_text():
-    assert untraceable("１０：１６，縣道 118 ，１２ 公里。") == ("10:16", "縣道 118 ", "12 公里")
+    # NFKC writes ， as , so the 12 right after it is not a value fragment (CL-VAL-5 (iii)) and is
+    # left over (CL-VAL-5 (v))
+    assert untraceable("１０：１６，縣道 118 ，１２ 公里。") == ("10:16", "縣道 118 ", "12")
+    assert untraceable("１０：１６，縣道 118 ， １２ 公里。") == ("10:16", "縣道 118 ", "12 公里")
 
 
 # ================================================================ fail closed: input that cannot be checked
@@ -666,11 +694,14 @@ def test_a_text_without_values_passes_and_an_empty_text_passes():
 
 
 def test_negative_fuel_is_a_value_written_with_its_sign():
-    """DF-6 of a negative value keeps the sign; the number group of R5-3 has no sign, so the text
-    fails (string equality; C-4 of #31: negative fuel is written as it is)."""
+    """DF-6 of a negative value keeps the sign, and so does the number of CL-VAL-5 (iii): the
+    signed text is traceable, the unsigned one is not (C-4 of #31: negative fuel is written as it
+    is). Before CL-VAL-5 the signed text failed because only 0.4 was compared."""
     cand = candidate()
     cand["fuel_plan"]["checkpoints"][3]["fuel_on_arrival_l"] = -0.4
-    assert untraceable("剩 -0.4 公升。", cand=cand) == ("0.4 公升",)
+    assert untraceable("剩 -0.4 公升。", cand=cand) == ()
+    assert untraceable("剩 \u22120.4 公升。", cand=cand) == ()  # the minus sign read as -
+    assert untraceable("剩 0.4 公升。", cand=cand) == ("0.4 公升",)
 
 
 def test_inputs_are_not_changed_and_the_check_is_repeatable():
@@ -685,7 +716,8 @@ def test_inputs_are_not_changed_and_the_check_is_repeatable():
 
 
 def test_the_text_may_hold_u_fffc():
-    assert untraceable("￼12 公里￼") == ("12 公里",)
+    """CL-VAL-5 (i): a U+FFFC of the text is untraceable, recorded as its code point."""
+    assert untraceable("\ufffc12 公里\ufffc") == ("U+FFFC", "12 公里", "U+FFFC")
 
 
 # ================================================================ errors echo no value (DD-VAL-3)
@@ -755,7 +787,7 @@ def test_untraceable_fragments_are_output_data_not_error_messages():
     """An untraceable fragment is returned in the check (and goes only into rule5_log); it is not
     an exception. The RuleResult's reason gives only the count."""
     got = check(f"{SENTINEL} 7731 公里。")
-    assert got == Rule5Check("FAIL", ("7731 公里",))
+    assert got == Rule5Check("FAIL", ("7731", "7731 公里"))  # CL-VAL-5 (v) on the sentinel
     assert "7731" not in rule5_result(got)["reason"]
 
 
@@ -902,3 +934,216 @@ def test_r5_6_the_module_docstring_states_the_limits():
                                   Path(__file__)])
 def test_e7_wording(path):
     assert con1._wording_violations(path.read_text(encoding="utf-8"), con1.SPEC_5_5) == [], path.name
+
+
+# ================================================================ decision-20261121-issue32-qda: CL-VAL-2 to CL-VAL-6
+#
+# R-32-3: every probe of the R1 record (issue-32-c1-r1.md section 5) fails, and the listed
+# reverse cases pass. R-32-4: every fixed template shape passes under the new rules.
+
+R1_PROBES = [
+    # QDA-32-01 / CL-VAL-2: a road writing or a masked road name followed by a unit
+    ("縣道 118 公里。", dict(road_names=["縣道118"]), (), ("￼公里",)),
+    ("縣道118 公里。", dict(road_names=["縣道118"]), (), ("￼ 公里",)),
+    # QDA-32-03 / CL-VAL-4: an incomplete road number
+    ("經縣道 11。", dict(road_names=["縣道118線"]), (), ("縣道 11",)),
+    # QDA-32-04 / CL-VAL-5 (i), (ii): format characters, U+FFFC, digits of other scripts
+    ("999​公里", {}, (), ("999", "U+200B", "￼公里")),
+    ("999­公里", {}, (), ("999", "U+00AD", "￼公里")),
+    ("999⁠公里", {}, (), ("999", "U+2060", "￼公里")),
+    ("999￼公里", {}, (), ("999", "U+FFFC", "￼公里")),
+    ("٩٩٩ 公里", {}, (), ("٩٩٩", "￼ 公里")),
+    ("९९९ 公里", {}, (), ("९९९", "￼ 公里")),
+    # QDA-32-04 / CL-VAL-5 (iv): unit writings (999 is in no value set)
+    ("999 kM", {}, (), ("999 kM",)),
+    ("999 Liters", {}, (), ("999 Liters",)),
+    # QDA-32-04 / CL-VAL-5 (iii): the sign and the whole number (the sources are positive)
+    ("-330 分鐘", {}, (), ("-330 分鐘",)),
+    ("-12.3 公里", dict(distance_m=12345), (), ("-12.3 公里",)),
+    ("-7.4 公升", {}, (), ("-7.4 公升",)),
+    ("1.30 天", {}, (), ("1.30 天",)),
+    # QDA-32-05 / CL-VAL-6: names that do not qualify for masking
+    ("999 公里", {}, (" ",), ("999 公里",)),
+    ("999 公里", {}, ("公里",), ("999 公里",)),
+    ("999%", {}, ("%",), ("999%",)),
+    ("999 L", {}, ("L",), ("999 L",)),
+    ("999 公里", {}, ("999",), ("999 公里",)),
+]
+
+
+@pytest.mark.parametrize("text, route_changes, masks, expected", R1_PROBES,
+                         ids=[f"probe-{i:02d}" for i in range(len(R1_PROBES))])
+def test_r_32_3_every_r1_probe_fails(text, route_changes, masks, expected):
+    assert untraceable(text, route=route_summary(**route_changes), masks=masks) == expected
+
+
+def test_r_32_3_the_sources_of_the_signed_probes_are_positive():
+    """The signed probes fail although 330, 12.3 and 7.4 are values: the sign is compared too."""
+    assert untraceable("330 分鐘、7.4 公升。") == ()
+    assert untraceable("12.3 公里。", route=route_summary(distance_m=12345)) == ()
+
+
+REVERSE_PASSES = [
+    ("走縣道 136 線。", dict(road_names=["縣道136"]), ()),
+    ("約 12.3 km。", dict(distance_m=12345), ()),
+    ("約 12.3 KM。", dict(distance_m=12345), ()),
+    ("需要自行確認：規則 4。", {}, ()),
+    ("預設的餘裕係數 0.20。", {}, ()),
+    ("走鄉道。", dict(road_names=["鄉道投 71 線"]), ()),
+    ("加油安排：在台9線加油站加滿。", dict(road_names=["縣道 136"]), ("台9線加油站",)),
+]
+
+
+@pytest.mark.parametrize("text, route_changes, masks", REVERSE_PASSES,
+                         ids=[f"reverse-{i}" for i in range(len(REVERSE_PASSES))])
+def test_r_32_3_reverse_cases_pass(text, route_changes, masks):
+    assert untraceable(text, route=route_summary(**route_changes), masks=masks) == ()
+
+
+@pytest.mark.parametrize("names, writing, traceable", [
+    (["縣道118線"], "縣道 11", False),
+    (["縣道118線"], "縣道 118", True),
+    (["縣道118線"], "縣道118線", True),
+    (["縣道136"], "縣道 136 線", True),
+    (["台9甲線"], "台9線", False),
+    (["台9線（中橫公路）"], "台9線", True),
+    (["台19線"], "台9線", False),
+    (["台9線"], "台9甲線", False),
+    (["國道 3 號"], "國道 3 號", True),
+    (["國道 31 號"], "國道 3 號", False),
+    (["市道 12 線"], "市道 12", True),
+    (["市道 12 線"], "市道 1", False),
+    (["鄉道投 71 線"], "鄉道", True),
+    (["縣道 136"], "鄉道", False),
+    (["南投71線"], "投71線", True),     # P6 finds 投71線; 南 before it is no digit
+    (["投71線"], "南71線", False),
+    (["12台9線"], "台9線", False),          # an ASCII digit just before the occurrence
+    (["縣道118甲線"], "縣道 118", False),    # 甲 just after the occurrence
+    (["台 9"], "台9線", False),             # 線 is dropped only for P3 to P5
+    (["縣道 118、縣道 11"], "縣道 11", True),  # the second occurrence has the boundaries
+])
+def test_cl_val_4_road_writings_match_with_boundaries(names, writing, traceable):
+    expected = () if traceable else (writing,)
+    assert untraceable(f"經{writing}。", route=route_summary(road_names=names)) == expected
+
+
+@pytest.mark.parametrize("name, qualifies", [
+    ("台9線加油站", True), ("合成加油站", True), ("台 9 線", True), ("合成 12 公里路", True),
+    ("Hilltop", True), ("  合成站  ", True),
+    ("", False), (" ", False), ("站", False), ("公里", False), ("%", False), ("L", False),
+    ("999", False), ("12 公里", False), ("3 km", False), ("（12）", False), ("1.5 L", False),
+    ("10 分鐘", False), ("5 min", False), ("km m", False), ("k m", False), ("k.m", False),
+])
+def test_cl_val_6_names_that_qualify_for_masking(name, qualifies):
+    """A name is used for masking only when it qualifies; a name that does not is not an error."""
+    text = f"在{name.strip()} 999 公里處。" if name.strip() else "在 999 公里處。"
+    got = untraceable(text, masks=[name])
+    assert ("999 公里" in got) is True  # a qualifying name never hides the value after it
+    assert rule5_module._qualifies_for_masking(unicodedata.normalize("NFKC", name).strip()) is qualifies
+
+
+def test_cl_val_6_a_qualifying_name_is_masked_and_one_that_does_not_is_not():
+    assert untraceable("在合成站休息。", masks=["合成站"]) == ()
+    assert untraceable("在 12 公里休息。", masks=["12 公里"]) == ("12 公里",)
+    assert untraceable("主要道路：台 9 線。", route=route_summary(road_names=["  台 9 線  "])) == ()
+    assert untraceable("在合成 12 站休息。", masks=["  合成 12 站  "]) == ()  # the name is stripped
+    assert untraceable("在合成 12 站休息。", masks=["合成 13 站"]) == ("12",)
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("￼公里", ("U+FFFC", "￼公里")),
+    ("在合成站 公里。", ("￼ 公里",)),
+    ("在合成站%。", ("￼%",)),
+    ("在合成站 km。", ("￼ km",)),
+    ("在合成站 KM。", ("￼ KM",)),
+    ("在合成站 Liters。", ("￼ Liters",)),
+    ("在合成站 min。", ("￼ min",)),
+    ("在合成站 hrs。", ("￼ hrs",)),
+    ("在合成站 m。", ("￼ m",)),
+    ("在合成站 l。", ("￼ l",)),
+    ("在合成站點餐。", ("￼點",)),
+    ("在合成站 morning。", ()),
+    ("在合成站 lunch。", ()),
+    ("在合成站休息。", ()),
+])
+def test_cl_val_2_a_masked_name_followed_by_a_unit_is_untraceable(text, expected):
+    assert untraceable(text, masks=["合成站"]) == expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("​", ("U+200B",)),
+    ("a­b⁠c﻿", ("U+00AD", "U+2060", "U+FEFF")),
+    ("", ("U+E000",)),            # private use (Co)
+    ("\U000e0001", ("U+E0001",)),       # language tag (Cf)
+    ("͸", ("U+0378",)),            # unassigned (Cn)
+    ("٩٣ 與 ๑", ("٩٣", "๑")),
+    ("約 １２．３ 公里。", ("12.3 公里",)),  # full-width digits are ASCII after NFKC
+])
+def test_cl_val_5_i_ii_characters_and_other_digits(text, expected):
+    assert untraceable(text) == expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("+330 分鐘。", ("+330 分鐘",)),
+    ("−330 分鐘。", ("−330 分鐘",)),
+    ("1,200 公尺。", ("1,200 公尺",)),
+    ("330.0 分鐘。", ("330.0 分鐘",)),
+    ("剩 7.4 升。", ()),
+    ("剩 7.4 l。", ()),
+    ("剩 7.4 litres。", ()),
+    ("剩 7.4 Litre。", ()),
+    ("約 84.0 千米。", ()),
+    ("約 84.0 Km。", ()),
+    ("餘裕 330 分。", ()),
+    ("餘裕 330 min。", ()),
+    ("餘裕 330 mins。", ()),
+    ("餘裕 330 minutes。", ()),
+    ("偏移 200 m。", ()),
+    ("偏移 200 meters。", ()),
+    ("偏移 150 metres。", ("150 metres",)),
+    ("騎 2 h。", ("2 h",)),
+    ("騎 2 hr。", ("2 hr",)),
+    ("騎 3 hours。", ("3 hours",)),
+    ("2 hp。", ("2",)),                 # h followed by a letter is no unit; 2 is left over
+    ("330 minx。", ("330",)),
+])
+def test_cl_val_5_iii_iv_number_and_unit_writings(text, expected):
+    assert untraceable(text) == expected
+
+
+def test_cl_val_3_fragments_are_recorded_in_order_of_appearance_in_the_normalised_text():
+    text = "１２ 公里，​經縣道 11，第 3 站，在合成站 公里。"
+    assert untraceable(text, route=route_summary(road_names=["縣道118線"]), masks=["合成站"]) == (
+        "12 公里", "U+200B", "縣道 11", "3", "￼ 公里")
+
+
+@pytest.mark.parametrize("eta_known", [True, False])
+@pytest.mark.parametrize("roads", [["台 9 線", "縣道 136"], ["台9線", "投71線"], ["鄉道投 71 線"], []])
+@pytest.mark.parametrize("stations", [(), (NAMED_STATION,), ("台9線加油站", NAMED_STATION),
+                                      ("合成 12 公里站",)])
+@pytest.mark.parametrize("unknown_rules", [(), (1,), (2, 4), (1, 2, 3, 4)])
+@pytest.mark.parametrize("distance_m, margin_s", [(84000, 19800), (12345, 0), (0, 59), (999, 119)])
+def test_r_32_4_every_fixed_template_shape_passes_under_the_new_rules(
+        eta_known, roads, stations, unknown_rules, distance_m, margin_s):
+    """TX-EXPL S1 to S5 (S2a and S2b, S3 and S3r, with and without S4, with and without S5) in the
+    DF formats, with named stations (AS-4 masks the checkpoint names): 512 shapes, every one PASS.
+    A station named only by its checkpoint ID is BLOCKED-32-1 (next test)."""
+    cand = candidate(plan_status="CONDITIONAL" if unknown_rules else "FEASIBLE",
+                     time_margin_s=margin_s)
+    if not eta_known:
+        cand.update(eta_typ_end=None, eta_safe_end=None, time_margin_s=None)
+        for row in cand["fuel_plan"]["checkpoints"]:
+            row.update(arrival_typ=None, arrival_safe=None)
+    route = route_summary(road_names=list(roads), distance_m=distance_m)
+    assert check(template(cand, route, stations, unknown_rules), cand, route, list(stations)) == PASS_CHECK
+
+
+def test_blocked_32_1_a_template_naming_an_unnamed_station_by_its_id_fails():
+    """BLOCKED-32-1 (reported to the Design Authority): TX-CPLABEL names a fuel station whose name
+    is null 加油站（{checkpoint_id}）; AS-4 masks checkpoint names only, and CL-VAL-5 (v) has no
+    exception for a checkpoint ID, so the S4 of such a template fails. This test records the
+    behaviour of the rules as written; it is not a ruling that the behaviour is wanted."""
+    cand, route = candidate(), route_summary()
+    text = template(cand, route, [UNNAMED_STATION])
+    assert "加油站（RS-0a1b2c3d4e-CP02）" in text
+    assert untraceable(text, cand=cand, route=route) == UNNAMED_LABEL_DIGITS

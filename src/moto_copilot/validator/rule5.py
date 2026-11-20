@@ -1,45 +1,58 @@
-"""Rule 5, traceability of the displayed text (SPEC-VAL v1 R5-1 to R5-6; SPEC-001 4.10, 5.2, 7.7).
+"""Rule 5, traceability of the displayed text (SPEC-VAL v1 R5-1 to R5-6 with CL-VAL-2 to CL-VAL-6;
+SPEC-001 4.10, 5.2, 7.7; decision-20261121-issue32-qda).
 
 `check_traceability(text, *, candidate, route_summary, mask_names)` checks one text against the
 recommended candidate and the route summary and returns `Rule5Check(result, untraceable)`;
 `rule5_result(check)` is rule 5's RuleResult; `rule5_attempt(attempt, text_origin, check,
 checked_at)` is the Rule5Attempt of `rule5_log`.
 
-The steps, in order:
+**Values (R5-1).** The only sources are the candidate and the route summary. Times are the DF-1
+form of the candidate's `departure_time`, `eta_typ_end`, `eta_safe_end`, `time_limit` and the
+non-null `arrival_typ`, `arrival_safe` of `fuel_plan.checkpoints`; minutes are DF-2 of
+`time_margin_s` when it is not null and not negative; percentages are DF-3 of `ridden_share_pct`
+and both DF-3 and DF-4 of `leg_length_diff_pct`, every `fuel_on_arrival_pct` and
+`fuel_plan.reserve_pct`; kilometres are DF-5 of `distance_m`; litres are DF-6 of every
+`fuel_on_arrival_l`, `reserve_l`, `tank_capacity_l` and `consumption_l_per_100km`. Null gives no
+value.
 
-1. **Values (R5-1).** The only sources are the candidate and the route summary. Times are the DF-1
-   form of the candidate's `departure_time`, `eta_typ_end`, `eta_safe_end`, `time_limit` and the
-   non-null `arrival_typ`, `arrival_safe` of `fuel_plan.checkpoints`; minutes are DF-2 of
-   `time_margin_s` when it is not null and not negative; percentages are DF-3 of
-   `ridden_share_pct` and both DF-3 and DF-4 of `leg_length_diff_pct`, every `fuel_on_arrival_pct`
-   and `fuel_plan.reserve_pct`; kilometres are DF-5 of `distance_m`; litres are DF-6 of every
-   `fuel_on_arrival_l`, `reserve_l`, `tank_capacity_l` and `consumption_l_per_100km`. Null gives no
-   value.
-2. **Normalising and masking (R5-2).** The text and every name are NFKC-normalised (full-width
-   digits and colons become ASCII). Every non-empty name of `route_summary.road_names` and of
-   `mask_names`, longest first, is replaced where it occurs word for word by U+FFFC.
-3. **Road writings (R5-4)**, patterns P1 to P6 in order. A writing found, with white space removed
-   and 臺 written 台, must be a substring of one road name normalised the same way.
-4. **Values in the text (R5-3)**, groups (a) to (g) in order: dates, hours, 點 and Chinese numerals
-   with a unit are never traceable; metres, seconds and days are traceable only as the 5.4 settings
-   (200, 100, 50; 3, 180; 30); times (padded to HH:MM), percentages, minutes, kilometres and litres
-   must be in their value set or, where R5-3 names them, be a 5.4 setting. The comparison is string
-   equality, so `12` and `12.0` differ. A number without a unit (a rule number, a sequence number)
-   is not extracted.
+**Steps, in this order** (decision-20261121-issue32-qda section 3):
 
-Every fragment compared in steps 3 and 4, traceable or not, is replaced by U+FFFC before the next
-pattern runs, so nothing is counted twice: a road writing found by P2 is not found again by P6, and
-the number of a road writing is not read again as a value (the same effect as masking the road
-name). The result is PASS (`R5_TRACEABLE`) when no fragment is untraceable, otherwise FAIL
-(`R5_UNTRACEABLE`, R5-5). `untraceable` holds the untraceable fragments in the order they appear
-in the text, each as it stands in the normalised text (so a full-width time is recorded with ASCII
-digits). It goes only into `rule5_log`; it is never displayed. Rule 5's RuleResult has no
-evidence IDs.
+1. NFKC (R5-2): full-width digits, colons and letters become ASCII.
+2. CL-VAL-5 (i), (ii): every character of Unicode category Cf, Co or Cn and every U+FFFC of the
+   text is untraceable (one fragment per character, recorded as its code point, for example
+   `U+200B`); every run of digits of category Nd other than ASCII 0-9 is untraceable (one fragment
+   per run).
+3. Masking (R5-2, CL-VAL-6): a name of `route_summary.road_names` or `mask_names` is used only
+   when, after NFKC and with leading and trailing white space removed, it has at least two
+   characters and still has a letter (category L*) once its ASCII digits, white space,
+   punctuation and unit words are removed. Names that qualify, longest first, are replaced where
+   they occur word for word by U+FFFC; the others are not used (not an error).
+4. Road writings (R5-4, CL-VAL-4), patterns P1 to P6 in order. A writing and each road name are
+   compared with white space removed and 臺 written 台; for P3 to P5 one final 線 is dropped from
+   both. The writing is traceable when it occurs in a road name with no ASCII digit just before it
+   and neither an ASCII digit nor 甲乙丙丁 just after it.
+5. CL-VAL-2: every run of U+FFFC followed (white space allowed) by a unit word is untraceable,
+   recorded as one U+FFFC, the white space and the unit word.
+6. Values (R5-3 (a) to (g), with the number and unit writings of CL-VAL-5 (iii), (iv)): dates,
+   hours (including `hr`, `hrs`, `hour(s)`, `h`), 點 and Chinese numerals with a unit are never
+   traceable; metres, seconds and days are traceable only as the 5.4 settings (200, 100, 50; 3,
+   180; 30); times (padded to HH:MM), percentages, minutes, kilometres and litres must be in their
+   value set or, where R5-3 names them, be a 5.4 setting. A number is written
+   `[-+−]?[0-9]+(,[0-9]{3})*(\\.[0-9]+)?` and must not follow an ASCII digit, `.` or `,`; it is
+   compared as written (− read as -), so `12` and `12.0`, `330` and `-330` differ.
+7. CL-VAL-5 (v): every ASCII digit still left (with its sign and decimals) is untraceable, except
+   1 to 5 after 規則 (a rule number) and `0.20` (the 5.4 default margin coefficient).
 
-**This is pattern matching (R5-6).** It can stop only the values and road writings in the forms
-listed above. It does not claim to find every error in an explanation: a value written in another
-form (for example with a character between the number and its unit that is neither a digit nor
-white space, or with digits of another script) is not extracted.
+Every fragment found in a step, traceable or not, is replaced by U+FFFC before the next step, so
+nothing is counted twice. The result is PASS (`R5_TRACEABLE`) when no fragment is untraceable,
+otherwise FAIL (`R5_UNTRACEABLE`, R5-5). `untraceable` holds the untraceable fragments in the order
+they appear in the NFKC-normalised text (CL-VAL-3); it goes only into `rule5_log` and is never
+displayed. Rule 5's RuleResult has no evidence IDs.
+
+**Limits (R5-6).** Every ASCII digit of the text must fall inside a traceable fragment, a name that
+qualifies for masking or a road writing. Chinese numerals without a unit (for example 三個加油站)
+and numbers written out in words are not checked. This is pattern matching; it
+does not claim to find every error in an explanation.
 
 Malformed input raises TypeError or ValueError with fixed text that contains no value (DD-VAL-3);
 a text, a candidate or a route summary that cannot be checked is never PASS. The fields read are
@@ -71,11 +84,20 @@ from ..plan.schema import TEXT_ORIGINS
 from ..plan.texts import TX_REASON
 from .results import FAIL, PASS, make_rule_result
 
-MASK = "￼"  # U+FFFC OBJECT REPLACEMENT CHARACTER (R5-2, R5-3)
+MASK = "\ufffc"  # U+FFFC OBJECT REPLACEMENT CHARACTER (R5-2, R5-3)
+ASCII_DIGITS = "0123456789"
 
-_CJK = "[一-鿿]"  # 一 to 鿿
+_CJK = "[\u4e00-\u9fff]"  # 一 to 鿿
 
-# R5-4: P1 to P6, in order.
+# CL-VAL-5 (i): format, private-use and unassigned characters (and any U+FFFC of the text).
+REJECTED_CATEGORIES = frozenset({"Cf", "Co", "Cn"})
+# CL-VAL-5 (ii): a run of decimal digits other than ASCII 0-9.
+OTHER_SCRIPT_DIGITS = re.compile(r"(?:(?![0-9])\d)+")
+
+# CL-VAL-6: names need at least this many characters (after NFKC and stripping) to mask.
+MASK_NAME_MIN_LENGTH = 2
+
+# R5-4: P1 to P6, in order. P3, P4 and P5 (indexes 2 to 4) may end in 線 or not (CL-VAL-4).
 ROAD_PATTERNS = tuple(re.compile(p) for p in (
     r"國道\s*[0-9]+\s*號",
     r"[台臺]\s*[0-9]+\s*[甲乙丙丁]?\s*線",
@@ -84,22 +106,45 @@ ROAD_PATTERNS = tuple(re.compile(p) for p in (
     r"鄉道(\s*" + _CJK + r"?\s*[0-9]+\s*線?)?",
     _CJK + r"[0-9]+\s*[甲乙丙丁]?\s*線",
 ))
+OPTIONAL_LINE_SUFFIX_PATTERNS = frozenset({2, 3, 4})
+ROAD_NUMBER_SUFFIXES = "甲乙丙丁"
+
+# CL-VAL-2: the unit words that a run of U+FFFC may not be followed by. An English unit word may
+# not be followed by an English letter.
+_CHINESE_UNIT_WORDS = r"公里|千米|公升|分鐘|小時|公尺|升|分|米|秒|天|點|%"
+_ENGLISH_UNIT_WORDS = r"(?i:km)|(?i:liters?|litres?)|minutes?|mins|min|hours?|hrs|hr|L|l|m"
+_NOT_A_LETTER = r"(?![A-Za-z])"
+MASK_BEFORE_UNIT = re.compile(
+    "\ufffc+(?P<space>\\s*)(?P<unit>" + _CHINESE_UNIT_WORDS
+    + "|(?:" + _ENGLISH_UNIT_WORDS + ")" + _NOT_A_LETTER + ")")
+# CL-VAL-6: the same unit words, removed anywhere in a name when its eligibility is checked.
+UNIT_WORDS_IN_NAME = re.compile(_CHINESE_UNIT_WORDS + "|" + _ENGLISH_UNIT_WORDS)
+
+# CL-VAL-5 (iii): how a number is written in a value fragment of R5-3 (b) and (d) to (g).
+NUMBER = r"(?<![0-9.,])(?P<num>[-+\u2212]?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)"
+# CL-VAL-5 (iv): unit writings.
+UNIT_KM = r"(?:公里|千米|(?i:km)" + _NOT_A_LETTER + ")"
+UNIT_LITERS = r"(?:公升|升|(?:(?i:liters?|litres?)|L|l)" + _NOT_A_LETTER + ")"
+UNIT_MINUTES = r"(?:分鐘|分(?!鐘)|(?:minutes?|mins?)" + _NOT_A_LETTER + ")"
+UNIT_PERCENT = r"%"
+UNIT_METRES = r"(?:公尺|米|(?:meters?|metres?|m)" + _NOT_A_LETTER + ")"
+UNIT_HOURS = r"(?:個?小時|(?:hours?|hrs?|h)" + _NOT_A_LETTER + ")"
 
 # R5-3 (a): never traceable. Dates (three forms), hours, 點, Chinese numerals with a unit.
 NEVER_TRACEABLE = tuple(re.compile(p) for p in (
     r"[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}",
     r"[0-9]{1,2}\s*月\s*[0-9]{1,2}\s*日",
     r"[0-9]{1,2}/[0-9]{1,2}",
-    r"[0-9]+(\.[0-9]+)?\s*個?小時",
+    NUMBER + r"\s*" + UNIT_HOURS,
     r"[0-9]+\s*點",
     r"[〇零一二兩三四五六七八九十百千]+\s*(分鐘|公里|公升|小時|點|%)",
 ))
 
-# R5-3 (b): traceable only as a 5.4 setting. Group 1 is the number as written.
+# R5-3 (b): traceable only as a 5.4 setting.
 SETTINGS_ONLY = (
-    (re.compile(r"([0-9]+(\.[0-9]+)?)\s*(公尺|米)"), frozenset({"200", "100", "50"})),
-    (re.compile(r"([0-9]+)\s*秒"), frozenset({"3", "180"})),
-    (re.compile(r"([0-9]+)\s*天"), frozenset({"30"})),
+    (re.compile(NUMBER + r"\s*" + UNIT_METRES), frozenset({"200", "100", "50"})),
+    (re.compile(NUMBER + r"\s*秒"), frozenset({"3", "180"})),
+    (re.compile(NUMBER + r"\s*天"), frozenset({"30"})),
 )
 
 # R5-3 (c): a time; the hour is padded to two digits.
@@ -107,11 +152,17 @@ TIME_PATTERN = re.compile(r"(?<![0-9])([0-9]{1,2}):([0-9]{2})(?![0-9])")
 
 # R5-3 (d) to (g): (value-set name, pattern, 5.4 settings that are also traceable).
 UNIT_PATTERNS = (
-    ("percent", re.compile(r"([0-9]+(\.[0-9]+)?)\s*%"), frozenset({"70", "90", "2", "20"})),
-    ("minutes", re.compile(r"([0-9]+(\.[0-9]+)?)\s*分鐘"), frozenset({"15", "90"})),
-    ("km", re.compile(r"([0-9]+(\.[0-9]+)?)\s*(公里|km|KM|Km)"), frozenset({"1"})),
-    ("liters", re.compile(r"([0-9]+(\.[0-9]+)?)\s*(公升|L)(?![A-Za-z])"), frozenset()),
+    ("percent", re.compile(NUMBER + r"\s*" + UNIT_PERCENT), frozenset({"70", "90", "2", "20"})),
+    ("minutes", re.compile(NUMBER + r"\s*" + UNIT_MINUTES), frozenset({"15", "90"})),
+    ("km", re.compile(NUMBER + r"\s*" + UNIT_KM), frozenset({"1"})),
+    ("liters", re.compile(NUMBER + r"\s*" + UNIT_LITERS), frozenset()),
 )
+
+# CL-VAL-5 (v): a digit still left, with its sign and decimals; and the two exceptions.
+LEFTOVER_NUMBER = re.compile(r"[-+\u2212]?[0-9]+(?:\.[0-9]+)?")
+RULE_NUMBER_BEFORE = re.compile(r"規則\s*$")
+RULE_NUMBERS = frozenset({"1", "2", "3", "4", "5"})
+BARE_SETTINGS = frozenset({"0.20"})
 
 _WHITE_SPACE = re.compile(r"\s+")
 
@@ -270,7 +321,7 @@ def _value_sets(candidate, route_summary) -> dict[str, frozenset[str]]:
     }
 
 
-# ------------------------------------------------------------------ R5-2 to R5-5
+# ------------------------------------------------------------------ the steps
 
 
 def _nfkc(text: str) -> str:
@@ -278,18 +329,77 @@ def _nfkc(text: str) -> str:
 
 
 def _road_key(text: str) -> str:
-    """R5-4: NFKC, white space removed, 臺 written 台."""
+    """CL-VAL-4: NFKC, white space removed, 臺 written 台."""
     return _WHITE_SPACE.sub("", _nfkc(text)).replace("臺", "台")
 
 
-def _scan(work: str, pattern: re.Pattern, traceable, found: list) -> str:
+def _without_final_line(text: str) -> str:
+    return text[:-1] if text.endswith("線") else text
+
+
+def _road_traceable(writing: str, pattern_index: int, road_names: tuple[str, ...]) -> bool:
+    """CL-VAL-4: the writing occurs in a road name with no ASCII digit just before it and neither
+    an ASCII digit nor 甲乙丙丁 just after it."""
+    optional_line = pattern_index in OPTIONAL_LINE_SUFFIX_PATTERNS
+    key = _road_key(writing)
+    if optional_line:
+        key = _without_final_line(key)
+    for name in road_names:
+        name_key = _road_key(name)
+        if optional_line:
+            name_key = _without_final_line(name_key)
+        start = name_key.find(key)
+        while start != -1:
+            end = start + len(key)
+            before_ok = start == 0 or name_key[start - 1] not in ASCII_DIGITS
+            after_ok = end == len(name_key) or (name_key[end] not in ASCII_DIGITS
+                                                and name_key[end] not in ROAD_NUMBER_SUFFIXES)
+            if before_ok and after_ok:
+                return True
+            start = name_key.find(key, start + 1)
+    return False
+
+
+def _qualifies_for_masking(name: str) -> bool:
+    """CL-VAL-6: `name` (already NFKC and stripped) has at least two characters and still has a
+    letter once ASCII digits, white space, punctuation and unit words are removed (repeated until
+    nothing more is removed, so the check is as strict as the removal allows)."""
+    if len(name) < MASK_NAME_MIN_LENGTH:
+        return False
+    rest = name
+    while True:
+        cut = "".join(c for c in rest if not (c in ASCII_DIGITS or c.isspace()
+                                              or unicodedata.category(c).startswith("P")))
+        cut = UNIT_WORDS_IN_NAME.sub("", cut)
+        if cut == rest:
+            break
+        rest = cut
+    return any(unicodedata.category(c).startswith("L") for c in rest)
+
+
+def _masked(work: str, names: tuple[str, ...]) -> str:
+    """R5-2 with CL-VAL-6: the names that qualify, longest first (ties keep the given order),
+    replaced by as many U+FFFC as they have characters."""
+    usable = [n for n in (_nfkc(name).strip() for name in names) if _qualifies_for_masking(n)]
+    for name in sorted(usable, key=len, reverse=True):
+        work = work.replace(name, MASK * len(name))
+    return work
+
+
+def _blank(work: str, start: int, end: int) -> str:
+    return work[:start] + MASK * (end - start) + work[end:]
+
+
+def _scan(work: str, pattern: re.Pattern, traceable, found: list, record=None) -> str:
     """Record every match of `pattern` in `work` as (position, fragment, traceable) and return
-    `work` with each match replaced by as many U+FFFC as it has characters. No pattern matches
-    U+FFFC, so a run of them acts exactly as one, and positions stay those of the masked text."""
+    `work` with each match replaced by as many U+FFFC as it has characters. No pattern but
+    CL-VAL-2's matches U+FFFC, and that one treats a run as one, so positions stay those of the
+    normalised text. `record(match)` gives the fragment to record (the match by default)."""
     pieces: list[str] = []
     last = 0
     for match in pattern.finditer(work):
-        found.append((match.start(), match.group(0), bool(traceable(match))))
+        fragment = record(match) if record else match.group(0)
+        found.append((match.start(), fragment, bool(traceable(match))))
         pieces.append(work[last:match.start()])
         pieces.append(MASK * (match.end() - match.start()))
         last = match.end()
@@ -297,10 +407,16 @@ def _scan(work: str, pattern: re.Pattern, traceable, found: list) -> str:
     return "".join(pieces)
 
 
+def _written_number(match: re.Match) -> str:
+    """CL-VAL-5 (iii): the number as written, with − read as -."""
+    return match.group("num").replace("\u2212", "-")
+
+
 def check_traceability(text, *, candidate, route_summary, mask_names) -> Rule5Check:
-    """R5-1 to R5-5: check `text` against the recommended `candidate` (SPEC-001 4.5) and the
-    `route_summary` (4.12); `mask_names` are the caller's names to mask (SPEC-PLN AS-4: gazetteer
-    names and aliases, the departure anchor's name, the route catalogue's checkpoint names).
+    """R5-1 to R5-5 with CL-VAL-2 to CL-VAL-6: check `text` against the recommended `candidate`
+    (SPEC-001 4.5) and the `route_summary` (4.12); `mask_names` are the caller's names to mask
+    (SPEC-PLN AS-4: gazetteer names and aliases, the departure anchor's name, the route
+    catalogue's checkpoint names).
 
     Returns `Rule5Check(PASS, ())` when nothing in the text is untraceable, otherwise
     `Rule5Check(FAIL, fragments)` with the untraceable fragments in order of appearance."""
@@ -311,25 +427,40 @@ def check_traceability(text, *, candidate, route_summary, mask_names) -> Rule5Ch
                           "route_summary road_names")
     masks = _strings(mask_names, "mask_names")
 
-    work = _nfkc(text)
-    names = [name for name in (_nfkc(n) for n in road_names + masks) if name]
-    for name in sorted(names, key=len, reverse=True):  # longest first; ties keep the given order
-        work = work.replace(name, MASK)
-
     found: list[tuple[int, str, bool]] = []
-    road_keys = [_road_key(name) for name in road_names if name]
-    for pattern in ROAD_PATTERNS:
+    work = _nfkc(text)                                                    # step 1
+
+    for index, char in enumerate(work):                                   # step 2, CL-VAL-5 (i)
+        if char == MASK or unicodedata.category(char) in REJECTED_CATEGORIES:
+            found.append((index, f"U+{ord(char):04X}", False))
+            work = _blank(work, index, index + 1)
+    work = _scan(work, OTHER_SCRIPT_DIGITS, lambda m: False, found)       # CL-VAL-5 (ii)
+
+    work = _masked(work, road_names + masks)                              # step 3
+
+    names = tuple(name for name in road_names if name)                    # step 4
+    for index, pattern in enumerate(ROAD_PATTERNS):
         work = _scan(work, pattern,
-                     lambda m: any(_road_key(m.group(0)) in key for key in road_keys), found)
-    for pattern in NEVER_TRACEABLE:
+                     lambda m, i=index: _road_traceable(m.group(0), i, names), found)
+
+    work = _scan(work, MASK_BEFORE_UNIT, lambda m: False, found,          # step 5, CL-VAL-2
+                 record=lambda m: MASK + m.group("space") + m.group("unit"))
+
+    for pattern in NEVER_TRACEABLE:                                       # step 6, R5-3
         work = _scan(work, pattern, lambda m: False, found)
     for pattern, settings in SETTINGS_ONLY:
-        work = _scan(work, pattern, lambda m, s=settings: m.group(1) in s, found)
+        work = _scan(work, pattern, lambda m, s=settings: _written_number(m) in s, found)
     work = _scan(work, TIME_PATTERN,
                  lambda m: f"{m.group(1).zfill(2)}:{m.group(2)}" in values["time"], found)
     for set_name, pattern, settings in UNIT_PATTERNS:
         allowed = values[set_name] | settings
-        work = _scan(work, pattern, lambda m, a=allowed: m.group(1) in a, found)
+        work = _scan(work, pattern, lambda m, a=allowed: _written_number(m) in a, found)
+
+    work = _scan(work, LEFTOVER_NUMBER,                                   # step 7, CL-VAL-5 (v)
+                 lambda m: (m.group(0) in BARE_SETTINGS
+                            or (m.group(0) in RULE_NUMBERS
+                                and RULE_NUMBER_BEFORE.search(work, 0, m.start()) is not None)),
+                 found)
 
     untraceable = tuple(fragment for _, fragment, ok in sorted(found, key=lambda f: f[0])
                         if not ok)
