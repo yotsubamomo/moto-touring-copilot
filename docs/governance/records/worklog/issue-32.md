@@ -1109,3 +1109,103 @@ Executor 自行觀測（agentId `a7d080129d8e6cd46`，同一個 assignment 續�
 - 依治理 §4.4 與 decision record 第 10.7 節：恰好一次 Alternate Review，涵蓋 R2-32-01 與 R-32-1～R-32-27（Orchestrator 派工）。**尚未進行。**
 - Ticket closure：Orchestrator 依 orch-default §7。
 - 沒有 push。
+
+## 16. 結案
+
+本節依 dispatcher（Orchestrator）的 P8 續派寫入，record-only。審查結果與裁決依各 record 原文轉錄；Executor 以 `sha256sum` 與 `git log` 重算了三份 audit record 的雜湊與 commit（與派工內容相同）。本節之前的各節維持原文；與上文不同的地方以本節為準。
+
+| 項目 | 內容 |
+| --- | --- |
+| R1 | Codex（`primary_reviewer`）。Record `docs/governance/records/audit/issue-32-c1-r1.md`（commit `65bb10b`，SHA-256 `df9cc18d63fe2ba6860c45e5584128f3ebedf775272eb444d701a89cb15b1a74`，本 Executor 重算相同）。Verdict：**PASS**——沒有 implementation finding；C-1～C-5（含 C-6 的正負號後果）提為 routing signals QDA-32-01～05 |
+| DA（QDA-32） | `decision-20261121-issue32-qda.md` 第 1～7 節與 `derivation-spec-val.md` §13 的 CL-VAL-2～CL-VAL-6（commit `031b003`）：五項都收緊，要求修改（R-32-1～R-32-7）。修改 `c7a79ac`，worklog 第 13 節（`24d2ce7`） |
+| DA（BLOCKED-32-1） | 同一 record 第 8 節與 CL-VAL-7～CL-VAL-9（commit `579977b`）：R-32-8～R-32-13。修改 `a5c89c2`，worklog 第 14 節（`23ad31a`） |
+| R2 | Codex（`primary_reviewer`，fresh）。Record `docs/governance/records/audit/issue-32-c1-r2.md`（commit `d2eb4fc`，SHA-256 `a32ef0491e0997e579cd124e1566b3b5b5fea2921b6d373e10629d0c917dfc57`，本 Executor 重算相同）。Verdict：**BLOCKING**——R2-32-01（Medium）；routing signals QDA-R2-32-01、QDA-R2-32-02（含 C-16） |
+| DA（E-DA，escalated） | 同一 record 第 9 節（escalation）與第 10 節（Fable 5.2／`xhigh`，fresh），CL-VAL-10～CL-VAL-15、CL-PLN-4（commit `844f4b7`）：R-32-14～R-32-27。修正 `aa42756`，worklog 第 15 節（`998bf9a`） |
+| Alternate Review（唯一一次） | `gov-alternate-reviewer`（Fable 5.2／`high`，fresh）。Record `docs/governance/records/audit/issue-32-c1-alt.md`（commit `899cc5b`，SHA-256 `f866154b1cbac2763050d981b05dc690c497d42623c6a6110ed716f254bc11aa`，本 Executor 重算相同）。Verdict：**CLOSURE**——R2-32-01 已解決；R-32-14～R-32-27 與契約相符；沒有回歸；C-15～C-20 都不阻擋；non-blocking：QDA-ALT-32-01（routing signal）、N-ALT-32-01（Low） |
+| DA（第 11 節） | 同一 record 第 11 節與 `derivation-spec-val.md` §13（commit `1f8f25e`）：QDA-ALT-32-01 與 C-18 都在契約內，**不改產物**、不需要審後驗證；QDA-ALT-32-01 第 1 點記為限制 L8 並建立 tracked item TI-VAL-U4（owner DA），第 2 點記為限制 L9；C-18 以片段清單為準、說明文字更正 |
+| Executor binding | Dispatcher 核對本 Executor（agentId `a7d080129d8e6cd46`）的全程：(`claude-opus-5-5`, `high`) 335 則，集合只有 1 個元素，**符合**（run record 事件 39）。第 2、13.7、14.7、15.9 節的 80、196、255、326 則是撰寫當時的自我觀測。Reviewer 是 Codex 與 Fable，但本專案不宣告 diversity 關係（Bindings 第 5 節），不主張 model diversity |
+
+### 16.1 R2-32-01 的 closure
+
+**RESOLVED**（Alternate Review 第 4.1 節）：CL-VAL-5 (ii) 的每一段其他文字系統數字記為各字元的碼位、以一個 ASCII 空白相接（`aa42756` 的 `_code_points`；第 15.1 節）；Reviewer 獨立重現 `٩`、`९`、`٩٩٩ 公里`，`rule5_attempt` 原樣帶出；R2 指出的兩處錯誤期待值依表 E 的 E4、E6 改正，表 A 的 A36 另有三例；把碼位改回原字元的 mutant 被抓到。Finding 當時有效，分類正確，沒有殘留。
+
+### 16.2 更正：第 15.3 節的表 A 案例數（N-ALT-32-01）
+
+第 15.3 節寫表 A「共 64 例」。**正確是 47 列、63 例**（Alternate Review 以 `pytest --collect-only -k test_table_a_r2_probes` 收集到 63 個；47 列齊全，`test_table_a_has_every_row` 也確認）。64 是計數錯誤，不影響任何判定或測試。第 15.3 節原文依 append-only 不改，以本節為準。
+
+### 16.3 Concerns 的 disposition
+
+| 項目 | Disposition（依據） | Owner |
+| --- | --- | --- |
+| C-1（道路片段換成 U+FFFC） | QDA-32-01 → CL-VAL-2（第 2.1 節）；之後由第 10 節的 CL-VAL-11、CL-VAL-12 取代遮蔽的範圍，CL-VAL-2 維持。已實作 | — |
+| C-2（片段的原文） | QDA-32-02 → CL-VAL-3（第 2.2 節）；CL-VAL-14 補充 (ii) 的格式（第 10.2.3 節）。已實作 | — |
+| C-3（道路的子字串） | QDA-32-03 → CL-VAL-4（第 2.3 節）。已實作 | — |
+| C-4（樣式之外的寫法）、C-6（正負號） | QDA-32-04 → CL-VAL-5（第 2.4 節）；單位寫法由 CL-VAL-10 取代。已實作 | — |
+| C-5（退化的遮蔽名稱） | QDA-32-05 → CL-VAL-6（第 2.5 節），由 CL-VAL-11 擴充。已實作 | G-KB、G-SRC：R-32-KB-\*、R-32-SRC-\*（Orchestrator 傳遞） |
+| C-7（只核對讀到的欄位） | 契約內的責任分工（R1 第 6 節） | Orchestrator（PLN 派工時傳遞） |
+| C-8（空文字是 PASS） | 契約內（R1 第 6 節） | — |
+| C-9（`checked_at` 接受有時區的 `datetime`） | 契約內的介面便利（R1 第 6 節） | — |
+| C-10（AC(1) 的模板是替身） | 契約內，界線清楚（R1 第 6 節）；替身依 CL-PLN-4 改寫（第 15.4 節 E7） | Orchestrator（PLN-6：R-32-PLN6-4、R-32-PLN6-5） |
+| C-11（沒有字母的道路名稱） | 第 8.2 節（CL-VAL-8），之後由第 10 節的 CL-VAL-11、CL-VAL-12 取代（可用的名稱、有分隔的出現處）。已實作 | DA（R-32-RTE-1、R-32-RTE-2） |
+| C-12（同一位置記兩個片段） | 第 8.4 節：在契約內，不要求去重 | — |
+| C-13（D-21、D-23、D-24 的解讀） | 第 8.4 節：在契約內，接受 | — |
+| C-14（全形逗號之後的數字） | 第 8.3 節（CL-VAL-9）。已實作 | — |
+| C-15（識別碼不合格一律 ValueError） | 契約內（R2 第 8 節；Alternate 第 4.5 節） | — |
+| C-16（同長名稱的遮蔽順序） | 第 10.2.2 節：聯集，順序與長度沒有語義。已實作，Alternate 確認不再成立 | — |
+| C-17（第 13.4 節 N01 的錯誤證據） | 契約內的更正方式（R2 第 8 節；Alternate 第 4.5 節）；舊證據不再採信 | — |
+| C-18（表 C 的「沒有數字 7」與 `17`） | 第 11.3 節：以片段清單為準（含 `17`），說明文字已更正；實作不需要修改 | — |
+| C-19（「點」與小時的樣式） | 契約內（Alternate 第 4.5 節；第 11.3 節知悉）；名稱可用性的差別屬 L8 | — |
+| C-20（INV-T 只在有限集合上執行） | 契約內（L7、R-32-SIA-1；Alternate 第 4.5 節） | SPEC-VAL 的 SIA（R-32-SIA-1、R-32-SIA-2）；G-DOC（R-32-DOC-2） |
+| QDA-ALT-32-01 | 第 11.1、11.2 節：在契約內，不收緊；L8、L9；TI-VAL-U4 | DA（TI-VAL-U4） |
+| N-ALT-32-01 | 第 16.2 節更正 | — |
+
+### 16.4 NOT VERIFIED／NOT RUN
+
+| ID | 項目 | Owner 與現況 |
+| --- | --- | --- |
+| NV-32-01（R1） | R1 dispatch 的 binding 與 Executor 的全程 binding | dispatcher／Orchestrator：Executor 的全程核對已補齊（run record 事件 39，335 則符合）；R1 的 dispatch 核對由 Orchestrator 記在 run record |
+| NV-32-02（R1） | 真實 GPX、位置資料、holdout、真實天氣／加油站與真實 Planner／API 的表現 NOT RUN | acceptor（RB-7、RB-3、RB-4）；本合成資料 Ticket 不需要。維持 NOT RUN |
+| NV-32-03（R1） | 正式的 PLN 組成、工具名稱的 producer、UI 顯示鏈 | Orchestrator（PLN-6、G-KB、G-APP）；DA 的處置已完成（第 2、8、10、11 節）。維持 NOT VERIFIED，屬之後的 Tickets 與 SIA |
+| NV-32-04（R1） | Executor 暫存 mutation 腳本的逐項執行 | Orchestrator（self-verification evidence 的保管）；不是 gate |
+| NV-R2-32-01（R2） | R2 dispatch 的 binding 與 R1 之後 Executor 的全程 binding | dispatcher／Orchestrator：Executor 部分已補齊（事件 39）；R2 dispatch 的核對記在 run record（事件 35） |
+| NV-R2-32-02（R2） | 真實騎乘／GPX／holdout／真實道路名稱與加油站／天氣／Planner API 的表現 | acceptor（逐路徑的資料授權與 API 支出）。維持 NOT VERIFIED |
+| NV-R2-32-03（R2） | 正式的 PLN、G-SRC、G-KB、UI 整合 | Orchestrator、DA（PLN-6、producers、SIA）；QDA-R2-32-01／02 已由第 10 節處置。維持 NOT VERIFIED |
+| NV-R2-32-04（R2） | Executor 在 worktree 外的 mutation 腳本與整批統計 | Orchestrator（self-verification evidence）；不是 gate |
+| NV-ALT-32-01（Alternate） | Alternate Review 全程 transcript 的 binding | 派工者／Orchestrator（Bindings 第 3.6 節；run record 事件 40） |
+| NV-ALT-32-02（Alternate） | Executor 的 mutation 腳本、完整輸出與總數（「113 項中 110 項 KILLED」等），只抽查 5 項 | Orchestrator（self-verification evidence 的保管）；不是 gate |
+| NV-ALT-32-03（Alternate） | 真實路線引擎的道路名稱、真實加油站名稱、真實 Planner（API）輸出；PLN-6 實際的模板組裝、`mask_names` 的來源與顯示鏈 | acceptor（NV-1 的資料與 API 支出的授權）；DA 與 Orchestrator（PLN-5、PLN-6、G-KB、G-SRC 的 Tickets）。維持 NOT VERIFIED |
+| NV-ALT-32-04（Alternate） | INV-T、INV-J、INV-V、INV-R 的全稱敘述只在有限集合上執行；A4 只檢查了單一碼位的相鄰 | SPEC-VAL 的 SIA（R-32-SIA-1、R-32-SIA-2）；G-DOC（R-32-DOC-2、R-32-DOC-3）。維持 NOT VERIFIED |
+| NV-ALT-32-05（Alternate） | GitHub 上 Issue #32 的現況（沒有連網） | Orchestrator |
+
+### 16.5 交給之後 Ticket 的 tracked items
+
+| ID | 對象 | 要求（摘要；以 decision record 原文為準） |
+| --- | --- | --- |
+| R-32-PLN5-1 | PLN-5（LM-10） | EXPLAIN 的提示要求數字照輸入的字串原樣寫出、不寫輸入沒有的數字、道路名稱只照 `road_names`、不用零寬字元或其他文字系統的數字（第 4.2 節） |
+| R-32-PLN5-2 | PLN-5（LM-9、LM-10） | 道路與加油站名稱只從輸入原樣複製、不單獨寫識別碼；以數字開頭或結尾的名稱前後要有分隔；只有數字的道路名稱只寫在「：」「、」之後、「、」「。」之前；清單以「、」分隔；名稱後不接單位（第 10.6 節） |
+| R-32-PLN6-1 | PLN-6（AS-3、AS-4） | 固定模板只用 TX-EXPL 與 DF；`mask_names` 只來自詞彙表、出發錨點與檢查點名稱；`untraceable_values` 不顯示、不送出；整合測試含一個因 CL-VAL-5 (v) 被拒絕的 Planner 文字（第 4.2 節） |
+| R-32-PLN6-2 | PLN-6 | S4：名稱為 `null` 或 `is_mask_eligible` 不成立時以代號標籤指名（第 8.6 節；判斷式內容依 CL-VAL-11） |
+| R-32-PLN6-3 | PLN-6 | 固定模板因規則 5 失敗是程式錯誤，照 7.7 是 `output_validation_error`；整合測試證明在 R-32-PLN6-2 的組合下不會發生（第 8.6 節） |
+| R-32-PLN6-4 | PLN-6（AS-3、AS-4） | 依 CL-PLN-4 第 1～5 點組成模板與 EXPLAIN 的輸入（第 10.6 節） |
+| R-32-PLN6-5 | PLN-6 的整合測試 | 數字道路名稱（`330`、`1`、`00`、`84.0`）、不可用的道路名稱（S3）、`null`／`101`／`合成站12`／含「數字＋單位」的站（代號標籤）都 PASS；接上單位的數字道路名稱的 Planner 文字被拒絕；模板與 Planner 文字各自 PASS 時 `final_output` PASS（第 10.6 節） |
+| R-32-KB-1 | G-KB | 由 R-32-KB-2 取代（第 10.8 節） |
+| R-32-KB-2 | G-KB 的 derivation | 詞彙表名稱、別名與出發錨點名稱滿足 U1～U4，否則建立失敗（第 10.6 節） |
+| R-32-KB-3 | G-KB 的 derivation | 另外滿足 U4′（第 11.4 節） |
+| R-32-SRC-1 | G-SRC | 由 R-32-SRC-2 修訂（第 10.8 節） |
+| R-32-SRC-2 | G-SRC 的 derivation | 加油站名稱的「合格」指 `is_mask_eligible`；不合格的保留、改 `null` 或使建立失敗，由 G-SRC 寫明（第 10.6 節） |
+| R-32-SRC-3 | G-SRC 的 derivation | 不滿足 U4′ 的名稱不得原樣保留（第 11.4 節） |
+| R-32-RTE-1 | 路線引擎的道路名稱（SPEC-R1 NV-1；owner DA） | 不需要格式限制；第一次取得真實輸出時記錄不可用、只有數字、以數字開頭或結尾的名稱的比例（第 10.6 節） |
+| R-32-RTE-2 | 同上 | 另外記錄「可用但不滿足 U4′」的名稱數；大於 0 是 TI-VAL-U4 的 trigger (a)（第 11.4 節） |
+| R-32-DOC-1 | G-DOC | 規則 5 是樣式比對；不寫成說明中的所有數字都已驗證（第 4.2 節） |
+| R-32-DOC-2 | G-DOC | 寫明 L1～L7 與 S3、代號標籤的行為（第 10.6 節） |
+| R-32-DOC-3 | G-DOC | 寫明 L8、L9；`rule5.py` 的模組說明在下一次修改 `rule5.py` 的 Ticket 中一併補上（第 11.4 節） |
+| R-32-SIA-1 | SPEC-VAL、SPEC-PLN 的 SIA | 核對 CL-VAL-1～15 與第 10.8 節的取代關係；INV-T 不得記為窮舉；核對 CL-PLN-4（第 10.6 節） |
+| R-32-SIA-2 | SPEC-VAL 的 SIA | 核對 L8、L9 與 TI-VAL-U4 已記錄（第 11.4 節） |
+| TI-VAL-U4 | Design Authority | U4′ 的收緊；trigger：R-32-RTE-2 發現這種名稱、之後修改 `rule5.py` 步驟 3 的 Ticket、或 acceptor 要求（第 11.1 節）。現在不執行 |
+| L1～L9 | G-DOC、SIA、PLN | 規則 5 的限制（第 10.4 節 L1～L7；第 11.4 節 L8、L9）；L1～L5 已在 `rule5.py` 的模組說明，L8、L9 依 R-32-DOC-3 |
+
+### 16.6 結案
+
+- Issue #32（VAL-3）完成：R2 的 blocking finding R2-32-01 經 targeted correction 後由唯一一次 Alternate Review 判定 RESOLVED，verdict CLOSURE；沒有未解的 blocking finding；已 route 的 design questions（QDA-32-01～05、BLOCKED-32-1 與 C-11～C-14、QDA-R2-32-01、QDA-R2-32-02 與 C-16、QDA-ALT-32-01、C-18）都有 decision（decision record 第 2、8、10、11 節）；TI-VAL-U4 是 tracked item，不是 #32 的完成條件。Ticket closure 的判定由 Orchestrator 依 orch-default §7 進行。
+- 最終 audit subject：**`998bf9a`**（程式 `aa42756`）；之後只有 record-only 的變更（run record、Alternate record `899cc5b`、DA 第 11 節 `1f8f25e`，以及本節）。本節寫入前的 HEAD 是 `1f8f25e`；本節在另一個 record-only commit。
+- 沒有 push。
