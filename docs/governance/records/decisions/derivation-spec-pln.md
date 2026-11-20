@@ -464,3 +464,9 @@ Decision: SPEC-CON v1、SPEC-VAL v1、SPEC-PLN v1 derived — 在 OC-1 boundary 
 | ID | 對象 | Clarification |
 | --- | --- | --- |
 | CL-PLN-8 | GD-1、GD-7、LM-6；PLN-1、PLN-5 | GD-1 從任何一個街道用語（含「段」「巷」「弄」）起算；`decision-20261121-issue33-qda.md` 第 2.1 節第 7 列依第 7.1 節更正為「擋下」。GD-7 的第二種看法去掉 `Cf`、`Co`、`Cn`、`M*`、`S*` 類的字元（不去掉標點）；LM-6 使用同一份類別 |
+
+**Clarification（2026-11-21，續三）。** 由 Design Authority 依 Issue #33 R2 的 QDA-R2-33-01 寫定；完整內容在 `decision-20261121-issue33-qda.md` 第 8 節。上文沒有改動。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PLN-9 | GD-5、GD-7、LM-6、R-33-DOC-1；PLN-1、PLN-5、G-APP、G-DOC | 檔名與路徑以 ASCII 的寫法辨識；組合記號在 NFKC 時與字母合成（例如 `ride.g\u0301px`、`C\u0301:\…`）或以其他文字系統的相似字母寫成的檔名與路徑，是 7.12 第 5 項的已知限制，GD 與 LM-6 不另外處理；文件與介面說明如實寫出 |
