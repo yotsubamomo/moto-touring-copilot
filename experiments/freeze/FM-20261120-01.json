@@ -1,0 +1,60 @@
+{
+  "analysis_plans": {
+    "e1": {
+      "path": "experiments/e1_lite/ANALYSIS_PLAN.md",
+      "plan_id": "E1-AP-v1",
+      "sha256": "1465dbee84befbe847c450633f7c3239810ac0e7cd516541a9c63b2db71a79cf"
+    }
+  },
+  "code": {
+    "files": {
+      "experiments/e1_lite/freeze.py": "dc11104715f6586e9b3c78710bb6e8f68e4a8d75f9c838bddfb27be23e370a0b",
+      "experiments/e1_lite/geometry.py": "33eb6002fbec40c7d073e1cc2b5fe3c2ea0c7ca07f4e29bdd802f130a00d3c66",
+      "experiments/e1_lite/holdout_eval.py": "3504e167a9ade3dca57ff57666c0608803966f73d4dc276a7034f7fd6b88c75d",
+      "experiments/e1_lite/metrics.py": "358d29f5cdbf8e230113ee1896ca9f2000f359e6cab757ebf2246903ae227bed",
+      "experiments/e1_lite/run_e1.py": "14670f81f7176d80feb71ba60b2b8a2af741c68e0ccd34611e53b524d0cbb043",
+      "src/moto_copilot/contracts/__init__.py": "bf29823149165a35f99190e442ff80007f0c94432f4bfc31ee3826ae4ff77d13",
+      "src/moto_copilot/contracts/freeze_manifest.py": "914ede1f0ccb98cdc3b3b8c76f6e41822687cc6dc32b062f9f5a75ee41ea6014",
+      "src/moto_copilot/contracts/schemas.py": "19064b00ae69d60c16c59c6342685894bb04924a8bf0f34e82d3ee9fcec39f76",
+      "src/moto_copilot/contracts/validate.py": "342dcea4623cb604df9a3a4cad405c1d3399ec98c7d1a8eb4718454565ce5d91",
+      "src/moto_copilot/ingest/__init__.py": "dcdb1b760248ea576098706c259af9b2940239ad61792a0e4dc42b8ec3dab392",
+      "src/moto_copilot/ingest/__main__.py": "6836ca235e00743682cadc187baa2553b94311aeeb0c6298f582ee0ab9f1315f",
+      "src/moto_copilot/ingest/geometry.py": "aec58f1fb67c6202b58ab0a9b1831f6c9ea0de54cc38bde7474d9507b766b130",
+      "src/moto_copilot/ingest/gpx.py": "fb8b680644ce918b2a663f85abf1f0c613b1310f96dd4ca0b1bfb5db314d0012",
+      "src/moto_copilot/ingest/segments.py": "6f2395a723ed3f0b702819cf469219224f623488f5f3559cb8a428cba924b397",
+      "src/moto_copilot/pace/__init__.py": "3a885989dc480f25ad4247ae31bc5b63054660eb3dd4684d86b51d9534300839",
+      "src/moto_copilot/pace/table.py": "5f9952466be7c82b8088ba33855fcf1311aab3441d85d1779a110b2ccabba4dd"
+    },
+    "normalization": "crlf-to-lf"
+  },
+  "created_at": "2026-11-20T12:51:35+08:00",
+  "data_origin": "real",
+  "derived_segments": {
+    "file": "derived-public-01.json",
+    "ingest_version": "ingest-b1-1",
+    "n_rows": 1343,
+    "sha256": "648d894df5fcf8e0796627bc10794c96be9a8e9fc62c06145f1981fff7473912",
+    "version": "public"
+  },
+  "format": "moto-freeze-manifest/1",
+  "holdout": {
+    "count": 4,
+    "list_sha256": "17c33336b06b2fb114b48ae726f1416b6d4c97076776698dddf76689c5c18c02",
+    "rule": "CR-01 §13 (frozen 2026-11-15)"
+  },
+  "landmarks": null,
+  "manifest_id": "FM-20261120-01",
+  "research_pace": {
+    "category_scheme": "curv-tercile-70-215",
+    "file": "research-01.json",
+    "ingest_version": "ingest-b1-1",
+    "margin_basis": "loo_rule",
+    "margin_coeff": 0.2,
+    "method": "median_unweighted",
+    "min_segments": 30,
+    "n_trips": 16,
+    "pace_version": "research-01",
+    "sha256": "221c34515870ec561ce377194f0bd28027b23017ffdc3431c362cfb201b48b5f"
+  },
+  "route_snapshots": []
+}
