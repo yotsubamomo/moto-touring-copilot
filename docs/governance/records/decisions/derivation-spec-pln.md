@@ -429,3 +429,12 @@
 沒有讀取、列出或搜尋 `data/`（含 `data/private/`），沒有讀 `.env` 或任何憑證，沒有執行 `experiments/` 下任何腳本，沒有讀 C3 的結果檔，沒有讀保留行程；沒有呼叫 GitHub，沒有網路或 API 請求；沒有修改程式、測試、`DESIGN.md`、`docs/spec/` 或既有 records；沒有派工任何 subagent。只 commit 三份 derivation record（SA-1），不 push。
 
 Decision: SPEC-CON v1、SPEC-VAL v1、SPEC-PLN v1 derived — 在 OC-1 boundary 內；不改變 accepted 語義；SB-6 由 DA 審查完成（就 OC-1 §5 而言 CLOSED）；主程式對應 `src/moto_copilot/planner/`；11 張 Ticket implementation-ready（Issue 建立後），只用合成資料與 mock；W-PLN-LIVE、W-VAL-R3、W-CON-WX、W-PLN-KB BLOCKED（acceptor），W-PLN-ACQ、W-PLN-RREQ 未 ready；不觸及 FM-6；沒有 escalation。
+
+## 13. Clarifications（2026-11-20）
+
+以下是 SPEC-PLN v1 的 clarifications（治理 §5.3 第 2 類，不改變 accepted 語義），由 Design Authority 依 Issue #29 R1 audit 的 routing signals 寫定；完整的裁決與 R-29-PLN1-1～R-29-PLN6-2 在 `docs/governance/records/decisions/decision-20261120-issue29-qda.md`。PLN 各 Ticket 的 Issue 內文必須附上對應的 R-\*。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PLN-1 | GD-3、FM-2、UN-2、LM-6；PLN-1、PLN-2、PLN-5 | **檔名與路徑在輸入端擋下（GD-5）。** 行程描述（NFKC 後）`plan.has_gpx_name` 成立，或以空白分開的任何一段 `plan.starts_like_path` 成立時，`check_form` 回傳 `free_text_has_file_name`，訊息 `TX_GUARD_FILE`，不送出、不保存原文。GD-3 呼叫 `plan.has_coordinate_pair`，不另寫一份；LM-6 的座標、`.gpx`、路徑檢查也呼叫這三個函式。**UN-2a**：Planner 的每一個引文本身不得使三個函式任何一個成立，否則 `invalid_output`。V-9 與 AS-7 不變，保留為後備 |
+| CL-PLN-2 | EV-1、EV-3、EV-4、EV-8、RP-1、RN-1、AS-7；PLN-3、PLN-4、PLN-6 | **評估失敗與第 0 輪。** 路線目錄建立失敗（EV-1）不產生 PlanResult：`Outcome` 增加 `PreparationFailed(message)`，訊息是 5.5「評估失敗」的文字（U-17）。EV-3、EV-4、EV-8 的失敗產生 `evaluation_failed`，附第 0 輪（評估在第一個候選之前中止時 `candidates_evaluated = 0`、`best_status = NO_CANDIDATES`），`stop_reason` 全部 `null`；`candidates_total` 是 EV-5 的出發時間數。RP-1 寫入的 `stop_reason` 符合 SPEC-CON CL-CON-1 |

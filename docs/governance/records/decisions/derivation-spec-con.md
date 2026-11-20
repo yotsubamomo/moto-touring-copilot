@@ -297,3 +297,12 @@ WeatherSegment 與 SB-3／SB-4 的欄位（W-CON-WX）；規則的判定；結�
 見 `derivation-spec-pln.md` 第 12 節（三份 record 同一次派工）。
 
 Decision: SPEC-CON v1 derived — 在 OC-1 boundary 內；不改變 accepted 語義；CON-1、CON-2 implementation-ready（Issue 建立後）；新 package `src/moto_copilot/plan/`，不修改 `contracts/`、不觸及 FM-6；WeatherSegment 與 `R3_AREA_UNMAPPED` BLOCKED（W-CON-WX，SB-3／SB-4，acceptor）；沒有 escalation。
+
+## 13. Clarifications（2026-11-20）
+
+以下是 SPEC-CON v1 的 clarifications（治理 §5.3 第 2 類，不改變 accepted 語義），由 Design Authority 依 Issue #29 R1 audit（`audit/issue-29-c1-r1.md`）的 routing signals QDA-29-01、QDA-29-02 寫定；完整的裁決、依據與各 Ticket 的要求（R-29-1～R-29-3、R-29-PLN\*）在 `docs/governance/records/decisions/decision-20261120-issue29-qda.md`。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-CON-1 | V-13；SPEC-001 4.9；CON-2 | **`stop_reason`。** `plan`、`output_validation_error`：最後一輪必須是 `found`。`infeasible`：最後一輪必須是 `max_replans`（若且唯若 3 輪）、`no_valid_change` 或 `not_materially_different`（只在 1 或 2 輪）。`evaluation_failed`：每一輪都是 `null`，不新增值；仍必須有第 0 輪（SC-6、V-2）。`found` 時最後一輪至少有一個不是 `INFEASIBLE` 的候選。其他輪一律 `null` |
+| CL-CON-2 | V-9；DD-CON-1；CON-2 | **共用的判斷式。** `plan/validate.py` 公開 `has_coordinate_pair`、`has_gpx_name`、`starts_like_path`（語義與 #29 的 V-9 相同，函式內先做 NFKC），V-9 經由它們實作，範圍不變；SPEC-PLN 的 GD-3、GD-5、LM-6 呼叫同一份。`plan/texts.py` 增加 `TX_GUARD_FILE`（文字見 decision record R-29-3），由 #29 的修正加入 |
