@@ -288,3 +288,83 @@ Formal：每張 Ticket 的 independent audit 必要（Bindings 第 5 節；高�
 - Ticket closure：Orchestrator 依 orch-default §7。
 - CON-2（#29）依賴本 Ticket；`plan/__init__.py` 由 CON-2 增加匯出（CON-2 範圍）。
 - 沒有未完成的必要實作或驗證。沒有 push、沒有 PR（RB-1）。
+
+## 11. Targeted correction：R1-28-01（cycle 1，2026-11-20）
+
+本節之前的各節維持 R1 前的原文，不改寫。
+
+### 11.1 Finding 與派工
+
+- Audit record：`docs/governance/records/audit/issue-28-c1-r1.md`（commit `301cd50`），第 2 節 **R1-28-01**（Medium，blocking）；第 5、6 節已讀。
+- 內容：`tables.py` 的 `GUIDANCE`、`REASON_CODES` 是 `MappingProxyType(dict)`，經 `plan/__init__.py` 公開；缺鍵時原生的 `KeyError` 帶有整個鍵（reviewer 以合成 sentinel `plan.REASON_CODES["SYNTHETIC_SENTINEL_7731"]`、`plan.GUIDANCE[9, "SYNTHETIC_SENTINEL_7731"]` 重現），違反 DD-CON-2（錯誤訊息不回顯值）。
+- 派工：Orchestrator 指派本 Executor 做 targeted correction（治理 §4.3），只修 R1-28-01；只改 `src/moto_copilot/plan/*.py` 與 `tests/test_plan_con1.py`；同一份派工的其他規則不變。第 6 節對 C-1～C-5 的處置不需要本 Executor 動作。
+- 角色與 binding：同第 2 節（`gov-executor`，agentId `a5055afc15f0c91a7`，以 SendMessage 續派同一個 agent）。自我觀測（correction commit 之後）：assistant 訊息 (`claude-opus-5-5`, `high`) 128 則，集合仍只有 1 個元素；**不是派工者的核對**。沒有派工任何 subagent。
+
+### 11.2 修改
+
+| 檔案 | 修改 |
+| --- | --- |
+| `src/moto_copilot/plan/tables.py` | 新增 `FixedTableKeyError(KeyError)` 與 `FixedTable(collections.abc.Mapping)`：內部以 `MappingProxyType(dict(data))` 保存一份私有複本；`__getitem__` 以 `dict.get(key, sentinel)` 查表，缺鍵時拋出 `FixedTableKeyError("the key is not in <表名>")`——訊息、`args` 只含表名，且不在 `except KeyError` 之內拋出，所以沒有 `__context__`／`__cause__` 帶著原鍵；`get`、`__contains__`、`__iter__`、`__len__` 直接委派給內部的表（順序、`get` 的 default、`in` 不變）；沒有 `__setitem__`／`__delitem__`（改表仍是 `TypeError`），`__slots__` 使它不能加屬性；`__repr__` 只寫表名。TB-1～TB-6 的 8 個表由 `MappingProxyType({...})` 改為 `FixedTable("<TB-n 名稱>", {...})`，內容與順序不變 |
+| `src/moto_copilot/plan/texts.py` | 7 個公開表（`TX_REST_POLICY`、`ROUTE_ERROR_TEXTS`、`ROUTE_ERROR_TEXTS_NOT_ROUND_TRIP`、`CONFLICT_FIELD_LABELS`、`TX_CHG`、`TX_ALT`、`TX_REASON`）同樣改為 `FixedTable`；不再匯入 `MappingProxyType` |
+| `src/moto_copilot/plan/__init__.py` | 匯出 `FixedTable`、`FixedTableKeyError` |
+| `tests/test_plan_con1.py` | 新增 9 個測試（第 11.3 節）；既有測試沒有修改 |
+
+其他公開的序列（`EVIDENCE_IDS`、`SOURCE_TIME_FIELDS`、`ROUTE_ERROR_CODES` 等 tuple、`VERSION_REQUIRED_SOURCE_TYPES` 等 frozenset、`ReasonCode`／`RouteErrorText` 的 NamedTuple）已檢查：tuple 的 `index` 與越界索引的原生訊息（`tuple.index(x): x not in tuple`、`tuple index out of range`）不含值，由測試確認；frozenset 沒有會回顯值的查詢方法。這些不需要修改。
+
+例外的種類：缺鍵仍是 `KeyError`（也是 `LookupError`）的子類別，所以既有的 `pytest.raises(KeyError)`（`test_looking_up_a_code_outside_tb2_is_an_error`）不變而通過。AC 的行為（內容、順序、唯讀、表外是錯誤）不變。
+
+### 11.3 測試（`tests/test_plan_con1.py`）
+
+| 測試 | 內容 |
+| --- | --- |
+| `test_the_public_mappings_are_all_fixed_tables` | 掃描 `plan`、`plan.tables`、`plan.texts` 的公開常數：公開的 mapping 恰好是那 15 個表，每一個都是 `FixedTable`，沒有 `dict` 或 `MappingProxyType` |
+| `test_a_missing_key_in_any_public_table_does_not_echo_the_key`（4 例） | 每一個公開表 × 四個 sentinel（`"SYNTHETIC_SENTINEL_7731"`、`(9, "SYNTHETIC_SENTINEL_7731")`、`7731`、`("SENTINEL", 7731)`）：拋出 `KeyError`／`LookupError`／`FixedTableKeyError`；`str(e)`、`repr(e)`、`repr(e.args)` 與每一個 `arg` 都不含 `SENTINEL` 或 `7731`；`__cause__`、`__context__` 都是 `None`；訊息含表名 |
+| `test_the_reviewer_reproduction_no_longer_echoes` | reviewer 的兩個重現式 |
+| `test_public_sequences_do_not_echo_a_missing_value` | 每一個公開 tuple 的 `index(sentinel)` 與 `[7731]` 都不回顯 |
+| `test_present_keys_behave_as_before_in_every_public_table` | 每一個公開表：`t[k]`、`t.get(k)`、`t.get(k, d)` 回傳同一個物件，`k in t`；`keys`、`values`、`items`、迭代順序與 `len` 一致；sentinel 的 `get` 回傳 `None`／default，`in` 是 `False`；等於同內容的 `dict`；指派、刪除與新增屬性都是錯誤；`REASON_CODES` 與 `GUIDANCE` 的首尾鍵與原順序相同 |
+| `test_fixed_table_takes_a_private_copy` | 建立後修改來源 `dict` 不影響表；`repr` 只寫表名 |
+
+CON-1 測試檔：`99 passed`（原 90 個＋9 個）。
+
+### 11.4 Mutation checks（暫時性；self-verification，不是 audit）
+
+以 `C:/Users/yotsu/AppData/Local/Temp/claude/8019b8ae4c4de958/4aa33b53-7e44-4d34-b9b8-e631fb6f55c2/scratchpad/mutate3.py` 執行：每一項只改一處、執行 `pytest tests/test_plan_con1.py`、以原始位元組還原；全部結束後 `sha256sum -c` 確認四個 `plan/*.py` 與 `tests/test_plan_con1.py` 都與 mutation 前相同（`OK`）。10 項全部 **KILLED**：
+
+| # | Mutation（回到會回顯的行為或破壞查表） | 抓到的測試 |
+| --- | --- | --- |
+| N1 | `__getitem__` 改回原生 `self._data[key]` | `test_a_missing_key_in_any_public_table_does_not_echo_the_key`、`test_the_reviewer_reproduction_no_longer_echoes` |
+| N2 | 訊息含 `{key!r}` | 同上 |
+| N3 | 鍵放進 `args` | 同上 |
+| N4 | `REASON_CODES` 改回 `MappingProxyType` | 同上，另有 `test_the_public_mappings_are_all_fixed_tables` |
+| N5 | `TX_REASON` 改成一般 `dict` | `test_a_missing_key_…`、`test_the_public_mappings_are_all_fixed_tables`、`test_present_keys_…`、`test_the_tables_cannot_be_changed_at_run_time`、`test_tx_reason_templates_equal_spec_val_4_3` |
+| N6 | 在 `except KeyError` 中重新拋出（`__context__` 保留原鍵） | `test_a_missing_key_…`、`test_the_reviewer_reproduction_no_longer_echoes` |
+| N7 | 例外改為只是 `LookupError` | 同上，另有 `test_looking_up_a_code_outside_tb2_is_an_error` |
+| N8 | `get` 忽略 default | `test_present_keys_behave_as_before_in_every_public_table` |
+| N9 | `in` 一律 `False` | `test_present_keys_…` 與另外 4 個測試 |
+| N10 | 迭代順序改變 | `test_present_keys_…`、`test_tb1_…`、`test_tb2_…`、`test_tx_chg_pieces`、`test_tx_q_trip_options_and_conflict_labels` |
+
+另以修正後的程式重新執行第 7 節原有的 28 項 mutation（`mutate.py`、`mutate2.py`）：28 項仍全部 KILLED；還原後 `sha256sum -c` 全部 `OK`。
+
+### 11.5 Verification
+
+- Full pytest（subject `4038063`，工作目錄除了未追蹤的 `docs/review/ui-delta-review-20261120.zip` 之外乾淨），`.venv/Scripts/python.exe -m pytest -q`：`5048 passed in 151.09s (0:02:31)`。沒有新增 xfail 或 skip。
+- `git diff --stat 301cd50..4038063`：
+
+  ```text
+   src/moto_copilot/plan/__init__.py |   4 ++
+   src/moto_copilot/plan/tables.py   |  62 ++++++++++++++++++---
+   src/moto_copilot/plan/texts.py    |  16 +++---
+   tests/test_plan_con1.py           | 113 ++++++++++++++++++++++++++++++++++++++
+   4 files changed, 179 insertions(+), 16 deletions(-)
+  ```
+
+- FM-6：`git diff --name-only 301cd50..4038063 -- src/moto_copilot/contracts src/moto_copilot/ingest src/moto_copilot/pace experiments/e1_lite` 為空。只改了派工允許的四個檔；`git ls-files --eol` 都是 `i/lf w/lf`。
+- E-3、E-4：新測試只用合成的 sentinel；沒有網路、沒有 LLM、沒有讀 `data/`。
+- E-7：新增的程式與測試文字沒有禁用詞；`test_plan_wording_follows_e7` 仍通過。
+- H-3／H-4：表的內容、順序、唯讀與表外即錯誤都不變（第 7 節的 AC 測試全部仍通過）；修正只改變缺鍵錯誤的訊息內容。
+
+### 11.6 狀態
+
+- Correction commit：`4038063`；本節在另外的 record-only commit。沒有 push。
+- R1-28-01 的 closure 由 Reviewer 判定（R2）；本 worklog 不宣告 closure。
+- 新的 concerns：無。第 8 節的 C-1～C-5 依 R1 record 第 6 節的處置，本次不動作。
