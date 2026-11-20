@@ -328,3 +328,304 @@ Formal：每張 Ticket 的 independent audit 必要（Bindings 第 5 節；高�
 - Independent audit（R1）與其後的 disposition：Orchestrator。
 - Ticket closure：Orchestrator 依 orch-default §7。SPEC-VAL 的 Spec Integration Audit 在 VAL-1～VAL-3 結案後。
 - 第 8 節 concerns 的傳遞：Orchestrator；需要裁決的只在 DA 決定要改變讀法時。
+
+## 13. Targeted correction：DA 裁決 QDA-32-01～05（R-32-1～R-32-7）
+
+本節依 Orchestrator 的續派寫入；上文各節維持原文，與上文不同的地方以本節為準。
+
+| 項目 | 內容 |
+| --- | --- |
+| 觸發 | R1 `docs/governance/records/audit/issue-32-c1-r1.md`（Codex，`Verdict: PASS`，沒有 implementation finding；commit `65bb10b`）把 C-1～C-5（含 C-6 的正負號後果）提為 routing signals QDA-32-01～05 |
+| 契約 | DA 裁決 `docs/governance/records/decisions/decision-20261121-issue32-qda.md` 與 `derivation-spec-val.md` §13 的 CL-VAL-2～CL-VAL-6（commit `031b003`）；本節讀過 decision record 全文（§3 的 clarifications 與步驟順序、§4.1 的 R-32-1～R-32-7）與 R1 record 第 5、6 節。依 decision record 原文 |
+| 範圍（R-32-7） | 只改 `src/moto_copilot/validator/rule5.py`、`tests/test_validator_rule5_val3.py` 與本 worklog。`plan/`、`validator/__init__.py` 與其他 `validator/` 模組、`sources/`、其他既有測試（含 `tests/test_rule3.py`）、FM-6 都沒有變更：`git diff --name-only 031b003..c7a79ac -- src/moto_copilot/contracts src/moto_copilot/ingest src/moto_copilot/pace experiments/e1_lite src/moto_copilot/plan src/moto_copilot/sources src/moto_copilot/validator/__init__.py tests/test_rule3.py` 為空 |
+| Commits | `c7a79ac`（程式與測試）；本節在另一個 record-only commit。沒有 push |
+| 狀態 | **`BLOCKED`（只限 BLOCKED-32-1，第 13.6 節）**：CL-VAL-2～6 都已依 §3 的順序實作並有測試；但 CL-VAL-5 (v) 會讓「以 TX-CPLABEL 的 ID 標籤指名沒有名稱的加油站」的固定模板 FAIL，與 R-32-4 及 decision record 的結論「固定模板不受影響」矛盾。依續派指示，這一點不自行改寫規則，交 Design Authority。其餘都完成 |
+
+`git diff --stat 031b003..c7a79ac`：
+
+```text
+ src/moto_copilot/validator/rule5.py | 267 ++++++++++++++++++++++++++---------
+ tests/test_validator_rule5_val3.py  | 273 ++++++++++++++++++++++++++++++++++--
+ 2 files changed, 458 insertions(+), 82 deletions(-)
+```
+
+### 13.1 實作（R-32-1、R-32-2）
+
+`check_traceability` 依 decision record §3 的順序：(1) NFKC → (2) CL-VAL-5 (i)、(ii) → (3) CL-VAL-6 的遮蔽 → (4) R5-4 以 CL-VAL-4 比對 → (5) CL-VAL-2 → (6) R5-3 (a)～(g)，數值與單位用 CL-VAL-5 (iii)、(iv) 的寫法 → (7) CL-VAL-5 (v)。每一步比對到的片段照舊換成 U+FFFC。樣式、單位詞與例外都是模組層級的常數（`REJECTED_CATEGORIES`、`OTHER_SCRIPT_DIGITS`、`MASK_NAME_MIN_LENGTH`、`OPTIONAL_LINE_SUFFIX_PATTERNS`、`ROAD_NUMBER_SUFFIXES`、`MASK_BEFORE_UNIT`、`UNIT_WORDS_IN_NAME`、`NUMBER`、`UNIT_KM`、`UNIT_LITERS`、`UNIT_MINUTES`、`UNIT_PERCENT`、`UNIT_METRES`、`UNIT_HOURS`、`LEFTOVER_NUMBER`、`RULE_NUMBER_BEFORE`、`RULE_NUMBERS`、`BARE_SETTINGS`）。R5-1 的值集合、DF 格式、`rule5_result`、`rule5_attempt` 的欄位與輸入核對都沒有改變。模組說明改寫為新的步驟、順序與 R5-2 的限制說明（R-32-2 的文字：每一個 ASCII 數字都要落在可追溯的片段、合格的遮蔽名稱或道路寫法之內；不檢查不加單位的中文數字與以文字寫出的數；樣式比對，不宣稱能找出所有錯誤）。
+
+實作時的解讀（都往 fail closed 的方向；PASS／FAIL 有影響的另列第 13.6 節的 concerns）：
+
+| # | 決定 | 依據 |
+| --- | --- | --- |
+| D-21 | CL-VAL-2 的片段記為「一個 U+FFFC 字元＋其間的空白＋單位詞」，以文字（字元本身）記錄，不寫成 `U+FFFC` 字串；只有 CL-VAL-5 (i)、(ii) 的字元以碼位記錄（CL-VAL-3） | CL-VAL-2、CL-VAL-3 |
+| D-22 | CL-VAL-2 檢查遮蔽與道路替換之後**每一段** U+FFFC，包括 CL-VAL-5 (i)、(ii) 替換產生的。因此「999\u200b公里」記為 `999`、`U+200B`、`￼公里` 三個片段（結果都是 FAIL，只影響片段數） | CL-VAL-2「每一段連續的 U+FFFC」；§3 的順序 |
+| D-23 | 不分大小寫的只有 CL-VAL-2、CL-VAL-5 (iv) 明寫的 `km`、`liter(s)`、`litre(s)`；`L` 與 `l` 都列；其他英文單位詞依原文的小寫。英文單位詞後面接英文字母時不是單位 | CL-VAL-2、CL-VAL-5 (iv) |
+| D-24 | CL-VAL-6 的資格：NFKC、去掉前後空白後至少 2 個字元；再反覆去掉 ASCII 數字、空白、標點（類別 `P*`）與 CL-VAL-2 的單位詞（名稱中任何位置、不看英文字母的邊界），直到不再變化，仍有類別 `L*` 的字元才合格。反覆去掉是最嚴的讀法（「k m」去掉空白成「km」再去掉，不合格）。遮蔽用的是 NFKC 並去掉前後空白之後的名稱 | CL-VAL-6 |
+| D-25 | CL-VAL-4 的比對對象是全部非空的 `road_names`（資格只用在遮蔽）；名稱中 m 的每一處出現都檢查，有一處合乎邊界就可追溯 | CL-VAL-4 |
+| D-26 | CL-VAL-5 (v) 的數字段是 `[-+−]?[0-9]+(\.[0-9]+)?`；例外只有：數字段恰好是 `1`～`5` 且前面是「規則」加可有可無的空白；數字段恰好是 `0.20`（`-0.20`、`0.2`、`10.20` 都不是） | CL-VAL-5 (v) |
+| D-27 | 遮蔽的名稱與找到的片段都換成**同樣長度**的 U+FFFC 串，位置保持 NFKC 之後的位置，片段可依出現順序排列（R5-5、CL-VAL-3）；CL-VAL-2 把一串當成一段 | CL-VAL-3；R5-5 |
+| D-6（更新） | 道路寫法的片段照舊換成 U+FFFC；它或遮蔽的名稱後面緊接單位詞時，依 CL-VAL-2 是找不到來源的片段（「縣道 118 公里」在 `[縣道118]` 時 FAIL） | QDA-32-01；CL-VAL-2 |
+| D-8（更新） | 片段記錄 NFKC 之後的文字中比對到的那一段，依出現順序；CL-VAL-5 (i)、(ii) 的片段記為碼位 | QDA-32-02；CL-VAL-3 |
+
+### 13.2 R-32-5：改動的既有斷言（沒有刪除任何案例）
+
+| # | 測試與案例 | 原斷言 | 新斷言 | 理由 |
+| --- | --- | --- | --- | --- |
+| 1 | `test_ac1_every_tested_template_shape_passes`：`stations` 含 `UNNAMED_STATION`（「加油站（RS-0a1b2c3d4e-CP02）」）的 12 個參數組合 | PASS | FAIL，`("-0", "1", "2", "3", "4", "02")` | CL-VAL-5 (v)：TX-CPLABEL 的 checkpoint ID 中剩下的 ASCII 數字；**BLOCKED-32-1** |
+| 2 | `test_ac2_each_r5_3_form`「代碼 123:45 與 12:345。」 | `()` | `("123", "45", "12", "345")` | 不是時間，剩下的數字（CL-VAL-5 (v)） |
+| 3 | `test_ac2_each_r5_3_form`「型號 12LX。」 | `()` | `("12",)` | `L` 後接字母不是公升，`12` 剩下 |
+| 4 | `test_ac3_…`「需要自行確認：規則 1、規則 4。第 2 站加油，經過 3 個檢查點，第 12 段。」 | `()` | `("2", "3", "12")` | 序號與次數；規則編號仍是例外 |
+| 5 | `test_ac3_…`「規則 2 與第 2 站；路線約 12 公里。」 | `("12 公里",)` | `("2", "12 公里")` | 第 2 站的 `2`（FAIL 仍是 FAIL） |
+| 6 | `test_ac3_…`「RS-0a1b2c3d4e-CP02、0.20、8 趟。」 | `()` | `("-0", "1", "2", "3", "4", "02", "8")` | ID 中的數字與次數；`0.20` 是例外 |
+| 7 | `test_ac5_s20_…`「沿台9線、投 71 線與縣道 136 走。」 | `()` | `("71",)` | 「投 71 線」不是 P6 的寫法（數字要緊接「投」），`71` 剩下 |
+| 8 | `test_r5_5_fragments_…`「１０：１６，縣道 118 ，１２ 公里。」 | `("10:16", "縣道 118 ", "12 公里")` | `("10:16", "縣道 118 ", "12")` | NFKC 把「，」寫成 `,`，CL-VAL-5 (iii) 的數字不得接在 `,` 後面，`12` 剩下（見 C-14） |
+| 9 | `test_negative_fuel_…`「剩 -0.4 公升。」（來源是 -0.4） | `("0.4 公升",)` | `()` | CL-VAL-5 (iii) 的數字含正負號，`-0.4` 與 DF-6 相等（FAIL 變 PASS） |
+| 10 | `test_the_text_may_hold_u_fffc`「\ufffc12 公里\ufffc」 | `("12 公里",)` | `("U+FFFC", "12 公里", "U+FFFC")` | CL-VAL-5 (i) |
+| 11 | `test_untraceable_fragments_are_output_data_not_error_messages`「SENTINEL7731 7731 公里。」 | `("7731 公里",)` | `("7731", "7731 公里")` | CL-VAL-5 (v) |
+
+另外**增加**（不是改動）的斷言：`test_ac3_…` 的規則編號、`0.20` 與它們的反例；`test_ac5_…` 的「投71線」；`test_r5_5_…` 的「， １２ 公里」；`test_negative_fuel_…` 的「−0.4」與「0.4」；`test_r5_2_longest_name_first` 的兩字名稱（單獨的「路」依 CL-VAL-6 不合格，原斷言保留且仍通過，另以「路段」證明由長到短）。
+
+### 13.3 R-32-3、R-32-4 與 CL-VAL-2～6 的測試（全部 PASS）
+
+| 對象 | 測試 |
+| --- | --- |
+| R-32-3 R1 的每一個探測都 FAIL | `test_r_32_3_every_r1_probe_fails`（20 例：「縣道 118 公里。」與「縣道118 公里。」在 `[縣道118]`；「經縣道 11。」在 `[縣道118線]`；`999` 接 U+200B、U+00AD、U+2060、U+FFFC 再接公里；`٩٩٩ 公里`、`९९९ 公里`；`999 kM`、`999 Liters`；`-330 分鐘`、`-12.3 公里`、`-7.4 公升`；`1.30 天`；masks 為 `[ ]`、`[公里]`、`[%]`、`[L]`、`[999]`）；`test_r_32_3_the_sources_of_the_signed_probes_are_positive` |
+| R-32-3 反向的 PASS | `test_r_32_3_reverse_cases_pass`（`[縣道136]` 的「縣道 136 線」；`12.3 km`、`12.3 KM`；「規則 4」；`0.20`；有含「鄉道」的名稱時的「鄉道」；`mask_names` 中的「台9線加油站」） |
+| R-32-4 固定模板 | `test_r_32_4_every_fixed_template_shape_passes_under_the_new_rules`（S2a／S2b × 四組道路名稱（含空清單，即 S3）× 四組加油站（含沒有 S4、名稱含數字與單位的「合成 12 公里站」）× 四組 S5（含沒有 S5）× 四組距離與餘裕：512 種，全部 PASS）；原本的 `test_ac1_*` 三個測試也都在新規則下執行。**只限測過的組合，且不含 BLOCKED-32-1 的 ID 標籤** |
+| CL-VAL-4 | `test_cl_val_4_road_writings_match_with_boundaries`（20 例：decision record 的全部例子，另加數字在前、甲在後、P2 不去「線」、第二處出現才合乎邊界） |
+| CL-VAL-6 | `test_cl_val_6_names_that_qualify_for_masking`（22 例）；`test_cl_val_6_a_qualifying_name_is_masked_and_one_that_does_not_is_not` |
+| CL-VAL-2 | `test_cl_val_2_a_masked_name_followed_by_a_unit_is_untraceable`（14 例，含 `morning`、`lunch` 不是單位） |
+| CL-VAL-5 (i)、(ii) | `test_cl_val_5_i_ii_characters_and_other_digits`（Cf、Co、Cn、語言標籤、其他文字系統的數字，全形數字在 NFKC 後是 ASCII） |
+| CL-VAL-5 (iii)、(iv) | `test_cl_val_5_iii_iv_number_and_unit_writings`（22 例：`+330`、`−330`、`1,200`、`330.0`；升、l、litres、Litre、千米、Km、分、min、mins、minutes、m、meters、metres；h、hr、hours；`2 hp`、`330 minx`） |
+| CL-VAL-3 | `test_cl_val_3_fragments_are_recorded_in_order_of_appearance_in_the_normalised_text` |
+| BLOCKED-32-1 | `test_blocked_32_1_a_template_naming_an_unnamed_station_by_its_id_fails`（記錄規則照字面的結果，不是認定它是想要的行為） |
+
+測試檔現在 967 個測試（原 338 個加上新增與參數化）。E-8（每一次 `check()` 都經 `rule5_result` 通過 `validate_rule_result`；三個 PlanResult 通過 `validate_plan_response`）、E-9、錯誤不回顯與沒有例外鏈、fail closed 的既有測試都沒有放寬，全部通過。
+
+### 13.4 Mutation checks（暫時性；self-verification，不是 audit）
+
+以 `C:/Users/yotsu/AppData/Local/Temp/claude/8019b8ae4c4de958/4aa33b53-7e44-4d34-b9b8-e631fb6f55c2/scratchpad/mutate_val3_r32.py`（沿用 `mutate_val3.py` 的方法：一次只改一處、跑四個測試檔、以原始位元組還原，結束後 `sha256sum -c` 全部 `OK`）。N 系列是第 7 節的 mutation 在新程式文字上的對應；K 系列是新步驟的 mutation。第 7 節其餘的 mutation 在 `c7a79ac` 上另以原腳本 `mutate_val3.py` 重跑：M20、M22、M32、M34、M37、M40、M41、M44、M45、M53、M54 全部 KILLED；M33 仍存活（equivalent，同第 7 節）；M28、M47、M49、M51 的原樣式已不在程式中（PATTERN COUNT 0），改以 K22（英文單位後接字母，對應 M28）與 N47、N49、N51 在新文字上重做，三項都 KILLED（N47 `test_cl_val_6_names_that_qualify_for_masking[-False]`、N49 `test_ac2_each_r5_3_form[ac2-46]`、N51 `test_ac2_each_r5_3_form[ac2-34]`）。
+
+第一輪 75 項中 7 項存活（K09、K11、K12、K13、K16、K17、K18），K26 之後因主控台編碼在印出時中斷（檔案已還原）。補強測試（`test_cl_val_4_…` 的四個邊界例子、`test_cl_val_6_…` 的「k m」「k.m」與去掉前後空白的名稱）後，重跑存活的 7 項與 K26～K38：
+
+| # | Mutation | 結果（第一個失敗的測試） |
+| --- | --- | --- |
+| N01 | 不遮蔽 `road_names` | KILLED `test_ac1_template_text_passes` |
+| N02 | 由短到長遮蔽 | KILLED `test_r5_2_longest_name_first` |
+| N03 | 文字不做 NFKC | KILLED `test_r5_2_mask_names_are_normalised_too` |
+| N04 | 名稱不做 NFKC | KILLED `test_r5_2_mask_names_are_normalised_too` |
+| N05 | 道路不換臺→台 | KILLED `test_ac4_the_same_road_written_differently_passes[走臺9線。]` |
+| N06 | 道路不去空白 | KILLED `test_ac4_the_same_road_written_differently_passes[走台 9 線。]` |
+| N08 | 每個道路寫法都可追溯 | KILLED `test_ac4_other_roads_fail[…台7甲線]` |
+| N09 | 拿掉 P6 | KILLED `test_ac4_other_roads_fail[…投71線]` |
+| N10 | 拿掉 P1 | KILLED `test_ac4_other_roads_fail[…國道 3 號]` |
+| N11 | 道路片段不替換 | KILLED `test_ac4_the_same_road_written_differently_passes[走台 9 線。]` |
+| N12 | 每個片段只換一個 U+FFFC | KILLED `test_ac7_untraceable_values_are_in_order_of_appearance` |
+| N13 | 片段都不替換 | KILLED `test_ac1_template_text_passes` |
+| N14 | 依處理順序記錄 | KILLED `test_ac3_rule_and_sequence_numbers_do_not_affect_the_result` |
+| N15 | 永遠找不到來源的寫法可追溯 | KILLED `test_ac2_each_r5_3_form[ac2-33]` |
+| N16 | 拿掉「點」 | KILLED `test_ac2_each_r5_3_form[ac2-38]` |
+| N17 | 拿掉中文數字加單位 | KILLED `test_ac2_each_r5_3_form[ac2-39]` |
+| N18 | 接受 150 公尺 | KILLED `test_ac2_each_r5_3_form[ac2-46]` |
+| N19 | 小時不補兩位 | KILLED `test_ac2_each_r5_3_form[ac2-02]` |
+| N21 | 沒有 DF-4 的百分比 | KILLED `test_ac2_each_r5_3_form[ac2-13]` |
+| N23 | 少了 70% | KILLED `test_ac2_each_r5_3_form[ac2-52]` |
+| N24 | 負餘裕寫成分鐘 | KILLED `test_ac2_a_negative_margin_gives_no_minutes[-1]` |
+| N25 | 少了 15 分鐘 | KILLED `test_ac2_each_r5_3_form[ac2-55]` |
+| N26 | 少了 1 公里 | KILLED `test_ac2_each_r5_3_form[ac2-57]` |
+| N27 | 油箱容量不是來源 | KILLED `test_a_candidate_that_cannot_be_checked_is_an_error_never_pass[cand12-TypeError]` |
+| N29 | km 只認小寫 | KILLED `test_ac2_each_r5_3_form[ac2-30]` |
+| N30 | 以數值相等代替字串相等 | KILLED `test_ac2_each_r5_3_form[ac2-12]` |
+| N31 | 檢查點的 `arrival_typ` 不是來源 | KILLED `test_ac2_null_gives_no_value` |
+| N35 | 非字串的文字是 PASS | KILLED `test_a_text_that_is_not_a_str_is_an_error_never_pass[None]` |
+| N36 | 接受不一致的 `Rule5Check` | KILLED `test_ac7_malformed_attempt_arguments_are_errors[kwargs16-ValueError]` |
+| N38 | `reason` 的數量錯 | KILLED `test_r5_5_rule_results` |
+| N39 | Rule5Attempt 欄位順序 | KILLED `test_ac7_rule5_attempt_fields_follow_4_10` |
+| N42 | 訊息回顯值 | KILLED `test_errors_do_not_echo_input_values[case01]` |
+| N43 | 在 `except` 內拋出 | KILLED `test_errors_do_not_echo_input_values[case06]` |
+| N46 | 匯入 `sources` | KILLED `test_e9_ast_rule5_and_the_validator_package_import_only_what_dd_val_2_allows[rule5.py]` |
+| N48 | 不遮蔽 `mask_names` | KILLED `test_ac1_every_tested_template_shape_passes[…stations3…]` |
+| N50 | 距離不是 DF-5 | KILLED `test_ac1_template_text_passes` |
+| N52 | 拿掉 M/D 日期 | KILLED `test_ac2_each_r5_3_form[ac2-37]` |
+| N55 | 一個找不到來源時仍 PASS | KILLED `test_ac2_each_r5_3_form[ac2-01]` |
+| K01 | (i) 不擋原文的 U+FFFC | KILLED `test_the_text_may_hold_u_fffc` |
+| K02 | (i) 不擋 Cf | KILLED `test_r_32_3_every_r1_probe_fails[probe-03]` |
+| K03 | (i) 不擋 Co | KILLED `test_cl_val_5_i_ii_…[\ue000…]` |
+| K04 | (i) 不擋 Cn | KILLED `test_cl_val_5_i_ii_…[\u0378…]` |
+| K05 | (i) 記錄字元而不是碼位 | KILLED `test_the_text_may_hold_u_fffc` |
+| K06 | (ii) 不擋其他文字系統的數字 | KILLED `test_r_32_3_every_r1_probe_fails[probe-07]` |
+| K07 | CL-VAL-6 沒有長度條件 | KILLED `test_cl_val_6_names_that_qualify_for_masking[站-False]` |
+| K08 | CL-VAL-6 不去單位詞 | KILLED `test_r_32_3_every_r1_probe_fails[probe-16]` |
+| K09 | CL-VAL-6 不去數字、空白、標點 | 第一輪存活；補強後 KILLED `test_cl_val_6_…[k m-False]` |
+| K10 | 不套用 CL-VAL-6 | KILLED `test_r_32_3_every_r1_probe_fails[probe-16]` |
+| K11 | 名稱不去前後空白 | 第一輪存活；補強後 KILLED `test_cl_val_6_a_qualifying_name_is_masked_and_one_that_does_not_is_not` |
+| K12 | CL-VAL-4 不看前一個數字 | 第一輪存活；補強後 KILLED `test_cl_val_4_…[names16-台9線-False]` |
+| K13 | CL-VAL-4 允許後面是甲乙丙丁 | 第一輪存活；補強後 KILLED `test_cl_val_4_…[names17-縣道 118-False]` |
+| K14 | CL-VAL-4 允許後面是數字 | KILLED `test_r_32_3_every_r1_probe_fails[probe-02]` |
+| K15 | 寫法不去結尾的「線」 | KILLED `test_ac4_each_road_pattern_passes_and_fails[…市道12線-市道 13]` |
+| K16 | 名稱不去結尾的「線」 | **存活，判為 equivalent**：名稱結尾的「線」只會是 m 後面的字元，它不是數字也不是甲乙丙丁，所以去不去都不改變邊界判定；P3～P5 的 m 去掉結尾「線」後中間不含「線」 |
+| K17 | P2 也去「線」 | 第一輪存活；補強後 KILLED `test_cl_val_4_…[names18-台9線-False]` |
+| K18 | 只看第一處出現 | 第一輪存活；補強後 KILLED `test_cl_val_4_…[names19-縣道 11-True]` |
+| K19 | 不做 CL-VAL-2 | KILLED `test_r_32_3_every_r1_probe_fails[probe-00]` |
+| K20 | CL-VAL-2 記錄整串 | KILLED `test_r_32_3_every_r1_probe_fails[probe-00]` |
+| K21 | CL-VAL-2 少了「點」 | KILLED `test_cl_val_2_…[在合成站點餐。…]` |
+| K22 | 英文單位後可接字母 | KILLED `test_ac2_each_r5_3_form[ac2-26]` |
+| K23 | (iii) 沒有正負號與前置條件 | KILLED `test_r5_5_fragments_are_recorded_as_they_stand_in_the_normalised_text` |
+| K24 | (iii) 可接在 `.`、`,` 後 | KILLED `test_r5_5_fragments_are_recorded_as_they_stand_in_the_normalised_text` |
+| K25 | (iii) 沒有千分位 | KILLED `test_cl_val_5_iii_iv_…[1,200 公尺。…]` |
+| K26 | (iii) − 不讀成 - | KILLED `test_negative_fuel_is_a_value_written_with_its_sign` |
+| K27 | (iv) 公升只有公升與 L | KILLED `test_r_32_3_every_r1_probe_fails[probe-10]` |
+| K28 | (iv) 少了「分」與 min | KILLED `test_cl_val_5_iii_iv_…[餘裕 330 分。…]` |
+| K29 | (iv) 少了英文公尺 | KILLED `test_cl_val_5_iii_iv_…[偏移 200 m。…]` |
+| K30 | (iv) 少了英文小時 | KILLED `test_cl_val_5_iii_iv_…[騎 2 h。…]` |
+| K31 | (v) 之後的文字不更新 | **存活，判為 equivalent**：(v) 是最後一步，之後不再讀 `work` |
+| K32 | (v) 剩下的數字都可追溯 | KILLED `test_ac1_every_tested_template_shape_passes[…stations2…]` |
+| K33 | (v) `0.20` 不是例外 | KILLED `test_ac3_rule_and_sequence_numbers_do_not_affect_the_result` |
+| K34 | (v) 接受規則 6 | KILLED `test_ac3_rule_and_sequence_numbers_do_not_affect_the_result` |
+| K35 | (v) 沒有「規則」也接受 1～5 | KILLED `test_ac1_every_tested_template_shape_passes[…stations2…]` |
+| K36 | (v) 不記錄正負號 | KILLED `test_ac1_every_tested_template_shape_passes[…stations2…]` |
+| K37 | 不遮蔽 | KILLED `test_ac1_every_tested_template_shape_passes[…stations3…]` |
+| K38 | 拿掉 CL-VAL-2 這一步 | KILLED `test_r_32_3_every_r1_probe_fails[probe-00]` |
+
+結果：`mutate_val3_r32.py` 的 78 項（上表 75 項加 N47、N49、N51）中 **76 項 KILLED，2 項（K16、K31）equivalent**；第 7 節原腳本重跑的 12 項中 11 項 KILLED、M33 equivalent；每一輪結束後 `sha256sum -c` 全部 `OK`。
+
+### 13.5 E-1 pytest（subject `c7a79ac`；工作目錄除了未追蹤的 `docs/review/ui-delta-review-20261120.zip` 之外乾淨）
+
+`.venv/Scripts/python.exe -m pytest -q` 的完整輸出（commit 之後執行，exit code 0；沒有新增 xfail／skip）：
+
+```text
+........................................................................ [  0%]
+........................................................................ [  1%]
+........................................................................ [  2%]
+........................................................................ [  3%]
+........................................................................ [  4%]
+........................................................................ [  5%]
+........................................................................ [  6%]
+........................................................................ [  7%]
+........................................................................ [  8%]
+........................................................................ [  9%]
+........................................................................ [ 10%]
+........................................................................ [ 11%]
+........................................................................ [ 12%]
+........................................................................ [ 13%]
+........................................................................ [ 14%]
+........................................................................ [ 15%]
+........................................................................ [ 16%]
+........................................................................ [ 17%]
+........................................................................ [ 18%]
+........................................................................ [ 19%]
+........................................................................ [ 20%]
+........................................................................ [ 21%]
+........................................................................ [ 22%]
+........................................................................ [ 23%]
+........................................................................ [ 24%]
+........................................................................ [ 25%]
+........................................................................ [ 26%]
+........................................................................ [ 27%]
+........................................................................ [ 28%]
+........................................................................ [ 29%]
+........................................................................ [ 30%]
+........................................................................ [ 30%]
+........................................................................ [ 31%]
+........................................................................ [ 32%]
+........................................................................ [ 33%]
+........................................................................ [ 34%]
+........................................................................ [ 35%]
+........................................................................ [ 36%]
+........................................................................ [ 37%]
+........................................................................ [ 38%]
+........................................................................ [ 39%]
+........................................................................ [ 40%]
+........................................................................ [ 41%]
+........................................................................ [ 42%]
+........................................................................ [ 43%]
+........................................................................ [ 44%]
+........................................................................ [ 45%]
+........................................................................ [ 46%]
+........................................................................ [ 47%]
+........................................................................ [ 48%]
+........................................................................ [ 49%]
+........................................................................ [ 50%]
+........................................................................ [ 51%]
+........................................................................ [ 52%]
+........................................................................ [ 53%]
+........................................................................ [ 54%]
+........................................................................ [ 55%]
+........................................................................ [ 56%]
+........................................................................ [ 57%]
+........................................................................ [ 58%]
+........................................................................ [ 59%]
+........................................................................ [ 60%]
+........................................................................ [ 61%]
+........................................................................ [ 61%]
+........................................................................ [ 62%]
+........................................................................ [ 63%]
+........................................................................ [ 64%]
+........................................................................ [ 65%]
+........................................................................ [ 66%]
+........................................................................ [ 67%]
+........................................................................ [ 68%]
+........................................................................ [ 69%]
+........................................................................ [ 70%]
+........................................................................ [ 71%]
+........................................................................ [ 72%]
+........................................................................ [ 73%]
+........................................................................ [ 74%]
+........................................................................ [ 75%]
+........................................................................ [ 76%]
+........................................................................ [ 77%]
+........................................................................ [ 78%]
+........................................................................ [ 79%]
+........................................................................ [ 80%]
+........................................................................ [ 81%]
+........................................................................ [ 82%]
+........................................................................ [ 83%]
+........................................................................ [ 84%]
+........................................................................ [ 85%]
+........................................................................ [ 86%]
+........................................................................ [ 87%]
+........................................................................ [ 88%]
+........................................................................ [ 89%]
+........................................................................ [ 90%]
+........................................................................ [ 91%]
+........................................................................ [ 92%]
+........................................................................ [ 92%]
+........................................................................ [ 93%]
+........................................................................ [ 94%]
+........................................................................ [ 95%]
+........................................................................ [ 96%]
+........................................................................ [ 97%]
+........................................................................ [ 98%]
+........................................................................ [ 99%]
+.................                                                        [100%]
+7433 passed in 127.98s (0:02:07)
+```
+
+### 13.6 H-4 self-verification、BLOCKED-32-1 與 concerns
+
+- **H-4（判定 3.4 第 2 項）**：收緊的每一個方向都有 FAIL 測試與 mutation（第 13.3、13.4 節）；不能檢查的輸入仍是固定訊息的錯誤（既有測試全部通過，沒有放寬）；錯誤不回顯值、沒有例外鏈；`untraceable_values` 是輸出資料，依 CL-VAL-3 記錄。H-1～H-3 仍不涉及（最終 diff 重新判定）。
+- **E-7**：用語掃描通過（`test_e7_wording`）。
+
+**BLOCKED-32-1（required authority：Design Authority）。** TX-CPLABEL 對 `name` 為 `null` 的 `fuel_station` 寫成「加油站（{checkpoint_id}）」，例如「加油站（RS-0a1b2c3d4e-CP02）」，AS-3 的 S4 以它指名計畫加油站。AS-4 的 `mask_names` 只有詞彙表的名稱與別名、出發錨點的名稱與路線目錄檢查點的**名稱**（沒有名稱的檢查點沒有可遮蔽的字串）；R5-1 的值集合不含 checkpoint ID；CL-VAL-5 (v) 的例外只有規則編號與 `0.20`。因此這種固定模板依 CL-VAL-5 (v) FAIL（片段 `-0`、`1`、`2`、`3`、`4`、`02`），結果會是 `output_validation_error`。這與 R-32-4 及 decision record 的結論「固定模板不受影響（AS-3 的模板在所有新規則下仍是 PASS）」矛盾。**給 DA 的問題**：有名稱為 `null` 的計畫加油站時，S4 的 TX-CPLABEL 標籤中的 checkpoint ID 要怎麼處理？可能的做法之一是：(a) 在 CL-VAL-5 (v) 之前把符合 `CHECKPOINT_ID_PATTERN` 的片段（或 TX-CPLABEL 的完整標籤）當成可追溯或遮蔽；(b) 修改 AS-4，讓呼叫者把沒有名稱的計畫加油站的 TX-CPLABEL 標籤放進 `mask_names`（標籤合乎 CL-VAL-6 的資格）；(c) 修改 TX-CPLABEL 或 AS-3，使 S4 不出現 checkpoint ID；(d) 接受這種模板 FAIL，並修改 R-32-4 與 decision record 的結論。本 Executor 不自行選擇。現在的程式與測試照 CL-VAL-5 (v) 的字面（`test_blocked_32_1_…` 與 `test_ac1_every_tested_template_shape_passes` 中的 12 個組合斷言 FAIL）；DA 裁決後依裁決修正。
+
+**C-1～C-5 的處置**改為引用 `decision-20261121-issue32-qda.md`：C-1 → QDA-32-01 / CL-VAL-2（D-6 更新）；C-2 → QDA-32-02 / CL-VAL-3（D-8 更新）；C-3 → QDA-32-03 / CL-VAL-4；C-4 與 C-6 的正負號 → QDA-32-04 / CL-VAL-5；C-5 → QDA-32-05 / CL-VAL-6。都已依裁決實作（第 13.1 節）。之後 Ticket 的要求見該 record 第 4.2 節（R-32-PLN5-1、R-32-PLN6-1、R-32-KB-1、R-32-SRC-1、R-32-DOC-1），由 Orchestrator 傳遞。
+
+新的 concerns：
+
+| # | Concern | Owner |
+| --- | --- | --- |
+| BLOCKED-32-1 | 見上 | **Design Authority** |
+| C-11 | 路線引擎的道路名稱（`road_names`）不在 R-32-KB-1、R-32-SRC-1 的資格保證之內。沒有字母的名稱（例如單獨的「61」）依 CL-VAL-6 不遮蔽，出現在 S3r 時依 CL-VAL-5 (v) FAIL，固定模板會 FAIL。本 Ticket 沒有這樣的合成名稱以外的證據（真實引擎輸出 NOT VERIFIED） | Design Authority（是否要求 RTE／G-SRC 對 `road_names` 也保證資格）；Orchestrator 知悉 |
+| C-12 | D-22：CL-VAL-5 (i)、(ii) 替換產生的 U+FFFC 後面接單位時，CL-VAL-2 再記一個片段（片段數比字元數多），結果都是 FAIL | Design Authority（只在要排除這種重複時） |
+| C-13 | D-21、D-23、D-24 的解讀（CL-VAL-2 片段以字元記錄 U+FFFC；只有明寫的英文單位不分大小寫；資格檢查反覆去掉到不再變化）都只影響片段的內容或往更嚴的方向 | Design Authority 知悉 |
+| C-14 | NFKC 把全形逗號「，」寫成 `,`，所以緊接在「，」之後、沒有空白的數字不是 CL-VAL-5 (iii) 的數值片段，在 (v) 被當成剩下的數字（「，12 公里」FAIL）。固定模板的數字前面都有空白，不受影響（512 種與原 AC(1) 的組合都 PASS）；Planner 的文字更常被拒絕 | Design Authority（是否改為以 NFKC 之前的字元判斷）；Orchestrator 告知 PLN-5（提示要求數字前加空白或照輸入的格式） |
+
+### 13.7 Binding
+
+Executor 自行觀測（agentId `a7d080129d8e6cd46`，同一個 assignment 續派）：撰寫本節時 assistant 訊息 (`claude-opus-5-5`, `high`) 196 則，集合有 1 個元素。這是自我觀測，不是派工者的核對。沒有使用 bounded assignment，沒有派工 subagent。
+
+### 13.8 Audit status 與 remaining work
+
+- 依 decision record 第 4.1 節，修改後需要一次 independent review（H-4；修改發生在 R1 之後）；形式（R2 或新的 cycle）由 Orchestrator 依 orch-default 決定。**尚未進行。**
+- BLOCKED-32-1 需要 Design Authority 裁決；裁決後由 Executor 依裁決修正 `rule5.py` 與測試（若裁決落在 `plan/` 或 SPEC-PLN，則由該處的 Ticket 處理）。
+- 沒有 push。
