@@ -403,3 +403,38 @@ Decision: E1 Lite freeze preparation — FM-6 範圍與計畫檔自 SPEC-E1 phas
 | CL-PREP-2 | §5.5、§6 (a′)、§9 第 2 步的註解 | (a′)／`align-roles` 的呼叫前提是：D1、D2、D3、M1、M3 都 OK，而且 FAIL 集合恰為 {M2} 或 {M2, M4}。原文的「只有 M2 FAIL」依此讀。其他組合停止並回報 acceptor。工具的拒絕集合（D1～D3、M1）不變。新檔必須重跑 `roles` 並 `verdict: PASS` 才可進入 S2。給 acceptor 的 (a′) 文字以 `decision-20261120-e1-freeze-prep-qda.md` 第 2 節為準 |
 | CL-PREP-3 | §5.6 AC(10) | 箭頭順序依第 9 節：`roles` → `ingest` 的 `main`（帶 `--manifest`）→ `greg` → `scope` → `freeze.freeze(...)` → `read_manifest`／`verify_freeze`。原箭頭把 `ingest` 寫在 `roles` 之前，是筆誤 |
 | CL-PREP-4 | §5.5、§5.6 AC(6) | `align-roles` 不印標籤；AC(6) 的標籤要求只適用於 `roles`、`greg`、`scope` |
+
+## 15. Acceptor 對 Q-1 的裁決（2026-11-20）
+
+**決定者：acceptor（專題負責人）。** 本節是 Design Authority 依 acceptor 的要求（「請將本裁決記入 DA／Freeze Preparation Record」）轉錄的紀錄，由 coordinator 轉達原文。轉錄者不取得任何 authority，裁決的內容全部屬於 acceptor。上文的既有文字（含第 14 節）沒有改動。
+
+裁決原文（2026-11-20）：
+
+> Acceptor Decision — Q-1 / AQ-1
+>
+> 選擇方案 A：Descriptive Scope Check。
+>
+> AQ-1 僅報告各路段類別的描述統計及資料涵蓋狀況，不新增排除規則、不更改 16／4／1 的既定分配、不修改 ANALYSIS_PLAN.md（E1-AP-v1）。
+>
+> 既定排除的 1 趟維持不變，landmarks: null 維持原裁決。
+>
+> 請將本裁決記入 DA／Freeze Preparation Record。
+>
+> 本次裁決不包含 RB-7 (a)～(d) 或條件式 (a′) 的執行授權，真實凍結仍維持 BLOCKED，直到另行授權。
+
+**效果。**
+- **B-2 解除。** AQ-1 的內容依第 5.3 節的選項 A 定案：描述性，只報告，不產生任何排除規則。G-5 的現況改為「已決定：執行選項 A；NOT RUN」。
+- **S4 執行 `scope`**（第 5.3 節，`experiments/e1_prep/prefreeze_checks.py scope`）。第 9 節的程序只有一處改變：第 5 步不再以「Q-1 選 A 時」為條件，成為必做的步驟。其他步驟、參數、通過與停止條件都不變。
+- **`E1-AP-v1` 不改版，不需要 `E1-AP-v2`**（第 3 節 D-1 的唯一例外條件不成立）；TI-E1-AP7、TI-E1-AP8 不觸發。凍結清單指向 `E1-AP-v1`（`analysis_plans.e1.sha256` ＝ `1465dbee84befbe847c450633f7c3239810ac0e7cd516541a9c63b2db71a79cf`）。
+- **FM-6 範圍內的任何檔案都不需要修改。** 第 1.2 節的 16 個檔與計畫檔維持原狀。
+- 16／4／1 的既定分配、AQ-2（被排除的 1 趟維持排除）與 AQ-3（`landmarks: null`）都維持原裁決；第 5.1 節的 R0 與第 6 節的授權範圍不因本裁決改變。
+- AQ-1 的結果只作描述，依授權 (d) 記入 W-FREEZE worklog，並由 G-DOC 寫入限制。它不是 E1 Lite 的結果，也不作為任何判定或排除的依據。
+
+**仍未解決的阻擋**（第 7 節）。B-1（工具）由 W-PREP 處理：實作在 `e13513f`，audit R1 `Verdict: PASS`，結案紀錄在 `de3c42a`。其餘：
+- **B-3**：授權 (a)、(a′)、(b)、(c)、(d) **全部仍未成立**；(a′) 的請求文字以 `decision-20261120-e1-freeze-prep-qda.md` 第 2 節為準。
+- **B-4**：行程對照表的角色是否已依 CR-01 §13 更新，仍未知（S1）。
+- **B-5**：G-REG 的結果仍未知（S3）。
+- **B-6**：凍結 commit 的 Lightweight independent audit（S8）。
+- **B-7**：凍結的時點與紀律（執行日 ≤ 2026-12-05；凍結之後 FM-6 檔、計畫檔、凍結清單、`frozen/` 的兩張表與所用的行程對照表都不得改變）。
+
+**授權狀態。** 本裁決**不授予**任何 RB-7 讀取權限，也不授予 (a)～(d) 或 (a′) 的任何執行權限。R0、G-8、G-REG、AQ-1 與凍結都不得以本裁決為依據執行。**真實凍結仍是 BLOCKED**，直到 acceptor 另行授權。R0、G-REG、AQ-1、研究用配速表、凍結清單都是 NOT RUN；E1 Lite 也是 NOT RUN。
