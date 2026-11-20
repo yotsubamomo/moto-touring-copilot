@@ -1,11 +1,12 @@
-"""Rule 5, traceability of the displayed text (SPEC-VAL v1 R5-1 to R5-6 with CL-VAL-2 to CL-VAL-9;
-SPEC-001 4.10, 5.2, 7.7; decision-20261121-issue32-qda, sections 3 and 8).
+"""Rule 5, traceability of the displayed text (SPEC-VAL v1 R5-1 to R5-6 with CL-VAL-2 to CL-VAL-15;
+SPEC-001 4.10, 5.2, 7.7; decision-20261121-issue32-qda, sections 3, 8 and 10).
 
 `check_traceability(text, *, candidate, route_summary, mask_names)` checks one text against the
 recommended candidate and the route summary and returns `Rule5Check(result, untraceable)`;
 `rule5_result(check)` is rule 5's RuleResult; `rule5_attempt(attempt, text_origin, check,
-checked_at)` is the Rule5Attempt of `rule5_log`; `is_mask_eligible(name)` is the CL-VAL-6 test of
-a caller's mask name.
+checked_at)` is the Rule5Attempt of `rule5_log`. `is_road_name_usable(name)` and
+`is_mask_eligible(name)` are the CL-VAL-15 tests that SPEC-PLN CL-PLN-4 uses to choose S3 or S3r
+and a station's name or its checkpoint label.
 
 **Values (R5-1).** The only sources are the candidate and the route summary. Times are the DF-1
 form of the candidate's `departure_time`, `eta_typ_end`, `eta_safe_end`, `time_limit` and the
@@ -16,40 +17,50 @@ and both DF-3 and DF-4 of `leg_length_diff_pct`, every `fuel_on_arrival_pct` and
 `fuel_on_arrival_l`, `reserve_l`, `tank_capacity_l` and `consumption_l_per_100km`. Null gives no
 value.
 
-**Steps, in this order** (decision-20261121-issue32-qda section 3):
+**The unit table (CL-VAL-10)** is defined once (`UNIT_TABLE`): kilometres, litres, minutes,
+percent, metres, hours, seconds, days and 點. The unit writings of R5-3, the units after a mask in
+CL-VAL-2 and the unit words removed in CL-VAL-6 are all made from it. An English unit word may not
+be followed by an ASCII letter; only the writings marked so ignore letter case.
+
+**Steps, in this order** (CL-VAL-13):
 
 1. NFKC (R5-2): full-width digits, colons and letters become ASCII.
 2. CL-VAL-5 (i), (ii): every character of Unicode category Cf, Co or Cn and every U+FFFC of the
    text is untraceable (one fragment per character, recorded as its code point, for example
    `U+200B`); every run of digits of category Nd other than ASCII 0-9 is untraceable (one fragment
-   per run).
-3. Masking (R5-2, CL-VAL-6 to CL-VAL-8), longest first, word for word, by U+FFFC; every name is
-   NFKC-normalised and stripped of leading and trailing white space:
-   - every non-empty name of `route_summary.road_names` (CL-VAL-8, no eligibility test);
-   - the identifiers of the two checked structures (CL-VAL-7, no eligibility test): every
-     `checkpoint_id` of the candidate's `fuel_plan.checkpoints`, and the route summary's
-     `route_id`, `snapshot_id` and `turnaround_checkpoint_id` when not null; each must match its
-     ID pattern, or the input is an error;
-   - a name of `mask_names` only when it is eligible (CL-VAL-6, `is_mask_eligible`): at least two
-     characters, and still a letter (category L*) once its ASCII digits, white space,
-     punctuation and unit words are removed. A name that is not eligible is not used (not an
-     error).
-   An identifier that is not in the two structures is not masked, so its digits fail in step 7.
+   per run, its code points joined by one space, for example `U+0669 U+0669`; CL-VAL-14). The text
+   after this step is W.
+3. Masking (CL-VAL-11, CL-VAL-12), decided on W alone:
+   - A name (NFKC, leading and trailing white space removed) is *usable* when it is not empty,
+     has no character of step 2, has no 。, and no R5-3 pattern finds anything in it. Usable road
+     names are used; so are the identifiers of the two structures (every `checkpoint_id` of the
+     candidate's fuel checkpoints, and the route summary's `route_id`, `snapshot_id` and
+     `turnaround_checkpoint_id` when not null; each must match its ID pattern, or the input is an
+     error). A caller's `mask_names` entry is used only when it is also eligible under CL-VAL-6
+     and neither begins nor ends with an ASCII digit (`is_mask_eligible`).
+   - Each occurrence of a used name (overlapping ones too) is masked when its boundaries are
+     right (a name without a letter must stand at the text's start, or after `:`, `、` or `。`,
+     and before the text's end, `、` or `。`; an end of a name that is an ASCII digit must be
+     followed outward, past white space, by the text's start or end, `、` `,` `;` `:` `。` or a
+     bracket or quotation mark; an end that is an ASCII letter must not touch an ASCII letter or
+     digit), and it does not cut a protected span (a road writing, an R5-3 match, `規則 n` or a run
+     of digits, each without its leading and trailing white space).
+   - Every occurrence that may be masked is replaced by U+FFFC at once (a union): the order and
+     length of the names mean nothing.
 4. Road writings (R5-4, CL-VAL-4), patterns P1 to P6 in order. A writing and each road name are
    compared with white space removed and 臺 written 台; for P3 to P5 one final 線 is dropped from
    both. The writing is traceable when it occurs in a road name with no ASCII digit just before it
    and neither an ASCII digit nor 甲乙丙丁 just after it.
-5. CL-VAL-2: every run of U+FFFC followed (white space allowed) by a unit word is untraceable,
-   recorded as one U+FFFC, the white space and the unit word.
-6. Values (R5-3 (a) to (g), with the number and unit writings of CL-VAL-5 (iii), (iv)): dates,
-   hours (including `hr`, `hrs`, `hour(s)`, `h`), 點 and Chinese numerals with a unit are never
-   traceable; metres, seconds and days are traceable only as the 5.4 settings (200, 100, 50; 3,
-   180; 30); times (padded to HH:MM), percentages, minutes, kilometres and litres must be in their
-   value set or, where R5-3 names them, be a 5.4 setting. A number is written
-   `[-+−]?[0-9]+(,[0-9]{3})*(\\.[0-9]+)?`; it must not follow an ASCII digit, nor a `.` or `,`
-   that follows an ASCII digit (CL-VAL-9: after NFKC 「，12 公里」 is `,12 公里` and 12 is a
-   number; 1,200 and 1.30 stay whole numbers). It is compared as written (− read as -), so `12`
-   and `12.0`, `330` and `-330` differ.
+5. CL-VAL-2: every run of U+FFFC followed (white space allowed) by a unit of the table is
+   untraceable, recorded as one U+FFFC, the white space and the unit word.
+6. Values (R5-3 (a) to (g), with the number writing of CL-VAL-5 (iii) and CL-VAL-9 and the units
+   of the table): dates, hours, 點 and Chinese numerals with a unit are never traceable; metres,
+   seconds and days are traceable only as the 5.4 settings (200, 100, 50; 3, 180; 30); times
+   (padded to HH:MM), percentages, minutes, kilometres and litres must be in their value set or,
+   where R5-3 names them, be a 5.4 setting. A number is written
+   `[-+−]?[0-9]+(,[0-9]{3})*(\\.[0-9]+)?`; it must not follow an ASCII digit, nor a `.` or `,` that
+   follows an ASCII digit. It is compared as written (− read as -), so `12` and `12.0`, `330` and
+   `-330` differ.
 7. CL-VAL-5 (v): every ASCII digit still left (with its sign and decimals) is untraceable, except
    1 to 5 after 規則 (a rule number) and `0.20` (the 5.4 default margin coefficient).
 
@@ -59,17 +70,23 @@ otherwise FAIL (`R5_UNTRACEABLE`, R5-5). `untraceable` holds the untraceable fra
 they appear in the NFKC-normalised text (CL-VAL-3); it goes only into `rule5_log` and is never
 displayed. Rule 5's RuleResult has no evidence IDs.
 
-**Limits (R5-6).** Every ASCII digit of the text must fall inside a traceable fragment, a masked
-road name, identifier or eligible name, or a road writing. Chinese numerals without a unit (for example 三個加油站)
-and numbers written out in words are not checked. This is pattern matching; it
-does not claim to find every error in an explanation.
+**Limits (R5-6; decision-20261121-issue32-qda L1 to L7).** Every ASCII digit of the text must fall
+inside a traceable fragment, a masked occurrence of a usable road name, a structure identifier or
+an eligible name, or a road writing. A masked occurrence is a word-for-word, separated writing of a
+name or identifier the tools supplied; rule 5 does not check that the sentence uses it as that name
+(a road name of digits only, such as 61, passes when written as an item of a list). Road writings
+other than P1 to P6 are not recognised. After a traceable road writing only the units of the table
+are caught. Chinese numerals without a unit (for example 三個加油站) and numbers written out in
+words are not checked. A name that is not usable or not eligible is never masked.
+This is pattern matching; it does not claim to find every error in an explanation.
 
 Malformed input raises TypeError or ValueError with fixed text that contains no value (DD-VAL-3);
 a text, a candidate or a route summary that cannot be checked is never PASS. The fields read are
 checked: times are real SC-1 strings, integers are `int` (not `bool`), numbers are finite `int` or
-`float` (not `bool`), lists are lists or tuples of `str`. The RuleResult goes through
-`make_rule_result` (RR-1, DD-VAL-4). Pure functions: no file, no network, no log; the inputs are
-not changed. The standard library, `moto_copilot.plan` and this package only (DD-VAL-2).
+`float` (not `bool`), lists are lists or tuples of `str`, identifiers match their ID patterns. The
+RuleResult goes through `make_rule_result` (RR-1, DD-VAL-4). Pure functions: no file, no network,
+no log; the inputs are not changed. The standard library, `moto_copilot.plan` and this package
+only (DD-VAL-2).
 """
 from __future__ import annotations
 
@@ -96,6 +113,7 @@ from .results import FAIL, PASS, make_rule_result
 
 MASK = "\ufffc"  # U+FFFC OBJECT REPLACEMENT CHARACTER (R5-2, R5-3)
 ASCII_DIGITS = "0123456789"
+ASCII_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 _CJK = "[\u4e00-\u9fff]"  # 一 to 鿿
 
@@ -119,43 +137,63 @@ ROAD_PATTERNS = tuple(re.compile(p) for p in (
 OPTIONAL_LINE_SUFFIX_PATTERNS = frozenset({2, 3, 4})
 ROAD_NUMBER_SUFFIXES = "甲乙丙丁"
 
-# CL-VAL-2: the unit words that a run of U+FFFC may not be followed by. An English unit word may
-# not be followed by an English letter.
-_CHINESE_UNIT_WORDS = r"公里|千米|公升|分鐘|小時|公尺|升|分|米|秒|天|點|%"
-_ENGLISH_UNIT_WORDS = r"(?i:km)|(?i:liters?|litres?)|minutes?|mins|min|hours?|hrs|hr|L|l|m"
+# CL-VAL-10: the one unit table. Each row: (quantity, Chinese writings, English writings). The
+# writings are regular-expression pieces; `(?i:...)` marks the ones that ignore letter case. An
+# English writing may not be followed by an ASCII letter.
 _NOT_A_LETTER = r"(?![A-Za-z])"
-MASK_BEFORE_UNIT = re.compile(
-    "\ufffc+(?P<space>\\s*)(?P<unit>" + _CHINESE_UNIT_WORDS
-    + "|(?:" + _ENGLISH_UNIT_WORDS + ")" + _NOT_A_LETTER + ")")
-# CL-VAL-6: the same unit words, removed anywhere in a name when its eligibility is checked.
-UNIT_WORDS_IN_NAME = re.compile(_CHINESE_UNIT_WORDS + "|" + _ENGLISH_UNIT_WORDS)
+UNIT_TABLE = (
+    ("km", ("公里", "千米"), ("(?i:km)",)),
+    ("liters", ("公升", "升"), ("(?i:liters|liter|litres|litre)", "L", "l")),
+    ("minutes", ("分鐘", "分(?!鐘)"), ("minutes", "minute", "mins", "min")),
+    ("percent", ("%",), ()),
+    ("metres", ("公尺", "米"), ("metres", "metre", "meters", "meter", "m")),
+    ("hours", ("個?小時",), ("hours", "hour", "hrs", "hr", "h")),
+    ("seconds", ("秒",), ()),
+    ("days", ("天",), ()),
+    ("點", ("點",), ()),
+)
 
-# CL-VAL-5 (iii): how a number is written in a value fragment of R5-3 (b) and (d) to (g).
-# CL-VAL-9: not after an ASCII digit, nor after a . or , that follows an ASCII digit.
+
+def _unit_writing(*quantities: str, boundary: bool = True) -> str:
+    """A regular expression for the writings of the named rows of UNIT_TABLE (all rows when none
+    is named); `boundary=False` drops the English letter boundary (CL-VAL-6)."""
+    chinese: list[str] = []
+    english: list[str] = []
+    for quantity, chinese_words, english_words in UNIT_TABLE:
+        if not quantities or quantity in quantities:
+            chinese += chinese_words
+            english += english_words
+    pieces = list(chinese)
+    if english:
+        pieces.append("(?:" + "|".join(english) + ")" + (_NOT_A_LETTER if boundary else ""))
+    return "(?:" + "|".join(pieces) + ")"
+
+
+# CL-VAL-2: a run of U+FFFC followed (white space allowed) by a unit of the table.
+MASK_BEFORE_UNIT = re.compile("\ufffc+(?P<space>\\s*)(?P<unit>" + _unit_writing() + ")")
+# CL-VAL-6: the unit words of the table, removed anywhere in a name.
+UNIT_WORDS_IN_NAME = re.compile(_unit_writing(boundary=False))
+
+# CL-VAL-5 (iii) with CL-VAL-9: how a number is written in a value fragment of R5-3. It does not
+# follow an ASCII digit, nor a . or , that follows an ASCII digit.
 NUMBER = r"(?<![0-9])(?<![0-9][.,])(?P<num>[-+\u2212]?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)"
-# CL-VAL-5 (iv): unit writings.
-UNIT_KM = r"(?:公里|千米|(?i:km)" + _NOT_A_LETTER + ")"
-UNIT_LITERS = r"(?:公升|升|(?:(?i:liters?|litres?)|L|l)" + _NOT_A_LETTER + ")"
-UNIT_MINUTES = r"(?:分鐘|分(?!鐘)|(?:minutes?|mins?)" + _NOT_A_LETTER + ")"
-UNIT_PERCENT = r"%"
-UNIT_METRES = r"(?:公尺|米|(?:meters?|metres?|m)" + _NOT_A_LETTER + ")"
-UNIT_HOURS = r"(?:個?小時|(?:hours?|hrs?|h)" + _NOT_A_LETTER + ")"
 
-# R5-3 (a): never traceable. Dates (three forms), hours, 點, Chinese numerals with a unit.
+# R5-3 (a): never traceable. Dates (three forms), hours, 點, Chinese numerals with a unit (that
+# pattern keeps its own six units; it is not a copy of the unit table).
 NEVER_TRACEABLE = tuple(re.compile(p) for p in (
     r"[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}",
     r"[0-9]{1,2}\s*月\s*[0-9]{1,2}\s*日",
     r"[0-9]{1,2}/[0-9]{1,2}",
-    NUMBER + r"\s*" + UNIT_HOURS,
-    r"[0-9]+\s*點",
+    NUMBER + r"\s*" + _unit_writing("hours"),
+    r"[0-9]+\s*" + _unit_writing("點"),
     r"[〇零一二兩三四五六七八九十百千]+\s*(分鐘|公里|公升|小時|點|%)",
 ))
 
 # R5-3 (b): traceable only as a 5.4 setting.
 SETTINGS_ONLY = (
-    (re.compile(NUMBER + r"\s*" + UNIT_METRES), frozenset({"200", "100", "50"})),
-    (re.compile(NUMBER + r"\s*秒"), frozenset({"3", "180"})),
-    (re.compile(NUMBER + r"\s*天"), frozenset({"30"})),
+    (re.compile(NUMBER + r"\s*" + _unit_writing("metres")), frozenset({"200", "100", "50"})),
+    (re.compile(NUMBER + r"\s*" + _unit_writing("seconds")), frozenset({"3", "180"})),
+    (re.compile(NUMBER + r"\s*" + _unit_writing("days")), frozenset({"30"})),
 )
 
 # R5-3 (c): a time; the hour is padded to two digits.
@@ -163,11 +201,27 @@ TIME_PATTERN = re.compile(r"(?<![0-9])([0-9]{1,2}):([0-9]{2})(?![0-9])")
 
 # R5-3 (d) to (g): (value-set name, pattern, 5.4 settings that are also traceable).
 UNIT_PATTERNS = (
-    ("percent", re.compile(NUMBER + r"\s*" + UNIT_PERCENT), frozenset({"70", "90", "2", "20"})),
-    ("minutes", re.compile(NUMBER + r"\s*" + UNIT_MINUTES), frozenset({"15", "90"})),
-    ("km", re.compile(NUMBER + r"\s*" + UNIT_KM), frozenset({"1"})),
-    ("liters", re.compile(NUMBER + r"\s*" + UNIT_LITERS), frozenset()),
+    ("percent", re.compile(NUMBER + r"\s*" + _unit_writing("percent")),
+     frozenset({"70", "90", "2", "20"})),
+    ("minutes", re.compile(NUMBER + r"\s*" + _unit_writing("minutes")), frozenset({"15", "90"})),
+    ("km", re.compile(NUMBER + r"\s*" + _unit_writing("km")), frozenset({"1"})),
+    ("liters", re.compile(NUMBER + r"\s*" + _unit_writing("liters")), frozenset()),
 )
+
+# Every R5-3 pattern, in the order of step 6 (CL-VAL-11 U4; CL-VAL-12 (a)).
+VALUE_PATTERNS = (NEVER_TRACEABLE + tuple(p for p, _ in SETTINGS_ONLY) + (TIME_PATTERN,)
+                  + tuple(p for _, p, _ in UNIT_PATTERNS))
+# CL-VAL-12 (a): the protected spans; a masked occurrence may not cut one.
+RULE_NUMBER_SPAN = re.compile(r"規則\s*[1-5]")
+DIGIT_RUN = re.compile(r"[0-9]+(?:[.,:][0-9]+)*")
+PROTECTED_PATTERNS = ROAD_PATTERNS + VALUE_PATTERNS + (RULE_NUMBER_SPAN, DIGIT_RUN)
+
+# CL-VAL-12 (b1): what may stand outside an end of a name.
+NO_LETTER_LEFT = frozenset({":", "、", "。"})       # a name without a letter, on its left
+NO_LETTER_RIGHT = frozenset({"、", "。"})           # and on its right
+DIGIT_END_NEIGHBOURS = frozenset({"、", ",", ";", ":", "。"})
+QUOTE_AND_BRACKET_CATEGORIES = frozenset({"Ps", "Pe", "Pi", "Pf"})
+NOT_USABLE_IN_A_NAME = "。"                          # CL-VAL-11 U3
 
 # CL-VAL-5 (v): a digit still left, with its sign and decimals; and the two exceptions.
 LEFTOVER_NUMBER = re.compile(r"[-+\u2212]?[0-9]+(?:\.[0-9]+)?")
@@ -371,6 +425,25 @@ def _road_traceable(writing: str, pattern_index: int, road_names: tuple[str, ...
     return False
 
 
+def _rejected_character(char: str) -> bool:
+    """CL-VAL-5 (i), (ii): Cf, Co, Cn, U+FFFC, or a decimal digit other than ASCII 0-9."""
+    category = unicodedata.category(char)
+    return (char == MASK or category in REJECTED_CATEGORIES
+            or (category == "Nd" and char not in ASCII_DIGITS))
+
+
+def _usable(name: str) -> bool:
+    """CL-VAL-11 for a name already NFKC-normalised and stripped: U1 not empty; U2 no character
+    of CL-VAL-5 (i), (ii); U3 no 。; U4 no R5-3 pattern finds anything in it."""
+    if not name:
+        return False
+    if any(_rejected_character(c) for c in name):
+        return False
+    if NOT_USABLE_IN_A_NAME in name:
+        return False
+    return not any(pattern.search(name) for pattern in VALUE_PATTERNS)
+
+
 def _eligible(name: str) -> bool:
     """CL-VAL-6 for a name already NFKC-normalised and stripped: at least two characters, and a
     letter left once ASCII digits, white space, punctuation and unit words are removed (repeated
@@ -388,14 +461,30 @@ def _eligible(name: str) -> bool:
     return any(unicodedata.category(c).startswith("L") for c in rest)
 
 
-def is_mask_eligible(name) -> bool:
-    """CL-VAL-6: whether a caller's mask name is used to mask. The name is NFKC-normalised and
-    stripped of leading and trailing white space; it must then have at least two characters and
-    still have a letter (Unicode category L*) once its ASCII digits, white space, punctuation and
-    CL-VAL-2 unit words are removed. A name that is not a str is an error."""
+def _usable_mask_name(name: str) -> bool:
+    """CL-VAL-11 for a caller's mask name (already NFKC-normalised and stripped): usable,
+    eligible under CL-VAL-6, and neither beginning nor ending with an ASCII digit."""
+    return (_usable(name) and _eligible(name)
+            and name[0] not in ASCII_DIGITS and name[-1] not in ASCII_DIGITS)
+
+
+def is_road_name_usable(name) -> bool:
+    """CL-VAL-15: whether a road name is usable (CL-VAL-11 U1 to U4) after NFKC and with leading
+    and trailing white space removed. A name that is not a str is an error."""
     if not isinstance(name, str):
         raise TypeError("name must be a str")
-    return _eligible(_nfkc(name).strip())
+    return _usable(_nfkc(name).strip())
+
+
+def is_mask_eligible(name) -> bool:
+    """CL-VAL-15: whether a caller's mask name is used to mask: after NFKC and with leading and
+    trailing white space removed it is usable (CL-VAL-11), eligible under CL-VAL-6 (at least two
+    characters, and still a letter once ASCII digits, white space, punctuation and unit words are
+    removed), and neither begins nor ends with an ASCII digit. A name that is not a str is an
+    error."""
+    if not isinstance(name, str):
+        raise TypeError("name must be a str")
+    return _usable_mask_name(_nfkc(name).strip())
 
 
 def _identifier(value, pattern: str, name: str, *, nullable: bool) -> str | None:
@@ -427,15 +516,87 @@ def _structure_identifiers(candidate: Mapping, route_summary: Mapping) -> tuple[
     return tuple(out)
 
 
-def _masked(work: str, structure_names: tuple[str, ...], caller_names: tuple[str, ...]) -> str:
-    """R5-2 with CL-VAL-6 to CL-VAL-8: the road names and identifiers of the checked structures
-    (every non-empty one) and the eligible caller names, longest first (ties keep the given
-    order), replaced by as many U+FFFC as they have characters."""
-    usable = [n for n in (_nfkc(name).strip() for name in structure_names) if n]
-    usable += [n for n in (_nfkc(name).strip() for name in caller_names) if _eligible(n)]
-    for name in sorted(usable, key=len, reverse=True):
-        work = work.replace(name, MASK * len(name))
-    return work
+def _protected_spans(work: str) -> list[tuple[int, int]]:
+    """CL-VAL-12 (a): every match of every protected pattern on W, each without its leading and
+    trailing white space (empty ones dropped)."""
+    spans: list[tuple[int, int]] = []
+    for pattern in PROTECTED_PATTERNS:
+        for match in pattern.finditer(work):
+            text = match.group(0)
+            start = match.start() + (len(text) - len(text.lstrip()))
+            end = match.end() - (len(text) - len(text.rstrip()))
+            if start < end:
+                spans.append((start, end))
+    return spans
+
+
+def _outer_left(work: str, start: int) -> str | None:
+    """The nearest character left of `start` that is not white space; None at the text's start."""
+    index = start - 1
+    while index >= 0 and work[index].isspace():
+        index -= 1
+    return work[index] if index >= 0 else None
+
+
+def _outer_right(work: str, end: int) -> str | None:
+    """The nearest character from `end` rightward that is not white space; None at the end."""
+    index = end
+    while index < len(work) and work[index].isspace():
+        index += 1
+    return work[index] if index < len(work) else None
+
+
+def _digit_end_neighbour_ok(char: str | None) -> bool:
+    return (char is None or char in DIGIT_END_NEIGHBOURS
+            or unicodedata.category(char) in QUOTE_AND_BRACKET_CATEGORIES)
+
+
+def _letter_end_neighbour_ok(char: str | None) -> bool:
+    return char is None or (char not in ASCII_LETTERS and char not in ASCII_DIGITS)
+
+
+def _boundaries_ok(work: str, start: int, end: int, name: str) -> bool:
+    """CL-VAL-12 (b1)."""
+    if not any(unicodedata.category(c).startswith("L") for c in name):
+        left, right = _outer_left(work, start), _outer_right(work, end)
+        return ((left is None or left in NO_LETTER_LEFT)
+                and (right is None or right in NO_LETTER_RIGHT))
+    for end_char, outer, adjacent in (
+            (name[0], _outer_left(work, start), work[start - 1] if start > 0 else None),
+            (name[-1], _outer_right(work, end), work[end] if end < len(work) else None)):
+        if end_char in ASCII_DIGITS and not _digit_end_neighbour_ok(outer):
+            return False
+        if end_char in ASCII_LETTERS and not _letter_end_neighbour_ok(adjacent):
+            return False
+    return True
+
+
+def _masked(work: str, names: tuple[str, ...]) -> str:
+    """CL-VAL-12 (b), (c): every occurrence of every name (overlapping ones too) whose boundaries
+    are right and that cuts no protected span is replaced by U+FFFC, all at once (a union; the
+    order and length of the names mean nothing)."""
+    spans = _protected_spans(work)
+    marked = [False] * len(work)
+    for name in names:
+        start = work.find(name)
+        while start != -1:
+            end = start + len(name)
+            if (_boundaries_ok(work, start, end, name)
+                    and not any(s < end and start < e and not (start <= s and e <= end)
+                                for s, e in spans)):
+                for index in range(start, end):
+                    marked[index] = True
+            start = work.find(name, start + 1)
+    return "".join(MASK if flag else char for char, flag in zip(work, marked))
+
+
+def _used_names(road_names: tuple[str, ...], identifiers: tuple[str, ...],
+                mask_names: tuple[str, ...]) -> tuple[str, ...]:
+    """CL-VAL-11: the usable road names, the structure identifiers and the caller's mask names
+    that are usable, eligible and neither begin nor end with an ASCII digit."""
+    roads = [n for n in (_nfkc(name).strip() for name in road_names) if _usable(n)]
+    masks = [n for n in (_nfkc(name).strip() for name in mask_names) if _usable_mask_name(n)]
+    return tuple(roads) + tuple(identifiers) + tuple(masks)
 
 
 def _blank(work: str, start: int, end: int) -> str:
@@ -459,13 +620,18 @@ def _scan(work: str, pattern: re.Pattern, traceable, found: list, record=None) -
     return "".join(pieces)
 
 
+def _code_points(text: str) -> str:
+    """CL-VAL-3, CL-VAL-14: the code points of `text`, joined by one space (`U+0669 U+0669`)."""
+    return " ".join(f"U+{ord(char):04X}" for char in text)
+
+
 def _written_number(match: re.Match) -> str:
     """CL-VAL-5 (iii): the number as written, with − read as -."""
     return match.group("num").replace("\u2212", "-")
 
 
 def check_traceability(text, *, candidate, route_summary, mask_names) -> Rule5Check:
-    """R5-1 to R5-5 with CL-VAL-2 to CL-VAL-9: check `text` against the recommended `candidate`
+    """R5-1 to R5-5 with CL-VAL-2 to CL-VAL-15: check `text` against the recommended `candidate`
     (SPEC-001 4.5) and the `route_summary` (4.12); `mask_names` are the caller's names to mask
     (SPEC-PLN AS-4: gazetteer names and aliases, the departure anchor's name, the route
     catalogue's checkpoint names).
@@ -485,11 +651,12 @@ def check_traceability(text, *, candidate, route_summary, mask_names) -> Rule5Ch
 
     for index, char in enumerate(work):                                   # step 2, CL-VAL-5 (i)
         if char == MASK or unicodedata.category(char) in REJECTED_CATEGORIES:
-            found.append((index, f"U+{ord(char):04X}", False))
+            found.append((index, _code_points(char), False))
             work = _blank(work, index, index + 1)
-    work = _scan(work, OTHER_SCRIPT_DIGITS, lambda m: False, found)       # CL-VAL-5 (ii)
+    work = _scan(work, OTHER_SCRIPT_DIGITS, lambda m: False, found,       # CL-VAL-5 (ii)
+                 record=lambda m: _code_points(m.group(0)))
 
-    work = _masked(work, road_names + identifiers, masks)                 # step 3
+    work = _masked(work, _used_names(road_names, identifiers, masks))     # step 3
 
     names = tuple(name for name in road_names if name)                    # step 4
     for index, pattern in enumerate(ROAD_PATTERNS):

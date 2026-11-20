@@ -25,9 +25,9 @@ from __future__ import annotations
 import ast
 import copy
 import json
+import random
 import subprocess
 import sys
-import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -125,8 +125,11 @@ def untraceable(text, **kwargs) -> tuple[str, ...]:
 
 
 def template(cand: dict, route: dict, station_labels=(), unknown_rules=()) -> str:
-    """The fixed template of SPEC-PLN AS-3, built in this test from CON-1's TX-EXPL texts and DF
-    formats only (the composition itself is SPEC-PLN's; this is the test's stand-in)."""
+    """The fixed template of SPEC-PLN AS-3 as revised by CL-PLN-4, built in this test from CON-1's
+    TX-EXPL texts and DF formats only (the composition itself is SPEC-PLN's; this is the test's
+    stand-in). S3r lists the road names (stripped, empty ones dropped, repeats dropped in order)
+    only when every one is usable (`validator.is_road_name_usable`), otherwise S3 (CL-PLN-4 1).
+    `station_labels` are the S4 labels; `pln4_station_labels` makes them by CL-PLN-4 2."""
     parts = [TX_EXPL_S1.format(plan_status=cand["plan_status"])]
     if cand["eta_typ_end"] is not None and cand["eta_safe_end"] is not None:
         parts.append(TX_EXPL_S2A.format(
@@ -135,8 +138,8 @@ def template(cand: dict, route: dict, station_labels=(), unknown_rules=()) -> st
             margin=fmt_minutes(cand["time_margin_s"])))
     else:
         parts.append(TX_EXPL_S2B.format(departure=fmt_time(cand["departure_time"])))
-    roads = list(dict.fromkeys(route["road_names"]))
-    if roads:
+    roads = list(dict.fromkeys(n.strip() for n in route["road_names"] if n.strip()))
+    if roads and all(validator.is_road_name_usable(n) for n in roads):
         parts.append(TX_EXPL_S3R.format(distance_km=fmt_km(route["distance_m"]),
                                         roads=TX_EXPL_LIST_SEPARATOR.join(roads)))
     else:
@@ -147,6 +150,32 @@ def template(cand: dict, route: dict, station_labels=(), unknown_rules=()) -> st
         parts.append(TX_EXPL_S5.format(rules=TX_EXPL_LIST_SEPARATOR.join(
             TX_EXPL_RULE_ITEM.format(n=n) for n in unknown_rules)))
     return "".join(parts)
+
+
+def pln4_station_labels(cand: dict, names) -> list[str]:
+    """CL-PLN-4 2: the S4 label of each planned station, in the order of the fuel_station rows of
+    the candidate's fuel plan: the stripped name when it is not None and
+    `validator.is_mask_eligible` holds, otherwise the TX-CPLABEL label of its checkpoint ID."""
+    ids = [r["checkpoint_id"] for r in cand["fuel_plan"]["checkpoints"] if r["kind"] == "fuel_station"]
+    assert len(ids) >= len(names)
+    return [name.strip() if name is not None and validator.is_mask_eligible(name)
+            else checkpoint_label(None, "fuel_station", cid) for name, cid in zip(names, ids)]
+
+
+def with_stations(cand: dict, n: int) -> dict:
+    """The candidate with `n` planned stations (a second one, RS-…-CP04, between the turnaround
+    and the end when n is 2)."""
+    if n >= 2:
+        rows = cand["fuel_plan"]["checkpoints"]
+        rows.insert(3, _fcp(4, "fuel_station", ("10:30", "10:40") if rows[2]["arrival_typ"] else None,
+                            50.5, 6.06, True, "OPEN", "EV-STATION"))
+    return cand
+
+
+def pln4_masks(labels, extra=()) -> list[str]:
+    """CL-PLN-4 3: the caller's mask names include every name S4 uses (a TX-CPLABEL label is no
+    name); `extra` are other mask names."""
+    return [l for l in labels if not l.startswith("加油站（")] + list(extra)
 
 
 NAMED_STATION = "合成加油站"
@@ -379,10 +408,16 @@ def test_ac4_a_road_found_by_one_pattern_is_counted_once():
 
 
 def test_ac4_digits_inside_a_masked_road_name_are_not_values():
+    """Table E, E1: 合成 12 公里路 is not usable (CL-VAL-11 U4: 12 公里 is an R5-3 match), so it is
+    not masked and its 12 公里 is checked; a usable name (合成 12 號路) is masked."""
     route = route_summary(road_names=["合成 12 公里路"])
-    assert untraceable("主要道路：合成 12 公里路。", route=route) == ()
-    assert untraceable("主要道路：合成 12 公里路，另 12 公里。", route=route) == ("12 公里",)
+    assert untraceable("主要道路：合成 12 公里路。", route=route) == ("12 公里",)
+    assert untraceable("主要道路：合成 12 公里路，另 12 公里。", route=route) == ("12 公里", "12 公里")
     assert untraceable("主要道路：合成 12 公里路。") == ("12 公里",)  # not a road name here
+    route = route_summary(road_names=["合成 12 號路"])
+    assert untraceable("主要道路：合成 12 號路。", route=route) == ()
+    assert untraceable("主要道路：合成 12 號路，另 12 公里。", route=route) == ("12 公里",)
+    assert untraceable("主要道路：合成 12 號路。") == ("12",)  # not a road name here
 
 
 def test_ac4_a_masked_road_name_is_not_a_road_writing():
@@ -399,14 +434,20 @@ def test_ac4_a_checkpoint_name_in_mask_names_is_not_a_road_writing():
 
 
 def test_r5_2_longest_name_first():
+    # Table E, E2: 路 5 公里處 and 路段 5 公里處 are not usable (CL-VAL-11 U4), and the order of the
+    # names means nothing (CL-VAL-12 (c)); A47 is the case with usable names
     text = "在路 5 公里處休息。"
-    assert untraceable(text, masks=["路", "路 5 公里處"]) == ()
-    assert untraceable(text, masks=["路 5 公里處", "路"]) == ()
+    assert untraceable(text, masks=["路", "路 5 公里處"]) == ("5 公里",)
+    assert untraceable(text, masks=["路 5 公里處", "路"]) == ("5 公里",)
     assert untraceable(text, masks=["路"]) == ("5 公里",)
     text = "在路段 5 公里處休息。"  # CL-VAL-6: 路 alone has one character and is not used
-    assert untraceable(text, masks=["路段", "路段 5 公里處"]) == ()
-    assert untraceable(text, masks=["路段 5 公里處", "路段"]) == ()
+    assert untraceable(text, masks=["路段", "路段 5 公里處"]) == ("5 公里",)
+    assert untraceable(text, masks=["路段 5 公里處", "路段"]) == ("5 公里",)
     assert untraceable(text, masks=["路段"]) == ("5 公里",)
+    text = "在路段 5 號處休息。"  # A47
+    assert untraceable(text, masks=["路段", "路段 5 號處"]) == ()
+    assert untraceable(text, masks=["路段 5 號處", "路段"]) == ()
+    assert untraceable(text, masks=["路段"]) == ("5",)
 
 
 def test_r5_2_empty_names_are_skipped():
@@ -419,8 +460,11 @@ def test_r5_2_mask_names_are_normalised_too():
     assert untraceable("在台9線加油站加滿。", route=route, masks=["台９線加油站"]) == ()
     assert untraceable("在台９線加油站加滿。", route=route, masks=["台9線加油站"]) == ()
     assert untraceable("在台9線加油站加滿。", route=route) == ("台9線",)
+    # Table E, E3: 合成１２公里路 is 合成12公里路 after NFKC, not usable (U4)
     route = route_summary(road_names=["合成１２公里路"])  # a road name with full-width digits
-    assert untraceable("主要道路：合成12公里路。", route=route) == ()
+    assert untraceable("主要道路：合成12公里路。", route=route) == ("12公里",)
+    route = route_summary(road_names=["合成１２號路"])  # a usable full-width name
+    assert untraceable("主要道路：合成12號路。", route=route) == ()
 
 
 # ================================================================ AC(5) S20, the road part
@@ -937,7 +981,7 @@ def test_e7_wording(path):
 R1_PROBES = [
     # QDA-32-01 / CL-VAL-2: a road writing or a masked road name followed by a unit
     ("縣道 118 公里。", dict(road_names=["縣道118"]), (), ("￼公里",)),
-    ("縣道118 公里。", dict(road_names=["縣道118"]), (), ("￼ 公里",)),
+    ("縣道118 公里。", dict(road_names=["縣道118"]), (), ("￼公里",)),  # Table E, E4
     # QDA-32-03 / CL-VAL-4: an incomplete road number
     ("經縣道 11。", dict(road_names=["縣道118線"]), (), ("縣道 11",)),
     # QDA-32-04 / CL-VAL-5 (i), (ii): format characters, U+FFFC, digits of other scripts
@@ -945,8 +989,8 @@ R1_PROBES = [
     ("999­公里", {}, (), ("999", "U+00AD", "￼公里")),
     ("999⁠公里", {}, (), ("999", "U+2060", "￼公里")),
     ("999￼公里", {}, (), ("999", "U+FFFC", "￼公里")),
-    ("٩٩٩ 公里", {}, (), ("٩٩٩", "￼ 公里")),
-    ("९९९ 公里", {}, (), ("९९९", "￼ 公里")),
+    ("٩٩٩ 公里", {}, (), ("U+0669 U+0669 U+0669", "￼ 公里")),  # E4, CL-VAL-14
+    ("९९९ 公里", {}, (), ("U+096F U+096F U+096F", "￼ 公里")),  # E4, CL-VAL-14
     # QDA-32-04 / CL-VAL-5 (iv): unit writings (999 is in no value set)
     ("999 kM", {}, (), ("999 kM",)),
     ("999 Liters", {}, (), ("999 Liters",)),
@@ -1021,7 +1065,7 @@ def test_cl_val_4_road_writings_match_with_boundaries(names, writing, traceable)
 
 
 @pytest.mark.parametrize("name, qualifies", [
-    ("台9線加油站", True), ("合成加油站", True), ("台 9 線", True), ("合成 12 公里路", True),
+    ("台9線加油站", True), ("合成加油站", True), ("台 9 線", True), ("合成 12 公里路", False),  # Table E, E5: U4
     ("Hilltop", True), ("  合成站  ", True),
     ("", False), (" ", False), ("站", False), ("公里", False), ("%", False), ("L", False),
     ("999", False), ("12 公里", False), ("3 km", False), ("（12）", False), ("1.5 L", False),
@@ -1070,7 +1114,7 @@ def test_cl_val_2_a_masked_name_followed_by_a_unit_is_untraceable(text, expected
     ("", ("U+E000",)),            # private use (Co)
     ("\U000e0001", ("U+E0001",)),       # language tag (Cf)
     ("͸", ("U+0378",)),            # unassigned (Cn)
-    ("٩٣ 與 ๑", ("٩٣", "๑")),
+    ("٩٣ 與 ๑", ("U+0669 U+0663", "U+0E51")),  # Table E, E6
     ("約 １２．３ 公里。", ("12.3 公里",)),  # full-width digits are ASCII after NFKC
 ])
 def test_cl_val_5_i_ii_characters_and_other_digits(text, expected):
@@ -1132,8 +1176,12 @@ def test_r_32_4_every_fixed_template_shape_passes_under_the_new_rules(
         for row in cand["fuel_plan"]["checkpoints"]:
             row.update(arrival_typ=None, arrival_safe=None)
     route = route_summary(road_names=list(roads), distance_m=distance_m)
-    masks = [s for s in stations if s != UNNAMED_STATION]  # the label is no checkpoint name
-    assert check(template(cand, route, stations, unknown_rules), cand, route, masks) == PASS_CHECK
+    # Table E, E7: the stations are composed by CL-PLN-4 2 (合成 12 公里站 is not eligible and is
+    # named by its checkpoint label); UNNAMED_STATION stands for a station whose name is null
+    names = [None if s == UNNAMED_STATION else s for s in stations]
+    labels = pln4_station_labels(with_stations(cand, len(names)), names)
+    assert check(template(cand, route, labels, unknown_rules), cand, route,
+                 pln4_masks(labels)) == PASS_CHECK
 
 
 def test_blocked_32_1_resolved_a_template_naming_an_unnamed_station_by_its_id_passes():
@@ -1150,12 +1198,13 @@ def test_blocked_32_1_resolved_a_template_naming_an_unnamed_station_by_its_id_pa
 
 
 @pytest.mark.parametrize("text, expected", [
-    ("在 RS-0a1b2c3d4e-CP05 結束。", ()),          # the end checkpoint of the fuel plan
+    # Table E, E8: CP05 ends with a digit and is followed by 結 (CL-VAL-12 (b1)); the route ID is masked
+    ("在 RS-0a1b2c3d4e-CP05 結束。", ("05",)),
     ("路線 RS-0a1b2c3d4e，快照 SN-0a1b2c3d4e，折返點 RS-0a1b2c3d4e-CP03。", ()),
     ("在 RS-0a1b2c3d4e-CP04 休息。", ("04",)),    # not a checkpoint of the fuel plan
     ("在 RS-0a1b2c3d4e-CP09 休息。", ("09",)),
     ("在 RS-ffffffff00-CP02 休息。", ("00", "02")),  # another route: only its letters are left
-    ("RS-0a1b2c3d4e-CP02 12 公里。", ("12 公里",)),
+    ("RS-0a1b2c3d4e-CP02 12 公里。", ("02", "12 公里")),  # E8: CP02 is followed by 1
 ])
 def test_cl_val_7_identifiers_of_the_checked_structures_are_masked(text, expected):
     assert untraceable(text) == expected
@@ -1201,10 +1250,12 @@ def test_cl_val_7_a_missing_identifier_field_is_an_error():
 
 
 def test_cl_val_8_road_names_are_masked_without_the_eligibility_test():
+    """Road names do not need CL-VAL-6; a usable road name of digits only is masked where it is
+    a separated item (CL-VAL-11, CL-VAL-12; this replaces CL-VAL-8's global masking)."""
     route = route_summary(road_names=["61"])
     assert not validator.is_mask_eligible("61")
     assert untraceable("主要道路：61。", route=route) == ()
-    assert untraceable("走 61 分鐘。", route=route) == ("\ufffc 分鐘",)   # CL-VAL-2
+    assert untraceable("走 61 分鐘。", route=route) == ("61 分鐘",)   # Table E, E9: not masked
     assert untraceable("主要道路：61。") == ("61",)                       # not a road name here
     assert untraceable("主要道路：61。", masks=["61"]) == ("61",)          # a caller name must qualify
     assert untraceable("主要道路：61。", route=route_summary(road_names=["  61  "])) == ()  # stripped
@@ -1237,3 +1288,285 @@ def test_is_mask_eligible_rejects_a_name_that_is_not_a_str(name):
         validator.is_mask_eligible(name)
     assert info.value.__context__ is None and "101" not in val1._chain_text(info.value)
     assert str(info.value) == "name must be a str"  # the module's fixed message
+
+
+# ================================================================ decision-20261121-issue32-qda 10: CL-VAL-10 to CL-VAL-15
+#
+# Table A (R-32-20): the R2 probes and their extensions. `None` road names means the default
+# route_summary() names (台 9 線, 縣道 136). MASK_CHAR is U+FFFC itself.
+
+MASK_CHAR = chr(0xFFFC)
+TABLE_A = [
+    ("A01", "走台61線。", ["61"], [], ("台61線",)),
+    ("A02", "走國道61號。", ["61"], [], ("國道61號",)),
+    ("A03", "走縣道 61。", ["61"], [], ("縣道 61",)),
+    ("A04", "走 61 分鐘。", ["61"], [], ("61 分鐘",)),
+    ("A05", "走 61 minutes。", ["61"], [], ("61 minutes",)),
+    ("A06", "走 61 meters。", ["61"], [], ("61 meters",)),
+    ("A07", "走 61 h。", ["61"], [], ("61 h",)),
+    ("A08", "61 metres、61 hr、61 hours、61 個小時、61 秒、61 天、61 點、61 升。", ["61"], [],
+     ("61 metres", "61 hr", "61 hours", "61 個小時", "61 秒", "61 天", "61 點", "61 升")),
+    ("A09", "RS-0a1b2c3d4e-CP020.20", None, [], ("020.20",)),
+    ("A10", "RS-0a1b2c3d4e-CP020、RS-0a1b2c3d4e-CP021、RS-0a1b2c3d4e-CP09。", None, [],
+     ("020", "021", "09")),
+    ("A11", "RS-0a1b2c3d4e-CP02 分鐘、RS-0a1b2c3d4e-CP02 meters、RS-0a1b2c3d4e-CP02 h。", None, [],
+     ("02 分鐘", "02 meters", "02 h")),
+    ("A12", "路線約 999 公里。", ["999 公里"], [], ("999 公里",)),
+    ("A13", "主要道路：999 公里。", ["999 公里"], [], ("999 公里",)),
+    ("A14", "ab12", ["ab1"], ["b12"], ("12",)),
+    ("A15", "ab12", ["b12"], ["ab1"], ("12",)),
+    ("A16", "61x12", ["61x"], ["x12"], ("61", "12")),
+    ("A17", "61x12", ["x12"], ["61x"], ("61", "12")),
+    ("A18a", "第 61 站。", ["61"], [], ("61",)),
+    ("A18b", "共 61 趟。", ["61"], [], ("61",)),
+    ("A18c", "#61。", ["61"], [], ("61",)),
+    ("A18d", "國道（61）號。", ["61"], [], ("61",)),
+    ("A18e", "：61‰。", ["61"], [], ("61",)),
+    ("A19", "：-61。", ["61"], [], ("-61",)),
+    ("A20", "：1,200。", ["1", "200"], [], ("1", "200")),
+    ("A21", "：8:6。", ["8", "6"], [], ("8", "6")),
+    ("A22", "主要道路：台9線，61，縣道 136。", ["台9線", "61", "縣道 136"], [], ("61",)),
+    ("A23a", "沿投71北上。", ["投71"], [], ("71",)),
+    ("A23b", "投71 次。", ["投71"], [], ("71",)),
+    ("A24", "走台9甲。", ["台9"], [], ("9",)),
+    ("A25", "走縣道136甲線。", ["縣道136"], [], ("縣道136甲線",)),
+    ("A26", "在 RS-0a1b2c3d4e-CP05 結束。", None, [], ("05",)),
+    ("A27", "主要道路：合成 12 公里路。", ["合成 12 公里路"], [], ("12 公里",)),
+    ("A28", "主要道路：23:59。", ["23:59"], [], ("23:59",)),
+    ("A29", "規則 1.5站。", None, [".5站"], ("1.5",)),
+    ("A30", "在合成站12休息。", None, ["合成站12"], ("12",)),
+    ("A31", "主要道路：61。", None, ["61"], ("61",)),
+    ("A32a", "縣道118 公里。", ["縣道118"], [], (MASK_CHAR + "公里",)),
+    ("A32b", "縣道 118 公里。", ["縣道118"], [], (MASK_CHAR + "公里",)),
+    ("A33", "沿台9線走。", ["縣道 136"], ["台9線加油站"], ("台9線",)),
+    ("A34", "剩 62%。", ["62"], [], ("62%",)),
+    ("A35a", "在合成站 meters。", None, ["合成站"], (MASK_CHAR + " meters",)),
+    ("A35b", "在合成站 metre。", None, ["合成站"], (MASK_CHAR + " metre",)),
+    ("A35c", "在合成站 h。", None, ["合成站"], (MASK_CHAR + " h",)),
+    ("A35d", "在合成站 個小時。", None, ["合成站"], (MASK_CHAR + " 個小時",)),
+    ("A36a", chr(0x669), None, [], ("U+0669",)),
+    ("A36b", chr(0x96F), None, [], ("U+096F",)),
+    ("A36c", chr(0x669) * 3 + " 公里", None, [], ("U+0669 U+0669 U+0669", MASK_CHAR + " 公里")),
+    ("A37", "主要道路：61。", ["61"], [], ()),
+    ("A38", "主要道路：台9線、61、縣道 136。", ["台9線", "61", "縣道 136"], [], ()),
+    ("A39", "沿「投71」北上。", ["投71"], [], ()),
+    ("A40", "沿投71，再接台9線。", ["投71", "台9線"], [], ()),
+    ("A41", "在加油站（RS-0a1b2c3d4e-CP02）加滿。", None, [], ()),
+    ("A42", "路線 RS-0a1b2c3d4e，快照 SN-0a1b2c3d4e，折返點 RS-0a1b2c3d4e-CP03。", None, [], ()),
+    ("A43", "在台9線加油站加滿。", ["縣道 136"], ["台9線加油站"], ()),
+    ("A44", "沿縣道136北上。", ["縣道136"], [], ()),
+    ("A45a", "餘裕 330 分鐘。", ["330"], [], ()),
+    ("A45b", "路線約 84.0 公里。", ["84.0"], [], ()),
+    ("A45c", "11:30 前回到出發點。", ["1", "00", "30", "11"], [], ()),
+    ("A45d", "剩 61%。", ["61"], [], ()),
+    ("A46", "主要道路：X9 縣道 136 、台9線。", ["X9 縣道 136", "台9線"], [], ()),
+    ("A47a", "在路段 5 號處休息。", None, ["路段", "路段 5 號處"], ()),
+    ("A47b", "在路段 5 號處休息。", None, ["路段 5 號處", "路段"], ()),
+    ("A47c", "在路段 5 號處休息。", None, ["路段"], ("5",)),
+]
+
+
+@pytest.mark.parametrize("row_id, text, roads, masks, expected", TABLE_A,
+                         ids=[row[0] for row in TABLE_A])
+def test_table_a_r2_probes_and_their_extensions(row_id, text, roads, masks, expected):
+    route = route_summary() if roads is None else route_summary(road_names=list(roads))
+    assert untraceable(text, route=route, masks=masks) == expected
+
+
+def test_table_a_has_every_row():
+    assert sorted({row[0][:3] for row in TABLE_A}) == [f"A{n:02d}" for n in range(1, 48)]
+
+
+# Table B (R-32-21): fixed templates composed by CL-PLN-4, 2 x 5 x 18 x 8 x 3 x 2 = 8,640 shapes.
+
+TABLE_B_ROADS_S3R = [
+    ["台 9 線", "縣道 136"], ["61"], ["330"], ["1"], ["0"], ["00"], ["84.0"], ["12.3"],
+    ["61", "61x", "台9線", "投71"], ["規則", "公里", "分鐘", "餘裕 330", ".0 公", "：00，典型抵達"],
+    ["主要道路：投", "投71"], ["  61  ", "61", "８４．０"], ["FEASIBLE", "CONDITIONA", "A"],
+]
+TABLE_B_ROADS_S3 = [[], ["08:00"], ["999 公里"], ["台9線", "合成 12 公里路"], ["A。B"]]
+TABLE_B_STATIONS = [[], ["合成加油站"], [None], ["101"], ["合成 12 公里站"], ["合成站12"],
+                    ["台9線加油站", "合成加油站"], [None, "7-11 門市"]]
+TABLE_B_LABELLED = {None, "101", "合成 12 公里站", "合成站12", "7-11 門市"}
+TABLE_B_EXTRA_MASKS = [[], ["規則", "公里", "餘裕 330", "主要道路：投", "加滿。", "：00，典型抵達",
+                            ".0 公", "330", "61"]]
+TABLE_B_DISTANCES = [(84000, 19800), (12345, 0), (0, 59), (61000, 3660), (330000, 19800)]
+
+
+def pln4_case(eta_known, distance_m, margin_s, roads, stations, rules, extra_masks):
+    """One fixed template composed by CL-PLN-4 with its candidate, route summary and masks."""
+    cand = candidate(plan_status="CONDITIONAL" if rules else "FEASIBLE", time_margin_s=margin_s)
+    with_stations(cand, len(stations))
+    if not eta_known:
+        cand.update(eta_typ_end=None, eta_safe_end=None, time_margin_s=None)
+        for row in cand["fuel_plan"]["checkpoints"]:
+            row.update(arrival_typ=None, arrival_safe=None)
+    route = route_summary(road_names=list(roads), distance_m=distance_m)
+    labels = pln4_station_labels(cand, stations)
+    return template(cand, route, labels, rules), cand, route, pln4_masks(labels, extra_masks), labels
+
+
+@pytest.mark.parametrize("roads", TABLE_B_ROADS_S3R + TABLE_B_ROADS_S3,
+                         ids=[f"roads{i:02d}" for i in range(18)])
+@pytest.mark.parametrize("stations", TABLE_B_STATIONS, ids=[f"stations{i}" for i in range(8)])
+def test_table_b_every_fixed_template_composed_by_cl_pln_4_passes(roads, stations):
+    """INV-T on the tested set only (L7: INV-T is an argument, not an exhaustive run): every one of
+    the 60 shapes per (roads, stations) passes, and the shape (S3 or S3r, name or label) is the one
+    CL-PLN-4 gives."""
+    s3r = roads in TABLE_B_ROADS_S3R
+    for eta_known in (True, False):
+        for distance_m, margin_s in TABLE_B_DISTANCES:
+            for rules in ((), (2, 4), (1, 2, 3, 4)):
+                for extra in TABLE_B_EXTRA_MASKS:
+                    text, cand, route, masks, labels = pln4_case(
+                        eta_known, distance_m, margin_s, roads, stations, rules, extra)
+                    assert ("主要道路：" in text) is s3r
+                    for name, label in zip(stations, labels):
+                        assert label.startswith("加油站（RS-0a1b2c3d4e-CP0") is (name in TABLE_B_LABELLED)
+                    assert check(text, cand, route, masks) == PASS_CHECK, text
+
+
+def test_table_b_has_8640_shapes():
+    assert 2 * len(TABLE_B_DISTANCES) * 18 * len(TABLE_B_STATIONS) * 3 * len(TABLE_B_EXTRA_MASKS) == 8640
+
+
+def test_table_b_the_r2_example_passes():
+    """R2's counterexample: tests/test_plan_con2.py's plan_result() with route.road_names = ["330"]."""
+    r = con2.plan_result()
+    r["route"]["road_names"] = ["330"]
+    assert plan.validate_plan_response(r) == []
+    cand, route = r["candidates"][0], r["route"]
+    text = template(cand, route)
+    assert text == ("計畫狀態：FEASIBLE。建議出發時間 08:00，典型抵達 11:00，保守抵達 11:30；"
+                    "時間限制 17:00，餘裕 330 分鐘。路線約 84.0 公里，主要道路：330。")
+    assert check_traceability(text, candidate=cand, route_summary=route, mask_names=[]) == PASS_CHECK
+
+
+def test_table_b_why_cl_pln_4_is_needed():
+    """A name that is not eligible, written as it is in S4, fails (CL-PLN-4 names it by its label)."""
+    assert untraceable("加油安排：在合成 12 公里站加滿。", masks=["合成 12 公里站"]) == ("12 公里",)
+
+
+# Table C (R-32-22): random.Random(20261121); 2,000 name sets (only the fragment 17 has a 7).
+
+TABLE_C_FRAGMENTS = (
+    "0 1 2 3 5 8 9 00 08 11 17 30 61 330 84 84.0 0.20".split()
+    + [".", ":", ",", "、", "。", "，", "：", "；", "（", "）", "-", "/", "%", " "]
+    + "公里 分鐘 分 鐘 公升 升 公尺 米 秒 天 點 小時 個 km L l m h min hr".split()
+    + ("餘裕 路線約 約 主要道路 規則 在 加滿 加 加油安排 加油站 需要自行確認 計畫狀態 建議出發時間 "
+       "時間 FEASIBLE CONDITIONAL CONDITIONA A").split()
+    + "台 臺 縣道 市道 鄉道 國道 線 號 甲 投 路 站 合成".split()
+    + "一 三 十".split()
+    + "RS-0a1b2c3d4e -CP02 CP02 SN-0a1b2c3d4e".split()
+    + [chr(0xFF11), chr(0xFF0E), chr(0x200B), chr(0xFFFC), chr(0x663), chr(0x301), chr(0xA8),
+       "x", "ab", "「", "」"]
+)
+TABLE_C_SETS = 2000
+TABLE_C_CHUNK = 100
+
+
+def _table_c_sets():
+    rng = random.Random(20261121)
+
+    def name():
+        return "".join(rng.choice(TABLE_C_FRAGMENTS) for _ in range(rng.randint(1, 4)))
+
+    out = []
+    for _ in range(TABLE_C_SETS):
+        roads = [name() for _ in range(rng.randint(0, 5))]
+        stations = [None if rng.random() < 0.3 else name() for _ in range(rng.randint(0, 2))]
+        masks = [name() for _ in range(rng.randint(0, 6))]
+        rules = rng.choice(((), (2, 4), (1, 2, 3, 4)))
+        planner = "".join(rng.choice(TABLE_C_FRAGMENTS) for _ in range(rng.randint(0, 10)))
+        out.append((roads, stations, masks, rules, planner))
+    return out
+
+
+TABLE_C = _table_c_sets()
+
+
+def test_table_c_fragments_have_no_seven_except_17():
+    """Table C lists 17 (the hour of the template's time limit) and also says the fragments have no
+    digit 7; 17 is kept as listed, and it is the only fragment with a 7 (worklog C-18). C3 below
+    still holds on every generated set."""
+    assert [f for f in TABLE_C_FRAGMENTS if "7" in f] == ["17"] and len(TABLE_C) == TABLE_C_SETS
+
+
+@pytest.mark.parametrize("chunk", range(TABLE_C_SETS // TABLE_C_CHUNK))
+def test_table_c_generated_names(chunk):
+    """C1 (INV-T), C2 (INV-J) and C3 (INV-V, INV-R) on the generated sets only."""
+    for roads, stations, masks, rules, planner in TABLE_C[chunk * TABLE_C_CHUNK:(chunk + 1) * TABLE_C_CHUNK]:
+        text, cand, route, all_masks, _ = pln4_case(True, 84000, 19800, roads, stations, rules, masks)
+        kwargs = dict(candidate=cand, route_summary=route, mask_names=all_masks)
+        assert check_traceability(text, **kwargs) == PASS_CHECK, (roads, stations, masks)   # C1
+        joined = check_traceability(text + planner, **kwargs).untraceable                   # C2
+        assert joined == (check_traceability(text, **kwargs).untraceable
+                          + check_traceability(planner, **kwargs).untraceable), planner
+        for probe, expected in (("路線約 777 公里。", ("777 公里",)), ("7:07 抵達。", ("7:07",)),  # C3
+                                ("走國道 7 號。", ("國道 7 號",)), ("共 7 趟。", ("7",))):
+            assert check_traceability(probe, **kwargs).untraceable == expected, (probe, roads, masks)
+
+
+# Table D (R-32-23): the two predicates of CL-VAL-15.
+
+ROAD_USABLE = ["台9線", "61", "330", "84.0", "  61  ", "８４．０", "投71", "公里", "規則", "十分瀑布", "24H"]
+ROAD_NOT_USABLE = ["", "   ", "999 公里", "合成 12 公里路", "08:00", "11/21", "2026-11-21", "24h",
+                   "三點水", "A。B", "台9" + chr(0x200B) + "線", chr(0x663) + "號", chr(0xFFFC)]
+MASK_ELIGIBLE = ["合成加油站", "台9線加油站", "  合成站  ", "Hilltop", "合成 12 站", "台 9 線"]
+MASK_NOT_ELIGIBLE = ["101", "61", "合成站12", "7-11 門市", "合成 12 公里站", "合成 12 公里路", "12 公里",
+                     "公里", "ｋｍ", "站", "hm", "meter", "A。B", "24h 加油站"]
+
+
+@pytest.mark.parametrize("name, usable", [(n, True) for n in ROAD_USABLE]
+                         + [(n, False) for n in ROAD_NOT_USABLE])
+def test_table_d_is_road_name_usable(name, usable):
+    assert validator.is_road_name_usable(name) is usable
+
+
+@pytest.mark.parametrize("name, eligible", [(n, True) for n in MASK_ELIGIBLE]
+                         + [(n, False) for n in MASK_NOT_ELIGIBLE])
+def test_table_d_is_mask_eligible(name, eligible):
+    assert validator.is_mask_eligible(name) is eligible
+
+
+@pytest.mark.parametrize("predicate", ["is_road_name_usable", "is_mask_eligible"])
+@pytest.mark.parametrize("name", [None, 7731, b"name", ["合成站"], SENTINEL.encode()])
+def test_table_d_predicates_reject_a_name_that_is_not_a_str(predicate, name):
+    with pytest.raises(TypeError) as info:
+        getattr(validator, predicate)(name)
+    assert info.value.__cause__ is None and info.value.__context__ is None
+    assert str(info.value) == "name must be a str"
+    assert "7731" not in val1._chain_text(info.value) and SENTINEL not in val1._chain_text(info.value)
+
+
+@pytest.mark.parametrize("name", ["is_mask_eligible", "is_road_name_usable"])
+def test_table_d_predicates_are_lazy_exports(name):
+    assert validator._LAZY[name] == "rule5"
+    assert name in validator.__all__ and name in dir(validator)
+    assert getattr(validator, name) is getattr(rule5_module, name)
+    source = (VALIDATOR_DIR / "__init__.py").read_text(encoding="utf-8")
+    top_level = [n for n in ast.parse(source).body if isinstance(n, (ast.Import, ast.ImportFrom))]
+    assert all("rule5" not in ast.dump(n) for n in top_level)
+
+
+def test_cl_val_10_one_unit_table():
+    """R-32-14: the unit writings are made from UNIT_TABLE only; no other list of unit words."""
+    source = (VALIDATOR_DIR / "rule5.py").read_text(encoding="utf-8")
+    assert source.count('"千米"') == 1 and source.count('"公尺"') == 1 and source.count('"meters"') == 1 and source.count('"hrs"') == 1
+    assert [row[0] for row in rule5_module.UNIT_TABLE] == [
+        "km", "liters", "minutes", "percent", "metres", "hours", "seconds", "days", "點"]
+
+
+def test_cl_val_12_overlapping_occurrences_of_one_name_are_all_masked():
+    """CL-VAL-12 (b): overlapping occurrences count too; 1、1 occurs at two overlapping places."""
+    route = route_summary(road_names=["1、1"])
+    assert untraceable("主要道路：1、1、1。", route=route) == ()
+    assert untraceable("主要道路：1、1、1。") == ("1", "1", "1")
+
+
+def test_cl_val_12_a_name_without_a_letter_after_a_comma_is_not_masked():
+    """CL-VAL-12 (b1): on its left a name without a letter needs the text's start, :, 、 or 。
+    (L6: in a list separated by ，, a digit-only name is not masked)."""
+    route = route_summary(road_names=["台 9 線", "61"])
+    assert untraceable("主要道路：台 9 線，61。", route=route) == ("61",)
+    assert untraceable("主要道路：台 9 線、61。", route=route) == ()

@@ -10,8 +10,9 @@ What exists here:
   itself is `sources.compute_fuel_plan` (FU-1 to FU-8); this package does not import `sources`, it
   reads the computation it is given.
 - `rule5`: rule 5, the traceability check of the displayed text (`check_traceability`,
-  `Rule5Check`, `rule5_result`, `rule5_attempt`, `is_mask_eligible`; SPEC-VAL R5-1 to R5-6). It
-  is pattern matching: it stops only the value and road writings in the forms R5-3 and R5-4 list.
+  `Rule5Check`, `rule5_result`, `rule5_attempt`, `is_mask_eligible`, `is_road_name_usable`;
+  SPEC-VAL R5-1 to R5-6). It is pattern matching: it stops only the value and road writings in
+  the forms R5-3 and R5-4 list.
 - `status`: plan status, ranking, representative failure, FAIL counts, best status and the
   evaluation record (SPEC-VAL ST-1 to ST-6).
 
@@ -39,6 +40,7 @@ _LAZY = {
     "rule5_result": "rule5",
     "rule5_attempt": "rule5",
     "is_mask_eligible": "rule5",
+    "is_road_name_usable": "rule5",
     "FEASIBLE": "status",
     "CONDITIONAL": "status",
     "INFEASIBLE": "status",
