@@ -1,13 +1,16 @@
-"""Plan Schema v0.2: fixed tables, fixed texts and display formats (SPEC-CON v1, CON-1).
+"""Plan Schema v0.2 (SPEC-CON v1): fixed tables, fixed texts and display formats (CON-1); the JSON
+Schema and the cross-field checks (CON-2).
 
-The Schema and the cross-field checks (CON-2) are not built yet.
+The Schema dicts are in `plan.schema` (for example `plan.schema.PLAN_RESULT`); they are not
+re-exported here. Use them through `validate_plan_response`, `validate_rule_result` and
+`validate_evidence`, which add the integer, number and date checks that plain JSON Schema lacks.
 
 This package works in memory only: it opens no file, writes nothing, makes no network request and
 writes no log. It imports only the standard library, `jsonschema` and the constants of
 `moto_copilot.contracts.schemas` (DD-CON-1); it does not import `planner`, `validator`, `sources`,
 `routing`, `routes`, `pace`, `ingest`, `experiments`, `anthropic` or any HTTP client.
 """
-from . import display, tables, texts  # the TX_* constants are used as `plan.texts.TX_...`
+from . import display, schema, tables, texts, validate  # TX_* are used as `plan.texts.TX_...`
 from .display import (
     DATE_PATTERN,
     DATETIME_PATTERN,
@@ -43,6 +46,7 @@ from .tables import (
     reason_code_entry,
 )
 from .texts import RouteErrorText, checkpoint_label
+from .validate import validate_evidence, validate_plan_response, validate_rule_result
 
 __all__ = [
     "CANDIDATE_STEP_MIN",
@@ -77,7 +81,12 @@ __all__ = [
     "fmt_time",
     "guidance",
     "reason_code_entry",
+    "validate_evidence",
+    "validate_plan_response",
+    "validate_rule_result",
     "display",
+    "schema",
     "tables",
     "texts",
+    "validate",
 ]
