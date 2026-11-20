@@ -562,3 +562,77 @@ Executor 與第 2 節相同（agentId `a14bc7ccee1ed25bd`，同一個 subagent �
 
 - R2 scoped closure review：Orchestrator 依 Bindings 第 3.7 節派工（同一 cycle）。
 - Ticket closure：Orchestrator 依 orch-default §7。沒有 push、沒有 PR（RB-1）。
+
+## 12. R2 closure review 與結案
+
+本節依 dispatcher（Orchestrator）記錄的 audit evidence 轉錄（run record `run-20261120-oc1-run4.md` 的事件 24、25、26）；Executor 另以 `sha256sum` 與 `git log` 核對了 R1、R2 record 的雜湊與 commit。本節之前的各節維持原文；與上文不同的地方以本節為準。
+
+| 項目 | 內容 |
+| --- | --- |
+| R1 | Codex `gpt-6.1-sol`／`high`，worktree `cx31r1`（detached `5783d22`，BASE `d33a97b`），thread `01a1f9f1-d1f9-78c0-a176-c60f7d92de7e`，`turn_context` 相符（事件 24）。Record `docs/governance/records/audit/issue-31-c1-r1.md`（commit `f41b0b4`，SHA-256 `28ad159da2744e64b91538bcc82378f76a34efbcf319dff40fdcba556daf9f8c`，本 Executor 重算相同）。Verdict：**BLOCKING**——R1-31-01（Medium）；沒有 non-blocking finding；C-1～C-11 判為契約內，沒有 routing signal |
+| Correction | `2eafb02`（`validator/rule2.py`、`tests/test_sources_fuel_val2.py`）；worklog 第 11 節在 `f7c46e0`（事件 25） |
+| R2 | Codex `gpt-6.1-sol`／`high`，worktree `cx31r2`（detached `f7c46e0`，BASE `f41b0b4`），thread `01a1fa0a-1477-75f1-816d-cdaa361dc7dc`，`turn_context` 相符（事件 26）。Record `docs/governance/records/audit/issue-31-c1-r2.md`（commit `aac24db`，SHA-256 `12c94b60bc471aba40e6cee927e028019ef212e8673ce1a7e86a68adce47ce04`，本 Executor 重算相同）。Verdict：**PASS**——R1-31-01 RESOLVED；沒有新的 blocking finding；新增 R2-31-01（Low，non-blocking）；C-12～C-14 判為契約內，沒有 DA routing signal |
+| Executor binding | Dispatcher 核對本 Executor（agentId `a14bc7ccee1ed25bd`）的全程：(`claude-opus-5-5`, `high`) 159 則，集合只有 1 個元素，**符合**（事件 26）。第 2 節的 116 則與第 11.7 節的 153 則是撰寫當時的自我觀測。Executor 是 Claude、Reviewer 是 Codex，但本專案不宣告 diversity 關係（Bindings 第 5 節），不主張 model diversity |
+
+### 12.1 R1-31-01 的 closure
+
+**RESOLVED**（R2 §2）。R2 重做 R1 的最小重現（現在拋出固定的 `ValueError`）、R1 的六個終點值與三個補充情況，另以 56 個自訂的 malformed probe 核對：全部是 `TypeError`／`ValueError`，沒有 PASS、沒有回顯、沒有例外鏈；8 個合法的有限 float（0.0、−0.0、3.25、−0.25）照舊接受。`judge_rule2` 的判定主體的 AST 與 BASE 相同，仍只依未取位的清單；AC(5) 手組的「CLOSED＋ETA 未知」測試未改並通過（C-8）。R2 以 1,584 組合成的 producer 輸出比較新舊 `rule2.py`，完整 RuleResult 全部相同。
+
+### 12.2 R2-31-01（Low，non-blocking）的 tracked disposition
+
+| 項目 | 內容 |
+| --- | --- |
+| Finding | 正的 subnormal 保留油量（例如 `reserve_pct = 5e-324` 或 `1e-323`，tank 20）在 `sources/fuel.py` 以精確值算出 `reserve_l > 0`，匯出成 `float` 時 underflow 成 `0.0`；第 11 節新增的 K-8（`reserve_l` 必須 ＞ 0）把這個未經修改的 producer 輸出以固定訊息拒絕。舊版對同樣四個案例分別回傳 `R2_FUEL_OK`、`R2_ETA_UNKNOWN`、`R2_STATION_HOURS_UNKNOWN`、`R2_STATION_CLOSED`。這是明確的錯誤，不會把缺漏判為 PASS，也沒有恢復預設滿油 |
+| Disposition | **Tracked follow-up，不阻擋本 cycle 的 closure，不延長 cycle；本次不修正。** Owner：**Orchestrator**（保存並 route）；修正需要另行授權，獲授權後由 Executor 處理。R2 record 不新建 Ticket、不授權額外範圍 |
+| Required fix 要點（R2 §3） | consumer 的 reserve 一致性檢查必須能區分「原本合法的正數相乘後的 float underflow」與手改的不合格 0／負數 reserve，對 malformed computation 仍以固定訊息拒絕；新增未修改的 producer 輸出的 regression case。不得從取位後的油量重算 `below_reserve`；不得未經授權修改 `sources/fuel.py`、`plan/` 或契約；若要收窄數值的 operating domain（例如增訂輸入下限），必須先由 DA 明定，不由 Executor 自行增加限制 |
+
+### 12.3 更正：第 11.2 節對 K-1～K-9 的主張
+
+第 11.2 節寫「`compute_fuel_plan` 的每一個合法輸出都通過 K-1～K-9」。**這不是已證明的事實**：R2-31-01 是反例（subnormal 保留油量的合法輸出被 K-8 拒絕）。可以成立的說法只有：本 Ticket 測試中由 `compute_fuel_plan` 產生並經 `judge_rule2` 判定的輸出，以及 R2 的 1,584 組 producer matrix，都通過 K-1～K-9，而且判定與修正前相同；數值極端的邊界（至少 subnormal 的保留油量）不在此列。第 11.8 節 C-12 的「必須由 `compute_fuel_plan` 重新計算」仍成立，但不得引用為「producer 的輸出一定被接受」。第 11.6 節「修正只增加拒絕，不改變任何合格 computation 的結果」同樣限於上述範圍：R2-31-01 的輸入由「有結果」變成「錯誤」。
+
+### 12.4 Concerns 的 disposition
+
+| 項目 | Disposition（依據） | Owner |
+| --- | --- | --- |
+| C-1（`sources` 的匯出不進 `validator`） | 契約內：DD-VAL-2 優先於派工文字；`judge_rule2` 在延後載入清單、`compute_fuel_plan`、`FuelComputation` 由 `sources` 匯出正確（R1 §7）。沒有待裁決的問題 | Orchestrator（之後的派工引用這個分工）；DA 只在要改 DD-VAL-2 時 |
+| C-2（`checkpoint_labels` 的形狀） | 契約內（R1 §7） | Orchestrator（PLN 派工時傳遞）；PLN 的 Executor 以 `plan.checkpoint_label` 建立 |
+| C-3（百分比由未取位的公升計算） | 契約內（R1 §7）；第 8 節「最多差 0.1 個百分點」的敘述不作 evidence | DA 只在要改時 |
+| C-4（負油量與 3.96 顯示為 4.0） | 契約內的已知顯示結果（R1 §7） | DA（文字契約，若要改善）；G-APP、G-DOC 知悉 |
+| C-5（三個只供核對的欄位） | 契約內 HOW（R1 §7）；之後的呼叫者不得把它們當作 Plan Schema | Orchestrator（PLN 派工時傳遞） |
+| C-6（UNKNOWN 之後的 OPEN 不恢復油量） | 契約內，必須維持（FU-4、V-8；R1 §7） | — |
+| C-7（ETA 未知仍寫出 `station_evidence_id`） | 契約內（R1 §7） | — |
+| C-8（手組的 CLOSED＋ETA 未知） | 契約內（R1 §7）；修正後仍保留並通過（R2 §2） | — |
+| C-9（手寫的高精度 ETA fixture） | 契約內（R1 §7） | — |
+| C-10（工具只核對自己用到的契約 2、4 欄位） | 契約內（R1 §7）；完整的契約核對留在上游 | Orchestrator（PLN 派工時傳遞） |
+| C-11（輸入由 SPEC-PLN、G-SRC 提供；真實資料 NOT VERIFIED） | 契約內的已知邊界（R1 §7） | Orchestrator（PLN、G-SRC 派工時傳遞）；acceptor（真實資料，RB-7） |
+| C-12（FuelComputation 必須由 producer 重算，不得手改） | 契約內的介面分工（R2 §4）；措辭依第 12.3 節更正 | Orchestrator（PLN 派工時傳遞） |
+| C-13（ETA 未知本身不解釋油量的 `null`） | 契約內，沒有 DA routing signal（R2 §4）；只有日後要求 ETA 未知直接使油量為 `null` 時才是新的 DA 問題 | DA 只在要改時 |
+| C-14（不由取位後的數值重算 `below_reserve`） | 契約內，沒有 DA routing signal（R2 §4；FU-7、R1 的 required fix） | — |
+
+### 12.5 NOT VERIFIED／NOT RUN
+
+| ID | 項目 | Owner 與現況 |
+| --- | --- | --- |
+| NV-31-01（R1） | R1 dispatch 的 binding 與 #31 Executor 的全程 binding 在受審 snapshot 尚無事件 | dispatcher／Orchestrator：**已補齊**（事件 24：Codex `turn_context` 相符、record SHA-256 原樣複製後相同；Executor 的全程核對見事件 26） |
+| NV-31-02（R1） | 真實加油站資料的欄位、營業時間的解析、私有騎乘資料上的油量／ETA、實際產品效果 NOT VERIFIED | acceptor（私有資料與實際執行的授權）；資料介面屬 DA 的 G-SRC。仍未授權，也不是本合成資料 Ticket 的必要輸入；維持 NOT VERIFIED |
+| NV-31-03（R1） | Executor 的 48 項 mutation 沒有由 Reviewer 重做 | Executor：self-verification 的原始 evidence（第 7 節；腳本在 Executor 的 scratchpad），不是新增的 gate |
+| NV-31-04（R1） | 真實 API、Planner 的 LLM、E1 Lite／E2 的正式執行、端到端產品、Spec Integration Audit NOT RUN | acceptor／DA 依既有 boundary；SIA 由 Orchestrator 在 SPEC-VAL 全部 Tickets 結案後另派。維持 NOT RUN |
+| NV-R2-31-01（R2） | R2 的 binding 與 dispatch event、correction 後 Executor 的全程 binding 在受審 snapshot 尚無事件 | dispatcher／Orchestrator：**已補齊**（事件 26：Codex `turn_context` 相符、record SHA-256 原樣複製後相同；Executor 159 則符合） |
+| NV-R2-31-02（R2） | 真實騎乘／加油站資料的效果、實際 Profile 的分布、正式 API 整合 NOT VERIFIED | acceptor（明確的資料路徑、執行與支出授權）；之後的規格屬 DA／G-SRC。維持 NOT VERIFIED |
+| NV-R2-31-03（R2） | Executor 的 mutation 重做、真實 LLM、E1 Lite／E2 正式執行、Spec Integration Audit、phase acceptance NOT RUN | mutation：Executor 的 self-verification（第 11.4 節的 64 項），不是 gate；其他依 acceptor boundary 與之後的既定派工（SIA、phase acceptance：Orchestrator／DA）。維持 NOT RUN |
+
+### 12.6 交給之後 Ticket 的 tracked items
+
+| ID | 對象 | 要求（摘要） |
+| --- | --- | --- |
+| C-2 | PLN | `judge_rule2` 的 `checkpoint_labels` 是 `checkpoint_id` → TX-CPLABEL 文字的 mapping，以 `plan.checkpoint_label(name, kind, checkpoint_id)` 由路線目錄建立，必須含 `reason` 會指名的檢查點 |
+| C-10 | PLN | `compute_fuel_plan` 只核對自己用到的契約 2、4 欄位；路線目錄與 ETA 的完整核對由上游（RTE、`pace`）與 PLN 負責 |
+| C-12 | PLN | 傳給 `judge_rule2` 的 `FuelComputation` 由 `compute_fuel_plan` 產生；重新規劃時重新計算，不手改 `plan` 的數值或清單（措辭見第 12.3 節的更正） |
+| C-11 | G-SRC／acceptor | `station_hours` 依 FU-6 的形狀（含 24 小時與跨日的時段）由 G-SRC 提供；真實加油站資料上的效果需要 acceptor 的授權（RB-7） |
+| R2-31-01 | Orchestrator | subnormal 保留油量的 underflow 回歸；修正需要另行授權，要點見第 12.2 節 |
+
+### 12.7 結案
+
+- Issue #31（VAL-2）完成：R1 的 blocking finding R1-31-01 經 targeted correction 後由 R2 判定 RESOLVED，沒有未解的 blocking finding；R2-31-01 是 tracked follow-up（owner Orchestrator），不阻擋 closure。Ticket closure 的判定由 Orchestrator 依 orch-default §7 進行。
+- 最終 audit subject：`f7c46e0`（實作 `7eaa55c`、correction `2eafb02`）；之後只有 record-only 的變更（`6ff9b9d` run record、`aac24db` R2 record，以及本節）。本節寫入前的 HEAD 是 `aac24db`；本節在另一個 record-only commit。
+- 沒有 push。
