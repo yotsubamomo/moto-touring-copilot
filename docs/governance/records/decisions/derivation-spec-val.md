@@ -255,3 +255,13 @@ Decision: SPEC-VAL v1 derived — 在 OC-1 boundary 內；不改變 accepted 語
 | ID | 對象 | Clarification |
 | --- | --- | --- |
 | CL-VAL-1 | ST-2、ST-3（§4.4 末句「比較前先解析為 `datetime`」）；VAL-1；PLN-3、PLN-4、PLN-6 | **出發時間依時刻比較。** 「先解析為 `datetime`」指依時刻比較，不是公開型別的要求：任何能精確表示 SC-1 允許的全部小數位數、順序等於時刻順序、相同時刻相等的表示都合乎契約；不得截斷小數，也不得因為小數位數多而拒絕合法的 SC-1 時間（與 SPEC-CON V-12 及 #29 R1-29-01 一致）。`rank_key` 的回傳值只供比較：呼叫者只能比較兩個 `rank_key` 或使用 `recommend`、`representative_failure`，不得依賴其元素的內部形狀，也不得把它當成出發時間使用 |
+
+**Clarifications（2026-11-21，續）。** 由 Design Authority 依 Issue #32 R1 audit 的 routing signals QDA-32-01～05 寫定（治理 §5.3 第 2 類，不改變 accepted 語義，方向一律 fail closed）；完整的內容、順序、依據與 R-32-1～R-32-7、R-32-PLN5-1、R-32-PLN6-1、R-32-KB-1、R-32-SRC-1、R-32-DOC-1 在 `docs/governance/records/decisions/decision-20261121-issue32-qda.md` 第 3、4 節，本表只是摘要；與 R5-1～R5-6 衝突時以該 record 為準。上文沒有改動。
+
+| ID | 對象 | Clarification（摘要） |
+| --- | --- | --- |
+| CL-VAL-2 | R5-2、R5-4、R5-3；VAL-3 | 遮蔽或替換後，緊接單位詞的 U+FFFC 是找不到來源的片段 |
+| CL-VAL-3 | R5-5 | 片段記錄 NFKC 之後的文字中比對到的那一段；不保留 NFKC 之前的對應 |
+| CL-VAL-4 | R5-4 | 道路比對改為有邊界的子字串（前後不得是數字或「甲乙丙丁」）；縣道、市道、鄉道結尾的「線」可省略 |
+| CL-VAL-5 | R5-2、R5-3、R5-6 | 格式字元、私用與未指派字元、原文中的 U+FFFC、其他文字系統的數字直接 FAIL；數值片段含正負號、千分位與小數；單位的寫法列舉；剩下的每一個 ASCII 數字都要有來源，例外只有「規則」後的 1～5 與 `0.20` |
+| CL-VAL-6 | R5-2 | 遮蔽名稱要有資格（至少 2 字、去掉數字、空白、標點與單位詞後仍有字母）；不合格的名稱不使用 |
