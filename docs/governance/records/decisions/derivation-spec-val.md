@@ -286,3 +286,12 @@ Decision: SPEC-VAL v1 derived — 在 OC-1 boundary 內；不改變 accepted 語
 | CL-VAL-15 | R-32-11；VAL-3；PLN-6 | 公開的判斷式：`is_road_name_usable(name)`（CL-VAL-11 的「可用」）與 `is_mask_eligible(name)`（CL-VAL-11 對 `mask_names` 的全部條件）；不是 `str` 是固定訊息的 `TypeError` |
 
 **不變條件（第 10.4 節）。** INV-V：R5-3 樣式的比對結果不被遮到，帶單位的數字、時間、日期一定經過比對；INV-R：道路寫法不被名稱切開；INV-D：被遮蔽的數字都在名稱或識別碼合乎邊界的逐字出現處之內；INV-J：以「。」結尾的文字與後面的文字各自檢查的結果相接就是合起來檢查的結果；INV-T：依 SPEC-PLN CL-PLN-4 組成的固定模板一律 PASS（取代 VAL-3 AC(1) 之外各處「固定模板一律 PASS」的敘述；不能安全顯示的名稱在模板中不顯示）。限制 L1～L7 見該節，R5-6 的說明依其改寫。VAL-3 的 AC(1)～(8) 文字不變；AC(4) 的「道路名稱中的數字不被當成數值」適用於可用的名稱。
+
+**Clarifications（2026-11-21，續四）。** 由 Design Authority 依 Issue #32 Alternate Review（`audit/issue-32-c1-alt.md`，`VERDICT: CLOSURE`）的 routing signal QDA-ALT-32-01 與 C-18 寫定；完整內容在 `decision-20261121-issue32-qda.md` 第 11 節。**沒有新增或修改任何規則**（CL-VAL-1～15 不變），不改變 accepted 語義；上文沒有改動。
+
+| ID | 對象 | 內容（摘要） |
+| --- | --- | --- |
+| L8 | CL-VAL-11 U4；R5-6 的限制 | U4 的內容就是「R5-3 的樣式在名稱中沒有比對結果」。名稱由 R5-3 不認得的數字寫法構成時（CL-VAL-9 排除的 `1,5 公里`、`1.2.3 公里`；不是時間的 `123:45`）是可用的名稱，寫成有分隔的項目時 PASS。在契約內，不收緊 |
+| L9 | CL-VAL-7、CL-VAL-12 (b1)；R5-6 的限制 | 規則 5 不核對看起來像識別碼的字串是不是結構中的識別碼，只檢查其中的數字；完整的 `route_id` 之後接 `-` 與其他字元時，剩下的數字是可追溯的值或 7.7 的例外就 PASS。在契約內，不收緊 |
+| TI-VAL-U4 | tracked item（owner：Design Authority；現在不執行） | U4′：可用的名稱中沒有「一個 ASCII 數字，後面（可隔空白）緊接 CL-VAL-10 的單位寫法」。Trigger：真實引擎的道路名稱中有 U4′ 會排除而 U4 不排除的名稱（R-32-RTE-2）、之後有 Ticket 修改 `rule5.py` 的步驟 3，或 acceptor 要求；成立時由 DA 在本 Spec 內 derive 修訂 Ticket。詞彙表與加油站的名稱先在來源端依 U4′ 擋下（R-32-KB-3、R-32-SRC-3） |
+| 表 C | `decision-20261121-issue32-qda.md` 第 10.5 節 | 片段清單為準（含 `17`）；「片段中沒有數字 7」更正為「除了 `17` 之外沒有含 7 的片段，C3 的探測文字都不含 `17`」 |

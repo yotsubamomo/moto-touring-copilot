@@ -527,3 +527,69 @@ for n in names:
 讀了表頭「讀過的證據」列的檔案；搜尋都限定在 `docs/`、`src/`、`tests/` 下的明確路徑。執行：`git status --short`、`git rev-parse HEAD`、`git diff --stat a5c89c2..HEAD -- src tests`（空）、`git config core.autocrlf`、`git ls-files --eol`；以 `PYTHONPATH=src .venv/Scripts/python.exe -`（程式由標準輸入給入，`PYTHONDONTWRITEBYTECODE=1`）在記憶體中執行 10.4 所列的探測，其中在同一個行程內以 `pytest -p no:cacheprovider` 執行 `tests/test_validator_rule5_val3.py`（略過 7 個會啟動子行程的測試），用來列出表 E。沒有建立或修改三份 decision／derivation record 以外的任何檔案；沒有讀取、列出或搜尋 `data/`，沒有讀 `.env`，沒有執行 `experiments/` 下的腳本，沒有網路或 API 請求，沒有修改程式、測試、FM-6 的檔案、`docs/requirement/`、`docs/ui/` 或 `prototype/`，沒有派工任何 subagent。依派工指示不由本 DA commit。
 
 Decision (QDA-R2-32-01, QDA-R2-32-02, C-16；E-DA/D2 的 escalated 裁決): CL-VAL-8 的全域逐字遮蔽撤銷；遮蔽只限可用名稱（U1～U4）合乎邊界、不切開受保護片段的出現處，以聯集判定，順序沒有語義（CL-VAL-11、CL-VAL-12）；單位詞只有一份表，CL-VAL-2 維持（CL-VAL-10）；固定模板依 CL-PLN-4 組成時一律 PASS（INV-T），不能安全顯示的道路名稱使模板改用 S3、站名改用代號標籤，模板仍 FAIL 時照 7.7 第 3 步；其他文字系統數字的片段記為以空白相接的碼位（CL-VAL-14）。Executor 依 R-32-14～R-32-27 修改；TX-EXPL、TX-CPLABEL 不變；不改變 accepted 語義；不需要 acceptor；沒有 escalation。
+
+## 11. 追加裁決：QDA-ALT-32-01 與 C-18（#32 的 Alternate Review 之後；2026-11-21）
+
+| 欄位 | 內容 |
+| --- | --- |
+| 來源 | `docs/governance/records/audit/issue-32-c1-alt.md`（Alternate Review，`VERDICT: CLOSURE`，commit `899cc5b`）第 5 節 QDA-ALT-32-01、第 4.5 節 C-18 與 C-19 列；受審 subject `998bf9a`（程式 `aa42756`）；派工的 Orchestrator（`run-20261120-oc1-run4.md`） |
+| 決定者 | Design Authority（第 10 節的 escalated mapping 續派；binding 由派工者依 Bindings 第 3.6 節核對，本 record 不自述） |
+| 讀過的證據 | `audit/issue-32-c1-alt.md` 全文；HEAD（`899cc5b`）的 `src/moto_copilot/validator/rule5.py`（模組說明、常數與樣式）；本 record 第 10 節；治理本文 §3.8、§4.5、§4.7、§5.3；orch-default v2.2 §7 的 P6、P7 |
+| **結論** | 兩項都**在契約內**，受審程式不需要修改：**不收緊規則 5，不要求 Executor 改產物，`src/`、`tests/` 沒有審後 delta，所以不需要審後驗證**。QDA-ALT-32-01 的兩點補入限制 L8、L9；能管的名稱來源在來源端擋下（R-32-KB-3、R-32-SRC-3）；收緊的內容寫定為 tracked item TI-VAL-U4（附 trigger，owner 是 Design Authority）。C-18：表 C 的那一句文字更正，片段清單為準。不改變 accepted 語義；不需要 acceptor；沒有 escalation。本節就是這兩項 routing 的 decision record，#32 的 P6 可以引用 |
+
+### 11.1 QDA-ALT-32-01 第 1 點：U4 沒有涵蓋 CL-VAL-9 不算數值片段的寫法
+
+**重現（HEAD 的程式，合成輸入）。** `1,5 公里`、`1.2.3 公里`、`12,34 公里`、`1,5%`、`1,5 小時`、`1,5 分鐘`、`1,5 km`、`123:45` 都是可用的道路名稱（`is_road_name_usable` 成立）；`road_names` 含該名稱時「距離：{名稱}。」PASS，「約 {名稱}。」FAIL（邊界不合）；`road_names` 不含它時兩種寫法都 FAIL（剩下的數字）。`999 公里`、`1,234 公里`、`1,5 點` 不可用。與 Reviewer 的記載相同。
+
+**判定：在契約內，不收緊。**
+
+1. U4 的內容就是它的操作定義：「R5-3 (a)～(g) 的樣式在名稱中沒有比對結果」。CL-VAL-9 刻意不把「數字之後的 `.`、`,` 後面的數字」當成數值片段的開頭，所以這些寫法在一般文字中永遠是剩下的數字（FAIL），在名稱中則沒有 R5-3 的比對。第 10.3 節 U4 的標題「不像數值」比這個定義寬，以定義為準；10.2.2 表中 `999 公里` 一列與 INV-V 的敘述都不受影響。
+2. 這是 L1 的情形：被遮蔽的是工具提供的名稱的逐字、有分隔的寫法。DESIGN §4.2 的 PASS 條件字面上成立（那些數字出現在工具輸出中）；INV-V、INV-R、INV-D、INV-J、INV-T 都成立；Reviewer 也確認不影響固定模板，而且不是 R2 之後的修改放寬出來的。
+3. 它只在「工具提供的名稱本身就是這種字串」時發生。詞彙表、出發錨點與加油站的名稱是本專案自己建立的資料，在來源端擋下（R-32-KB-3、R-32-SRC-3）；剩下的來源只有路線引擎的道路名稱，真實輸出仍 NOT VERIFIED（SPEC-R1 NV-1），目前沒有任何已知會產生這種名稱的輸入。
+4. 因此現在不修改已經 audit closure 的 H-4 關卡產物。收緊的內容先寫定，條件成立時再做（TI-VAL-U4），不留給之後重新設計。
+
+**TI-VAL-U4（tracked item；owner：Design Authority；現在不執行）。** U4′：可用的名稱另外必須滿足「NFKC、去前後空白之後，名稱中沒有『一個 ASCII 數字，後面（可隔空白）緊接 CL-VAL-10 的任何一種單位寫法』」（英文單位詞後面不得緊接 ASCII 英文字母）。它使 `1,5 公里`、`1.2.3 公里`、`1,5%`、`1,5 小時`、`站1,5 公里處` 不可用；`3M`、`5 樓`、`12 元`、`123:45` 不受影響（不是表中的單位）。本 DA 以 HEAD 的單位表探測：第 10.5 節表 B 的道路名稱與表 D 中成立的名稱在 U4′ 下分類都不變（這是設計時的探測，不是實作的證據）。Trigger（任一成立時，由 DA 在 SPEC-VAL 內 derive 一張修訂 Ticket，照 Formal 的規定有自己的 audit）：(a) R-32-RTE-2 的檢視發現真實引擎的道路名稱中有 U4′ 會排除而 U4 不排除的名稱——在以那些名稱產生要顯示的說明之前完成；(b) 之後有任何 Ticket 修改 `rule5.py` 的步驟 3——併入那張 Ticket；(c) acceptor 要求。
+
+### 11.2 QDA-ALT-32-01 第 2 點：路線識別碼之後接 `-` 的較長字串
+
+**重現（HEAD 的程式，合成輸入）。** `RS-0a1b2c3d4e-CP0.20`、`RS-0a1b2c3d4e-CP08:00` PASS；`…-CP08:01`（`08:01`）、`…-CP3`（`3`）、`…-CP02 0.20`（`02`）、`…-0.20`（`-0.20`）FAIL，與 Reviewer 的記載相同。另外：**沒有任何遮蔽時結果相同**——`CP0.20`、`CP08:00`、`X0.20` PASS，不在結構中的 `RS-ffffffffff-CP0.20` PASS，不含數字的未知識別碼 `RS-abcdefabcd` PASS，「約84.0公里、CP330 分鐘。」PASS。
+
+**判定：在契約內，不收緊。**
+
+1. 通過的數字本身就有來源：`08:00` 是時間集合中的值，`0.20` 是 SPEC-001 7.7 明定不算在內的設定值。R5-3 的數值片段只要求前面不是數字（CL-VAL-5 (iii)、CL-VAL-9），前面是字母時照樣比對；這與遮蔽無關。
+2. 被遮蔽的是完整的 `route_id`：它的右端是 ASCII 英文字母，鄰字 `-` 不是 ASCII 英文字母或數字，合乎 CL-VAL-12 (b1)；表 A 的 A10 已經以這個行為為期待值。把 `-` 也算成不可相鄰，只會讓更多數字留下來成為 FAIL，並改動已審的表 A 結果，卻不會擋下任何沒有來源的數字。
+3. 規則 5 檢查的是數字與道路寫法（NFR1：時間、距離、機率可追溯；S20：道路寫法），不檢查「看起來像識別碼的字串是不是結構中的識別碼」。這不是第 10 節的 R2 反例（`…-CP020.20`）那一類：那裡被遮蔽的是切開數字串的已知 `CP02`，現在仍然 FAIL（A09）。
+
+### 11.3 C-18：表 C 的文字
+
+第 10.5 節表 C 寫「片段中沒有數字 7」，同一行的片段清單卻有 `17`。**以片段清單為準（含 `17`）**；那一句更正為：「除了 `17` 之外沒有含數字 7 的片段；C3 的四個探測文字都不含 `17`，所以含 7 的名稱不可能出現在探測文字中」。C1～C3 的內容不變。Executor 照清單實作並以測試記下這一點，在契約內，不需要修改；Reviewer 以兩種讀法各 2,000 組確認 C1～C3 都成立。第 10 節的原文依 append-only 不改，以本節為準。
+
+另記（屬 N-ALT-32-01，處置仍依 Reviewer 的記載由 Executor 或 Orchestrator 更正 worklog）：表 A 是 47 列、63 個案例；本 DA 在第 10 節回報時說的 64 例，多算了表 B 之下的反向案例（「加油安排：在合成 12 公里站加滿。」）。
+
+C-19 知悉：小時與「點」的樣式維持 `a5c89c2` 的寫法在契約內（10.3「行為差異只有」一句）；`1,5 小時` 是可用的名稱而 `1,5 點` 不是，這個差別屬 L8。
+
+### 11.4 補充的限制與之後的要求（補充第 10.4、10.6 節，不取代）
+
+- **L8：** U4 以 R5-3 的樣式判斷名稱像不像數值。名稱中含 R5-3 不認得的數字寫法時（CL-VAL-9 排除的 `1,5`、`1.2.3` 加單位；不是時間的 `123:45`），名稱是可用的；工具提供的名稱恰好是這種字串、而且寫成有分隔的項目時，它 PASS（例如道路名稱是 `1,5 公里` 時的「距離：1,5 公里。」）。
+- **L9：** 規則 5 不核對看起來像識別碼的字串是不是結構中的識別碼，只檢查其中的數字。完整的 `route_id` 之後接 `-` 與其他字元時，`route_id` 被遮蔽，其餘照一般規則；剩下的數字是可追溯的值或 7.7 的例外時 PASS（`RS-0a1b2c3d4e-CP0.20`、`RS-0a1b2c3d4e-CP08:00`）。不含數字的字串一律不產生片段。
+
+| ID | 對象 | Requirement |
+| --- | --- | --- |
+| R-32-KB-3（補充 R-32-KB-2） | G-KB 的 derivation | 詞彙表的名稱、別名與出發錨點的名稱另外必須滿足 U4′（11.1），不滿足時詞彙表的建立失敗 |
+| R-32-SRC-3（補充 R-32-SRC-2） | G-SRC 的 derivation | 加油站的 `name` 不滿足 U4′ 時，不得原樣保留：存成 `null` 或使建立失敗，由 G-SRC 決定並寫明（`is_mask_eligible` 不會把 CL-VAL-9 排除的寫法判為不合格，所以要在來源端處理） |
+| R-32-RTE-2（補充 R-32-RTE-1） | 路線引擎的道路名稱（SPEC-R1 NV-1；owner：DA） | R-32-RTE-1 的檢視另外記錄「可用、但不滿足 U4′」的名稱有幾個；大於 0 時是 TI-VAL-U4 的 trigger (a) |
+| R-32-DOC-3（補充 R-32-DOC-2） | G-DOC | 規則 5 的限制另外寫明 L8、L9。`rule5.py` 的模組說明現在不改；下一次有 Ticket 修改 `rule5.py` 時一併補上 |
+| R-32-SIA-2（補充 R-32-SIA-1） | SPEC-VAL 的 SIA | 核對 L8、L9 與 TI-VAL-U4 已記錄。QDA-ALT-32-01 依本節是契約內的行為，不是 VAL-3 的契約違反；SIA 依治理 §4.7 仍可就整合層級的新證據提出 finding |
+
+### 11.5 對 #32 的後果；accepted 語義；escalation
+
+- **不需要 Executor 修改任何產物。** `src/`、`tests/` 相對於 Alternate Review 的 subject 沒有 delta；本節只修改 record-only paths（Bindings 第 7 節），所以治理 §3.8 與 orch-default §7 P7 的審後驗證不適用於本節。
+- **P6：** #32 已 route 的 design questions——QDA-32-01～05、BLOCKED-32-1 與 C-11～C-14、QDA-R2-32-01、QDA-R2-32-02 與 C-16、QDA-ALT-32-01、C-18——都有 decision（第 2、8、10、11 節）。沒有影響 #32 完成的未決 design ambiguity。TI-VAL-U4 是 tracked item，不是 #32 的完成條件。
+- **是否改變 accepted 語義：否。** 沒有修改任何規則；L8、L9 是對既有行為的說明，R-32-KB-3、R-32-SRC-3 是對尚未 derive 的來源的要求（治理 §5.3 第 2 類）。**Boundary：在 OC-1 boundary 內。Acceptor：不需要**（L8、L9 與第 10.7 節的三項一樣只供知悉）。
+- **Escalation：沒有。** Reviewer 的 routing signal 沒有推翻第 10 節的裁決（它確認程式與契約一致，問的是要補說明還是收緊）；本 DA 已是 escalated mapping，依治理 §2.5 規則 5 不再升級。沒有需要 Final Adjudicator 的事項。
+
+### 11.6 執行紀錄
+
+讀了表頭「讀過的證據」列的檔案。執行：`git status --short`、`git log --oneline -8`、`git diff --stat 55f51cc..HEAD`；以 `PYTHONPATH=src .venv/Scripts/python.exe -`（程式由標準輸入給入，`PYTHONDONTWRITEBYTECODE=1`）在記憶體中對 HEAD 的 `check_traceability`、`is_road_name_usable`、`is_mask_eligible` 執行 11.1、11.2 所列的合成探測。沒有建立或修改 decision／derivation record 以外的任何檔案；沒有讀取、列出或搜尋 `data/`，沒有讀 `.env`，沒有執行 `experiments/` 下的腳本，沒有網路或 API 請求，沒有修改程式、測試、FM-6 的檔案、`docs/requirement/`、`docs/ui/` 或 `prototype/`，沒有派工任何 subagent。依派工指示不由本 DA commit。
+
+Decision (QDA-ALT-32-01, C-18): 兩點都在契約內，不收緊規則 5，不要求修改 #32 的產物，不需要審後驗證；補入限制 L8（R5-3 不認得的數字寫法構成的名稱）與 L9（識別碼之後的字串只檢查數字）；詞彙表與加油站名稱在來源端依 U4′ 擋下（R-32-KB-3、R-32-SRC-3）；U4′ 記為 tracked item TI-VAL-U4，trigger 是真實引擎名稱的檢視（R-32-RTE-2）、之後修改 `rule5.py` 步驟 3 的 Ticket 或 acceptor 的要求；表 C 以片段清單為準（含 `17`），「沒有數字 7」一句更正。不改變 accepted 語義；不需要 acceptor；沒有 escalation。
