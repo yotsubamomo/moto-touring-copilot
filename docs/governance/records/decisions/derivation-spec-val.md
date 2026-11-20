@@ -247,3 +247,11 @@
 見 `derivation-spec-pln.md` 第 12 節。
 
 Decision: SPEC-VAL v1 derived — 在 OC-1 boundary 內；不改變 accepted 語義；VAL-1～VAL-3 implementation-ready（Issue 建立後）；油量工具放在 `sources/fuel.py`，只做計算；規則 3 的判定 BLOCKED（W-VAL-R3，SB-3／SB-4，acceptor）；不觸及 FM-6；沒有 escalation。
+
+## 13. Clarifications（2026-11-21）
+
+以下是 SPEC-VAL v1 的 clarification（治理 §5.3 第 2 類，不改變 accepted 語義），由 Design Authority 依 Issue #30 R1 audit 的 routing signal QDA-30-01 寫定；完整的裁決與 R-30-PLN3-1、R-30-PLN4-1、R-30-PLN6-1 在 `docs/governance/records/decisions/decision-20261121-issue30-qda.md`。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-VAL-1 | ST-2、ST-3（§4.4 末句「比較前先解析為 `datetime`」）；VAL-1；PLN-3、PLN-4、PLN-6 | **出發時間依時刻比較。** 「先解析為 `datetime`」指依時刻比較，不是公開型別的要求：任何能精確表示 SC-1 允許的全部小數位數、順序等於時刻順序、相同時刻相等的表示都合乎契約；不得截斷小數，也不得因為小數位數多而拒絕合法的 SC-1 時間（與 SPEC-CON V-12 及 #29 R1-29-01 一致）。`rank_key` 的回傳值只供比較：呼叫者只能比較兩個 `rank_key` 或使用 `recommend`、`representative_failure`，不得依賴其元素的內部形狀，也不得把它當成出發時間使用 |
