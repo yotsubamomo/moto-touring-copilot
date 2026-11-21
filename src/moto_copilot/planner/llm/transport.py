@@ -7,10 +7,13 @@ scripted transport of their own and never this module's client (LM-11).
 
 `AnthropicTransport(authorization, client_factory=None)`:
 
-- LM-4: it cannot be made without a `planner.llm.budget.SpendAuthorization` (TypeError). Before each
-  call the worst case is estimated; when the total so far plus that worst case is more than the
-  cap, the result is `budget` and nothing is sent. After a call the total grows by the response's
-  `usage`. There is no retry, no loop and no fallback.
+- LM-4: it cannot be made without a `planner.llm.budget.SpendAuthorization` (TypeError). Its
+  total is the one ledger of that authorization object, shared with every other transport made
+  with the same object (CL-PLN-20). Before each call the worst case is estimated as an upper bound
+  (UTF-8 bytes plus 256 input tokens, 4096 output tokens; CL-PLN-19); when the total so far plus
+  that worst case is more than the cap, or the ledger was stopped, the result is `budget` and
+  nothing is sent. After a call the total grows by the response's `usage`; a cost above the
+  estimate stops the ledger. There is no retry, no loop and no fallback.
 - LM-3: before the client is made, and before each call, `ANTHROPIC_BASE_URL` is read. When it
   has a value whose scheme, host or port is not the one of `https://api.anthropic.com`, the
   result is `not_configured`: no client is made and nothing is sent. The client is made with
@@ -18,8 +21,10 @@ scripted transport of their own and never this module's client (LM-11).
   factory imports `anthropic` inside the function and calls `anthropic.Anthropic` with these
   arguments, so `import moto_copilot.planner.llm` never loads the SDK (CL-PLN-11). After it is made,
   `client.base_url` must have the scheme `https`, the host `api.anthropic.com` and no other port;
-  otherwise `not_configured` and the client is dropped. A factory that raises, or an SDK that
-  cannot be imported, is also `not_configured`.
+  otherwise `not_configured` and the client is dropped. `not_configured` is only for these two
+  cases. A factory that raises, or an SDK that cannot be imported, is `api_error` (LM-5): nothing
+  of the exception is kept, nothing is retried, nothing was sent, so nothing is added to the
+  total (R1-37-02).
 - Credentials are resolved by the SDK itself. This module reads no key, prints no key, passes no
   key and does not read `.env`. `ANTHROPIC_BASE_URL` is the only environment variable this
   module, and the whole `planner` package, reads (LM-3, DD-PLN-4).
@@ -36,8 +41,9 @@ scripted transport of their own and never this module's client (LM-11).
 - LM-7: no log, no file. `usage()` gives the totals to the caller only.
 
 Nothing in the product makes an `AnthropicTransport` with a `SpendAuthorization` in v1; real calls
-are BLOCKED until the acceptor authorizes the spending (W-PLN-LIVE). Errors are TypeError with a
-fixed message that never shows a value, and carry no chained exception (DD-CON-2).
+are BLOCKED until the acceptor authorizes the spending (W-PLN-LIVE). Errors are TypeError or
+ValueError with a fixed message that never shows a value, and leave with no chain, also when the
+caller is handling another exception (DD-CON-2, R1-37-01).
 """
 from __future__ import annotations
 
@@ -45,7 +51,8 @@ import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from .budget import MAX_TOKENS, MODEL, SpendAuthorization, SpendLedger, UsageTotals, worst_case_usd
+from . import _no_chain
+from .budget import MAX_TOKENS, MODEL, SpendAuthorization, UsageTotals, ledger_for, worst_case_usd
 
 __all__ = [
     "API_HOST",
@@ -78,6 +85,7 @@ class TransportFailure:
 
     reason: str
 
+    @_no_chain
     def __post_init__(self) -> None:
         if type(self.reason) is not str or self.reason not in TRANSPORT_FAILURE_REASONS:
             raise ValueError("TransportFailure.reason is not one of the allowed values")
@@ -145,32 +153,40 @@ class AnthropicTransport:
 
     __slots__ = ("_factory", "_client", "_ledger")
 
+    @_no_chain
     def __init__(self, authorization: SpendAuthorization, client_factory=None) -> None:
         if type(authorization) is not SpendAuthorization:
             raise TypeError("AnthropicTransport needs a SpendAuthorization")
         if client_factory is not None and not callable(client_factory):
             raise TypeError("client_factory must be callable or None")
-        self._ledger = SpendLedger(authorization)
+        self._ledger = ledger_for(authorization)              # CL-PLN-20: shared per authorization
         self._factory = _sdk_client if client_factory is None else client_factory
         self._client = None
 
     def usage(self) -> UsageTotals:
-        """LM-7: the token counts and the estimated cost so far, for the caller only."""
+        """LM-7: the token counts and the estimated cost so far under this transport's
+        authorization (all its transports together, CL-PLN-20), for the caller only."""
         return self._ledger.totals()
 
-    def _client_or_none(self):
+    def _client_or_failure(self):
+        """The client, or a `TransportFailure`: `api_error` when the factory (or the SDK) raised
+        (LM-5, R1-37-02), `not_configured` when the client's endpoint is not the official one
+        (LM-3)."""
         if self._client is not None:
-            return self._client if _client_endpoint_ok(self._client) else None
+            return self._client if _client_endpoint_ok(self._client) else TransportFailure("not_configured")
         client, failed = None, False
         try:
             client = self._factory(base_url=API_URL, max_retries=MAX_RETRIES, timeout=TIMEOUT_S)
-        except Exception:  # noqa: BLE001 - no SDK, or no client: nothing is sent
+        except Exception:  # noqa: BLE001 - LM-5: api_error; nothing of the exception is kept
             failed = True
-        if failed or client is None or not _client_endpoint_ok(client):
-            return None
+        if failed:
+            return TransportFailure("api_error")
+        if client is None or not _client_endpoint_ok(client):
+            return TransportFailure("not_configured")
         self._client = client
         return client
 
+    @_no_chain
     def send(self, system: str, user_text: str) -> str | TransportFailure:
         """One call, or none. Returns the reply's final text or a `TransportFailure`."""
         if type(system) is not str or type(user_text) is not str:
@@ -180,9 +196,9 @@ class AnthropicTransport:
             return TransportFailure("budget")
         if not _endpoint_allowed():                              # LM-3, before the client
             return TransportFailure("not_configured")
-        client = self._client_or_none()
-        if client is None:
-            return TransportFailure("not_configured")
+        client = self._client_or_failure()
+        if type(client) is TransportFailure:
+            return client
         response, failed = None, False
         try:
             response = client.messages.create(**_request(system, user_text))

@@ -10,15 +10,17 @@ transport or the model does. Each step:
 1. builds the input JSON with `understand_payload`, `replan_payload` or `explain_payload`, which
    give only the fields LM-9 lists (the names of `planner.types`), and checks it against the input
    schema of `planner.llm.prompts` (`additionalProperties: false` at every level: the whitelist of
-   LM-6) and with `planner.llm.privacy.outgoing_problem` (LM-6). If the input cannot be built, does
-   not fit the schema or fails LM-6, the result is `privacy_block` and nothing is sent;
+   LM-6) and with `planner.llm.privacy.outgoing_problem` (LM-6), and then applies
+   `planner.llm.privacy.text_problem` to the whole JSON text that would be sent (CL-PLN-21: numbers
+   are checked in their written form; nothing is rounded). If the input cannot be built, does not
+   fit the schema or fails LM-6, the result is `privacy_block` and nothing is sent;
 2. sends the system prompt and the JSON text (`ensure_ascii=False`, no NaN) once through
    `transport.send`. A `TransportFailure` gives its reason; a transport that raises or returns
    anything else gives `api_error`, and nothing of the exception is kept (LM-5, DD-PLN-5);
 3. reads the reply (LM-2, `parse_reply`): the text from the first `{` to the last `}`, parsed by
    `json.loads` that refuses repeated keys, `NaN`, `Infinity` and numbers that are not finite
-   (and lone surrogates in a string), checked against the output schema (integers must be JSON integers; `additionalProperties:
-   false`), then built into the `planner.types` output. Any failure is `invalid_output`. There is
+   (and lone surrogates in a string), checked against the output schema (integers must be JSON
+   integers; `additionalProperties: false`), then built into the `planner.types` output. Any failure is `invalid_output`. There is
    no retry and nothing is generated again: one step is at most one call.
 
 What the caller does with a failure is LM-8 (PLN-6, PLN-4): UNDERSTAND -> `PlannerUnavailable`;
@@ -26,8 +28,9 @@ REPLAN -> `no_valid_change` (an empty `changes` is a well-formed proposal: PLN-4
 `not_materially_different`); EXPLAIN -> `not_generated`. The meaning of an UNDERSTAND output (UN-1,
 UN-2) is judged by `planner.understand.interpret`, not here.
 
-A request of the wrong type is a program error: TypeError with a fixed message and no chained
-exception. In memory only: no file, no log, no environment variable (DD-PLN-4, LM-7). Results of
+A request of the wrong type is a program error: TypeError with a fixed message. Every error of a
+public function or method here leaves with no `__cause__` and no `__context__`, also when the
+caller is handling another exception (R1-37-01). In memory only: no file, no log, no environment variable (DD-PLN-4, LM-7). Results of
 these steps with a scripted transport show what the program does with those replies only; they are
 not the language model's behaviour, nor results of AB-1, AB-9 or E2.
 """
@@ -53,8 +56,8 @@ from ..types import (
     UnderstandInput,
     UnderstandOutput,
 )
-from . import prompts
-from .privacy import outgoing_problem
+from . import _no_chain, prompts
+from .privacy import outgoing_problem, text_problem
 from .transport import TRANSPORT_FAILURE_REASONS, TransportFailure
 
 __all__ = [
@@ -123,6 +126,7 @@ def _option(option) -> dict:
             "entries": [{"ref_id": ref_id, "name": name} for ref_id, name in option.entries]}
 
 
+@_no_chain
 def understand_payload(request: UnderstandInput) -> dict:
     """LM-9 UNDERSTAND input: `free_text`, `form` (`trip_type`, `plan_date`, `earliest_departure`,
     `latest_arrival`, `start_fuel_pct`, `has_target_gpx`), `vocabulary` (`ref_id`, `kind`, `name`,
@@ -142,6 +146,7 @@ def understand_payload(request: UnderstandInput) -> dict:
     }
 
 
+@_no_chain
 def replan_payload(request: ReplanInput) -> dict:
     """LM-9 REPLAN input: RP-7, with the field names of `planner.types.ReplanInput`."""
     if type(request) is not ReplanInput:
@@ -165,6 +170,7 @@ def replan_payload(request: ReplanInput) -> dict:
     }
 
 
+@_no_chain
 def explain_payload(request: ExplainInput) -> dict:
     """LM-9 EXPLAIN input, with the field names of `planner.types.ExplainInput`. `road_names` and
     `refuel_names` are passed as given, in their order (the lists of CL-PLN-4 point 4, made by
@@ -197,7 +203,7 @@ def _outgoing_text(step: str, request) -> str | None:
         payload = _BUILD[step](request)
         if _valid(_INPUT[step], payload) and not outgoing_problem(payload):
             text = json.dumps(payload, ensure_ascii=False, allow_nan=False)
-            ok = type(text) is str
+            ok = type(text) is str and not text_problem(text)          # CL-PLN-21
     except Exception:  # noqa: BLE001 - what cannot be built and checked is not sent
         ok = False
     return text if ok else None
@@ -250,6 +256,7 @@ def _parse(text: str, step: str) -> dict | None:
     return data if ok else None
 
 
+@_no_chain
 def parse_reply(text: str, step: str) -> dict | None:
     """LM-2: the reply's JSON object for `step` (`understand`, `replan` or `explain`), or None when
     there is none, it cannot be parsed (repeated keys, NaN, Infinity included) or it does not fit
@@ -344,21 +351,25 @@ class LlmPlanner:
 
     __slots__ = ("_transport",)
 
+    @_no_chain
     def __init__(self, transport) -> None:
         if not callable(getattr(transport, "send", None)):
             raise TypeError("LlmPlanner needs a transport with a send method")
         self._transport = transport
 
+    @_no_chain
     def understand(self, request: UnderstandInput) -> UnderstandOutput | StepFailure:
         if type(request) is not UnderstandInput:
             raise TypeError("LlmPlanner.understand takes an UnderstandInput")
         return _run("understand", request, self._transport)
 
+    @_no_chain
     def replan(self, request: ReplanInput) -> ReplanOutput | StepFailure:
         if type(request) is not ReplanInput:
             raise TypeError("LlmPlanner.replan takes a ReplanInput")
         return _run("replan", request, self._transport)
 
+    @_no_chain
     def explain(self, request: ExplainInput) -> ExplainOutput | StepFailure:
         if type(request) is not ExplainInput:
             raise TypeError("LlmPlanner.explain takes an ExplainInput")

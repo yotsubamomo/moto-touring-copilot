@@ -379,15 +379,58 @@ def test_ac2_lm3_a_client_whose_base_url_is_not_the_official_host_is_not_used(ba
     assert len(factory.calls) == 1 and client.messages.calls == []
 
 
-def test_ac2_lm3_a_factory_that_raises_is_not_configured_and_keeps_nothing():
+@pytest.mark.parametrize("step", STEPS)
+def test_r1_37_02_a_factory_that_raises_is_api_error_and_keeps_nothing(step):
+    """R1-37-02 (LM-5; decision-20261121-issue37-qda 2.4): an exception while the client is made is
+    `api_error`, not `not_configured`; nothing of it is kept, nothing is retried, and no usage is
+    recorded (nothing was sent)."""
+    calls = []
+
     def factory(**kwargs):
+        calls.append(kwargs)
         raise RuntimeError(SECRET)
 
     transport = AnthropicTransport(auth(), client_factory=factory)
-    result = LlmPlanner(transport).explain(explain_from_plan_result())
-    assert result == StepFailure("explain", "not_configured")
+    result = call(LlmPlanner(transport), step)
+    assert result == StepFailure(step, "api_error")
+    assert len(calls) == 1                                                # no retry
+    assert transport.usage() == B.UsageTotals(0, 0, 0, 0, 0.0)            # no usage record
     assert "SECRET" not in repr(result) + repr(transport)
     assert sys.exc_info() == (None, None, None)
+
+
+def test_r1_37_02_a_fake_sdk_whose_construction_raises_is_api_error(monkeypatch):
+    """The same through the real default factory `_sdk_client`, with a fake `anthropic` module whose
+    `Anthropic(**options)` raises; it got the three fixed arguments; no client, no call."""
+    made = []
+
+    class RaisingAnthropic:
+        def __init__(self, **kwargs):
+            made.append(kwargs)
+            raise RuntimeError(SECRET)
+
+    fake = types.ModuleType("anthropic")
+    fake.Anthropic = RaisingAnthropic
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
+    transport = AnthropicTransport(auth())
+    result = LlmPlanner(transport).explain(explain_from_plan_result())
+    assert result == StepFailure("explain", "api_error") and "SECRET" not in repr(result)
+    assert made == [{"base_url": "https://api.anthropic.com", "max_retries": 0, "timeout": 120.0}]
+    assert transport.usage().calls == 0
+
+
+def test_r1_37_02_not_configured_is_still_given_for_the_two_lm3_cases(monkeypatch):
+    """`not_configured` stays for an `ANTHROPIC_BASE_URL` of another host (no client) and for a
+    client whose `base_url` is not the official host (decision-20261121-issue37-qda 2.4)."""
+    client = FakeClient([FakeResponse(reply_text("explain"))], base_url=FakeURL(host="evil.example"))
+    factory = Factory(client=client)
+    assert call(LlmPlanner(AnthropicTransport(auth(), client_factory=factory)), "explain") == StepFailure(
+        "explain", "not_configured")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://evil.example")
+    factory = Factory(FakeResponse(reply_text("explain")))
+    assert call(LlmPlanner(AnthropicTransport(auth(), client_factory=factory)), "explain") == StepFailure(
+        "explain", "not_configured")
+    assert factory.calls == []
 
 
 def test_ac2_lm3_the_client_is_made_once_and_the_endpoint_is_checked_before_every_call(monkeypatch):
@@ -421,10 +464,13 @@ def test_ac2_lm3_the_default_factory_imports_the_sdk_only_when_a_client_is_made(
     assert made == [{"base_url": "https://api.anthropic.com", "max_retries": 0, "timeout": 120.0}]
 
 
-def test_ac2_lm3_without_an_importable_sdk_the_default_factory_is_not_configured(monkeypatch):
+def test_r1_37_02_without_an_importable_sdk_the_default_factory_is_api_error(monkeypatch):
+    """The SDK import fails inside the default factory: an exception while the client is made, so
+    `api_error` (LM-5), with no usage record."""
     monkeypatch.setitem(sys.modules, "anthropic", None)                   # `import anthropic` fails
     transport = AnthropicTransport(auth())
-    assert LlmPlanner(transport).explain(explain_from_plan_result()) == StepFailure("explain", "not_configured")
+    assert LlmPlanner(transport).explain(explain_from_plan_result()) == StepFailure("explain", "api_error")
+    assert transport.usage().calls == 0
 
 
 def _code_constants(tree) -> list[str]:
@@ -515,10 +561,28 @@ def test_ac3_lm4_the_reference_must_not_be_blank(reference, error):
         SpendAuthorization(3.0, reference)
 
 
-def test_ac3_lm4_the_worst_case_is_the_characters_and_4096_output_tokens():
-    system, text = "系統" * 10, "x" * 30
-    assert B.worst_case_usd(system, text) == pytest.approx(50 / 1e6 * 2.00 + 4096 / 1e6 * 10.00)
+def test_r37_1_the_worst_case_is_the_utf8_bytes_plus_256_and_4096_output_tokens():
+    """CL-PLN-19: input tokens at most the UTF-8 bytes of the system prompt and the text plus 256."""
+    system, text = "系統" * 10, "x" * 30                   # 20 CJK characters = 60 bytes; 30 bytes
+    assert B.worst_case_usd(system, text) == pytest.approx((60 + 30 + 256) / 1e6 * 2.00 + 4096 / 1e6 * 10.00)
     assert B.PRICES == {"claude-sonnet-5-5": (2.00, 10.00)} and B.MAX_TOKENS == 4096
+    assert B.INPUT_RESERVE_TOKENS == 256
+
+
+def test_r37_4_i_a_chinese_input_is_counted_in_bytes():
+    """R-37-4 (i): 100 Chinese characters are 300 bytes, plus 256; not 100 characters."""
+    assert B.worst_case_usd("中" * 100, "") == pytest.approx((300 + 256) / 1e6 * 2.00 + 4096 / 1e6 * 10.00)
+    assert B.worst_case_usd("", "中" * 100) == B.worst_case_usd("中" * 100, "")
+    assert B.worst_case_usd("中" * 100, "") > B.worst_case_usd("x" * 100, "")
+    assert B.worst_case_usd("\ud800", "") == pytest.approx((3 + 256) / 1e6 * 2.00 + 4096 / 1e6 * 10.00)
+    # what the transport estimates is the byte count of the prompt and of the JSON text it sends
+    request = explain_from_plan_result()
+    text = json.dumps(explain_payload(request), ensure_ascii=False)
+    assert len(PR.EXPLAIN_SYSTEM.encode("utf-8")) > 2 * len(PR.EXPLAIN_SYSTEM)
+    planner, transport, _ = anthropic_planner(RuntimeError("x"))
+    planner.explain(request)
+    expected = (len(PR.EXPLAIN_SYSTEM.encode()) + len(text.encode()) + 256) / 1e6 * 2.00 + 4096 / 1e6 * 10.00
+    assert transport.usage().estimated_usd == pytest.approx(expected)
 
 
 @pytest.mark.parametrize("step", STEPS)
@@ -596,6 +660,78 @@ def test_ac3_lm7_the_usage_is_only_given_to_the_caller():
     assert [f.name for f in dataclasses.fields(output)] == ["text"]
     assert type(transport.usage()) is B.UsageTotals
     assert repr(transport) == "AnthropicTransport(calls=1)"
+
+
+def _worst_of_explain() -> float:
+    text = json.dumps(explain_payload(explain_from_plan_result()), ensure_ascii=False)
+    return B.worst_case_usd(PR.EXPLAIN_SYSTEM, text)
+
+
+def test_r37_4_ii_two_transports_of_one_authorization_share_the_total():
+    """R-37-4 (ii), CL-PLN-20: the R1 probe reversed. The first transport's call uses the
+    authorization, so the second transport of the same object is refused before it sends."""
+    worst = _worst_of_explain()
+    authorization = auth(cap=1.5 * worst)                  # room for one worst case, not two
+    first, second = Factory(RuntimeError("x")), Factory(FakeResponse(reply_text("explain")))
+    one = AnthropicTransport(authorization, client_factory=first)
+    two = AnthropicTransport(authorization, client_factory=second)
+    assert LlmPlanner(one).explain(explain_from_plan_result()) == StepFailure("explain", "api_error")
+    assert LlmPlanner(two).explain(explain_from_plan_result()) == StepFailure("explain", "budget")
+    assert second.calls == [] and second.client.messages.calls == []
+    assert one.usage() == two.usage() and two.usage().calls == 1
+    # a transport made again later with the same object does not start from 0 either
+    three = AnthropicTransport(authorization, client_factory=Factory(FakeResponse(reply_text("explain"))))
+    assert LlmPlanner(three).explain(explain_from_plan_result()) == StepFailure("explain", "budget")
+    assert B.ledger_for(authorization) is B.ledger_for(authorization)
+
+
+def test_r37_4_ii_two_authorizations_have_independent_totals():
+    """Two authorization objects, even with equal values, have two ledgers."""
+    worst = _worst_of_explain()
+    a, b = auth(cap=1.5 * worst), auth(cap=1.5 * worst)
+    assert a == b and a is not b
+    one = AnthropicTransport(a, client_factory=Factory(RuntimeError("x")))
+    two = AnthropicTransport(b, client_factory=Factory(FakeResponse(reply_text("explain"))))
+    assert LlmPlanner(one).explain(explain_from_plan_result()) == StepFailure("explain", "api_error")
+    assert type(LlmPlanner(two).explain(explain_from_plan_result())) is ExplainOutput
+    assert one.usage().unknown_cost_calls == 1 and two.usage().unknown_cost_calls == 0
+    assert B.ledger_for(a) is not B.ledger_for(b)
+
+
+def test_r37_4_iii_a_cost_above_its_estimate_stops_the_authorization():
+    """R-37-4 (iii), CL-PLN-19 point 2: the usage of a call costs more than the worst case
+    estimated before it; the cost is added as it is and the next call is `budget` with no new
+    client and no call, even with a cap far from used up."""
+    worst = _worst_of_explain()
+    big = FakeUsage(input_tokens=10_000_000, output_tokens=0)          # 20 US$ > worst
+    assert 10_000_000 / 1e6 * 2.00 > worst
+    planner, transport, factory = anthropic_planner(FakeResponse(reply_text("explain"), usage=big),
+                                                    FakeResponse(reply_text("explain")), cap=1000.0)
+    assert type(planner.explain(explain_from_plan_result())) is ExplainOutput      # the reply itself is used
+    totals = transport.usage()
+    assert totals.stopped is True and totals.estimated_usd == pytest.approx(20.0)
+    assert planner.explain(explain_from_plan_result()) == StepFailure("explain", "budget")
+    assert len(factory.calls) == 1 and len(factory.client.messages.calls) == 1
+    other = AnthropicTransport(auth(cap=1000.0), client_factory=Factory(FakeResponse(reply_text("explain"))))
+    assert type(LlmPlanner(other).explain(explain_from_plan_result())) is ExplainOutput   # a new authorization
+
+
+def test_r37_4_iii_a_cost_equal_to_its_estimate_does_not_stop():
+    worst = _worst_of_explain()
+    tokens_in = round((worst - 4096 / 1e6 * 10.00) / 2.00 * 1e6)       # the estimate's input tokens
+    usage = FakeUsage(input_tokens=tokens_in - 1, output_tokens=4096)
+    planner, transport, _ = anthropic_planner(FakeResponse(reply_text("explain"), usage=usage),
+                                              FakeResponse(reply_text("explain")), cap=1000.0)
+    assert type(planner.explain(explain_from_plan_result())) is ExplainOutput
+    assert transport.usage().stopped is False
+    assert type(planner.explain(explain_from_plan_result())) is ExplainOutput
+
+
+def test_r37_2_a_ledger_is_only_given_by_ledger_for():
+    with pytest.raises(TypeError):
+        B.SpendLedger(None, auth())
+    with pytest.raises(TypeError):
+        B.ledger_for({"cap_usd": 3.0, "reference": "x"})
 
 
 # ================================================================ AC(4): LM-5, stop reasons and errors
@@ -1037,6 +1173,61 @@ def test_s22_everything_sent_passes_lm6_and_the_whitelist(step):
     assert S._valid(S._INPUT[step], payload)
 
 
+@pytest.mark.parametrize("fuel", [12.345678, 33.333333333333336, 0.12345, 99.99999])
+def test_r37_3_a_number_with_5_or_more_decimals_is_privacy_block(fuel):
+    """R-37-4 (iv), CL-PLN-21: the whole JSON text is checked too, so a number is checked in its
+    written form; nothing is rounded, nothing is sent."""
+    transport = ScriptedTransport(reply_text("understand"))
+    assert LlmPlanner(transport).understand(understand_input(start_fuel_pct=fuel)) == StepFailure(
+        "understand", "privacy_block")
+    assert transport.sent == []
+    planner, anthropic, factory = anthropic_planner(FakeResponse(reply_text("understand")))
+    assert planner.understand(understand_input(start_fuel_pct=fuel)) == StepFailure("understand", "privacy_block")
+    assert factory.calls == [] and anthropic.usage().calls == 0
+
+
+@pytest.mark.parametrize("fuel", [50, 50.5, 12.3456, 0, 100, 0.0])
+def test_r37_3_ordinary_numbers_are_sent_unchanged(fuel):
+    transport = ScriptedTransport(reply_text("understand"))
+    assert type(LlmPlanner(transport).understand(understand_input(start_fuel_pct=fuel))) is UnderstandOutput
+    (payload,) = sent_payloads(transport)
+    assert payload["form"]["start_fuel_pct"] == fuel and type(payload["form"]["start_fuel_pct"]) is type(fuel)
+
+
+def test_r37_3_the_serialized_text_check_is_text_problem_on_the_json_text(monkeypatch):
+    """The serialized check is `privacy.text_problem` itself, on the exact JSON text that would be
+    sent (`json.dumps(payload, ensure_ascii=False, allow_nan=False)`)."""
+    seen = []
+    real = S.text_problem
+
+    def spy(text):
+        seen.append(text)
+        return real(text)
+
+    monkeypatch.setattr(S, "text_problem", spy)
+    transport = ScriptedTransport(reply_text("explain"))
+    LlmPlanner(transport).explain(explain_from_plan_result())
+    (_, sent), = transport.sent
+    assert seen == [sent] and sent == json.dumps(json.loads(sent), ensure_ascii=False, allow_nan=False)
+    assert S.text_problem is not real                                     # the spy was used
+    monkeypatch.setattr(S, "text_problem", lambda text: True)
+    transport = ScriptedTransport(reply_text("explain"))
+    assert LlmPlanner(transport).explain(explain_from_plan_result()) == StepFailure("explain", "privacy_block")
+    assert transport.sent == []
+
+
+def test_r37_3_known_side_effect_a_json_escape_after_white_space_is_refused():
+    """CL-PLN-21 applies `text_problem` (with its path check) to the JSON text: an ASCII quote or a
+    line break right after white space becomes a piece starting with a backslash, refused as a path.
+    A refusal (fail closed), recorded here; the same quote with no white space before it passes."""
+    for text in ('去 "合成湖" 休息', "去合成湖 \n休息"):
+        transport = ScriptedTransport(reply_text("understand"))
+        assert LlmPlanner(transport).understand(understand_input(free_text=text)) == StepFailure(
+            "understand", "privacy_block")
+    transport = ScriptedTransport(reply_text("understand"))
+    assert type(LlmPlanner(transport).understand(understand_input(free_text='去"合成湖"休息'))) is UnderstandOutput
+
+
 def test_s22_the_system_prompts_pass_lm6():
     for prompt in (PR.UNDERSTAND_SYSTEM, PR.REPLAN_SYSTEM, PR.EXPLAIN_SYSTEM):
         assert PV.text_problem(prompt) is False
@@ -1264,19 +1455,20 @@ def test_ac8_e7_the_scanner_sees_the_explain_rules():
 
 # ================================================================ AC(9), E-9: isolation, no log, no file
 
+_NO_CHAIN = "moto_copilot.planner.llm._no_chain"   # R1-37-01: the package's one error exit
 LLM_ALLOWED_PROJECT = {
     "__init__.py": (),
-    "budget.py": (),
+    "budget.py": (_NO_CHAIN,),
     "privacy.py": ("moto_copilot.plan.has_coordinate_pair", "moto_copilot.plan.has_gpx_name",
                    "moto_copilot.plan.starts_like_path", "moto_copilot.planner.guard._without_hidden",
-                   "moto_copilot.planner.guard.has_high_precision_decimal"),
+                   "moto_copilot.planner.guard.has_high_precision_decimal", _NO_CHAIN),
     "prompts.py": ("moto_copilot.plan.schema", "moto_copilot.plan.tables", "moto_copilot.planner.types"),
     "steps.py": ("moto_copilot.planner.types", "moto_copilot.planner.llm.prompts", "moto_copilot.planner.llm.privacy",
-                 "moto_copilot.planner.llm.transport"),
-    "transport.py": ("moto_copilot.planner.llm.budget",),
+                 "moto_copilot.planner.llm.transport", _NO_CHAIN),
+    "transport.py": ("moto_copilot.planner.llm.budget", _NO_CHAIN),
 }
 LLM_ALLOWED_OTHER = {
-    "__init__.py": set(), "budget.py": {"math", "dataclasses"}, "privacy.py": {"math", "unicodedata"},
+    "__init__.py": {"functools"}, "budget.py": {"math", "dataclasses"}, "privacy.py": {"math", "unicodedata"},
     "prompts.py": {"json"}, "steps.py": {"copy", "json", "math", "jsonschema"},
     "transport.py": {"os", "dataclasses", "urllib.parse", "urllib.parse.urlsplit", "anthropic"},
 }
@@ -1420,6 +1612,104 @@ def test_dd_con_2_reprs_and_errors_show_no_value():
     with pytest.raises(TypeError) as info:
         AnthropicTransport(auth()).send(SECRET, 1)
     assert "SECRET" not in str(info.value)
+
+
+CALLER_SENTINEL = "PLN5-CALLER-SENTINEL-24.1234, 120.5678 /home/rider/ride.gpx"
+
+
+def _scripted_planner() -> LlmPlanner:
+    return LlmPlanner(ScriptedTransport())
+
+
+PUBLIC_ERRORS = {
+    # every public error exit of planner/llm (R1-37-01): name -> (call, expected type)
+    "LlmPlanner()": (lambda: LlmPlanner(object()), TypeError),
+    "LlmPlanner.understand": (lambda: _scripted_planner().understand(None), TypeError),
+    "LlmPlanner.replan": (lambda: _scripted_planner().replan(None), TypeError),
+    "LlmPlanner.explain": (lambda: _scripted_planner().explain(None), TypeError),
+    "understand_payload": (lambda: understand_payload(None), TypeError),
+    "replan_payload": (lambda: replan_payload(None), TypeError),
+    "explain_payload": (lambda: explain_payload(None), TypeError),
+    "parse_reply": (lambda: S.parse_reply("{}", "other"), ValueError),
+    "AnthropicTransport()": (lambda: AnthropicTransport(None), TypeError),
+    "AnthropicTransport(client_factory)": (lambda: AnthropicTransport(auth(), client_factory=1), TypeError),
+    "AnthropicTransport.send": (lambda: AnthropicTransport(auth()).send(None, "x"), TypeError),
+    "TransportFailure": (lambda: TransportFailure("invalid_output"), ValueError),
+    "SpendAuthorization cap 0": (lambda: SpendAuthorization(0, "x"), ValueError),
+    "SpendAuthorization cap nan": (lambda: SpendAuthorization(math.nan, "x"), TypeError),
+    "SpendAuthorization reference": (lambda: SpendAuthorization(3.0, " "), ValueError),
+    "SpendLedger": (lambda: B.SpendLedger(None, auth()), TypeError),
+    "ledger_for": (lambda: B.ledger_for(None), TypeError),
+    "worst_case_usd": (lambda: B.worst_case_usd(None, "x"), TypeError),
+    "text_problem": (lambda: PV.text_problem(b"x"), TypeError),
+    "a deleted field in a builder": (lambda: explain_payload(_deleted(explain_from_plan_result(), "road_names")),
+                                     AttributeError),
+}
+
+
+def _deleted(obj, name):
+    object.__delattr__(obj, name)
+    return obj
+
+
+def _raised_while_the_caller_handles_a_sensitive_exception(operation):
+    try:
+        raise RuntimeError(CALLER_SENTINEL)
+    except RuntimeError:
+        try:
+            operation()
+        except Exception as error:  # noqa: BLE001 - the error under test
+            return error
+    raise AssertionError("the operation did not raise")
+
+
+@pytest.mark.parametrize("name", sorted(PUBLIC_ERRORS))
+def test_r1_37_01_public_errors_leave_with_no_chain_while_the_caller_handles_an_exception(name):
+    """R1-37-01: called inside the caller's `except` of a sensitive exception, each public error
+    exit keeps its own kind (TypeError / ValueError, not `privacy_block` or a result) and shows
+    nothing of the caller's exception: not in args, repr, `__cause__`, `__context__` or the
+    formatted traceback."""
+    import traceback
+
+    operation, kind = PUBLIC_ERRORS[name]
+    error = _raised_while_the_caller_handles_a_sensitive_exception(operation)
+    assert type(error) is kind, name
+    assert error.__cause__ is None and error.__context__ is None, name
+    formatted = "".join(traceback.format_exception(error))
+    for text in (formatted, repr(error), str(error), *map(str, error.args)):
+        assert "PLN5-CALLER-SENTINEL" not in text, name
+        assert "SECRET" not in text and "120.5678" not in text, name
+
+
+def test_r1_37_01_the_regression_check_sees_a_chain_when_there_is_one():
+    """The check above is not blind: an undecorated raise keeps the caller's exception."""
+    import traceback
+
+    def plain():
+        raise TypeError("fixed")
+
+    error = _raised_while_the_caller_handles_a_sensitive_exception(plain)
+    assert error.__context__ is not None
+    assert "PLN5-CALLER-SENTINEL" in "".join(traceback.format_exception(error))
+
+
+def test_r1_37_01_every_public_function_that_raises_is_wrapped_by_no_chain():
+    """AST: in planner/llm, every function or method not starting with a single underscore (public
+    names and dunders) that contains a `raise` is decorated with `_no_chain`."""
+    found = []
+    for filename in LLM_FILES:
+        tree = ast.parse((LLM_DIR / filename).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            private = node.name.startswith("_") and not (node.name.startswith("__") and node.name.endswith("__"))
+            if private or node.name == "wrapper":
+                continue
+            if any(isinstance(n, ast.Raise) for n in ast.walk(node)):
+                found.append((filename, node.name))
+                names = [ast.unparse(d) for d in node.decorator_list]
+                assert "_no_chain" in names, (filename, node.name)
+    assert len(found) >= 15
 
 
 def test_dd_con_2_an_invalid_reply_is_not_kept_anywhere():

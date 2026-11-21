@@ -19,6 +19,14 @@ and checks it against the input schema of `planner.llm.prompts`). Before it is s
 - only `dict` (with `str` keys), `list`, `tuple`, `str`, `int`, finite `float`, `bool` and `None`
   may appear; anything else is refused.
 
+`planner.llm.steps` also applies `text_problem` to the whole JSON text that is sent, after
+`json.dumps(payload, ensure_ascii=False, allow_nan=False)` (CL-PLN-21), so a number is checked in
+its written form too: for example `start_fuel_pct = 12.345678` has 6 decimal places and is not
+sent. No number is rounded or changed. A side effect is that a JSON escape (a backslash before a
+quote, a line break or another control character) right after white space inside a string makes
+a piece that starts with a backslash, which the path check refuses; that is a refusal, never a
+leak.
+
 When the check finds anything, the step is `privacy_block` and nothing is sent. The trip
 description has already passed the form check (SPEC-001 7.12); this check also covers the
 vocabulary and tool names, which did not.
@@ -28,11 +36,11 @@ description is not caught. File names and paths are recognized in their ASCII wr
 (CL-PLN-9): a file name or a path written with a letter that NFKC composes with a combining mark
 (for example `ride.g` + U+0301 + `px`, or `C` + U+0301 + `:\\...`) or with look-alike letters of
 another writing system is not caught. Neither this module nor the product claims that what passes
-holds no private location. Numbers that are not strings (for example `start_fuel_pct`) are not
-text-checked.
+holds no private location.
 
 In memory only: no file, no log, no environment variable (DD-PLN-4). Nothing of the checked
-content is kept or reported: the result is True or False (DD-CON-2).
+content is kept or reported: the result is True or False; the one error (`text_problem` given
+something that is not a `str`) leaves with no chain (DD-CON-2, R1-37-01).
 """
 from __future__ import annotations
 
@@ -41,6 +49,7 @@ import unicodedata
 
 from ...plan import has_coordinate_pair, has_gpx_name, starts_like_path
 from ..guard import _without_hidden, has_high_precision_decimal
+from . import _no_chain
 
 __all__ = ["FORBIDDEN_KEYS", "outgoing_problem", "text_problem"]
 
@@ -64,6 +73,7 @@ def _view_problem(view: str) -> bool:
             or any(starts_like_path(piece) for piece in view.split()))
 
 
+@_no_chain
 def text_problem(text: str) -> bool:
     """LM-6 on one string, on both views. True when it must not be sent."""
     if type(text) is not str:
