@@ -449,3 +449,80 @@
   - 本 worklog 在另一個 record-only commit。
   - 兩次 commit 前都核對過 staged 清單：沒有 `.env`、GPX 或 `data/` 的路徑；沒有 stage run record 與 `docs/review/ui-delta-review-20261120.zip`。
 - **Remaining work**：independent audit（由 Orchestrator 依 Bindings 第 3.7 節派工）。第 11 節的 concerns 交給各 owner。
+
+## 14. 結案
+
+本節是 dispatcher（Orchestrator）P8 續派的 record-only 追加（run record 事件 76），只追加，上文各節不改；與上文不同的地方以本節為準。審查與裁決的內容轉錄自各 record 的原文。record 的 SHA-256 與 commit 由本 Executor 以 `sha256sum` 與 `git log` 重算，與派工內容相同。程式與測試沒有修改。
+
+| 項目 | 內容 |
+| --- | --- |
+| R1 | 原定由 Codex（`gpt-6.1-sol`／`high`）擔任 `primary_reviewer`（run record 事件 72）。Codex 在 9 次工具呼叫後回報 usage limit，依 Profile default v2.4 §6 條件 4 與 Bindings 第 3.1 節 R-PR 立刻改派，不等待解除（事件 73）。改派的 Claude path：`gov-primary-reviewer`（Opus 5.5／`high`），agentId `a2d521b6ea67a74af`，fresh context，worktree 是 detached `005c141`；派工者觀測 (`claude-opus-5-5`, `high`) 110 則，符合（事件 74）。Record `docs/governance/records/audit/issue-35-c1-r1.md`（commit `9abc62e`，SHA-256 `bb7bebed078ca69b416e1bf051e223c86142196370db578f7f93dc1ee972de59`，本 Executor 重算相同）。Subject `005c141`，BASE `817cea1`。**Verdict：PASS**。沒有 Critical、High、Medium finding；N-35-01（Low，non-blocking）；routing signals RS-35-01、RS-35-02 交 DA。依治理，沒有 blocking finding 時不需要 R2 |
+| Model diversity | 這次沒有 model diversity：Executor 與 Primary 都是 `claude-opus-5-5`（R1 Assurance (b)）。本專案不宣告 diversity 關係（Bindings 第 5 節） |
+| DA（RS-35-01、RS-35-02） | `docs/governance/records/decisions/decision-20261121-issue35-qda.md`（commit `66725b0`，SHA-256 `f4cd995d76262e3de0574bb4289965c9bda5404928d4efd2d2af5bbd94eaf6af`，本 Executor 重算相同）與 `derivation-spec-pln.md` §13 的 CL-PLN-15、CL-PLN-16（同一 commit）。裁決：**#35 的產物不需要修改**，R1 PASS 維持，不需要審後驗證（該 record 第 3.1 節） |
+| Executor binding | Orchestrator 核對本 Executor（agentId `a3aee9e0bd5f327c3`）實作階段的全程：(`claude-opus-5-5`, `high`) 183 則，集合只有 1 個元素，**符合**（run record 事件 71）。第 2 節寫的 149 則是撰寫當時的自我觀測 |
+
+### 14.1 R1 的 finding 與 routing signals
+
+| 項目 | Disposition | Owner |
+| --- | --- | --- |
+| N-35-01（Low，non-blocking）：PLN-3 的測試沒有「Profile 缺 `tank_capacity_l` 或 `consumption_l_per_100km`」的整合案例（行為本身正確，R1 probe P3 確認規則 2 是 UNKNOWN、候選是 CONDITIONAL） | DA 轉為 **R-35-PLN6-4**（PLN-6 的整合測試各加一例）。依派工，**本 Ticket 不補測試** | PLN-6 的 Executor |
+| RS-35-01：AR-2 無休息 ETA 的失敗用哪個 TX-STEP | **CL-PLN-15**：以 `departure_time = earliest_departure`、`breaks = []` 經 `guarded_eta` 計算；失敗時結果是 `evaluation_failed`，`failure` 是 TX-STEP-ETA，`{time}` ＝ `fmt_time(earliest_departure)`，以 `failed_round` 組成第 0 輪；第一個失敗的步驟優先（EV-4 已失敗時沿用涵蓋比例的 TX-STEP）。`failed_round` 已能接受這段文字（`test_failed_round_…` 以 06:00 的 TX-STEP-ETA 證明） | PLN-6（R-35-PLN6-1） |
+| RS-35-02：`source_available = True` 而 `evidence` 是 None | **CL-PLN-16**：`source_available = True` 時 `evidence` 必須是 `EV-ROAD`；由 G-SRC 保證，PLN-6 在 UNDERSTAND 之前檢查；不合格是工具輸入的錯誤（固定訊息的 `ValueError`）。規則 4 的 `evidence_ids` 維持 EV-6 的字面，`evaluate.py` 不修改 | G-SRC（R-35-SRC-1）；PLN-6（R-35-PLN6-2）；DA（TI-PLN-TL3-1） |
+| R1 另外轉交的事項：評估中途失敗的一輪，`best_status` 反映已評估的部分候選，可能是 FEASIBLE | DA 轉為 **R-35-PLN4-1**：`found` 與結束的判定只在該輪 `failure is None` 時進行 | PLN-4 的 Executor |
+
+### 14.2 Concerns 的 disposition（第 11 節）
+
+C-1、C-3 引用 DA record；其他依 R1 第 6 節的判讀。
+
+| 項目 | Disposition（依據） | Owner |
+| --- | --- | --- |
+| C-1（評估在第一個候選之前失敗時的 TX-STEP） | BR-1 的不符：R1 判定在契約內，用 `failed_round(step_text=TX_STEP_CATALOG)`，結果是 `evaluation_failed`（DA record 第 2.1 節第 4 點）。AR-2 的 ETA：**CL-PLN-15**（DA record 第 2.1 節第 1～3 點），見 14.1 | PLN-6 的 Executor（R-35-PLN6-1） |
+| C-2（所有 `compute_eta` 都經過本模組） | R1：在契約內，是 PLN-6 的義務。DA 寫成 **R-35-PLN6-3**（AST：`assemble.py`、`run.py` 不匯入 `moto_copilot.pace`） | PLN-6 的 Executor；SPEC-PLN SIA |
+| C-3（規則 4 的證據） | **CL-PLN-16**（DA record 第 2.2 節），見 14.1 | G-SRC（R-35-SRC-1）；PLN-6（R-35-PLN6-2）；DA（TI-PLN-TL3-1） |
+| C-4（傳遞載入 `routing.valhalla`、`ingest`） | R1：在契約內。DD-PLN-3 約束的是主程式自己的匯入；CL-PLN-11 的禁止清單都不在 `sys.modules`（R1 K-10） | DA、SPEC-PLN SIA（知悉） |
+| C-5（出發時間的小數） | R1：在契約內（SC-1 允許小數；ETA 表頭取到秒是凍結的 `pace` 的行為；R1 probe P9） | DA、G-APP（知悉） |
+| C-6（評估前的輸入錯誤直接拋出） | R1：在契約內（評估開始前以固定訊息拋出是 fail closed；缺出發油量由 FM-2 在進入規劃前擋下）。PLN-4、PLN-6 不得把這些例外轉成計畫 | PLN-4、PLN-6 的 Executor |
+| C-7（配速表不合契約 3） | R1：在契約內（CL-PLN-2 只把 EV-1 列為 `PreparationFailed`；R1 probe P2） | — |
+| C-8（TI-VAL-RSV-1） | R1：在契約內（R1 第 4.1 節；probe P3）。producer 端的修正依 TI-VAL-RSV-1 的 trigger | DA（TI-VAL-RSV-1）；Orchestrator 傳遞 |
+| C-9（候選數沒有上限） | R1：在契約內（EV-5、D9；FM-2 `window_over_24h`）。PLN-6 必須先通過 `check_form` | PLN-6 的 Executor |
+| C-10（E-8 的替代證據） | R1：在契約內，是合理的讀法；不證明 PLN-6 | PLN-6；SPEC-PLN SIA |
+| C-11（`round_record` 的 `changes`） | R1：在契約內（RP-3 的合法性屬 PLN-4；`round_record` 只檢查 V-13 的有無） | PLN-4 的 Executor |
+
+### 14.3 NOT VERIFIED／NOT RUN
+
+| ID | 項目 | Owner 與現況 |
+| --- | --- | --- |
+| NV-R1-35-01 | 真實騎乘資料、保留行程、真實路線引擎、真實加油站、暮光終與路況上的行為 | **acceptor**（RB-3、RB-7）；G-SRC。維持 NOT VERIFIED |
+| NV-R1-35-02 | 規則 3 的實際判定 | **acceptor**（W-VAL-R3 BLOCKED）。維持 NOT RUN；只以注入的 stub 驗證接線 |
+| NV-R1-35-03 | GitHub Issue #35 的遠端現況 | Orchestrator。沒有連網；以 pack 原文的 SHA-256 與 run record §4 比對（同第 12 節 NV-35-05） |
+| NV-R1-35-04 | Executor 的 45 個 mutation 結果沒有由 reviewer 重跑 | —（不影響 verdict）。R1 改以自寫的 probes 獨立檢查行為；第 9 節是 self-verification evidence，不是 gate |
+| NV-R1-35-05 | R1 review 的 binding | Orchestrator。已核對：事件 74，(`claude-opus-5-5`, `high`) 110 則，符合 |
+| NV-R1-35-06 | 「所有輸入」的全稱性質 | 不宣稱；只限於第 6、9 節與 R1 第 3～5 節實際執行的案例 |
+| NV-35-01～04、06、07（第 12 節） | 真實資料、規則 3、PLN-4／PLN-6 的接線、真實 LLM／E1 Lite／E2、全稱宣稱、Executor binding | 同第 12 節的 owner；NV-35-07 已由事件 71 核對（183 則，符合）；其他維持原狀 |
+
+### 14.4 交給之後 Ticket 的 tracked items
+
+以 decision record 原文為準。
+
+| ID | 對象 | 要求（摘要） |
+| --- | --- | --- |
+| R-35-PLN6-1 | PLN-6 | AR-2 的 ETA 依 CL-PLN-15 經 `guarded_eta` 以 `earliest_departure` 計算；失敗時以 `failed_round(step_text=TX_STEP_ETA.format(time=fmt_time(earliest_departure)))` 組成第 0 輪，結果 `evaluation_failed`；`PreparedRoute.failure` 非 None 時不計算它，沿用涵蓋比例的失敗。整合測試各一例 |
+| R-35-PLN6-2 | PLN-6 | `start_plan` 在 UNDERSTAND 之前檢查 CL-PLN-16（有路況來源而沒有 `EV-ROAD` → 固定訊息的 `ValueError`，transport 呼叫次數 0） |
+| R-35-PLN6-3 | PLN-6 | 不直接呼叫 `pace.compute_eta`，每一次 ETA 都經 `planner.evaluate`（`evaluate_round` 或 `guarded_eta`）；AST 測試 `assemble.py`、`run.py` 不匯入 `moto_copilot.pace`（本 worklog 的 C-2） |
+| R-35-PLN6-4 | PLN-6 | N-35-01：整合測試加入「缺 `tank_capacity_l`」與「缺 `consumption_l_per_100km`」各一例，規則 2 是 `R2_PROFILE_INCOMPLETE`（UNKNOWN），沒有 FEASIBLE 的候選 |
+| R-35-PLN4-1 | PLN-4（RP-1） | `found` 與結束的判定只在該輪 `failure is None` 時進行；評估失敗的一輪不得以 `best_status` 判定 `found` |
+| R-35-SRC-1 | G-SRC | 路況工具在 `source_available = True` 時一定附上 `EV-ROAD`；暮光終與加油站的證據依 TL-1、TL-2 |
+| TI-PLN-TL3-1 | DA（G-SRC 的 derivation） | 是否在型別層收緊 `RoadEventsInput` |
+| C-2（本 worklog） | PLN-6 | 所有 ETA 只透過 `guarded_eta`（AR-2）或 `evaluate_round`（候選）計算（與 R-35-PLN6-3 相同） |
+| C-6（本 worklog） | PLN-4、PLN-6 | `evaluate_round` 在評估前對不合格的安排（契約 4、V-16）或缺出發油量拋出固定訊息的 TypeError／ValueError；不得把這些例外轉成計畫；RP-3 不合格的提案在套用前拒絕 |
+| C-9（本 worklog） | PLN-6 | 候選數沒有上限；呼叫 `evaluate_round` 之前必須通過 `check_form`（`window_over_24h`） |
+| C-11（本 worklog） | PLN-4 | `round_record` 不驗證 `ArrangementChange` 的內容；RP-2、RP-3、TX-CHG 由 PLN-4 負責 |
+
+### 14.5 結案
+
+- Issue #35（PLN-3）完成：R1 是 Claude path 的 PASS（R-PR substitution），沒有 blocking finding，不需要 R2。
+- 已 route 的 design questions 都有 decision：RS-35-01、RS-35-02 由 `decision-20261121-issue35-qda.md`（`66725b0`）與 CL-PLN-15、CL-PLN-16 裁決。
+- N-35-01 與第 14.4 節的 tracked items 是之後 Ticket 的要求，不是 #35 的完成條件。
+- Ticket closure 由 Orchestrator 依 orch-default §7 判定。
+- 最終 audit subject：**`005c141`**（實作 `286f084`）。之後只有 record-only 的變更：run record `f56a29f`、`8409621`；R1 record `9abc62e`；DA record 與 CL-PLN-15／16 `66725b0`；以及本節。本節寫入前的 HEAD 是 `66725b0`；本節在另一個 record-only commit。
+- 沒有 push。
