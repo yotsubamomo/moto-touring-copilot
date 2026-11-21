@@ -1009,3 +1009,95 @@ H-4 self-verification（第 9 節的延伸）：R1-34-01 的反例（騎士選�
 - 自我觀測（Bindings 第 3.6 節的方法）：agentId `a9294f0e14b36be5f`，本節撰寫前 assistant 訊息 (`claude-opus-5-5`, `high`) 238 則，集合有 1 個元素。**這是自我觀測**；派工者在採用 return 前全程核對。沒有派工任何 subagent。
 - Commits（本機，沒有 push）：修改 **`8312b94`**；本節在另一個 record-only commit。受審的程式 subject 是 `8312b94`。
 - 狀態：**`DONE_WITH_CONCERNS`**（NC-34-1 需要 Orchestrator 記錄）。Remaining：R2（H-4；由 Orchestrator 派工）；Ticket closure（Orchestrator，orch-default §7）。
+
+## 17. 結案
+
+本節是 dispatcher（Orchestrator）P8 續派的 record-only 追加（run record 事件 69）。審查結果與裁決照各 record 的原文轉錄；record 的 SHA-256 與 commit 由本 Executor 以 `sha256sum` 與 `git log` 重算，與派工內容相同。上文各節不改；與上文不同的地方以本節為準。程式與測試沒有修改。
+
+| 項目 | 內容 |
+| --- | --- |
+| R1 | Codex（`primary_reviewer`）。Record `docs/governance/records/audit/issue-34-c1-r1.md`（commit `2f6be3b`，SHA-256 `85a5e99894fa8a8dc7362fdd1e4e31e6e6be37e617a1bf0fa1126d8313f7580e`，本 Executor 重算相同）。Subject `050f1e0`，BASE `7e68f73`。Verdict：**BLOCKING**。R1-34-01（High）、R1-34-02（Medium）、R1-34-03（Medium）；N-34-01（Low，non-blocking）；C-1～C-15 的處置與 QDA-34-01～05 |
+| DA（BLOCKED-34-1、C-13） | `decision-20261121-issue34-qda.md`（commit `596474e`，SHA-256 `d758f4d0c688ed24efc06848976b2bbe44522f6bd6180f1536883187a8bd1eec`）與 `derivation-spec-pln.md` §13 的 CL-PLN-10、CL-PLN-11；要求 R-34-1、R-34-2（第 15 節） |
+| DA（R1-34-01、QDA-34-01～05） | `decision-20261121-issue34-r1-qda.md`（commit `2673206`，SHA-256 `977df81dae208fa3243697c1c8d4e97c6039fa51d1f7a6d246d344c092b19b0f`）與 CL-PLN-12～CL-PLN-14；要求 R-34-3～R-34-10。修改在 `8312b94`，worklog 第 16 節在 `05ce69b` |
+| R2 | Codex（`primary_reviewer`，fresh），範圍是 R1-34-01～03、N-34-01 與 R-34-3～R-34-10。Record `docs/governance/records/audit/issue-34-c1-r2.md`（commit `9b7165a`，SHA-256 `4d59f96b89863b82942c06da0561b142967e444f805786ebb4b6f81af49bf781`，本 Executor 重算相同）。Subject `05ce69b`，BASE `050f1e0`。Verdict：**PASS**。R1-34-01～03 都 RESOLVED，N-34-01 RESOLVED；R-34-3～R-34-10 都符合；沒有新的 implementation finding 或 DA routing signal。R2 的 dispatch 與 binding：run record 事件 68（`gpt-6.1-sol`／`high`／`workspace-write`，符合） |
+| Executor binding | Dispatcher 核對本 Executor（agentId `a9294f0e14b36be5f`）correction 的全程：(`claude-opus-5-5`, `high`) 245 則，集合只有 1 個元素，**符合**（run record 事件 66）。第 2、16.10 節寫的 105、238 則，是撰寫當時的自我觀測。本專案不宣告 diversity 關係（Bindings 第 5 節），所以不主張 model diversity |
+
+### 17.1 R1 findings 的結案
+
+| Finding | 修正（commit） | R2 的判定 |
+| --- | --- | --- |
+| R1-34-01（High） | `BreakRequest.place_kind` 保留答案的類別，`map_rider_breaks` 依類別對應；`turnaround` 是保留代號（CL-PLN-12）（`8312b94`，第 16.2 節） | RESOLVED（R2 第 4 節；P-B、P-E、P-K） |
+| R1-34-02（Medium） | PD-IO、注入輸入與中間資料改用固定摘要的 `repr`（CL-PLN-14）（`8312b94`） | RESOLVED（R2 第 4 節；P-C：25 種型別、96 次欄位注入） |
+| R1-34-03（Medium） | `test_lf_line_endings` 改查 Git 的索引與 blob；在 `core.autocrlf=true` 的新 checkout 上 full suite `9223 passed`（`8312b94`，第 16.6 節） | RESOLVED（R2 第 4 節；P-G；G-4／G-5 `9223 passed`） |
+| N-34-01（Low） | 缺欄位的 `StepFailure` 回到 `invalid_output`（`8312b94`） | RESOLVED（R2 第 4 節） |
+
+### 17.2 NC-34-1：違反私有資料規則的指令（事故）
+
+- **事實**（run record 事件 67，Orchestrator 讀過該次呼叫的完整輸出後記錄）：建立 `core.autocrlf=true` 暫時 worktree 的第一次嘗試中，指令結尾是 `ls data 2>/dev/null | head -0; echo "data-dir-present: $(test -e data && echo yes || echo no)"`，本意是確認新 worktree 裡沒有 `data/`。`git worktree add` 因路徑過長失敗、`cd` 也失敗，這兩句便在**主要 checkout** 執行。`ls` 的輸出被 `head -0` 全部丟棄，該次呼叫唯一的相關輸出是 `data-dir-present: yes`；**沒有任何檔名或內容出現在輸出中**，沒有進入任何 log、檔案或 commit，之後也沒有再對 `data/` 執行任何指令。這仍然違反 root `CLAUDE.md` 與派工的「不列出 `data/`」。
+- **處置**：Orchestrator 記錄於事件 67，**已告知 acceptor**。之後的派工另外寫明「worktree 建立或 `cd` 失敗時立即停止，不接著執行任何指令」，以及「不得以 `ls`、`test` 等指令檢查任何路徑下的 `data`」。殘留：該暫時 worktree 沒有登記在 `git worktree list`，scratchpad 中也沒有殘留目錄。
+- **本 Executor 的做法**：本節的工作沒有使用 `ls`、`test` 或任何指令檢查 `data`；每一個 shell 指令都以 `cd <repo> || exit 1` 開頭。
+
+### 17.3 Concerns 的 disposition
+
+| 項目 | Disposition（依據） | Owner |
+| --- | --- | --- |
+| BLOCKED-34-1 | CL-PLN-10：`planner/__init__.py` 維持 PLN-1 的內容，就是最終形態（第 15.2 節） | — |
+| C-1（UN-5 與 UN-7 的順序） | QDA-34-01 → CL-PLN-13 (1)：維持 UN-5 先於 UN-7 | — |
+| C-2（重複的 `via`） | QDA-34-02 → CL-PLN-13 (2)：一律 `invalid_output`；已實作（R-34-5），R2 符合 | — |
+| C-3（選項名稱重複） | QDA-34-03 → CL-PLN-13 (3)：詞彙表與 Profile 保證唯一，`PlaceVocabulary` 與 `check_vocabulary_for_profile` 檢查；已實作（R-34-6），R2 符合 | PLN-6 的 Executor（R-34-PLN6-2）；G-KB（R-34-KB-1） |
+| C-4（`origin = planner` 的加油休息） | R1：在 v1 的邊界內；DA：TI-PLN-BR5-1，PLN-4、PLN-5 不得自行擴充列舉 | DA（W-PLN-ACQ） |
+| C-5（位置 0 或 n 的加油） | QDA-34-04：PLN-4 在 RP-3 的合法性階段拒絕（R-34-PLN4-1）；`breaks.py` 的 ValueError 保留為內部斷言 | PLN-4 的 Executor |
+| C-6（UN-5 的空 `unresolved`） | R1：在契約內；文字屬 AS-8 | PLN-6 的 Executor；DA |
+| C-7（REPLAN／EXPLAIN 的欄位名稱） | R1：在契約內（HOW）；R-34-PLN45-1 | Orchestrator 傳遞；PLN-4、PLN-5 |
+| C-8（UN-3 的 ConflictNotice） | R1：在契約內 | — |
+| C-9（ETA 未知時的折返點預設休息） | QDA-34-05 → CL-PLN-13 (4)：AC(8) 只限制 AR-2，維持現行行為 | — |
+| C-10（回覆單向時 CQ-5 未答） | R1：在契約內 | G-APP 知悉 |
+| C-11（取消之後 CQ-6 仍必答） | R1：在契約內，UX 的已知限制 | G-APP；需要改變時 DA |
+| C-12（規則 3 的證據代號） | R1：在契約內 | W-VAL-R3／DA |
+| C-13（package 匯入與 PLN-3 之後的模組） | CL-PLN-10／11（第 15.2 節）；R1：已裁決 | Orchestrator 傳遞 R-34-PLN-1、R-34-PLN6-1 |
+| C-14（`ResolvedRoute` 的快照代號核對） | R1：在契約內 | — |
+| C-15（題號 0 起算） | R1：在契約內（HOW） | G-APP |
+| NC-34-1 | 第 17.2 節 | Orchestrator（已記錄，事件 67）；acceptor（已告知） |
+| NC-34-2（`aliases` 不檢查） | R2 第 6 節：在契約內，不需新的 DA routing；按現有規則傳遞 | Orchestrator／G-KB |
+| NC-34-3（`BreakRequest.place_kind` 必填） | R2 第 6 節：在契約內，屬 R-34-4 的實作方式；之後的 Ticket 必須沿用 | Orchestrator 傳遞；PLN-3～PLN-6 的 Executor |
+| NC-34-4（LF 測試需要 Git） | R2 第 6 節：在 operating scope 內 | Dispatcher（維持 Git 環境） |
+
+### 17.4 NOT VERIFIED／NOT RUN
+
+| ID | 項目 | Owner 與現況 |
+| --- | --- | --- |
+| NV-34-01（R1） | R1 dispatch 的 binding 與存取 | dispatcher／Orchestrator；R1 的 dispatch 記在 run record（事件 64）。不由本 Executor 核對 |
+| NV-34-02（R1） | Executor 的全程 binding；第 10 節的 52 項 mutation 沒有由 reviewer 重做 | Orchestrator。Binding 已核對（事件 63、66，245 則，符合）；mutation 是 self-verification evidence，不是 gate |
+| NV-34-03（R1） | 真實騎乘、保留行程、真實詞彙表／Profile、凍結產物內容與實際 LLM 行為 | **acceptor**（RB-3、RB-4、RB-7）。維持 NOT VERIFIED／NOT RUN |
+| NV-34-04（R1） | PLN-3 的 ETA 含休息、PLN-4 的保留、PLN-5 的提示與 client、PLN-6 的入口與結果 | 之後各 Ticket 的 Executor；SPEC-PLN 的 SIA。維持 NOT VERIFIED |
+| NV-34-05（R1） | QDA-34-01～05 的 DA 裁決 | 已由 `decision-20261121-issue34-r1-qda.md`（`2673206`）裁決 |
+| NV-R2-34-01（R2） | R2 dispatch 的 binding、存取與 record 原樣保存；correction 的 Executor 全程 binding | dispatcher／Orchestrator。已補齊：R2 dispatch 事件 68（符合；record 原樣複製後 SHA-256 相同），Executor 事件 66（245 則，符合） |
+| NV-R2-34-02（R2） | 第 16.5 節 70 項 mutation 與第 16.6 節 CRLF checkout 的 full suite，沒有由 reviewer 在該環境重做 | Orchestrator／本 Executor 保留原 evidence；不是 closure AC。R2 在自己的 subject 上兩次 full pytest `9223 passed` |
+| NV-R2-34-03（R2） | 真實騎乘、保留行程、真實詞彙表／Profile、私人位置與凍結產物內容 | **acceptor**（RB-7）。維持 NOT VERIFIED |
+| NV-R2-34-04（R2） | 真實 LLM、外部來源 API、E1 Lite／E2；PLN-3～PLN-6 的接線 | 真實資料與支出：**acceptor**；接線：之後各 Ticket 的 Executor、DA、SPEC-PLN 的 SIA。維持 NOT RUN／NOT VERIFIED |
+| NV-34-ISSUE | GitHub Issue #34 的遠端現況（沒有連網） | Orchestrator；沿用 dispatch pack 原文的 SHA-256 |
+| NV-34-ALL | 「所有輸入」的全稱宣稱 | 不宣稱；只限於第 7、10、16 節實際測過的案例 |
+
+### 17.5 交給之後 Ticket 的 tracked items
+
+| ID | 對象 | 要求（摘要；以 decision record 原文為準） |
+| --- | --- | --- |
+| R-34-PLN-1 | PLN-3～PLN-6 | 不修改 `planner/__init__.py`、`tests/test_planner_pln1.py`、`tests/test_planner_pln2.py`；公開名稱以各子模組的 `__all__` 提供；E-9 依 CL-PLN-11（`decision-20261121-issue34-qda.md` 第 3.2 節） |
+| R-34-PLN6-1 | PLN-6 | `moto_copilot.planner.run` 是對外的入口；`start_plan`、`continue_plan`、`Outcome` 的各型別（含 `PreparationFailed`）在 `run` 的 `__all__`；整合測試從 `run` 匯入（同上） |
+| R-34-PLN6-2 | PLN-6 | `start_plan` 在表單檢查之後、UNDERSTAND 之前呼叫 `check_vocabulary_for_profile`；ValueError 不轉成 `Outcome`；整合測試證明此時 transport 的呼叫次數是 0（`decision-20261121-issue34-r1-qda.md` 第 4.2 節） |
+| R-34-PLN45-1 | PLN-4、PLN-5 | REPLAN、EXPLAIN 的輸入輸出一律使用 `planner/types.py` 的名稱與欄位（D-18），不另定一份（`decision-20261121-issue34-qda.md` 第 3.2 節） |
+| R-34-PLN4-1 | PLN-4 | RP-3 的 `add_refuel`：目標檢查點的 `after_seg_count` 不是 0 也不是 n，否則 `no_valid_change`；測試各一例（`decision-20261121-issue34-r1-qda.md` 第 4.2 節） |
+| R-34-PLN5-1 | PLN-5 | UNDERSTAND 的提示寫明 `turnaround` 只表示折返點、地點一律以詞彙表的代號表示、同一個途經點不重複列出（同上） |
+| R-34-KB-1 | G-KB | 詞彙表不使用 `turnaround` 為任何代號；地點名稱互不相同、每條道路的入口名稱互不相同、都不等於固定選項的文字；出發錨點的名稱不與地點名稱相同（同上）；NC-34-2 的 `aliases` 依現有規則不受限制 |
+| TI-PLN-BR5-1 | W-PLN-ACQ（DA） | 第一次規劃的加油休息的 BreakArrangement `origin`（C-4） |
+| NC-34-3 | PLN-3～PLN-6 | 建立 `BreakRequest` 時必須給 `place_kind`（`via` 或 `turnaround`）；`map_rider_breaks` 只依它對應，不以字串推斷類別（R-34-4、CL-PLN-12） |
+
+### 17.6 結案
+
+- Issue #34（PLN-2）完成：R1 BLOCKING → targeted correction（`8312b94`）→ R2 PASS，沒有未解的 blocking finding。
+- 已 route 的 design questions 都有 decision：BLOCKED-34-1 與 C-13（`decision-20261121-issue34-qda.md`，`596474e`）；R1-34-01 的型別問題與 QDA-34-01～05（`decision-20261121-issue34-r1-qda.md`，`2673206`）。
+- NC-34-1 已由 Orchestrator 記錄並告知 acceptor（事件 67）。
+- 第 17.5 節的 tracked items 是之後 Ticket 的要求，不是 #34 的完成條件。
+- Ticket closure 由 Orchestrator 依 orch-default §7 判定。
+- 最終 audit subject：**`05ce69b`**（程式 `8312b94`）。之後只有 record-only 的變更：run record `d988d2b`、R2 record `9b7165a`，以及本節。本節寫入前的 HEAD 是 `9b7165a`；本節在另一個 record-only commit。
+- 沒有 push。
