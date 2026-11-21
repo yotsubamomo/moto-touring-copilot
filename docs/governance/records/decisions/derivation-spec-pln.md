@@ -499,3 +499,11 @@ Decision: SPEC-CON v1、SPEC-VAL v1、SPEC-PLN v1 derived — 在 OC-1 boundary 
 | --- | --- | --- |
 | CL-PLN-17 | RP-7、LM-10；PLN-4、PLN-5 | 來回行程的檢查點 `leg`：折返點本身與它之前的是 `outbound`，之後的是 `return`（SPEC-RTE CN-2）；單向行程全部是 `outbound` |
 | CL-PLN-18 | BR-3、BR-5、AR-1、AR-2、RP-2、RP-7；PLN-2、PLN-4、PLN-6 | 每一筆休息的 `duration_s` 是 60 的正整數倍（不變條件）；PLN-4 的 `plan_rounds` 在評估之前一致拒絕不合格的安排（固定訊息的 `ValueError`，程式錯誤），不取整、不改長度；PLN-3 的 `evaluate_round` 照契約 4 不變 |
+
+**Clarifications（2026-11-21，續八）。** 由 Design Authority 依 Issue #37 R1 的 RS-37-01～03 寫定；完整內容與 R-37-1～R-37-6、R-37-PLN6-1、R-37-APP-1、R-37-LIVE-1、Q-ACC-37-1 在 `decision-20261121-issue37-qda.md`。本表不授權任何 API 支出（RB-4）。上文沒有改動。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PLN-19 | LM-4；PLN-5 | 最壞情況是保守上界：輸入 token ＝ `system` 與輸入文字的 UTF-8 位元組數＋256，輸出 ＝ `max_tokens`；`usage` 讀不到時以最壞情況累加；`usage` 的費用大於事前最壞情況時，該授權之後的呼叫一律拒絕；上界的假設與保留量 NOT VERIFIED |
+| CL-PLN-20 | LM-4；PLN-5、W-PLN-LIVE | 上限的範圍是一份 `SpendAuthorization` 物件在一個程式行程中的總支出，同一份授權建立的 transport 共用一個累計；跨行程的累計不由程式保證，由 acceptor 在授權時決定（Q-ACC-37-1） |
+| CL-PLN-21 | LM-6、S22；PLN-5、G-APP | 送出前的檢查也套用到序列化之後的整份 JSON 文字（兩種看法），數值欄位因此受座標樣式的檢查；不取整 |
