@@ -1,0 +1,884 @@
+"""Types of the main program (SPEC-PLN v1 PD-IO, PD-INJ, TL-1 to TL-5; PLN-2).
+
+PD-IO: the `PlannerSteps` protocol. The deterministic part receives the Planner's output only
+through it (dependency injection, DD-PLN-2): this module imports no language model client and no
+HTTP client. The three outputs are dataclasses with the field names of the LM-9 JSON; building
+them checks the LM-9 shape (types, enums, the 1 to 600 minute range). The meaning of an
+UNDERSTAND output (UN-1, UN-2) is checked by `planner.understand.interpret`, not here.
+
+PD-INJ, TL-1 to TL-5: the inputs the caller injects (the resolved route, the pace table and the
+tool outputs). They are frozen dataclasses checked when they are built. Their `repr` leaves out
+anything that can hold coordinates or tracks (DD-PLN-5, C-24-2). Injected Evidence must pass
+`plan.validate_evidence` and carry the TB-5 code of its tool (TL-5); `check_tool_evidence` adds
+the `data_mode` check (S8).
+
+The outcomes this Ticket produces (`RefuelUnsupported`, `BreakBlocked`, `Clarification`) and the
+intermediate `BreakRequest` (SPEC-001 4.1) are here as well.
+
+Errors are TypeError or ValueError with a fixed message that names the field and never its value,
+and carry no chained exception (DD-CON-2). In memory only (DD-PLN-4).
+"""
+from __future__ import annotations
+
+import copy
+import math
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Protocol
+
+from ..plan import validate_evidence
+from ..plan.schema import (
+    BREAK_PURPOSES,
+    CHANGE_KINDS,
+    CHECKPOINT_KINDS,
+    PLAN_STATUSES,
+    REFUEL_ORIGINS,
+    REST_POLICIES,
+)
+from ..plan.tables import REASON_CODES
+from .profile import PlaceOption, check_ref_id, check_text
+
+if TYPE_CHECKING:  # annotations only; nothing of routing is imported at run time here
+    from ..routing import AdoptedRoute, RouteFailure
+    from .understand import PendingPlan
+
+__all__ = [
+    "BREAK_DIRECTIONS",
+    "BREAK_REQUEST_ORIGINS",
+    "CONFLICT_FIELDS_FROM_PLANNER",
+    "STEP_FAILURE_REASONS",
+    "STEP_NAMES",
+    "BreakBlocked",
+    "BreakRequest",
+    "Clarification",
+    "DestinationChoice",
+    "DuskInput",
+    "ExplainInput",
+    "ExplainOutput",
+    "PaceInputs",
+    "PlaceChoice",
+    "PlannerBreakRequest",
+    "PlannerConflict",
+    "PlannerSteps",
+    "RefuelUnsupported",
+    "ReplanBreak",
+    "ReplanCandidate",
+    "ReplanChange",
+    "ReplanCheckpoint",
+    "ReplanInput",
+    "ReplanOutput",
+    "ReplanRefuelStop",
+    "ResolvedRoute",
+    "RoadEventsInput",
+    "RouteResolver",
+    "Rule3Context",
+    "Rule3Input",
+    "RuleCode",
+    "StationInputs",
+    "StepFailure",
+    "UnderstandForm",
+    "UnderstandInput",
+    "UnderstandOutput",
+    "check_tool_evidence",
+    "understand_output_problem",
+]
+
+STEP_NAMES = ("understand", "replan", "explain")
+STEP_FAILURE_REASONS = ("refusal", "truncated", "unexpected_stop", "api_error", "invalid_output",
+                        "budget", "privacy_block", "model_mismatch", "not_configured")
+TRIP_TYPES = ("one_way", "round_trip")
+BREAK_DIRECTIONS = ("outbound", "return")
+BREAK_REQUEST_ORIGINS = ("free_text", "clarification")
+# LM-9: the ConflictNotice `field` enum without `target_gpx_ref`.
+CONFLICT_FIELDS_FROM_PLANNER = ("trip_type", "plan_date", "earliest_departure", "latest_arrival",
+                                "start_fuel_pct")
+MINUTES_MIN, MINUTES_MAX = 1, 600
+EXPLAIN_TEXT_MAX = 600
+
+
+# ================================================================ small checks
+
+def _is_int(value) -> bool:
+    return type(value) is int  # not bool
+
+
+def _is_number(value) -> bool:
+    return type(value) in (int, float) and (type(value) is int or math.isfinite(value))
+
+
+def _str_or_none(value, name: str) -> None:
+    if value is not None and type(value) is not str:
+        raise TypeError(f"{name} must be a str or None")
+
+
+def _enum(value, allowed, name: str, nullable: bool = False) -> None:
+    if value is None and nullable:
+        return
+    if type(value) is not str:
+        raise TypeError(f"{name} must be a str" + (" or None" if nullable else ""))
+    if value not in allowed:
+        raise ValueError(f"{name} is not one of the allowed values")
+
+
+def _tuple_of(value, item_type, name: str) -> tuple:
+    if type(value) not in (tuple, list):
+        raise TypeError(f"{name} must be a tuple or a list")
+    items = tuple(value)
+    for item in items:
+        if type(item) is not item_type:
+            raise TypeError(f"{name} items must be {item_type.__name__}")
+    return items
+
+
+def _minutes_or_none(value, name: str) -> None:
+    if value is None:
+        return
+    if not _is_int(value):
+        raise TypeError(f"{name} must be an int or None")
+    if not MINUTES_MIN <= value <= MINUTES_MAX:
+        raise ValueError(f"{name} must be 1 to 600")
+
+
+def _aware(value) -> bool:
+    if type(value) is not datetime:
+        return False
+    try:
+        offset = value.utcoffset()
+    except Exception:  # noqa: BLE001 - a failing tzinfo counts as not aware
+        return False
+    return type(offset) is timedelta
+
+
+def _evidence(value, evidence_id: str, name: str) -> dict | None:
+    """TL-5: None, or an Evidence that passes `plan.validate_evidence` with the given TB-5 code.
+    Kept as a deep copy, so a later change to the caller's dict has no effect."""
+    if value is None:
+        return None
+    if type(value) is not dict:
+        raise TypeError(f"{name} must be a dict or None")
+    if validate_evidence(value):
+        raise ValueError(f"{name} does not pass plan.validate_evidence")
+    if value.get("evidence_id") != evidence_id:
+        raise ValueError(f"{name} must have the evidence_id of its tool")
+    return copy.deepcopy(value)
+
+
+# ================================================================ PD-IO: Planner steps
+
+@dataclass(frozen=True, slots=True)
+class StepFailure:
+    """PD-IO: one Planner step did not produce a usable output. `reason` is a fixed code."""
+
+    step: str
+    reason: str
+
+    def __post_init__(self) -> None:
+        _enum(self.step, STEP_NAMES, "StepFailure.step")
+        _enum(self.reason, STEP_FAILURE_REASONS, "StepFailure.reason")
+
+
+# ---------------------------------------------------------------- UNDERSTAND (LM-9)
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UnderstandForm:
+    """LM-9 UNDERSTAND input `form`. The two times are DF-1 strings (`HH:MM`), the date DF-7."""
+
+    trip_type: str | None
+    plan_date: str
+    earliest_departure: str
+    latest_arrival: str
+    start_fuel_pct: float
+    has_target_gpx: bool
+
+    def __post_init__(self) -> None:
+        _enum(self.trip_type, TRIP_TYPES, "UnderstandForm.trip_type", nullable=True)
+        for name in ("plan_date", "earliest_departure", "latest_arrival"):
+            check_text(getattr(self, name), f"UnderstandForm.{name}")
+        if not _is_number(self.start_fuel_pct):
+            raise TypeError("UnderstandForm.start_fuel_pct must be a finite int or float")
+        if type(self.has_target_gpx) is not bool:
+            raise TypeError("UnderstandForm.has_target_gpx must be a bool")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UnderstandInput:
+    """LM-9 UNDERSTAND input: the trip description (already through GD), the form, the vocabulary
+    and the start anchor (code and name only). No coordinates."""
+
+    free_text: str = field(repr=False)
+    form: UnderstandForm
+    vocabulary: tuple[PlaceOption, ...]
+    start_anchor: PlaceOption | None
+
+    def __post_init__(self) -> None:
+        if type(self.free_text) is not str:
+            raise TypeError("UnderstandInput.free_text must be a str")
+        if type(self.form) is not UnderstandForm:
+            raise TypeError("UnderstandInput.form must be an UnderstandForm")
+        vocabulary = _tuple_of(self.vocabulary, PlaceOption, "UnderstandInput.vocabulary")
+        if any(o.kind == "start_anchor" for o in vocabulary):
+            raise ValueError("UnderstandInput.vocabulary items must be landmark or road")
+        if self.start_anchor is not None and (type(self.start_anchor) is not PlaceOption
+                                              or self.start_anchor.kind != "start_anchor"):
+            raise TypeError("UnderstandInput.start_anchor must be a start_anchor PlaceOption or None")
+        object.__setattr__(self, "vocabulary", vocabulary)
+
+
+@dataclass(frozen=True, slots=True)
+class PlaceChoice:
+    """LM-9 `{ref_id}` (origin, each via)."""
+
+    ref_id: str
+
+    def __post_init__(self) -> None:
+        if type(self.ref_id) is not str:
+            raise TypeError("PlaceChoice.ref_id must be a str")
+
+
+@dataclass(frozen=True, slots=True)
+class DestinationChoice:
+    """LM-9 `{ref_id, entry_ref_id}` (destination)."""
+
+    ref_id: str
+    entry_ref_id: str | None
+
+    def __post_init__(self) -> None:
+        if type(self.ref_id) is not str:
+            raise TypeError("DestinationChoice.ref_id must be a str")
+        _str_or_none(self.entry_ref_id, "DestinationChoice.entry_ref_id")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PlannerBreakRequest:
+    """LM-9 `break_requests[]`: `{place, direction, duration_min, source_text}`. `place` is any
+    string or None (UN-6 decides whether it can be mapped); `duration_min` is 1 to 600 or None."""
+
+    place: str | None
+    direction: str | None
+    duration_min: int | None
+    source_text: str = field(repr=False)
+
+    def __post_init__(self) -> None:
+        _str_or_none(self.place, "PlannerBreakRequest.place")
+        _enum(self.direction, BREAK_DIRECTIONS, "PlannerBreakRequest.direction", nullable=True)
+        _minutes_or_none(self.duration_min, "PlannerBreakRequest.duration_min")
+        if type(self.source_text) is not str:
+            raise TypeError("PlannerBreakRequest.source_text must be a str")
+
+
+@dataclass(frozen=True, slots=True)
+class PlannerConflict:
+    """LM-9 `conflicts[]`: `{field, free_text_value}`."""
+
+    field: str
+    free_text_value: str = field(repr=False)
+
+    def __post_init__(self) -> None:
+        _enum(self.field, CONFLICT_FIELDS_FROM_PLANNER, "PlannerConflict.field")
+        if type(self.free_text_value) is not str:
+            raise TypeError("PlannerConflict.free_text_value must be a str")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UnderstandOutput:
+    """LM-9 UNDERSTAND output. Lists may be given as lists; they are kept as tuples.
+
+    The meaning (UN-1: codes in the vocabulary; UN-2: quotes taken word for word from the trip
+    description; UN-2a: no quote looks like coordinates, a GPX name or a path) is checked by
+    `planner.understand.interpret`, which reports `invalid_output` (LM-8).
+    """
+
+    trip_type: str | None
+    origin: PlaceChoice | None
+    destination: DestinationChoice | None
+    via: tuple[PlaceChoice, ...]
+    route_text: str | None = field(repr=False)
+    unresolved_names: tuple[str, ...] = field(repr=False)
+    break_requests: tuple[PlannerBreakRequest, ...]
+    rest_policy: str
+    conflicts: tuple[PlannerConflict, ...]
+    refuel_requests: tuple[str, ...] = field(repr=False)
+
+    def __post_init__(self) -> None:
+        for name in ("via", "unresolved_names", "break_requests", "conflicts", "refuel_requests"):
+            value = getattr(self, name)
+            if type(value) not in (tuple, list):
+                raise TypeError(f"UnderstandOutput.{name} must be a tuple or a list")
+            object.__setattr__(self, name, tuple(value))
+        if understand_output_problem(self):
+            raise ValueError("UnderstandOutput does not have the LM-9 shape")
+
+
+def understand_output_problem(output) -> bool:
+    """True when `output` is not an UnderstandOutput of the LM-9 shape. It never raises; it is
+    used again by `interpret`, because a frozen dataclass can still be changed with
+    `object.__setattr__`."""
+    try:
+        return not _understand_output_ok(output)
+    except Exception:  # noqa: BLE001 - any failure while looking at the object means "not the shape"
+        return True
+
+
+def _understand_output_ok(o) -> bool:
+    if type(o) is not UnderstandOutput:
+        return False
+    if not (o.trip_type is None or (type(o.trip_type) is str and o.trip_type in TRIP_TYPES)):
+        return False
+    if not (o.origin is None or (type(o.origin) is PlaceChoice and type(o.origin.ref_id) is str)):
+        return False
+    d = o.destination
+    if not (d is None or (type(d) is DestinationChoice and type(d.ref_id) is str
+                          and (d.entry_ref_id is None or type(d.entry_ref_id) is str))):
+        return False
+    if type(o.via) is not tuple or not all(type(v) is PlaceChoice and type(v.ref_id) is str
+                                           for v in o.via):
+        return False
+    if not (o.route_text is None or type(o.route_text) is str):
+        return False
+    for name in ("unresolved_names", "refuel_requests"):
+        items = getattr(o, name)
+        if type(items) is not tuple or not all(type(s) is str for s in items):
+            return False
+    if type(o.break_requests) is not tuple:
+        return False
+    for b in o.break_requests:
+        if type(b) is not PlannerBreakRequest:
+            return False
+        if not (b.place is None or type(b.place) is str):
+            return False
+        if not (b.direction is None or (type(b.direction) is str and b.direction in BREAK_DIRECTIONS)):
+            return False
+        if not (b.duration_min is None
+                or (_is_int(b.duration_min) and MINUTES_MIN <= b.duration_min <= MINUTES_MAX)):
+            return False
+        if type(b.source_text) is not str:
+            return False
+    if type(o.rest_policy) is not str or o.rest_policy not in REST_POLICIES:
+        return False
+    if type(o.conflicts) is not tuple:
+        return False
+    for c in o.conflicts:
+        if type(c) is not PlannerConflict or type(c.field) is not str:
+            return False
+        if c.field not in CONFLICT_FIELDS_FROM_PLANNER or type(c.free_text_value) is not str:
+            return False
+    return True
+
+
+# ---------------------------------------------------------------- REPLAN (RP-2, RP-7)
+
+@dataclass(frozen=True, slots=True)
+class RuleCode:
+    """A rule and its reason code (RP-7 FAIL / UNKNOWN rules; LM-9 EXPLAIN `unknown_rules`)."""
+
+    rule_id: int
+    reason_code: str
+
+    def __post_init__(self) -> None:
+        if not _is_int(self.rule_id):
+            raise TypeError("RuleCode.rule_id must be an int")
+        if not 1 <= self.rule_id <= 5:
+            raise ValueError("RuleCode.rule_id must be 1 to 5")
+        _enum(self.reason_code, tuple(REASON_CODES), "RuleCode.reason_code")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReplanCandidate:
+    """RP-7: one candidate of the round. Times are DF-1 strings; `eta_safe_end` may be None."""
+
+    departure: str
+    plan_status: str
+    fail_rules: tuple[RuleCode, ...]
+    unknown_rules: tuple[RuleCode, ...]
+    eta_safe_end: str | None
+
+    def __post_init__(self) -> None:
+        check_text(self.departure, "ReplanCandidate.departure")
+        _enum(self.plan_status, PLAN_STATUSES, "ReplanCandidate.plan_status")
+        object.__setattr__(self, "fail_rules",
+                           _tuple_of(self.fail_rules, RuleCode, "ReplanCandidate.fail_rules"))
+        object.__setattr__(self, "unknown_rules",
+                           _tuple_of(self.unknown_rules, RuleCode, "ReplanCandidate.unknown_rules"))
+        _str_or_none(self.eta_safe_end, "ReplanCandidate.eta_safe_end")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReplanCheckpoint:
+    """RP-7: one checkpoint (no coordinates): its code, kind, TX-CPLABEL label, leg and the
+    distance from the start as a DF-5 string."""
+
+    checkpoint_id: str
+    kind: str
+    label: str
+    leg: str
+    distance_km: str
+
+    def __post_init__(self) -> None:
+        check_text(self.checkpoint_id, "ReplanCheckpoint.checkpoint_id")
+        _enum(self.kind, CHECKPOINT_KINDS, "ReplanCheckpoint.kind")
+        check_text(self.label, "ReplanCheckpoint.label")
+        _enum(self.leg, BREAK_DIRECTIONS, "ReplanCheckpoint.leg")
+        check_text(self.distance_km, "ReplanCheckpoint.distance_km")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReplanBreak:
+    """RP-7: one break of the current arrangement and whether REPLAN may change it."""
+
+    checkpoint_id: str
+    duration_min: int
+    purpose: str
+    origin: str
+    changeable: bool
+
+    def __post_init__(self) -> None:
+        check_text(self.checkpoint_id, "ReplanBreak.checkpoint_id")
+        if not _is_int(self.duration_min):
+            raise TypeError("ReplanBreak.duration_min must be an int")
+        if self.duration_min <= 0:
+            raise ValueError("ReplanBreak.duration_min must be greater than 0")
+        _enum(self.purpose, BREAK_PURPOSES, "ReplanBreak.purpose")
+        _enum(self.origin, ("free_text", "rider_profile", "clarification", "replan"),
+              "ReplanBreak.origin")
+        if type(self.changeable) is not bool:
+            raise TypeError("ReplanBreak.changeable must be a bool")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReplanRefuelStop:
+    """RP-7: one refuel stop of the current arrangement and whether REPLAN may change it."""
+
+    checkpoint_id: str
+    origin: str
+    changeable: bool
+
+    def __post_init__(self) -> None:
+        check_text(self.checkpoint_id, "ReplanRefuelStop.checkpoint_id")
+        _enum(self.origin, REFUEL_ORIGINS, "ReplanRefuelStop.origin")
+        if type(self.changeable) is not bool:
+            raise TypeError("ReplanRefuelStop.changeable must be a bool")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReplanInput:
+    """RP-7 (no coordinates): the round, the trip type, the deadline label, the candidates of this
+    round, the checkpoints, the current breaks and refuel stops, and the refuel duration."""
+
+    round_index: int
+    trip_type: str
+    deadline_label: str
+    candidates: tuple[ReplanCandidate, ...]
+    checkpoints: tuple[ReplanCheckpoint, ...]
+    breaks: tuple[ReplanBreak, ...]
+    refuel_stops: tuple[ReplanRefuelStop, ...]
+    refuel_duration_min: int
+
+    def __post_init__(self) -> None:
+        if not _is_int(self.round_index) or self.round_index < 0:
+            raise TypeError("ReplanInput.round_index must be an int of at least 0")
+        _enum(self.trip_type, TRIP_TYPES, "ReplanInput.trip_type")
+        check_text(self.deadline_label, "ReplanInput.deadline_label")
+        for name, kind in (("candidates", ReplanCandidate), ("checkpoints", ReplanCheckpoint),
+                           ("breaks", ReplanBreak), ("refuel_stops", ReplanRefuelStop)):
+            object.__setattr__(self, name, _tuple_of(getattr(self, name), kind, f"ReplanInput.{name}"))
+        if not _is_int(self.refuel_duration_min) or self.refuel_duration_min <= 0:
+            raise TypeError("ReplanInput.refuel_duration_min must be an int greater than 0")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReplanChange:
+    """RP-2: `{kind, checkpoint_id, to_duration_min}`; `to_duration_min` is 1 to 600 for
+    `add_break` and `change_break_duration`, and None for the other kinds."""
+
+    kind: str
+    checkpoint_id: str
+    to_duration_min: int | None
+
+    def __post_init__(self) -> None:
+        _enum(self.kind, CHANGE_KINDS, "ReplanChange.kind")
+        if type(self.checkpoint_id) is not str:
+            raise TypeError("ReplanChange.checkpoint_id must be a str")
+        if self.kind in ("add_break", "change_break_duration"):
+            if self.to_duration_min is None:
+                raise ValueError("ReplanChange.to_duration_min is required for this kind")
+            _minutes_or_none(self.to_duration_min, "ReplanChange.to_duration_min")
+        elif self.to_duration_min is not None:
+            raise ValueError("ReplanChange.to_duration_min must be None for this kind")
+
+
+@dataclass(frozen=True, slots=True)
+class ReplanOutput:
+    """LM-9 REPLAN output `{changes: [...]}`."""
+
+    changes: tuple[ReplanChange, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "changes", _tuple_of(self.changes, ReplanChange, "ReplanOutput.changes"))
+
+
+# ---------------------------------------------------------------- EXPLAIN (LM-9)
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ExplainInput:
+    """LM-9 EXPLAIN input. The values are DF strings or None; the names are display names."""
+
+    plan_status: str
+    departure: str | None
+    eta_typ: str | None
+    eta_safe: str | None
+    time_limit: str | None
+    margin_min: str | None
+    distance_km: str | None
+    road_names: tuple[str, ...]
+    refuel_names: tuple[str, ...]
+    unknown_rules: tuple[RuleCode, ...]
+    deadline_label: str
+    trip_type_label: str
+
+    def __post_init__(self) -> None:
+        _enum(self.plan_status, PLAN_STATUSES, "ExplainInput.plan_status")
+        for name in ("departure", "eta_typ", "eta_safe", "time_limit", "margin_min", "distance_km"):
+            _str_or_none(getattr(self, name), f"ExplainInput.{name}")
+        object.__setattr__(self, "road_names", _tuple_of(self.road_names, str, "ExplainInput.road_names"))
+        object.__setattr__(self, "refuel_names",
+                           _tuple_of(self.refuel_names, str, "ExplainInput.refuel_names"))
+        object.__setattr__(self, "unknown_rules",
+                           _tuple_of(self.unknown_rules, RuleCode, "ExplainInput.unknown_rules"))
+        check_text(self.deadline_label, "ExplainInput.deadline_label")
+        check_text(self.trip_type_label, "ExplainInput.trip_type_label")
+
+
+@dataclass(frozen=True, slots=True)
+class ExplainOutput:
+    """LM-9 EXPLAIN output `{text}`: 1 to 600 characters."""
+
+    text: str = field(repr=False)
+
+    def __post_init__(self) -> None:
+        if type(self.text) is not str:
+            raise TypeError("ExplainOutput.text must be a str")
+        if not 1 <= len(self.text) <= EXPLAIN_TEXT_MAX:
+            raise ValueError("ExplainOutput.text must be 1 to 600 characters")
+
+
+class PlannerSteps(Protocol):
+    """PD-IO. The only way the deterministic part receives the Planner's output."""
+
+    def understand(self, request: UnderstandInput) -> UnderstandOutput | StepFailure: ...
+
+    def replan(self, request: ReplanInput) -> ReplanOutput | StepFailure: ...
+
+    def explain(self, request: ExplainInput) -> ExplainOutput | StepFailure: ...
+
+
+# ================================================================ PD-INJ
+
+def _adopted_route_type():
+    # Imported when a ResolvedRoute is built, not when this module is imported, so that importing
+    # `moto_copilot.planner` loads nothing of `routing` (DD-PLN-3 allows `AdoptedRoute`).
+    from ..routing import AdoptedRoute
+    return AdoptedRoute
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class ResolvedRoute:
+    """PD-INJ: the route the resolver adopted. `routing`: `snapshot` is the content of
+    `SnapshotStore.load(route.snapshot_id)` and `waypoints` the WP-1 input of `build_catalog`;
+    `target_gpx`: both None. The `repr` shows only the route's code and source (DD-PLN-5)."""
+
+    route: AdoptedRoute
+    snapshot: dict | None
+    waypoints: Mapping | None
+
+    def __post_init__(self) -> None:
+        if type(self.route) is not _adopted_route_type():
+            raise TypeError("ResolvedRoute.route must be a routing.AdoptedRoute")
+        source = self.route.route_source
+        if source == "routing":
+            if type(self.snapshot) is not dict:
+                raise TypeError("ResolvedRoute.snapshot must be a dict for a routing route")
+            if not isinstance(self.waypoints, Mapping):
+                raise TypeError("ResolvedRoute.waypoints must be a mapping for a routing route")
+            if self.snapshot.get("snapshot_id") != self.route.snapshot_id:
+                raise ValueError("ResolvedRoute.snapshot is not the route's snapshot")
+        elif source == "target_gpx":
+            if self.snapshot is not None or self.waypoints is not None:
+                raise ValueError("ResolvedRoute.snapshot and waypoints must be None for a target GPX")
+        else:
+            raise ValueError("ResolvedRoute.route has an unknown route_source")
+
+    def __repr__(self) -> str:
+        return (f"ResolvedRoute(route_id={self.route.route_id!r}, "
+                f"route_source={self.route.route_source!r})")
+
+
+class RouteResolver(Protocol):
+    """PD-INJ `resolve_route(route_request, data_mode) -> ResolvedRoute | RouteFailure` (given by
+    the caller until G-RREQ)."""
+
+    def __call__(self, route_request: dict, data_mode: str) -> ResolvedRoute | RouteFailure: ...
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class PaceInputs:
+    """PD-INJ: the pace table (`header`, `categories`) and the tracks of its trips (`trip_id` ->
+    points, possibly empty). The contract 3 check belongs to `compute_eta`; here only the
+    container types are checked. The `repr` leaves out the tracks."""
+
+    header: dict
+    categories: tuple[dict, ...]
+    tracks: Mapping
+
+    def __post_init__(self) -> None:
+        if type(self.header) is not dict:
+            raise TypeError("PaceInputs.header must be a dict")
+        object.__setattr__(self, "categories", _tuple_of(self.categories, dict, "PaceInputs.categories"))
+        if not isinstance(self.tracks, Mapping):
+            raise TypeError("PaceInputs.tracks must be a mapping")
+        if not all(type(k) is str for k in self.tracks):
+            raise TypeError("PaceInputs.tracks keys must be str")
+        object.__setattr__(self, "tracks", MappingProxyType(dict(self.tracks)))
+
+    def __repr__(self) -> str:
+        return f"PaceInputs(n_categories={len(self.categories)}, n_tracks={len(self.tracks)})"
+
+
+# ================================================================ TL-1 to TL-5
+
+@dataclass(frozen=True, slots=True)
+class DuskInput:
+    """TL-1: `civil_dusk` is an aware datetime or None; None exactly when `unknown_class` is
+    `SOURCE_ERROR` or `NO_SOURCE`. `evidence` is `EV-DUSK` or None."""
+
+    civil_dusk: datetime | None
+    unknown_class: str | None
+    evidence: dict | None
+
+    def __post_init__(self) -> None:
+        if self.civil_dusk is None:
+            _enum(self.unknown_class, ("SOURCE_ERROR", "NO_SOURCE"), "DuskInput.unknown_class")
+        else:
+            if not _aware(self.civil_dusk):
+                raise TypeError("DuskInput.civil_dusk must be an aware datetime or None")
+            if self.unknown_class is not None:
+                raise ValueError("DuskInput.unknown_class must be None when civil_dusk is given")
+        object.__setattr__(self, "evidence", _evidence(self.evidence, "EV-DUSK", "DuskInput.evidence"))
+
+
+def _hours(hours) -> MappingProxyType:
+    """FU-6: `station_ref` -> None or a list of (open, close) aware datetimes with open < close."""
+    if not isinstance(hours, Mapping):
+        raise TypeError("StationInputs.hours must be a mapping")
+    out = {}
+    for ref, periods in hours.items():
+        if type(ref) is not str:
+            raise TypeError("StationInputs.hours keys must be str")
+        if periods is None:
+            out[ref] = None
+            continue
+        if type(periods) not in (list, tuple):
+            raise TypeError("StationInputs.hours values must be a list or None")
+        kept = []
+        for period in periods:
+            if type(period) not in (list, tuple) or len(period) != 2:
+                raise TypeError("StationInputs.hours periods must be (open, close)")
+            start, end = period
+            if not (_aware(start) and _aware(end)):
+                raise TypeError("StationInputs.hours times must be aware datetimes")
+            if not start < end:
+                raise ValueError("StationInputs.hours periods must have open before close")
+            kept.append((start, end))
+        out[ref] = tuple(kept)
+    return MappingProxyType(out)
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class StationInputs:
+    """TL-2: `stations` (FP-1 dicts; their fields are checked by `build_catalog`),
+    `station_snapshot_version`, `hours` (FU-6) and `evidence` (`EV-STATION` or None).
+    `fresh_stations()` gives a new `list` of new `dict` for `build_catalog` (C-25-1). The `repr`
+    leaves out the stations (they hold coordinates)."""
+
+    stations: tuple[dict, ...]
+    station_snapshot_version: str
+    hours: Mapping
+    evidence: dict | None
+
+    def __post_init__(self) -> None:
+        stations = _tuple_of(self.stations, dict, "StationInputs.stations")
+        object.__setattr__(self, "stations", tuple(copy.deepcopy(s) for s in stations))
+        check_text(self.station_snapshot_version, "StationInputs.station_snapshot_version")
+        object.__setattr__(self, "hours", _hours(self.hours))
+        object.__setattr__(self, "evidence",
+                           _evidence(self.evidence, "EV-STATION", "StationInputs.evidence"))
+
+    def fresh_stations(self) -> list[dict]:
+        return [copy.deepcopy(s) for s in self.stations]
+
+    def __repr__(self) -> str:
+        return (f"StationInputs(n_stations={len(self.stations)}, "
+                f"station_snapshot_version={self.station_snapshot_version!r})")
+
+
+@dataclass(frozen=True, slots=True)
+class RoadEventsInput:
+    """TL-3: `events` are `(event_id, kind)` with kind `closure` or `control`, already limited to
+    this route and `plan_date`. `source_available = False` means no events and no evidence."""
+
+    source_available: bool
+    events: tuple[tuple[str, str], ...]
+    evidence: dict | None
+
+    def __post_init__(self) -> None:
+        if type(self.source_available) is not bool:
+            raise TypeError("RoadEventsInput.source_available must be a bool")
+        if type(self.events) not in (tuple, list):
+            raise TypeError("RoadEventsInput.events must be a tuple or a list")
+        events = []
+        for event in self.events:
+            if type(event) not in (tuple, list) or len(event) != 2:
+                raise TypeError("RoadEventsInput.events items must be (event_id, kind)")
+            check_text(event[0], "RoadEventsInput event_id")
+            _enum(event[1], ("closure", "control"), "RoadEventsInput event kind")
+            events.append((event[0], event[1]))
+        evidence = _evidence(self.evidence, "EV-ROAD", "RoadEventsInput.evidence")
+        if not self.source_available and (events or evidence is not None):
+            raise ValueError("RoadEventsInput without a source has no events and no evidence")
+        object.__setattr__(self, "events", tuple(events))
+        object.__setattr__(self, "evidence", evidence)
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class Rule3Context:
+    """TL-4: what rule 3 receives: copies of the route catalog records, the ETA header and
+    segments, the trip type and the plan date. Everything is deep-copied when it is built; the
+    `repr` leaves out the records (the segments hold coordinates)."""
+
+    route: dict
+    route_segments: tuple[dict, ...]
+    checkpoints: tuple[dict, ...]
+    eta_header: dict
+    eta_segments: tuple[dict, ...]
+    trip_type: str
+    plan_date: date
+
+    def __post_init__(self) -> None:
+        for name in ("route", "eta_header"):
+            if type(getattr(self, name)) is not dict:
+                raise TypeError(f"Rule3Context.{name} must be a dict")
+            object.__setattr__(self, name, copy.deepcopy(getattr(self, name)))
+        for name in ("route_segments", "checkpoints", "eta_segments"):
+            items = _tuple_of(getattr(self, name), dict, f"Rule3Context.{name}")
+            object.__setattr__(self, name, tuple(copy.deepcopy(i) for i in items))
+        _enum(self.trip_type, TRIP_TYPES, "Rule3Context.trip_type")
+        if type(self.plan_date) is not date:
+            raise TypeError("Rule3Context.plan_date must be a datetime.date")
+
+    def __repr__(self) -> str:
+        return f"Rule3Context(n_segments={len(self.route_segments)}, trip_type={self.trip_type!r})"
+
+
+@dataclass(frozen=True, slots=True)
+class Rule3Input:
+    """TL-4: `evaluate(Rule3Context) -> dict` returns rule 3's RuleResult (checked by the
+    evaluation, PLN-3). There is no default implementation and no default value (fail closed until
+    W-VAL-R3). `evidence` is `EV-FORECAST` (TB-5, the rule 3 source) or None."""
+
+    evaluate: Callable[[Rule3Context], dict]
+    evidence: dict | None
+
+    def __post_init__(self) -> None:
+        if not callable(self.evaluate):
+            raise TypeError("Rule3Input.evaluate must be callable")
+        object.__setattr__(self, "evidence", _evidence(self.evidence, "EV-FORECAST", "Rule3Input.evidence"))
+
+
+def check_tool_evidence(data_mode: str, dusk: DuskInput, stations: StationInputs,
+                        road_events: RoadEventsInput, rule3: Rule3Input) -> None:
+    """TL-5 with `data_mode`: in Snapshot Mode no injected Evidence may be `live_api` (S8).
+    Raises ValueError (fixed message) otherwise; returns None when the inputs are acceptable."""
+    if type(data_mode) is not str or data_mode not in ("live", "snapshot"):
+        raise ValueError("data_mode must be live or snapshot")
+    for value, kind in ((dusk, DuskInput), (stations, StationInputs),
+                        (road_events, RoadEventsInput), (rule3, Rule3Input)):
+        if type(value) is not kind:
+            raise TypeError(f"check_tool_evidence takes a {kind.__name__}")
+    if data_mode == "snapshot":
+        for value in (dusk, stations, road_events, rule3):
+            if value.evidence is not None and value.evidence.get("source_type") == "live_api":
+                raise ValueError("Snapshot Mode does not accept live_api evidence")
+
+
+# ================================================================ BreakRequest and outcomes
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class BreakRequest:
+    """SPEC-001 4.1 BreakRequest: the intermediate form of one rider-requested break, before it is
+    mapped to a checkpoint. `place` is a landmark code (one of the route request's `via`), the
+    fixed value `turnaround`, or None; `duration_s` is greater than 0 or None."""
+
+    place: str | None
+    direction: str | None
+    duration_s: int | None
+    source_text: str = field(repr=False)
+    origin: str
+
+    def __post_init__(self) -> None:
+        _str_or_none(self.place, "BreakRequest.place")
+        _enum(self.direction, BREAK_DIRECTIONS, "BreakRequest.direction", nullable=True)
+        if self.duration_s is not None:
+            if not _is_int(self.duration_s):
+                raise TypeError("BreakRequest.duration_s must be an int or None")
+            if self.duration_s <= 0:
+                raise ValueError("BreakRequest.duration_s must be greater than 0")
+        check_text(self.source_text, "BreakRequest.source_text")
+        _enum(self.origin, BREAK_REQUEST_ORIGINS, "BreakRequest.origin")
+
+
+def _messages(value, name: str) -> tuple[str, ...]:
+    messages = _tuple_of(value, str, name)
+    if not messages or not all(messages):
+        raise ValueError(f"{name} must hold at least one non-empty message")
+    return messages
+
+
+@dataclass(frozen=True, slots=True)
+class RefuelUnsupported:
+    """UN-7 (RN-1): the trip description names where to refuel; no plan. One
+    TX-REFUEL-UNSUPPORTED message per request."""
+
+    messages: tuple[str, ...] = field(repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "messages", _messages(self.messages, "RefuelUnsupported.messages"))
+
+
+@dataclass(frozen=True, slots=True)
+class BreakBlocked:
+    """CQ-8, BR-2 (RN-1): a rider-requested break cannot be arranged; no plan. One U-12
+    (TX_BREAK_UNPLACEABLE) or TX-BREAK-ENDPOINT message per affected break."""
+
+    messages: tuple[str, ...] = field(repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "messages", _messages(self.messages, "BreakBlocked.messages"))
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class Clarification:
+    """RN-1: the one round of questions. `request` is the ClarificationRequest (SPEC-001 4.2; it
+    passes `plan.validate_plan_response`), `pending` the in-memory state for `apply_answers`.
+    `request` gives a fresh copy each time it is read."""
+
+    _request: dict
+    pending: PendingPlan
+
+    @property
+    def request(self) -> dict:
+        return copy.deepcopy(self._request)
+
+    def __repr__(self) -> str:
+        return f"Clarification(n_questions={len(self._request['questions'])})"
+
