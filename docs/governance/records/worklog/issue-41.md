@@ -641,3 +641,73 @@ E-3～E-9 在修正後重新確認：上述 full pytest 包含 `tests/test_app_r
   `git diff --name-only 635b077..10d12da -- src experiments app/ui0_guard.py app/ui0_mock_app.py app/ui0_scenarios.py app/ui0_texts.py` 是空的；`tests/test_app_page.py` 相對 `635b077` 只有第 1045、1160 行（CL-APP-14）；`texts.py`、`tests/app_support.py` 相對 `635b077` 只有增加的行。FM-6 不觸及。
 - **Binding**：自我觀測 agentId `ae32243550de739e9`：集合 `{(claude-opus-5-5, high)}`，186 則，只有一個元素。正式核對由派工者進行。
 - **Audit status**：#41 的 R1 尚未進行（包含 R-41-1 的兩行 diff）。本 worklog 不宣告 closure。
+
+## 16. 結案（R-41-5）
+
+本節是 dispatcher（Orchestrator）P8 續派的 record-only 追加（run record 事件 28 之後），只追加，上文各節不改；與上文不同的地方以本節為準。審查與裁決的內容轉錄自各 record 的原文。record 的 SHA-256 由本 Executor 以 `sha256sum` 重算，commit 以 `git log` 核對，都與派工內容相同。程式與測試沒有修改；不需要 R2（DA record 第 7.4 節）。
+
+### 16.1 Audit chain
+
+| 步驟 | 內容 |
+| --- | --- |
+| 實作與 BLOCKED | 實作 `14858e8`、worklog `aa83ce3`（run record 事件 22、23）。pytest `2 failed, 10456 passed`：APP-2 的兩個斷言（`tests/test_app_page.py:1045`、`:1160`）寫定了 APP-2 的佔位結果區，與 §6.3 的 RS-4、RS-2／RS-3 及 E-1「既有測試不修改」不能同時成立。本 Executor 回報 **`BLOCKED`**（C-0，required authority = Design Authority），並提出 Q-2（休息安排中種類不明的檢查點）、Q-3（負的時間餘裕）；沒有修改那兩個測試，也沒有為了通過而改用非 `st.badge` 的元件 |
+| DA 裁決（C-0、Q-2、Q-3、C-1～C-5） | `docs/governance/records/decisions/decision-20261121-issue41-qda.md` 第 1～6 節與 `derivation-spec-app.md` §13 的 **CL-APP-14～CL-APP-16**（commit `e688d62`，事件 24）。C-0：比照 CL-APP-6，APP-3 只改那兩行斷言，不重開 #40；Q-2：TX-APP-CP-UNKNOWN「檢查點（{checkpoint_id}）」；Q-3、C-1：時間餘裕「{n} 分」、負數「-{n} 分」（超過的分鐘數無條件進位）、休息安排加「分鐘」；C-2～C-5 確認。要求 R-41-1～R-41-4、R-41-APP4-1。不是 E-DA/D2，沒有 escalation，不需要 acceptor |
+| Targeted correction | `10d12da`（`app/mtc_app/results.py`、`texts.py` 的增加、`tests/test_app_results.py`、`tests/test_app_page.py` 第 1045、1160 行兩行），worklog `3a0ce12`（第 15 節；事件 25）。pytest `10480 passed`，0 failed；新的 10 項突變全部 KILLED |
+| R1 | `primary_reviewer`，Claude path（R-PR，事件 7 的 Codex usage limit 證據）：`gov-primary-reviewer`（`claude-opus-5-5`／`high`，fresh，agentId `a0838cf476fda57b8`；派工者觀測 103 則，集合只有一個元素，符合；事件 26、27）。Record `docs/governance/records/audit/issue-41-c1-r1.md`（SHA-256 `11e985b912b288afab37d6b726b14cf9a80d42bc16baf6e41b958a3e1a4f84fb`）。Subject `3a0ce12`，BASE `635b077`，專用 worktree `cl41r1`。**`Verdict: PASS`**：沒有 blocking finding；AC(1)～AC(12)、RS-1～RS-19、CL-APP-1～16、follow-ups 與 H-4／H-3／H-2 的 §5 最低核對都符合；全套 pytest（R1 的 K-10）**`10480 passed in 307.83s`**；`tests/test_app_page.py` 相對 BASE 只有第 1045、1160 行且與 CL-APP-14 逐字相同（K-4）；`texts.py`、`tests/app_support.py` 沒有刪除的行（K-5）；reviewer 自己的 27 項 probe 全部通過，兩個 CL-APP-14 防護以暫時的違規副本證明會失敗（P7、P8）。Non-blocking：F-1（Low）；routing signal RS-41-01；OBS-1～OBS-3。**無 model diversity**（Executor 與 Primary 同為 `claude-opus-5-5`），不主張 diversity |
+| DA 追加裁決 | `decision-20261121-issue41-qda.md` **第 7 節**（SHA-256 `ff3b8676c5ec4d56f353a96804975a619c9646d2450e68517637b6e2b10fd5a1`）與 `derivation-spec-app.md` §13 的 **CL-APP-17**（SHA-256 `409601d674daa52e763f9b60fa8c5704c39fa9b58a9014eb1de101984ad33a77`；commit `cf23321`，事件 28）。**APP-3 不需要程式或測試的修改，不需要 R2**；唯一的要求是本節（R-41-5，record-only，orch-default §7 P7，不改變受審 subject 的 identity）。不是 E-DA/D2，沒有 escalation |
+| Executor binding | agentId `ae32243550de739e9`：派工者在事件 23 觀測 156 則、事件 25 觀測 189 則，集合都只有 (`claude-opus-5-5`, `high`)，符合。本節撰寫前再次自我觀測：集合仍只有 `(claude-opus-5-5, high)`，194 則 |
+
+### 16.2 R-41-5：R1 的 routing signal、finding 與 observations 的處置（DA record 第 7 節）
+
+| 項目 | R1 的判定 | DA 的處置 | 最後狀態 |
+| --- | --- | --- | --- |
+| **RS-41-01**：CL-APP-14 第 (ii) 點與 R-41-APP4-1 的「頁首之後的 badge」是否包含 RS-11 在 `st.table` 儲存格中的 badge 指令 | Routing signal | 第 7.2 節、**CL-APP-17**：只指 `st.badge` 元素（APP-2 `badges(at)` 的範圍），只能是 RS-2、RS-3、RS-5 的標籤；`st.table`／`st.dataframe` 儲存格中的 badge 指令另由 RS-11 規範，只在來源證據的「來源類型」欄，值只有 RS-11 的類型標籤（示範入口一律「模擬」，結果中的類型寫成旁邊的文字） | **DA 已裁決，結案**。本 Ticket 的 `test_r41_1_after_the_header_every_badge_is_one_rs2_rs3_or_rs5_requires` 只數 `st.badge` 的 Markdown 節點，`test_ac7_rs11_*` 核對來源類型欄，正是這個讀法；APP-4 依 R-41-APP4-2 核對 |
+| **F-1**（Low，non-blocking）：`tests/test_app_results.py:552` 的 `assert not explanation["text"].endswith(explanation["planner_text"] + "X")` 幾乎恆真 | Non-blocking；建議改寫或刪除 | 第 7.3 節：接受為 non-blocking，不要求 correction。AC(4)／R-39-APP3-1 的證據是同一測試第 553～557 行的順序斷言與 R1 的 P10；**SPEC-APP 的 SIA 不得把第 552 行引為 AC(4) 的證據**。刪除或改寫只在之後有 Ticket 獲准修改 `tests/test_app_results.py` 時一併進行，記為 **TI-APP-TEST-1** | **DA：接受、不修改；tracked（TI-APP-TEST-1）**。本 worklog 第 6 節 AC(4) 列的證據依此讀：只有順序斷言與 `rejected` 的測試，不含第 552 行 |
+| **OBS-1**：示範入口中結果本來就是 `simulated` 的列顯示「模擬」badge 加文字「模擬」 | Non-blocking | 第 7.3 節：**在契約內，不修改**（RS-11 與 UI_DESIGN §4 的規則逐字套用；要省略重複的字屬 SPEC-APP 的修訂） | **結案**（DA 知悉；APP-4 的瀏覽器檢查知悉） |
+| **OBS-2**：`app/mtc_app/page.py` 第 14～15 行的模組說明仍寫 APP-2 的佔位 | Non-blocking | 第 7.3 節：**在契約內**（§6.3 只允許改結果區那一處）；說明文字的更新記為 **TI-APP-PAGEDOC-1**，由下一個獲准修改 `page.py` 的 work item（例如 G-ING、W-APP-CONF）一併處理；不影響行為 | **Tracked（TI-APP-PAGEDOC-1）** |
+| **OBS-3**：`md()` 把換行換成空格 | Non-blocking | 第 7.3 節：**在契約內**（文字內容照原文顯示，只改變換行的呈現；v1 後端的固定文字沒有換行，只有 `attached` 的 Planner 文字可能有） | **結案**（APP-4 Executor 知悉） |
+
+### 16.3 Concerns 與問題的最後處置（以本表為準，取代第 12 節與 15.3 的 owner 欄）
+
+| ID | 最後處置 | Owner |
+| --- | --- | --- |
+| C-0（BLOCKED：E-1 與 §6.3 的衝突） | DA 裁決（CL-APP-14）→ R-41-1 實作（`10d12da`）→ R1 核對 diff 恰為那兩行（K-4）並以暫時的違規副本證明兩個防護生效（P7、P8）；RS-41-01 由 CL-APP-17 釐清。**結案** | —（已結案；SPEC-APP 的 SIA 照常涵蓋） |
+| Q-2（休息安排中種類不明的檢查點） | CL-APP-15 → R-41-2 實作（TX-APP-CP-UNKNOWN）並經 R1 核對。**結案**；在結果中提供檢查點的種類或名稱併入 TI-APP-FUELNAME-1 | DA（TI-APP-FUELNAME-1；不是完成 OC-1 所必需） |
+| Q-3（負的時間餘裕） | CL-APP-16 → R-41-3 實作並經 R1 核對（P6 的邊界）。**結案** | — |
+| C-1（單位） | CL-APP-16（「分」「分鐘」）→ R-41-3。**結案** | — |
+| C-2（RS-8 不顯示來源證據） | DA 確認（路線錯誤的結果 `evidence` 是空清單），R1 判在契約內。**結案** | 之後後端提供路線錯誤的證據時：DA（SPEC-APP 的修訂） |
+| C-3（公路的進入端「{name}（{entry_ref_id}）」） | DA 確認為 v1 的暫定做法；v1 沒有入口會產生；R1 判在契約內。**Tracked** | DA（TI-APP-CONF-1；W-PLN-RREQ／G-KB 的 derivation） |
+| C-4（非空 `weather` fail closed） | DA 確認；R1 的 P9 經頁面確認只顯示 TX-APP-INTERNAL。**Tracked** | W-CON-WX 的 Executor（實作天氣表時取代 RS-14） |
+| C-5（markdown 跳脫、`chr(92)`） | DA 確認為 HOW；R1 判在契約內，並確認沒有弱化 APP-1 的路徑掃描（K-13、P3）。**結案** | — |
+
+### 16.4 交給之後 Tickets 的要求（DA record 第 3.2、7.4 節；依 TI-CON-PLN-R29 放在派工 pack 中）
+
+| ID | Ticket | 要求 |
+| --- | --- | --- |
+| R-41-APP4-1 | APP-4 | 端到端逐一情境時，`replan-infeasible`、`replan-found` 的全部候選表顯示負的時間餘裕（CL-APP-16）而且沒有 TX-APP-INTERNAL；系統排入的休息依 CL-APP-15 標示；頁首之後的 badge 只有 RS-2、RS-3、RS-5 規定的標籤 |
+| R-41-APP4-2 | APP-4 | 依 CL-APP-17 核對：頁首之後的 `st.badge` 只有 RS-2、RS-3、RS-5 的標籤；表格儲存格中的 badge 指令只在來源證據的「來源類型」欄，值只有 RS-11 的類型標籤（示範入口一律「模擬」）；R-41-APP4-1 的 badge 依此讀 |
+
+Tracked items（不屬本 Ticket）：**TI-APP-TEST-1**（DA；F-1）、**TI-APP-PAGEDOC-1**（下一個修改 `page.py` 的 work item；OBS-2）、**TI-APP-FUELNAME-1**（DA；範圍擴大為加油安排與休息安排的檢查點名稱與種類）、**TI-APP-CONF-1** 增列的公路進入端名稱（C-3）。
+
+### 16.5 最後狀態
+
+- **受審 subject**：`3a0ce12`（實作 `14858e8`、修正 `10d12da`；worklog `aa83ce3`、`3a0ce12`）；R1 在這個 subject 上 `Verdict: PASS`，之後沒有程式或測試的變更。本節是其後的 record-only commit。
+- **pytest**：`.venv/Scripts/python.exe -m pytest -q` → **`10480 passed`**（15.4 節，Executor 在 `10d12da` 的檔案上執行，0 failed；R1 的 K-10 在 `3a0ce12` 獨立重跑，`10480 passed in 307.83s`）。本節沒有重跑（只修改 worklog）。
+- **E-5**：第 13 節與 15.5 節；R1 的 K-2～K-6 以 BASE `635b077` 重算，不得修改的路徑與 FM-6 都沒有變更，`tests/test_app_page.py` 只有那兩行。
+- **本 Ticket 在任何階段都沒有任何真實 API 呼叫**：測試與示範的 Planner 一律是 `LlmPlanner(DemoTransport)`（腳本化的回覆）；測試期間沒有建立真的 `anthropic.Anthropic`（假模組的建構計數為 0），E-9 的子行程中沒有載入 `anthropic`；沒有建立 `SpendAuthorization`、`AnthropicTransport` 或 `ValhallaClient`；沒有網路請求，沒有啟動 Streamlit 伺服器（只用 AppTest），沒有讀 `.env`、任何憑證或環境變數，沒有任何支出；沒有讀取、列出或搜尋 `data/`、任何 GPX 或保留行程，沒有執行 `experiments/` 下的任何腳本。所有 Planner 的回應都是預先寫好的腳本，只證明程式對這些回應的處理；不是語言模型的表現，也不是 AB-1、AB-9、E1 Lite 或 E2 的實際執行。畫面與測試的資料全部是合成的。沒有 push、PR 或 merge。
+- **Audit status**：Formal 的每票 independent audit（R1）已完成，`Verdict: PASS`，沒有 blocking finding；routing signal、finding 與 observations 已由 DA 裁決。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure。
+
+### 16.6 NOT VERIFIED／NOT RUN（最後）
+
+| 項目 | 狀態 | Required authority |
+| --- | --- | --- |
+| 瀏覽器中的實際繪製：markdown 反斜線跳脫在前端的效果（含 emoji 短碼 `:name:`、`:material/…:` 在跳脫後是否仍被轉換）、`st.table` 儲存格中 badge 的顏色、375 像素與鍵盤操作 | NOT RUN（AppTest 不繪製前端；本 Ticket 不啟動伺服器或瀏覽器） | 不需要額外 authority；APP-4 Executor（瀏覽器檢查）；沒有瀏覽器時 BLOCKED，由 Orchestrator route |
+| Streamlit 伺服器的實際啟動（HT-1、HT-2） | NOT RUN（APP-4 的範圍） | APP-4 Executor |
+| 真實 Planner 與 LLM API 的呼叫；AB-1、AB-9 的實際執行 | NOT RUN（BLOCKED：沒有支出授權，W-PLN-LIVE） | acceptor（RB-4、RB-3）；之後 DA |
+| 真實資料來源（暮光終、加油站、路況）、規則 3 的產品實作、逐段天氣與天氣表（W-CON-WX）、知識庫的出處（W-PLN-KB）、正式入口的設定（W-APP-CONF） | NOT RUN（BLOCKED 或未 ready） | DA（derivation）；acceptor（RB-3、RB-7） |
+| 真實 GPX、真實 Profile、住家附近的位置在結果區的表現（NV-APP-REAL） | NOT VERIFIED（需要私有資料） | acceptor（RB-7 的逐路徑授權） |
+| APP-1、APP-2 的測試哨兵 `24.1234, 120.5678` 是否接近私人位置（Q-ACC-APP-2；本 Ticket 用的是 `0.1234, 0.5678`） | NOT VERIFIED（需要私有資料；只影響 push） | acceptor（push 前；RB-1、RB-7） |
+| 一般模式（`live`）的實際路線取得與 RS-5 (b) 的整合路徑 | NOT RUN（只有合成 dict 的單元測試；SPEC-APP §8.2） | 之後的 work item（W-APP-CONF 等）；DA |
+| E1 Lite、E2 | NOT RUN（不屬本 Ticket） | acceptor（正式實驗只在使用者指示下執行） |
+
+「畫面上不出現某字串」「沒有座標樣式」的結論，仍只限第 6、15 節列出的情境與合成輸入。
