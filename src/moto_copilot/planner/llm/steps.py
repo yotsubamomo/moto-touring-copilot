@@ -30,9 +30,12 @@ REPLAN -> `no_valid_change` (an empty `changes` is a well-formed proposal: PLN-4
 `not_materially_different`); EXPLAIN -> `not_generated`. The meaning of an UNDERSTAND output (UN-1,
 UN-2) is judged by `planner.understand.interpret`, not here.
 
-A request of the wrong type is a program error: TypeError with a fixed message. Every error of a
-public function or method here leaves with no `__cause__` and no `__context__`, also when the
-caller is handling another exception (R1-37-01). In memory only: no file, no log, no environment variable (DD-PLN-4, LM-7). Results of
+A request of the wrong type is a program error: TypeError with a fixed message. Every public
+function, method and constructor here is behind the package's error boundary
+(`planner.llm._no_chain`, `_guarded`): what leaves has no `__cause__` and no `__context__`, also
+when the caller is handling another exception, and an error that is not one of this package's own
+(an argument-binding error, an error of a caller-supplied `send` accessor) is replaced by a fixed
+one (R1-37-01, R2 6.1 of #37). In memory only: no file, no log, no environment variable (DD-PLN-4, LM-7). Results of
 these steps with a scripted transport show what the program does with those replies only; they are
 not the language model's behaviour, nor results of AB-1, AB-9 or E2.
 """
@@ -58,7 +61,7 @@ from ..types import (
     UnderstandInput,
     UnderstandOutput,
 )
-from . import _no_chain, prompts
+from . import _fixed, _guarded, _no_chain, prompts
 from .privacy import outgoing_problem, serialized_problem
 from .transport import TRANSPORT_FAILURE_REASONS, TransportFailure
 
@@ -134,7 +137,7 @@ def understand_payload(request: UnderstandInput) -> dict:
     `latest_arrival`, `start_fuel_pct`, `has_target_gpx`), `vocabulary` (`ref_id`, `kind`, `name`,
     `aliases`, `entries` as `{ref_id, name}`) and `start_anchor` (`{ref_id, name}` or None)."""
     if type(request) is not UnderstandInput:
-        raise TypeError("understand_payload takes an UnderstandInput")
+        raise _fixed(TypeError, "understand_payload takes an UnderstandInput")
     form = request.form
     anchor = request.start_anchor
     return {
@@ -152,7 +155,7 @@ def understand_payload(request: UnderstandInput) -> dict:
 def replan_payload(request: ReplanInput) -> dict:
     """LM-9 REPLAN input: RP-7, with the field names of `planner.types.ReplanInput`."""
     if type(request) is not ReplanInput:
-        raise TypeError("replan_payload takes a ReplanInput")
+        raise _fixed(TypeError, "replan_payload takes a ReplanInput")
     return {
         "round_index": request.round_index,
         "trip_type": request.trip_type,
@@ -178,7 +181,7 @@ def explain_payload(request: ExplainInput) -> dict:
     `refuel_names` are passed as given, in their order (the lists of CL-PLN-4 point 4, made by
     PLN-6); nothing is added, dropped or rewritten here."""
     if type(request) is not ExplainInput:
-        raise TypeError("explain_payload takes an ExplainInput")
+        raise _fixed(TypeError, "explain_payload takes an ExplainInput")
     return {
         "plan_status": request.plan_status,
         "departure": request.departure,
@@ -216,18 +219,18 @@ def _outgoing_text(step: str, request) -> str | None:
 def _no_repeated_keys(pairs: list) -> dict:
     keys = [key for key, _ in pairs]
     if len(set(keys)) != len(keys):
-        raise ValueError("a repeated key")
+        raise _fixed(ValueError, "a repeated key")
     return dict(pairs)
 
 
 def _no_constant(name: str):
-    raise ValueError("NaN or Infinity")
+    raise _fixed(ValueError, "NaN or Infinity")
 
 
 def _finite_float(literal: str) -> float:
     value = float(literal)
     if not math.isfinite(value):
-        raise ValueError("a number that is not finite")
+        raise _fixed(ValueError, "a number that is not finite")
     return value
 
 
@@ -264,7 +267,7 @@ def parse_reply(text: str, step: str) -> dict | None:
     there is none, it cannot be parsed (repeated keys, NaN, Infinity included) or it does not fit
     the step's output schema."""
     if type(step) is not str or step not in _OUTPUT:
-        raise ValueError("parse_reply takes the name of a step")
+        raise _fixed(ValueError, "parse_reply takes the name of a step")
     return _parse(text, step)
 
 
@@ -348,6 +351,7 @@ def _run(step: str, request, transport):
     return StepFailure(step, "invalid_output") if output is None else output
 
 
+@_guarded
 class LlmPlanner:
     """LM-11: `PlannerSteps` over a transport. See the module text."""
 
@@ -355,26 +359,31 @@ class LlmPlanner:
 
     @_no_chain
     def __init__(self, transport) -> None:
-        if not callable(getattr(transport, "send", None)):
-            raise TypeError("LlmPlanner needs a transport with a send method")
+        usable = False
+        try:  # a caller-supplied `send` accessor may raise; nothing of it is kept
+            usable = callable(getattr(transport, "send", None))
+        except Exception:  # noqa: BLE001 - not a usable transport
+            usable = False
+        if not usable:
+            raise _fixed(TypeError, "LlmPlanner needs a transport with a send method")
         self._transport = transport
 
     @_no_chain
     def understand(self, request: UnderstandInput) -> UnderstandOutput | StepFailure:
         if type(request) is not UnderstandInput:
-            raise TypeError("LlmPlanner.understand takes an UnderstandInput")
+            raise _fixed(TypeError, "LlmPlanner.understand takes an UnderstandInput")
         return _run("understand", request, self._transport)
 
     @_no_chain
     def replan(self, request: ReplanInput) -> ReplanOutput | StepFailure:
         if type(request) is not ReplanInput:
-            raise TypeError("LlmPlanner.replan takes a ReplanInput")
+            raise _fixed(TypeError, "LlmPlanner.replan takes a ReplanInput")
         return _run("replan", request, self._transport)
 
     @_no_chain
     def explain(self, request: ExplainInput) -> ExplainOutput | StepFailure:
         if type(request) is not ExplainInput:
-            raise TypeError("LlmPlanner.explain takes an ExplainInput")
+            raise _fixed(TypeError, "LlmPlanner.explain takes an ExplainInput")
         return _run("explain", request, self._transport)
 
     def __repr__(self) -> str:

@@ -10,10 +10,13 @@ scripted transport of their own and never this module's client (LM-11).
 - LM-4: it cannot be made without a `planner.llm.budget.SpendAuthorization` (TypeError). Its
   total is the one ledger of that authorization object, shared with every other transport made
   with the same object (CL-PLN-20). Before each call the worst case is estimated as an upper bound
-  (UTF-8 bytes plus 256 input tokens, 4096 output tokens; CL-PLN-19); when the total so far plus
-  that worst case is more than the cap, or the ledger was stopped, the result is `budget` and
-  nothing is sent. After a call the total grows by the response's `usage`; a cost above the
-  estimate stops the ledger. There is no retry, no loop and no fallback.
+  (UTF-8 bytes plus 256 input tokens, 4096 output tokens; CL-PLN-19) and reserved on the ledger
+  under its lock; when the total so far plus the worst cases of the calls still in flight plus
+  this one is more than the cap, or the ledger was stopped, the result is `budget` and nothing is
+  sent (R2-37-01: calls in flight at the same time cannot pass the cap together). The
+  reservation always ends: released when nothing was sent, settled by the response's `usage` (or
+  as the worst case when the call raised or the usage cannot be read) when something was; a cost
+  above the estimate stops the ledger. There is no retry, no loop and no fallback.
 - LM-3: before the client is made, and before each call, `ANTHROPIC_BASE_URL` is read. When it
   has a value whose scheme, host or port is not the one of `https://api.anthropic.com`, the
   result is `not_configured`: no client is made and nothing is sent. The client is made with
@@ -42,8 +45,10 @@ scripted transport of their own and never this module's client (LM-11).
 
 Nothing in the product makes an `AnthropicTransport` with a `SpendAuthorization` in v1; real calls
 are BLOCKED until the acceptor authorizes the spending (W-PLN-LIVE). Errors are TypeError or
-ValueError with a fixed message that never shows a value, and leave with no chain, also when the
-caller is handling another exception (DD-CON-2, R1-37-01).
+ValueError with a fixed message that never shows a value. Every public method and constructor
+here (the generated ones included) is behind the package's error boundary (`planner.llm._no_chain`,
+`_guarded`): what leaves has no chain, also when the caller is handling another exception, and
+shows no input (DD-CON-2, R1-37-01, R2 6.1 of #37).
 """
 from __future__ import annotations
 
@@ -51,7 +56,7 @@ import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from . import _no_chain
+from . import _fixed, _guarded, _no_chain
 from .budget import MAX_TOKENS, MODEL, SpendAuthorization, UsageTotals, ledger_for, worst_case_usd
 
 __all__ = [
@@ -79,6 +84,7 @@ decided by `planner.llm.steps`."""
 _STOP_REASONS = {"refusal": "refusal", "max_tokens": "truncated"}
 
 
+@_guarded
 @dataclass(frozen=True, slots=True)
 class TransportFailure:
     """A call that gave no usable text. `reason` is one of `TRANSPORT_FAILURE_REASONS`."""
@@ -88,7 +94,7 @@ class TransportFailure:
     @_no_chain
     def __post_init__(self) -> None:
         if type(self.reason) is not str or self.reason not in TRANSPORT_FAILURE_REASONS:
-            raise ValueError("TransportFailure.reason is not one of the allowed values")
+            raise _fixed(ValueError, "TransportFailure.reason is not one of the allowed values")
 
 
 def _sdk_client(**options):
@@ -143,11 +149,12 @@ def _reply_text(content) -> str:
         if getattr(block, "type", None) == "text":
             text = getattr(block, "text", None)
             if type(text) is not str:
-                raise TypeError("a text block without text")
+                raise _fixed(TypeError, "a text block without text")
             pieces.append(text)
     return "".join(pieces)
 
 
+@_guarded
 class AnthropicTransport:
     """LM-3 to LM-5 over the Anthropic SDK. See the module text."""
 
@@ -156,9 +163,9 @@ class AnthropicTransport:
     @_no_chain
     def __init__(self, authorization: SpendAuthorization, client_factory=None) -> None:
         if type(authorization) is not SpendAuthorization:
-            raise TypeError("AnthropicTransport needs a SpendAuthorization")
+            raise _fixed(TypeError, "AnthropicTransport needs a SpendAuthorization")
         if client_factory is not None and not callable(client_factory):
-            raise TypeError("client_factory must be callable or None")
+            raise _fixed(TypeError, "client_factory must be callable or None")
         self._ledger = ledger_for(authorization)              # CL-PLN-20: shared per authorization
         self._factory = _sdk_client if client_factory is None else client_factory
         self._client = None
@@ -188,34 +195,44 @@ class AnthropicTransport:
 
     @_no_chain
     def send(self, system: str, user_text: str) -> str | TransportFailure:
-        """One call, or none. Returns the reply's final text or a `TransportFailure`."""
+        """One call, or none. Returns the reply's final text or a `TransportFailure`. The worst
+        case is reserved on the authorization's ledger before anything else (R2-37-01) and the
+        reservation always ends: released when nothing was sent, settled by the usage (or as the
+        worst case) when something was."""
         if type(system) is not str or type(user_text) is not str:
-            raise TypeError("AnthropicTransport.send takes two str")
+            raise _fixed(TypeError, "AnthropicTransport.send takes two str")
         worst = worst_case_usd(system, user_text)
-        if not self._ledger.allows(worst):                       # LM-4
+        if not self._ledger.reserve(worst):                      # LM-4, R2-37-01
             return TransportFailure("budget")
-        if not _endpoint_allowed():                              # LM-3, before the client
-            return TransportFailure("not_configured")
-        client = self._client_or_failure()
-        if type(client) is TransportFailure:
-            return client
-        response, failed = None, False
+        ended = False
         try:
-            response = client.messages.create(**_request(system, user_text))
-        except Exception:  # noqa: BLE001 - LM-5: api_error; nothing of the exception is kept
-            failed = True
-        if failed:
-            self._ledger.add_unknown(worst)                      # it may have been billed
-            return TransportFailure("api_error")
-        return self._reply(response, worst)
-
-    def _reply(self, response, worst: float) -> str | TransportFailure:
-        usage = None
-        try:
-            usage = response.usage
-        except Exception:  # noqa: BLE001 - an unreadable usage counts as the worst case
+            if not _endpoint_allowed():                          # LM-3, before the client
+                return TransportFailure("not_configured")
+            client = self._client_or_failure()
+            if type(client) is TransportFailure:
+                return client                                    # nothing was sent: released
+            response, failed = None, False
+            try:
+                response = client.messages.create(**_request(system, user_text))
+            except Exception:  # noqa: BLE001 - LM-5: api_error; nothing of the exception is kept
+                failed = True
+            if failed:
+                ended = True
+                self._ledger.settle_unknown(worst)               # it may have been billed
+                return TransportFailure("api_error")
             usage = None
-        self._ledger.add_usage(usage, worst)
+            try:
+                usage = response.usage
+            except Exception:  # noqa: BLE001 - an unreadable usage counts as the worst case
+                usage = None
+            ended = True
+            self._ledger.settle_usage(usage, worst)
+            return self._reply(response)
+        finally:
+            if not ended:
+                self._ledger.release(worst)
+
+    def _reply(self, response) -> str | TransportFailure:
         fields, failed = None, False
         try:
             fields = (response.model, response.stop_reason)

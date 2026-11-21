@@ -40,8 +40,9 @@ another writing system is not caught. Neither this module nor the product claims
 holds no private location.
 
 In memory only: no file, no log, no environment variable (DD-PLN-4). Nothing of the checked
-content is kept or reported: the result is True or False; the one error (`text_problem` or
-`serialized_problem` given something that is not a `str`) leaves with no chain (DD-CON-2, R1-37-01).
+content is kept or reported: the result is True or False; the public functions are behind the
+package's error boundary (`planner.llm._no_chain`), and the one error of their own (`text_problem`
+or `serialized_problem` given something that is not a `str`) leaves with no chain (DD-CON-2, R1-37-01).
 """
 from __future__ import annotations
 
@@ -50,7 +51,7 @@ import unicodedata
 
 from ...plan import has_coordinate_pair, has_gpx_name, starts_like_path
 from ..guard import _without_hidden, has_high_precision_decimal
-from . import _no_chain
+from . import _fixed, _no_chain
 
 __all__ = ["FORBIDDEN_KEYS", "outgoing_problem", "serialized_problem", "text_problem"]
 
@@ -84,7 +85,7 @@ def serialized_problem(text: str) -> bool:
     only (`plan.has_coordinate_pair`, `guard.has_high_precision_decimal`). True when it must not be
     sent."""
     if type(text) is not str:
-        raise TypeError("serialized_problem takes a str")  # fixed text: the value is not echoed
+        raise _fixed(TypeError, "serialized_problem takes a str")  # fixed text: the value is not echoed
     return any(_number_problem(view) for view in _views(text))
 
 
@@ -92,7 +93,7 @@ def serialized_problem(text: str) -> bool:
 def text_problem(text: str) -> bool:
     """LM-6 on one string, on both views. True when it must not be sent."""
     if type(text) is not str:
-        raise TypeError("text_problem takes a str")  # fixed text: the value is not echoed
+        raise _fixed(TypeError, "text_problem takes a str")  # fixed text: the value is not echoed
     return any(_view_problem(view) for view in _views(text))
 
 
@@ -120,6 +121,7 @@ def _problem(value, depth: int) -> bool:
     return True
 
 
+@_no_chain
 def outgoing_problem(payload) -> bool:
     """LM-6 on a whole input JSON (a dict): True when it must not be sent (`privacy_block`).
     Never raises: anything that cannot be checked counts as a problem."""

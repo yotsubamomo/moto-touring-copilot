@@ -1504,19 +1504,21 @@ def test_ac8_e7_the_scanner_sees_the_explain_rules():
 # ================================================================ AC(9), E-9: isolation, no log, no file
 
 _NO_CHAIN = "moto_copilot.planner.llm._no_chain"   # R1-37-01: the package's one error exit
+_FIXED = "moto_copilot.planner.llm._fixed"         # R2 6.1: the package's own fixed-message errors
+_GUARDED = "moto_copilot.planner.llm._guarded"     # R2 6.1: the boundary on every public method
 LLM_ALLOWED_PROJECT = {
     "__init__.py": (),
-    "budget.py": (_NO_CHAIN,),
+    "budget.py": (_NO_CHAIN, _FIXED, _GUARDED),
     "privacy.py": ("moto_copilot.plan.has_coordinate_pair", "moto_copilot.plan.has_gpx_name",
                    "moto_copilot.plan.starts_like_path", "moto_copilot.planner.guard._without_hidden",
-                   "moto_copilot.planner.guard.has_high_precision_decimal", _NO_CHAIN),
+                   "moto_copilot.planner.guard.has_high_precision_decimal", _NO_CHAIN, _FIXED),
     "prompts.py": ("moto_copilot.plan.schema", "moto_copilot.plan.tables", "moto_copilot.planner.types"),
     "steps.py": ("moto_copilot.planner.types", "moto_copilot.planner.llm.prompts", "moto_copilot.planner.llm.privacy",
-                 "moto_copilot.planner.llm.transport", _NO_CHAIN),
-    "transport.py": ("moto_copilot.planner.llm.budget", _NO_CHAIN),
+                 "moto_copilot.planner.llm.transport", _NO_CHAIN, _FIXED, _GUARDED),
+    "transport.py": ("moto_copilot.planner.llm.budget", _NO_CHAIN, _FIXED, _GUARDED),
 }
 LLM_ALLOWED_OTHER = {
-    "__init__.py": {"functools"}, "budget.py": {"math", "dataclasses"}, "privacy.py": {"math", "unicodedata"},
+    "__init__.py": {"functools", "types"}, "budget.py": {"math", "dataclasses", "threading"}, "privacy.py": {"math", "unicodedata"},
     "prompts.py": {"json"}, "steps.py": {"copy", "json", "math", "jsonschema"},
     "transport.py": {"os", "dataclasses", "urllib.parse", "urllib.parse.urlsplit", "anthropic"},
 }
@@ -1663,6 +1665,21 @@ def test_dd_con_2_reprs_and_errors_show_no_value():
 
 
 CALLER_SENTINEL = "PLN5-CALLER-SENTINEL-24.1234, 120.5678 /home/rider/ride.gpx"
+INPUT_SENTINEL = "PLN5-INPUT-SENTINEL-25.0331 121.5654 C:\\rider\\x.gpx"
+KW_SENTINEL = "PLN5_KW_SENTINEL_25_0331"     # an unknown keyword name (Python words it into its error)
+SENTINELS = ("PLN5-CALLER-SENTINEL", "PLN5-INPUT-SENTINEL", KW_SENTINEL, "SECRET", "120.5678", "121.5654")
+
+
+class _AccessorRaises:
+    """A caller-supplied transport whose `send` accessor raises with input text in the error."""
+
+    @property
+    def send(self):
+        raise RuntimeError(INPUT_SENTINEL)
+
+
+def _assign(obj, name, value):
+    setattr(obj, name, value)
 
 
 def _scripted_planner() -> LlmPlanner:
@@ -1693,6 +1710,22 @@ PUBLIC_ERRORS = {
     "serialized_problem": (lambda: PV.serialized_problem(b"x"), TypeError),
     "a deleted field in a builder": (lambda: explain_payload(_deleted(explain_from_plan_result(), "road_names")),
                                      AttributeError),
+    # R2 6.1 of #37: generated constructors, functions with no explicit raise, unknown keywords,
+    # a caller-supplied accessor that raises, a frozen field
+    "SpendAuthorization(1)": (lambda: SpendAuthorization(1), TypeError),
+    "TransportFailure()": (lambda: TransportFailure(), TypeError),
+    "UsageTotals()": (lambda: B.UsageTotals(), TypeError),
+    "ledger_for(auth).allows()": (lambda: B.ledger_for(auth()).allows(), TypeError),
+    "ledger_for(auth).reserve()": (lambda: B.ledger_for(auth()).reserve(), TypeError),
+    "outgoing_problem()": (lambda: PV.outgoing_problem(), TypeError),
+    "SpendAuthorization unknown keyword": (lambda: SpendAuthorization(1, "synthetic", **{KW_SENTINEL: 1}), TypeError),
+    "LlmPlanner unknown keyword": (lambda: LlmPlanner(ScriptedTransport(), **{KW_SENTINEL: 1}), TypeError),
+    "explain_payload unknown keyword": (lambda: explain_payload(None, **{KW_SENTINEL: 1}), TypeError),
+    "send unknown keyword": (lambda: AnthropicTransport(auth()).send("x", "y", **{KW_SENTINEL: 1}), TypeError),
+    "LlmPlanner accessor raises": (lambda: LlmPlanner(_AccessorRaises()), TypeError),
+    "frozen SpendAuthorization field": (lambda: _assign(auth(), "cap_usd", INPUT_SENTINEL), AttributeError),
+    "frozen TransportFailure field": (lambda: _assign(TransportFailure("budget"), "reason", INPUT_SENTINEL),
+                                      AttributeError),
 }
 
 
@@ -1726,8 +1759,8 @@ def test_r1_37_01_public_errors_leave_with_no_chain_while_the_caller_handles_an_
     assert error.__cause__ is None and error.__context__ is None, name
     formatted = "".join(traceback.format_exception(error))
     for text in (formatted, repr(error), str(error), *map(str, error.args)):
-        assert "PLN5-CALLER-SENTINEL" not in text, name
-        assert "SECRET" not in text and "120.5678" not in text, name
+        for sentinel in SENTINELS:
+            assert sentinel not in text, (name, sentinel)
 
 
 def test_r1_37_01_the_regression_check_sees_a_chain_when_there_is_one():
@@ -1759,6 +1792,297 @@ def test_r1_37_01_every_public_function_that_raises_is_wrapped_by_no_chain():
                 names = [ast.unparse(d) for d in node.decorator_list]
                 assert "_no_chain" in names, (filename, node.name)
     assert len(found) >= 15
+
+
+def _public_callables():
+    """Every public callable of planner/llm at run time: the functions of each module's `__all__`,
+    and for each class of it every public or dunder function in its `__dict__` (the methods
+    `dataclasses` generates included). Each item: (name, the callable as reached by a caller)."""
+    instances = {
+        SpendAuthorization: auth(), B.UsageTotals: B.UsageTotals(0, 0, 0, 0, 0.0), B.SpendLedger: B.ledger_for(auth()),
+        TransportFailure: TransportFailure("budget"),
+        AnthropicTransport: AnthropicTransport(auth(), client_factory=Factory()), LlmPlanner: _scripted_planner(),
+    }
+    found = []
+    for module in (B, PV, PR, S, TR):
+        for public in module.__all__:
+            value = getattr(module, public)
+            if isinstance(value, types.FunctionType):
+                found.append((f"{module.__name__}.{public}", value))
+            elif isinstance(value, type):
+                instance = instances[value]
+                for name, member in value.__dict__.items():
+                    dunder = name.startswith("__") and name.endswith("__")
+                    if isinstance(member, types.FunctionType) and (dunder or not name.startswith("_")):
+                        target = value if name == "__init__" else getattr(instance, name)
+                        found.append((f"{value.__name__}.{name}", target))
+    return found
+
+
+def test_r2_6_1_every_public_callable_is_behind_the_error_boundary():
+    """R2 6.1 (the AST test's blind spots): checked at run time, so the generated dataclass methods
+    and the functions with no explicit `raise` are covered too."""
+    found = _public_callables()
+    names = {name for name, _ in found}
+    assert {"SpendAuthorization.__init__", "SpendAuthorization.__setattr__", "UsageTotals.__init__",
+            "TransportFailure.__init__", "SpendLedger.allows", "SpendLedger.reserve",
+            "moto_copilot.planner.llm.privacy.outgoing_problem", "LlmPlanner.__init__"} <= names
+    for name, member in found:
+        function = member.__func__ if isinstance(member, types.MethodType) else member
+        if isinstance(member, type):
+            function = member.__init__
+        assert getattr(function, "_planner_llm_boundary", False) is True, name
+
+
+@pytest.mark.parametrize("name", sorted(n for n, _ in _public_callables()))
+def test_r2_6_1_an_unknown_keyword_to_any_public_callable_is_a_fixed_type_error(name):
+    """Every public callable of planner/llm (generated ones included), called with an unknown
+    keyword while the caller handles a sensitive exception: a TypeError with a fixed message, no
+    chain, and neither the keyword's name nor the caller's text anywhere."""
+    import traceback
+
+    target = dict(_public_callables())[name]
+    error = _raised_while_the_caller_handles_a_sensitive_exception(lambda: target(**{KW_SENTINEL: 1}))
+    assert type(error) is TypeError, name
+    assert error.__cause__ is None and error.__context__ is None, name
+    formatted = "".join(traceback.format_exception(error))
+    for text in (formatted, repr(error), str(error), *map(str, error.args)):
+        for sentinel in SENTINELS:
+            assert sentinel not in text, (name, sentinel)
+
+
+def test_r2_6_1_the_callable_list_is_complete_enough():
+    """52 after the R2 correction: the 9 functions of the modules' `__all__` and 43 methods of the
+    6 public classes (generated dataclass methods included)."""
+    found = _public_callables()
+    assert len(found) == len(dict(found)) >= 52
+
+
+def test_r2_6_1_every_raise_in_planner_llm_is_a_fixed_error_with_a_constant_message():
+    """AST: each `raise` of planner/llm is `raise _fixed(<kind>, "<constant>")`, except the two
+    re-raises inside the boundary itself."""
+    for filename in LLM_FILES:
+        tree = ast.parse((LLM_DIR / filename).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Raise):
+                continue
+            if filename == "__init__.py" and ast.unparse(node) in ("raise error", "raise same"):
+                continue
+            call = node.exc
+            assert isinstance(call, ast.Call) and ast.unparse(call.func) == "_fixed", (filename, ast.unparse(node))
+            assert len(call.args) == 2 and isinstance(call.args[1], ast.Constant), (filename, ast.unparse(node))
+            assert isinstance(call.args[1].value, str)
+
+
+def test_r2_6_1_the_boundary_keeps_its_own_errors_and_replaces_others():
+    """An error made by `_fixed` leaves as the same object; any other is replaced by the same
+    builtin kind with a fixed message naming only the function."""
+    from moto_copilot.planner import llm as L
+
+    own = L._fixed(ValueError, "fixed text")
+
+    @L._no_chain
+    def raises_own():
+        raise own
+
+    @L._no_chain
+    def raises_other():
+        raise KeyError(INPUT_SENTINEL)
+
+    assert _raised_while_the_caller_handles_a_sensitive_exception(raises_own) is own
+    other = _raised_while_the_caller_handles_a_sensitive_exception(raises_other)
+    assert type(other) is LookupError and INPUT_SENTINEL not in str(other) and "raises_other" in str(other)
+    error = _raised_while_the_caller_handles_a_sensitive_exception(lambda: LlmPlanner(_AccessorRaises()))
+    assert str(error) == "LlmPlanner needs a transport with a send method"
+
+
+# ================================================================ R2-37-01: calls in flight on one authorization
+
+class _BlockingMessages:
+    """`messages.create` that waits until the test lets it go (deterministic, no timing race)."""
+
+    def __init__(self, response=None, error=None):
+        import threading
+        self.entered = threading.Event()
+        self.go = threading.Event()
+        self.response = FakeResponse(reply_text("explain")) if response is None else response
+        self.error = error
+        self.calls = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        self.entered.set()
+        assert self.go.wait(timeout=10), "the test did not let the call go"
+        if self.error is not None:
+            raise self.error
+        return self.response
+
+
+def _blocking_transport(authorization, messages):
+    client = FakeClient()
+    client.messages = messages
+    return AnthropicTransport(authorization, client_factory=Factory(client=client))
+
+
+def _send_in_thread(transport, text="{}"):
+    import threading
+    out = {}
+    thread = threading.Thread(target=lambda: out.setdefault("result", transport.send("x", text)))
+    thread.start()
+    return thread, out
+
+
+def test_r2_37_01_a_second_transport_is_refused_while_the_first_call_is_in_flight():
+    """R2-37-01, deterministic: the first call of the authorization is inside `create`; the second
+    transport of the same authorization is refused before it makes a client or sends anything,
+    although nothing has been settled yet."""
+    worst = B.worst_case_usd("x", "{}")
+    authorization = auth(cap=1.5 * worst)                         # room for one worst case, not two
+    first = _BlockingMessages(response=FakeResponse("{}", usage=FakeUsage(1, 4096)))
+    one = _blocking_transport(authorization, first)
+    second_factory = Factory(FakeResponse("{}"))
+    two = AnthropicTransport(authorization, client_factory=second_factory)
+    thread, out = _send_in_thread(one)
+    assert first.entered.wait(timeout=10)
+    assert one.usage().in_flight == 1 and one.usage().calls == 0      # reserved, not settled
+    assert two.send("x", "{}") == TransportFailure("budget")
+    assert second_factory.calls == [] and second_factory.client.messages.calls == []
+    first.go.set()
+    thread.join(timeout=10)
+    assert out["result"] == "{}" and len(first.calls) == 1
+    totals = one.usage()
+    assert totals.in_flight == 0 and totals.calls == 1 and totals.estimated_usd <= authorization.cap_usd
+
+
+def test_r2_37_01_the_r2_probe_now_sends_one_call_only():
+    """The R2 probe (two threads, one authorization, each call cheaper than its estimate): one call
+    is sent, the other is `budget`; the total stays within the cap. Whichever thread reserves first
+    wins; the outcome does not depend on the order."""
+    import threading
+
+    worst = B.worst_case_usd("x", "{}")
+    authorization = auth(cap=1.5 * worst)
+    barrier = threading.Barrier(2, timeout=1)
+    sent = []
+
+    class Messages:
+        def create(self, **kwargs):
+            sent.append(kwargs)
+            barrier.wait()                                          # breaks after 1 s: only one arrives
+            return FakeResponse("{}", usage=FakeUsage(1, 4096))
+
+    def factory(**kwargs):
+        client = FakeClient()
+        client.messages = Messages()
+        return client
+
+    transports = [AnthropicTransport(authorization, client_factory=factory) for _ in range(2)]
+    results = [None, None]
+
+    def run(i):
+        results[i] = transports[i].send("x", "{}")
+
+    threads = [threading.Thread(target=run, args=(i,)) for i in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert len(sent) == 1
+    assert sorted(map(repr, results)) == sorted([repr(TransportFailure("api_error")), repr(TransportFailure("budget"))])
+    totals = transports[0].usage()
+    assert totals.calls == 1 and totals.unknown_cost_calls == 1 and totals.in_flight == 0
+    assert totals.estimated_usd == pytest.approx(worst) and totals.estimated_usd <= authorization.cap_usd
+
+
+def test_r2_37_01_a_settled_call_frees_its_reservation_and_charges_the_actual_cost():
+    worst = B.worst_case_usd("x", "{}")
+    authorization = auth(cap=1.5 * worst)
+    first = _BlockingMessages(response=FakeResponse("{}", usage=FakeUsage(10, 10)))
+    one = _blocking_transport(authorization, first)
+    thread, out = _send_in_thread(one)
+    assert first.entered.wait(timeout=10)
+    first.go.set()
+    thread.join(timeout=10)
+    assert out["result"] == "{}"
+    two = AnthropicTransport(authorization, client_factory=Factory(FakeResponse("{}")))
+    assert two.send("x", "{}") == "{}"                              # the small actual cost leaves room
+    totals = two.usage()
+    assert totals.calls == 2 and totals.in_flight == 0
+
+
+def test_r2_37_01_a_call_in_flight_that_raises_is_settled_as_the_worst_case():
+    worst = B.worst_case_usd("x", "{}")
+    authorization = auth(cap=1.5 * worst)
+    first = _BlockingMessages(error=RuntimeError(SECRET))
+    one = _blocking_transport(authorization, first)
+    thread, out = _send_in_thread(one)
+    assert first.entered.wait(timeout=10)
+    first.go.set()
+    thread.join(timeout=10)
+    assert out["result"] == TransportFailure("api_error")
+    totals = one.usage()
+    assert totals.unknown_cost_calls == 1 and totals.in_flight == 0 and totals.estimated_usd == pytest.approx(worst)
+    assert AnthropicTransport(authorization, client_factory=Factory(FakeResponse("{}"))).send("x", "{}") == (
+        TransportFailure("budget"))
+
+
+@pytest.mark.parametrize("case", ["factory raises", "client endpoint", "environment endpoint"])
+def test_r2_37_01_a_call_that_sends_nothing_releases_its_reservation(monkeypatch, case):
+    """Nothing was sent: the reservation is given back, nothing is added (construction failure
+    keeps zero usage, R1-37-02), and the full cap is there for the next call."""
+    worst = B.worst_case_usd("x", "{}")
+    authorization = auth(cap=1.5 * worst)
+    if case == "factory raises":
+        def factory(**kwargs):
+            raise RuntimeError(SECRET)
+        expected = TransportFailure("api_error")
+    elif case == "client endpoint":
+        factory = Factory(client=FakeClient(base_url=FakeURL(host="evil.example")))
+        expected = TransportFailure("not_configured")
+    else:
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://evil.example")
+        factory = Factory()
+        expected = TransportFailure("not_configured")
+    one = AnthropicTransport(authorization, client_factory=factory)
+    assert one.send("x", "{}") == expected
+    assert one.usage() == B.UsageTotals(0, 0, 0, 0, 0.0)
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
+    assert B.ledger_for(authorization).allows(worst)
+    assert AnthropicTransport(authorization, client_factory=Factory(FakeResponse("{}"))).send("x", "{}") == "{}"
+
+
+def test_r2_37_01_reserve_counts_every_worst_case_in_flight():
+    worst = B.worst_case_usd("x", "{}")
+    ledger = B.ledger_for(auth(cap=2.5 * worst))
+    assert ledger.reserve(worst) and ledger.reserve(worst)
+    assert not ledger.reserve(worst) and not ledger.allows(worst)
+    assert ledger.totals().in_flight == 2
+    ledger.release(worst)
+    assert ledger.allows(worst) and ledger.reserve(worst)
+    ledger.settle_unknown(worst)
+    ledger.settle_usage(FakeUsage(10, 10), worst)
+    totals = ledger.totals()
+    assert totals.in_flight == 0 and totals.calls == 2 and totals.unknown_cost_calls == 1
+    assert not ledger.reserve(math.nan) and not ledger.reserve(-1.0) and not ledger.allows(math.inf)
+
+
+def test_r2_37_01_two_threads_asking_for_a_new_ledger_get_the_same_one():
+    import threading
+
+    authorization = auth()
+    got = []
+    start = threading.Barrier(8, timeout=10)
+
+    def run():
+        start.wait()
+        got.append(B.ledger_for(authorization))
+
+    threads = [threading.Thread(target=run) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert len(got) == 8 and all(ledger is got[0] for ledger in got)
 
 
 def test_dd_con_2_an_invalid_reply_is_not_kept_anywhere():
