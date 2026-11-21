@@ -361,3 +361,70 @@ exit=0
   `git diff --name-only d264546..7cb3701 -- src experiments app/ui0_guard.py app/ui0_mock_app.py app/ui0_scenarios.py app/ui0_texts.py` 是空的（0 行）；`git ls-files -- 'data/*' '.env' | wc -l` 是 0。commit 中的每一個檔案都是 LF（`git cat-file -p` 的內容沒有 CR）。
 - **結案前的 binding 掃描**：agentId `a836d0138b120127e` 的 jsonl，(model, effort) 集合是 `{(claude-opus-5-5, high)}`，212 則（只有一個元素）。
 - **Remaining work**：C-1、C-3 待 DA 確認；C-2、C-4 在 APP-3 之前需要 DA 的裁決；APP-2～APP-4 依 SPEC-APP 第 6 節。
+
+## 14. 結案（R-39-1）
+
+本節是 dispatcher（Orchestrator）P8 續派的 record-only 追加（run record 事件 9 之後），只追加，上文各節不改；與上文不同的地方以本節為準。審查與裁決的內容轉錄自各 record 的原文。record 的 SHA-256 由本 Executor 以 `sha256sum` 重算，commit 以 `git log` 核對，都與派工內容相同。程式與測試沒有修改；不需要 R2（DA record 第 3.1 節）。
+
+| 項目 | 內容 |
+| --- | --- |
+| R1 | `primary_reviewer`：原 mapping 是 Codex `gpt-6.1-sol`／`high`（事件 6），當次因 usage limit 不可用，依 Bindings 第 3.1 節 R-PR 改為 Claude path（事件 7）：`gov-primary-reviewer`（`claude-opus-5-5`／`high`，fresh，agentId `a075e2a307dfb6df5`；派工者觀測 86 則，集合只有一個元素，符合；事件 8）。Record `docs/governance/records/audit/issue-39-c1-r1.md`（commit `93b5bdb`，SHA-256 `464d49946ef80d100430dfa48f44f45b2df35b29956ed9ccafe40c585f734056`）。Subject `6576b8e`，BASE `78ed355`。**`Verdict: PASS`**：沒有 blocking finding；AC(1)～AC(8)、E-1～E-9（APP-1 適用的部分）、H-3／H-2／H-4 的 §5 最低核對都符合；full pytest `10261 passed`（R1 的 K7）。C-1、C-2、C-3a、C-4 → routing signals RS-APP1-1～4（＝ RS-39-01～04）；C-3b、C-5～C-8 在契約內；non-blocking 的 OBS-1、OBS-2。R1 與 Executor 同為 `claude-opus-5-5`：無 model diversity，不主張 diversity |
+| DA（RS-39-01～04） | `docs/governance/records/decisions/decision-20261121-issue39-qda.md`（SHA-256 `e3128eba5d33db969c85b823bb36ec94d8889398ce05da4c4b6bc7239579b32d`）第 1～5 節與 `derivation-spec-app.md` §13 的 **CL-APP-1～CL-APP-5**（commit `5f49121`，事件 9）。裁決：不是 E-DA/D2，沒有 escalation，不需要 acceptor；**APP-1 不需要程式或測試的修改，不需要 R2**；唯一的要求是本節（R-39-1，record-only，orch-default §7 P7，不改變受審 subject 的 identity） |
+| Executor binding | 派工者核對本 Executor（agentId `a836d0138b120127e`）：事件 4、5 觀測 (`claude-opus-5-5`, `high`)，集合只有 1 個元素，符合（R1 record 第 0 節(b) 引用 214 則）。第 2、13 節的計數是撰寫當時的自我觀測。本節撰寫前再次自我觀測，集合仍只有 `(claude-opus-5-5, high)` 一個元素 |
+
+**本 Ticket 在任何階段都沒有任何真實 API 呼叫**：示範後端與測試的 Planner 一律是 `LlmPlanner(DemoTransport)`（腳本化的回覆）；測試期間沒有建立真的 `anthropic.Anthropic`（假模組的建構計數為 0），E-9 的子行程中沒有載入 `anthropic`；沒有建立 `SpendAuthorization`、`AnthropicTransport` 或 `ValhallaClient`；沒有網路請求，沒有讀 `.env`、任何憑證或環境變數，沒有任何支出；沒有讀取、列出或搜尋 `data/`、任何 GPX 或保留行程，沒有執行 `experiments/` 下的任何腳本。所有 Planner 的回應都是預先寫好的腳本，只證明程式對這些回應的處理；不是語言模型的表現，也不是 AB-1、AB-9、E1 Lite 或 E2 的實際執行。示範資料全部是合成的。
+
+### 14.1 R-39-1：Concerns 與 observations 的最後處置（以本節為準，取代第 11 節的 owner 欄）
+
+| 項目 | R1 的判定 | DA 的處置（`decision-20261121-issue39-qda.md`） | 最後狀態 |
+| --- | --- | --- | --- |
+| **C-1**：`mtc_app/backend.py` 匯入 `moto_copilot.pace` 的 `timed_rows`、`classify` | Routing signal RS-APP1-1 | 第 2.1 節，**CL-APP-1**：BE-4 是 DD-APP-3 的例外，只限 `app/mtc_app/backend.py`、只限 `from moto_copilot.pace import timed_rows, classify`；`classify` 包含在例外內；`mtc_app` 的其他模組不匯入 `pace` | **DA 已裁決，結案**。APP-1 的實作與 E-8 的白名單已照此（`test_e8_dd_app3_the_imports_are_the_allowed_ones`、`test_e8_the_import_check_catches_what_it_must`）；APP-2 承接 R-39-APP2-2 |
+| **C-2**：RS-6 與 AS-4／SPEC-001 4.10 不一致 | Routing signal RS-APP1-2 | 第 2.2 節，**CL-APP-2**：RS-6 更正為「說明區先顯示 `explanation.text`（固定模板）；`attached` 時在它之後顯示 `planner_text` 與「Planner 的補充說明」」；刪除「`text` 不以 `planner_text` 結尾是程式錯誤」一句 | **DA 已裁決，結案**（對 APP-1）。RS-6 的實作交給 APP-3（R-39-APP3-1）；APP-1 沒有要修改的地方 |
+| **C-3**：BE-1 的 `now()`（C-3a）；`ProductBackend.form_extras()` 回傳 `FormExtras(None, None)`（C-3b） | C-3a：routing signal RS-APP1-3；C-3b：在契約內 | 第 2.3 節，**CL-APP-3**：BE-1 加入 `now() -> datetime`（有時區），接受；`ProductBackend.now()` 回傳目前的 `+08:00` 時間，接受；`DemoBackend.now()` 回傳 `clock()`；C-3b 同意 R1，在契約內 | **DA 已裁決，結案**。APP-1 的實作已照此；APP-2 承接 R-39-APP2-1 |
+| **C-4**：`fuel_plan.checkpoints` 沒有站名 | Routing signal RS-APP1-4 | 第 2.4 節，**CL-APP-4**：v1 接受 TX-CPLABEL 的標籤（加油站是「加油站（{checkpoint_id}）」）；RS-13 的欄位對齊 G3 的原表格，`NOT_APPLICABLE` 改為「不適用」；站名需要後端新增欄位，是新的 work item **TI-APP-FUELNAME-1**（owner DA；不是 APP-3 的範圍，也不是完成 OC-1 所必需） | **DA 已裁決，結案**（對 APP-1）。RS-13 的實作交給 APP-3（R-39-APP3-2）；TI-APP-FUELNAME-1 tracked（DA） |
+| **OBS-1**（Low）：`tempfile` 第一次決定暫存目錄時的探測檔不在 `mtc-demo-` 目錄內；DM-2 的寫出位置測試只替換 `builtins.open`／`io.open` | Non-blocking | 第 2.5 節，**CL-APP-5**：DD-APP-5、DM-2 的「唯一的寫檔」指 app 自己的寫入，標準函式庫的探測檔是已知例外；APP-1 不需要修改 | **Tracked**：要陳述「沒有其他寫檔」時依 R-39-APP4-1（APP-4 Executor）。本 worklog 第 8 節「`mtc_demo` 的唯一寫檔是 DM-2 的 `SnapshotStore`」的陳述，依 CL-APP-5 讀為「app 自己的寫入」 |
+| **OBS-2**（Low）：`profile_summary_from` 只接受 `curv-tercile-<N>-<N>`（各 1～4 位數） | Non-blocking | 第 2.1 節第 3 點、**CL-APP-1**：fail closed，可以接受 | **Tracked**：**R-39-CONF-1**（W-APP-CONF／G-ING；加入 TI-APP-CONF-1、TI-APP-ING-1）：接上真實配速表時核對表頭的 `category_scheme` 在 CL-APP-1 的範圍內，必要時改用與 `routes.parse_category_scheme` 相同的規則；以騎士的真實資料核對需要 acceptor（RB-7） |
+
+### 14.2 C-5～C-8 的最後 owner
+
+| 項目 | R1 的判定 | 最後 owner |
+| --- | --- | --- |
+| C-5：REPLAN 腳本中的檢查點代號是常數 | 在契約內；維護事項 | 之後修改 `app/mtc_demo/cases.py` 的 Executor（快照或路線目錄規則改變時，`test_ac3_*` 會失敗而不會默默通過） |
+| C-6：`planner.run` 間接載入 `ingest`、`pace`、`routing.valhalla`、`urllib.parse` | 在契約內；給 DA 知悉 | Design Authority（知悉；DA record 第 2.1 節第 4 點引用）；不需要動作 |
+| C-7：示範的日期固定為 2026-11-22 | 在契約內 | APP-2 Executor（TX-APP-DEMO-SCRIPT 的示範說明） |
+| C-8：E-9 的 `mtc_app.page` | 在契約內 | APP-2 Executor（以 `mtc_app.page` 與 `main` 重跑 E-9） |
+
+### 14.3 交給之後 Tickets 的要求（DA record 第 3.2 節；依 TI-CON-PLN-R29 放在派工 pack 中）
+
+| ID | Ticket | 要求 |
+| --- | --- | --- |
+| R-39-APP2-1 | APP-2 | SS-1 的 `now` 一律取自 `backend.now()`（CL-APP-3）；不在頁面程式中另外讀時鐘 |
+| R-39-APP2-2 | APP-2 | E-8 的 AST 白名單：`mtc_app` 中只有 `backend.py` 可以匯入 `moto_copilot.pace`，而且只限 `timed_rows`、`classify`（CL-APP-1）；`page.py`、`session.py`、`form.py`、`texts.py` 不匯入它 |
+| R-39-APP3-1 | APP-3 | RS-6 依 CL-APP-2 實作；AC(4) 讀成：`attached` 時畫面依序有 `explanation.text`、`planner_text` 與「Planner 的補充說明」；`rejected` 時畫面上沒有被拒絕的文字、沒有任何提示 |
+| R-39-APP3-2 | APP-3 | RS-13 依 CL-APP-4 實作（欄位、表格說明、標籤、TX-APP-STATION 的「不適用」）；畫面上的加油站標籤等於 `checkpoint_label(None, "fuel_station", checkpoint_id)`；不從 PlanResult 以外的地方取站名 |
+| R-39-APP4-1 | APP-4 | 若陳述「app 沒有其他寫檔」，以 `sys.addaudithook` 觀測 `open` 與 `os.open` 的寫入，並把 `tempfile` 的探測檔列為已知例外（CL-APP-5）；否則不作這個陳述 |
+| R-39-CONF-1 | W-APP-CONF／G-ING（tracked） | 見 14.1 的 OBS-2 |
+
+Tracked item：**TI-APP-FUELNAME-1**（DA；FuelCheckpoint 的站名，需要修改已 phase-accepted 的 `plan/`、`sources/`、`planner/`，開始前由 DA derive）。
+
+### 14.4 最後狀態
+
+- **受審 subject**：`6576b8e`（實作 `7cb3701`，worklog `6576b8e`）；R1 在這個 subject 上 `Verdict: PASS`，之後沒有程式或測試的變更。本節是其後的 record-only commit。
+- **pytest**：`.venv/Scripts/python.exe -m pytest -q` → **`10261 passed`**（第 10 節，Executor 在 `7cb3701` 的檔案上執行；R1 的 K7 在 `6576b8e` 獨立重跑，`10261 passed in 397.39s`）。本節沒有重跑（只修改 worklog）。
+- **E-5**：第 13 節；R1 的 K2～K5 以 BASE `78ed355` 重算，不得修改的路徑與 FM-6 都沒有變更。
+- **沒有任何真實 API 呼叫**（見本節開頭）；沒有 push。
+- **Audit status**：Formal 的每票 independent audit（R1）已完成，`Verdict: PASS`，沒有 blocking finding；routing signals 已由 DA 裁決。Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure。
+
+### 14.5 NOT VERIFIED／NOT RUN（最後）
+
+| 項目 | 狀態 | Required authority |
+| --- | --- | --- |
+| 真實 Planner 與 LLM API 的呼叫；AB-1、AB-9 的實際執行 | NOT RUN（BLOCKED：沒有支出授權，W-PLN-LIVE） | acceptor（RB-4、RB-3）；之後 DA |
+| 真實資料來源（暮光終、加油站、路況）與規則 3 的產品實作 | NOT RUN（G-SRC 未 ready；W-VAL-R3、W-CON-WX BLOCKED） | DA（G-SRC derivation）；acceptor（RB-3、氣象署授權碼） |
+| 真實 GPX、真實 Profile、住家附近的位置在介面與後端接縫上的表現（NV-APP-REAL） | NOT VERIFIED | acceptor（RB-7 的逐路徑授權） |
+| 真實配速表的 `category_scheme` 是否在 CL-APP-1 的範圍內（R-39-CONF-1） | NOT VERIFIED | DA（W-APP-CONF／G-ING 的 derivation）；以真實資料核對需要 acceptor（RB-7） |
+| E1 Lite、E2 | NOT RUN（不屬本 Ticket） | acceptor（正式實驗只在使用者指示下執行） |
+| Streamlit 的實際啟動、AppTest、瀏覽器檢查 | NOT RUN（APP-2～APP-4 的範圍） | 不需要額外 authority；由 Orchestrator 依 SPEC-APP 派工（APP-4 的瀏覽器檢查若缺能力記為 BLOCKED，由 Orchestrator route） |
+| 「app 沒有其他寫檔」的完整陳述（含 `os.open` 層級） | NOT VERIFIED（APP-1 只以 `builtins.open`／`io.open` 觀測；CL-APP-5 的已知例外） | 不需要額外 authority；APP-4 Executor 依 R-39-APP4-1 |
+
+「座標 ≤ 1 度」「地名以示範開頭」「沒有 `.gpx` 路徑」與 LM-6 的結論，仍只限第 12 節列出的測試範圍。
