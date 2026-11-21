@@ -2,8 +2,9 @@
 
 `render(backend, demo=None)` draws the one page for both entry points from the `AppBackend` seam
 (BE-1) only. The product entry passes `ProductBackend()`; the demo entry passes its `DemoBackend` and
-a `DemoPanel` with the demo cases (the demo controls of PG-4, FI-6, FI-7 and TX-APP-DEMO-SCRIPT come
-with the panel). Only the 「模擬」 label of PG-3 depends on `backend.mode`.
+a `DemoPanel` with the demo cases (CL-APP-10: the demo controls of PG-4, FI-6, FI-7, the fixed date
+of CL-APP-9 and TX-APP-DEMO-SCRIPT come with the panel). Only the 「模擬」 label of PG-3 depends on
+`backend.mode`.
 
 From top to bottom (PG-1): the title and the data labels (PG-3); the demo banner and controls
 (PG-4); the Profile block (PF-1 to PF-5); the Trip Planner (FI-*, PF-6); the planning progress
@@ -54,6 +55,15 @@ class DemoPanel:
     @classmethod
     def of(cls, cases) -> DemoPanel:
         return cls(tuple(DemoChoice(c.case_id, c.label, c.preset) for c in cases))
+
+    def current(self, case_id) -> DemoChoice:
+        """The choice of the session's demo case; the first choice when none is loaded (DM-6)."""
+        if case_id is None:
+            return self.choices[0]
+        found = [c for c in self.choices if c.case_id == case_id]
+        if len(found) != 1:
+            raise ValueError("the session's demo case is not one of the demo choices")
+        return found[0]
 
     def __repr__(self) -> str:
         return f"DemoPanel(n_choices={len(self.choices)})"
@@ -189,7 +199,10 @@ def render_outcome(outcome, backend, route_area, trip_slot, validation_slot, pro
 def render(backend, demo: DemoPanel | None = None) -> None:
     """PG-1 (see the module text)."""
     st.set_page_config(page_title=T.TX_APP_TITLE, layout="centered")
-    F.init_defaults(backend, demo)
+    demo_date = None
+    if demo is not None:                                                # CL-APP-9
+        demo_date = demo.current(st.session_state.get(S.DEMO_CASE)).preset.plan_date
+    F.init_defaults(backend, demo, demo_date)
     notes = S.RunNotes()
     S.cancel_if_changed(F.current_values(), notes)                     # SS-7
 

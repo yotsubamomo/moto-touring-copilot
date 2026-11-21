@@ -1,8 +1,9 @@
 """The Trip Planner inputs (SPEC-APP v1 FI-1 to FI-7; APP-2).
 
-- `init_defaults(backend, demo)`: the first values of the fields (the date is today in +08:00 from
-  `backend.now()`, R-39-APP2-1; the times, the start fuel and the trip type are empty; Snapshot Mode
-  is off on the product entry and fixed on in the demo entry, FI-7).
+- `init_defaults(backend, demo, demo_date)`: the first values of the fields (the date is today in
+  +08:00 from `backend.now()`, R-39-APP2-1; the times, the start fuel and the trip type are empty;
+  Snapshot Mode is off on the product entry). In the demo entry Snapshot Mode is fixed on (FI-7),
+  the path is the case's label (FI-6) and the date is fixed to the case's date (CL-APP-9).
 - `render_fields(backend, demo)`: the fields in the order of UI_CR01_DELTA section 4, each with a
   fixed `key`, and an empty slot at the top of the form and under each field for the errors (FI-5);
   returns the slots and whether 「規劃」 was pressed.
@@ -122,8 +123,10 @@ def deadline_label(code: str | None) -> str:
 
 # ================================================================ the values
 
-def init_defaults(backend, demo) -> None:
-    """FI-1, FI-7: the first values of the fields (only those not set yet)."""
+def init_defaults(backend, demo, demo_date=None) -> None:
+    """FI-1, FI-7: the first values of the fields (only those not set yet). In the demo entry the
+    Snapshot Mode switch, the path field and the date (CL-APP-9: `demo_date`, the current case's
+    date) are set again at every run."""
     ss = st.session_state
     defaults = {
         K_TEXT: "",
@@ -142,6 +145,7 @@ def init_defaults(backend, demo) -> None:
     if demo is not None:
         ss[K_SNAPSHOT] = True                                   # FI-7: fixed on
         ss[K_GPX] = backend.form_extras().target_gpx_label or ""   # FI-6: the case's label
+        ss[K_DATE] = demo_date                                   # CL-APP-9: the case's date
 
 
 def current_values() -> FieldValues:
@@ -251,7 +255,9 @@ def render_fields(backend, demo) -> FormSlots:
         st.caption(T.TX_APP_DEMO_SCRIPT)
     slots["free_text"] = st.container()
     render_vocabulary(backend.vocabulary_names())
-    st.date_input(T.LABEL_DATE, key=K_DATE)
+    st.date_input(T.LABEL_DATE, key=K_DATE, disabled=demo is not None)
+    if demo is not None:
+        st.caption(T.TX_APP_DEMO_DATE)                          # CL-APP-9
     slots["plan_date"] = st.empty()
     st.time_input(T.LABEL_EARLIEST, value=None, key=K_EARLIEST)
     slots["earliest"] = st.empty()

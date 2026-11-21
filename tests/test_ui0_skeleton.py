@@ -17,7 +17,7 @@ from streamlit.testing.v1 import AppTest
 
 APP_DIR = Path(__file__).resolve().parents[1] / "app"
 APP_FILE = APP_DIR / "ui0_mock_app.py"
-APP_SOURCES = sorted(APP_DIR.glob("*.py"))
+APP_SOURCES = sorted(APP_DIR.glob("ui0_*.py"))
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 

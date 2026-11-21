@@ -404,6 +404,67 @@ def test_fi7_the_demo_snapshot_switch_stays_on_and_fi6_the_path_is_the_cases():
     assert ":blue-badge[資料快照]" in badges(at)
 
 
+def _date_caption_follows_the_date_input(at) -> bool:
+    found = nodes(at)
+    date = index(found, lambda n: kind(n) == "DateInput")
+    return kind(found[date + 1]) == "Caption" and value(found[date + 1]) == T.TX_APP_DEMO_DATE
+
+
+def test_r40_3_the_demo_date_is_fixed_to_the_first_case_before_a_case_is_loaded():
+    from streamlit.testing.v1.errors import AppTestError
+    at = demo_at()
+    field = at.date_input(key=F.K_DATE)
+    assert field.value == C.CASES[0].preset.plan_date and field.proto.disabled is True
+    assert _date_caption_follows_the_date_input(at)
+    assert T.TX_APP_DEMO_DATE == "示範模式的合成資料只對應這一天，日期固定。"
+    with pytest.raises(AppTestError):                                     # disabled, as in a browser
+        field.set_value(date(2026, 12, 1))
+    at.session_state[F.K_DATE] = date(2026, 12, 1)                        # even if a value arrives
+    at.run()
+    assert at.date_input(key=F.K_DATE).value == C.CASES[0].preset.plan_date
+
+
+def test_r40_3_the_demo_date_is_the_loaded_cases_date_and_reaches_the_plan_form(calls):
+    at = plan(demo_at("feasible-attached"))
+    preset = C.case_by_id("feasible-attached").preset
+    assert at.date_input(key=F.K_DATE).value == preset.plan_date
+    assert at.date_input(key=F.K_DATE).proto.disabled is True
+    assert calls["start_plan"][0][0].plan_date == preset.plan_date
+    assert _date_caption_follows_the_date_input(at)
+
+
+def test_r40_3_the_product_date_is_editable_today_and_has_no_demo_caption():
+    at = main_at()
+    field = at.date_input(key=F.K_DATE)
+    assert field.proto.disabled is False
+    assert field.value == datetime.now(PLUS8).date()                      # ProductBackend.now() (FI-1)
+    assert T.TX_APP_DEMO_DATE not in page_strings(at)
+    field.set_value(date(2026, 12, 1)).run()
+    assert at.date_input(key=F.K_DATE).value == date(2026, 12, 1)
+
+
+def test_r40_3_the_date_follows_the_current_choice_with_synthetic_dates():
+    first, second = C.CASES[0], C.CASES[1]
+    other_day = dataclasses.replace(second.preset, plan_date=date(2026, 11, 29))
+    STUB["backend"] = StubBackend(inner=DemoBackend(first.case_id))
+    STUB["demo"] = P.DemoPanel((P.DemoChoice(first.case_id, first.label, first.preset),
+                                P.DemoChoice(second.case_id, second.label, other_day)))
+    at = stub_test().run()
+    assert at.date_input(key=F.K_DATE).value == first.preset.plan_date        # nothing loaded: the first
+    at.session_state[S.DEMO_CASE] = second.case_id
+    at.run()
+    assert at.date_input(key=F.K_DATE).value == date(2026, 11, 29)           # the session's case
+    at.session_state[S.DEMO_CASE] = "not-a-case"
+    at.run()
+    assert at.exception                                                       # fail closed (PG-5 in the entry)
+
+
+def test_r40_3_a_stub_without_demo_controls_starts_at_backend_now():
+    STUB["backend"] = StubBackend(inner=DemoBackend("feasible-attached"))
+    at = stub_test().run()
+    assert at.date_input(key=F.K_DATE).value == NOW.date() and at.date_input(key=F.K_DATE).proto.disabled is False
+
+
 @pytest.mark.parametrize("case", C.CASES, ids=lambda c: c.case_id)
 def test_ac2_loading_a_case_fills_the_fields_with_its_preset_and_does_not_plan(calls, case):
     at = demo_at(case.case_id)
@@ -673,11 +734,14 @@ def test_ac5_app_level_errors_fi4_no_plan_form(forms, calls):
     assert T.TX_APP_FE_DEPARTURE in errors and T.TX_APP_FE_DEADLINE.format(deadline_label="期限") in errors
 
 
-def test_ac5_date_missing_is_a_field_error():
-    at = demo_at("feasible-attached")
+def test_ac5_date_missing_is_a_field_error(calls):
+    STUB["backend"] = StubBackend(inner=DemoBackend("feasible-attached"))    # editable date (FI-1)
+    at = stub_test().run()
+    at.time_input(key=F.K_EARLIEST).set_value(time(6, 0))
+    at.time_input(key=F.K_DEADLINE).set_value(time(17, 0))
     at.date_input(key=F.K_DATE).set_value(None).run()
     plan(at)
-    assert T.TX_APP_FE_DATE in texts_of(at, "Error")
+    assert T.TX_APP_FE_DATE in texts_of(at, "Error") and calls["start_plan"] == []
 
 
 def test_ac5_other_fm2_codes_show_their_fixed_texts():
@@ -1390,6 +1454,59 @@ def test_e8_the_entries_are_a_few_lines():
         body = ast.parse(_read(path)).body
         assert len([n for n in body if isinstance(n, ast.FunctionDef)]) == 1
         assert len(body) <= 8
+
+
+# ================================================================ R-40-2 (CL-APP-6): the UI-0 scan and its checks
+
+UI0_FILES = ["ui0_guard.py", "ui0_mock_app.py", "ui0_scenarios.py", "ui0_texts.py"]
+SPEC_APP_FILES = ENTRIES + sorted(MTC_APP_DIR.glob("*.py")) + sorted((APP_DIR / "mtc_demo").glob("*.py"))
+UI0_WORDING = ("P90", "百分位", "分位數", "這台電腦", "只留在", "本機", "Google Maps")
+
+
+def test_r40_2_the_ui0_scan_is_exactly_the_four_skeleton_files():
+    import test_ui0_skeleton as UI0
+    assert [p.name for p in UI0.APP_SOURCES] == UI0_FILES
+    assert all(p.parent == APP_DIR for p in UI0.APP_SOURCES)
+    assert [p.name for p, _ in UI0.parsed_sources()] == UI0_FILES
+    line = [l for l in _read(ROOT / "tests" / "test_ui0_skeleton.py").splitlines() if l.startswith("APP_SOURCES")]
+    assert line == ['APP_SOURCES = sorted(APP_DIR.glob("ui0_*.py"))']
+
+
+def test_r40_2_the_spec_app_files_cover_every_non_skeleton_app_file():
+    every = sorted(APP_DIR.rglob("*.py"))
+    others = [p for p in every if not p.name.startswith("ui0_")]
+    assert sorted(SPEC_APP_FILES) == others and len(others) >= 12
+
+
+def test_r40_2_no_open_print_exec_or_eval_call():
+    for path in SPEC_APP_FILES:
+        for node in ast.walk(ast.parse(_read(path))):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                assert node.func.id not in {"open", "print", "exec", "eval"}, (path.name, node.func.id)
+
+
+def test_r40_2_no_st_success():
+    for path in SPEC_APP_FILES:
+        for node in ast.walk(ast.parse(_read(path))):
+            if isinstance(node, ast.Attribute):
+                assert node.attr not in {"success", "balloons", "chat_input"}, (path.name, node.attr)
+
+
+def test_r40_2_no_forbidden_wording():
+    for path in SPEC_APP_FILES:
+        for text in _module_strings(path):
+            for word in UI0_WORDING + FORBIDDEN_WORDING:
+                assert word not in text, (path.name, word)
+            if "警特報" in text:
+                assert "不是氣象署的警特報" in text, path.name
+
+
+def test_r40_2_the_checks_catch_what_they_must():
+    bad = ast.parse("import streamlit as st\nopen('x')\nst.success('y')\nprint(1)\n")
+    calls = [n.func.id for n in ast.walk(bad) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)]
+    assert {"open", "print"} <= set(calls)
+    assert "success" in {n.attr for n in ast.walk(bad) if isinstance(n, ast.Attribute)}
+    assert any(w in "保守估計是 P90" for w in UI0_WORDING)
 
 
 # ================================================================ E-9: what an import loads (C-8)

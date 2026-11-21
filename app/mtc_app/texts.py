@@ -170,6 +170,8 @@ TX_APP_DEMO_SCRIPT = ("示範模式的 Planner 依情境的腳本回覆，不會
                       "修改行程描述之後，結果可能是「系統目前無法處理這段行程描述」。")
 TX_APP_DEMO_SNAPSHOT = "示範模式只使用合成的路線快照，不呼叫路線服務。"
 TX_APP_DEMO_GPX = "示範模式不讀取檔案；目標路線 GPX 由示範情境提供（合成）。"
+# DA, decision-20261121-issue40-qda §2.4 (CL-APP-9): under the fixed date field of the demo entry.
+TX_APP_DEMO_DATE = "示範模式的合成資料只對應這一天，日期固定。"
 
 # ================================================================ field labels (FI-1, FI-2; DELTA §4)
 
