@@ -9,6 +9,7 @@
   (date and times in `+08:00`, an empty trip description is None, Snapshot Mode).
 - AppTest helpers (added by APP-2): `app_test`, `stub_test` with `STUB`, `walk`, `node_strings`,
   `page_strings` (see their section at the end).
+- The result area alone (added by APP-3): `RESULTS`, `result_test` (see its section at the end).
 """
 from __future__ import annotations
 
@@ -186,3 +187,29 @@ def apptest_socketpair(no_network_no_llm, monkeypatch):
     if sys.platform == "win32":
         monkeypatch.setattr(socket, "socketpair", loopback_socketpair)
     yield no_network_no_llm
+
+
+# ================================================================ the result area alone (APP-3; synthetic only)
+#
+# - `RESULTS` and `result_test()`: a page script that draws only what `mtc_app.results` draws for
+#   `RESULTS["result"]` (a PlanResult dict) with `RESULTS.get("meta")` and `RESULTS.get("mode")`:
+#   the route area (an `st.empty()`, PG-1 item 6) and the two tabs. For tests of synthetic dicts and
+#   of the result area apart from the form (AppTest; headless, no server).
+
+RESULTS: dict = {}
+RESULT_SCRIPT = (
+    "import streamlit as st\n"
+    "from app_support import RESULTS\n"
+    "from mtc_app import results\n"
+    "area = st.empty()\n"
+    "trip, validation = st.tabs(['Trip Result', 'Validation & Replanning'])\n"
+    "results.render_plan_result(RESULTS['result'], RESULTS.get('meta'), mode=RESULTS.get('mode', 'demo'),\n"
+    "                           route_area=area, trip_tab=trip.container(),\n"
+    "                           validation_tab=validation.container())\n"
+)
+
+
+def result_test():
+    from streamlit.testing.v1 import AppTest
+
+    return AppTest.from_string(RESULT_SCRIPT, default_timeout=APP_TIMEOUT)

@@ -217,3 +217,135 @@ def u6_category_short(category_name: str, n_segments: int, min_segments: int) ->
     text = TX_U6_CATEGORY_SHORT.replace("〈類別〉", category_name, 1)
     text = text.replace("目前 N 段", f"目前 {n_segments} 段", 1)
     return text.replace("需要 30 段", f"需要 {min_segments} 段", 1)
+
+
+# ================================================================ APP-3 (RS-1 to RS-19): constants added only
+#
+# CL-APP-7 (decision-20261121-issue40-qda §2.2) and R-40-APP3-1: APP-3 only adds constants here.
+# (G3) is word for word prototype/index.html, UI_DESIGN or UI_FLOW; (C) is UI_CR01_DELTA; (DA) is
+# derivation-spec-app §4.8 to §4.10 or decision-20261121-issue40-qda §2.2; (S) words are imported.
+
+# RS-15, RS-18 (G3: the prototype's RULE_NAME, CL-APP-7 replaces 「規則 {n}」).
+RULE_NAMES = MappingProxyType({
+    1: "規則 1 日照與期限",
+    2: "規則 2 油量",
+    3: "規則 3 天氣",
+    4: "規則 4 路況",
+    5: "規則 5 可追溯",
+})
+
+# RS-4 (G3, CL-APP-7): the title of the items to check, and the three other cards (DELTA §9;
+# UI_DESIGN §6). The first card is TX_APP_CARD_DEPART above.
+TX_CHECK_TITLE = "出發前要確認的事項（{n} 項）"
+LABEL_CARD_TYP = "典型抵達"
+LABEL_CARD_SAFE = "保守抵達"
+LABEL_CARD_MARGIN = "時間餘裕"
+
+# RS-3 (C, DELTA §6): the distance metric and the road name list.
+LABEL_DISTANCE = "里程"
+LABEL_ROAD_NAMES = "主要道路名稱"
+TX_ROUTE_ARROW = " → "                          # RS-3: the names of the origin, via and destination
+TX_ROUTE_SUMMARY_SEPARATOR = "，"               # RS-4: the route summary line (G3: 「單向，N 公里」)
+TX_ROUTE_SUMMARY_KM = "{km} 公里"               # G3 prototype (the conditions table)
+TX_ROUTE_SUMMARY_ROADS = 3                      # RS-4: the first three road names without repeats
+TX_LIST_SEPARATOR = "、"
+
+# The block titles (G3 prototype; UI_FLOW §6; CL-APP-7).
+TITLE_EXPLANATION = "說明"
+TITLE_CONDITIONS = "採用的條件"
+TITLE_FUEL = "加油安排"
+TITLE_WEATHER = "天氣"
+TITLE_SOURCES = "來源證據"
+TITLE_CANDIDATES = "全部候選"
+TITLE_REPLAN = "重新規劃紀錄"
+TITLE_FINAL = "最終輸出的驗證"
+
+# RS-6 (DA, CL-APP-7): the title of the citations list.
+LABEL_CITATIONS = "出處"
+
+# RS-15 (G3, UI_FLOW §7): the four items of an UNKNOWN rule.
+LABEL_MISSING_ITEM = "缺失的項目"
+LABEL_REASON = "原因"
+LABEL_SOURCE_AND_TIME = "來源與時間"
+LABEL_GUIDANCE = "人工確認指引"
+TX_ITEM = "{label}：{value}"                    # G3: 「<strong>label：</strong>value」
+TX_SOURCE_AND_TIME_ITEM = "{source}（{time}）"
+
+# RS-7, RS-15 (G3 prototype): the headings of the Validation & Replanning tab.
+TX_RULES_HEADING = "逐條規則結果：{which}（{time} 出發）"
+TX_RECOMMENDED_CANDIDATE = "推薦的候選"
+TX_REPRESENTATIVE = "代表性失敗候選"            # (C) DELTA §9
+TX_REPRESENTATIVE_HEADING = "{label}：{time} 出發"
+TX_INF_SUMMARY_LABEL = "原因摘要："
+TITLE_ALTERNATIVES = "替代方案"
+
+# RS-11 (G3 prototype; 「版本」 is DA): the columns of the evidence table, the source type labels
+# (RS-11, text and Streamlit colour) and the caption of the demo entry (DA, CL-APP-7).
+LABEL_EV_ID = "代號"
+LABEL_EV_SOURCE = "資料來源"
+LABEL_EV_TYPE = "來源類型"
+LABEL_EV_TIME = "時間"
+LABEL_EV_VERSION = "版本"
+LABEL_EV_COVERAGE = "涵蓋範圍"
+SOURCE_TYPE_LABELS = MappingProxyType({
+    "live_api": ("真實 API", "gray"),
+    "snapshot": ("資料快照", "blue"),
+    "simulated": ("模擬", "violet"),
+    "local_derived": ("本地衍生資料", "gray"),
+    "local_config": ("本地設定檔", "gray"),
+})
+TX_SOURCES_DEMO_CAPTION = "來源證據。示範模式的每一列都是合成的資料；「模擬」旁的文字是結果中標示的類型。"
+
+# RS-12 (G3 prototype and DELTA §8, CL-APP-7): the rows of the adopted conditions and their values.
+# 「日期」「最早可出發時間」「出發油量」「行程型態」「起點」「途經點」 are (S) words and imported.
+LABEL_ROW_DESTINATION = "目的地或公路"
+LABEL_ROW_ROUTE_SOURCE = "路線來源"
+LABEL_ROW_REST_POLICY = "休息策略"
+LABEL_ROW_BREAKS = "休息安排"
+LABEL_ROW_REFUELS = "補給安排"
+LABEL_ROW_DATA_MODE = "資料模式"
+TX_BREAK_REST = "{label}：{minutes}（休息）"
+TX_BREAK_REFUEL = "{label}：{minutes}（加油停留）"
+TX_NO_BREAK = "沒有休息"
+TX_NO_REFUEL = "不加油"
+DATA_MODE_VALUES = MappingProxyType({
+    "snapshot": "Snapshot Mode（固定的資料快照）",
+    "live": "一般模式",
+})
+TX_PCT = "{pct}%"
+TX_ENTRY = "{name}（{entry}）"                   # RS-3, RS-12: a road with its entry (see the worklog)
+
+# RS-13 (G3 prototype, CL-APP-4): the fuel table.
+TX_FUEL_CAPTION = "加油安排。安全保留油量 {reserve_pct}%，來自 Rider Profile。"
+LABEL_FUEL_CHECKPOINT = "檢查點"
+LABEL_FUEL_LEG = "去程／回程"
+LABEL_FUEL_WINDOW = "抵達時段"
+LABEL_FUEL_LEFT = "抵達時剩餘油量"
+LABEL_FUEL_REFUEL = "補油安排"
+LABEL_FUEL_STATUS = "站點營業狀態"
+TX_FUEL_WINDOW = "{typ}–{safe}"
+TX_FUEL_LITERS = "（{liters} 公升）"
+TX_REFUEL_YES = "加油"
+TX_REFUEL_NO = "不加油"
+
+# RS-16 (G3 prototype plus the 「標籤」 column, CL-APP-7; the caption is DA).
+LABEL_CAND_DEPART = "出發時間"
+LABEL_CAND_STATUS = "計畫狀態"
+LABEL_CAND_ISSUES = "FAIL 或 UNKNOWN 的規則"
+LABEL_CAND_TAG = "標籤"
+TX_CAND_ISSUE = "{rule_id}（{result}）"
+TX_TAG_RECOMMENDED = "推薦"
+TX_CANDIDATES_CAPTION = "最後一輪評估過的候選（唯讀），依出發時間排列。"
+
+# RS-7 (G3 prototype): the FAIL counts.
+LABEL_FAIL_RULE = "規則"
+LABEL_FAIL_COUNT = "FAIL 的候選數"
+TX_FAIL_COUNTS_CAPTION = "各規則的 FAIL 統計（共 {n} 個候選）"
+
+# RS-17 (G3 prototype, CL-APP-7).
+LABEL_ROUND = "輪次"
+LABEL_ROUND_CHANGES = "結構化的變更"
+LABEL_ROUND_EVALUATED = "評估的候選數"
+LABEL_ROUND_BEST = "最佳狀態"
+TX_REPLAN_CAPTION = "初次評估加上最多 2 次重新規劃。只會調整休息與加油安排。"
+TX_NO_CANDIDATES = "沒有候選"

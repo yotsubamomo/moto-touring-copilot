@@ -1,0 +1,635 @@
+"""The presentation of a plan result (SPEC-APP v1 RS-1 to RS-19; APP-3).
+
+`render_plan_result(result, result_meta, *, mode, route_area, trip_tab, validation_tab)` draws one
+PlanResult (`run.PlanOutcome.result`) in the route area (PG-1 item 6) and the two tabs. It reads only
+the fields SPEC-001 section 8 lists for each block and formats every time, distance and percentage
+with `plan.display` (NFR1, DD-APP-4); it decides nothing about the plan. `result_meta` is
+`backend.margin_basis()` of that plan (SS-2); `mode` is `backend.mode` (RS-11 only).
+
+RS-1, by `result_kind`:
+- `plan`: the route block (RS-3); Trip Result in the order of UI_CR01_DELTA section 8 (RS-4, RS-6,
+  RS-12, RS-13, RS-14, RS-11); Validation & Replanning: the rule results of the recommended
+  candidate (RS-15), the final output check (RS-18), all candidates (RS-16), the replanning record
+  (RS-17).
+- `infeasible`: the route block; RS-7 in both tabs.
+- `route_error`: RS-8 in place of the route block; no route block, no status, no distance.
+- `evaluation_failed`, `output_validation_error`: the route block; RS-9 or RS-10.
+Only `plan` and `infeasible` show a plan status label (R-PLN-APP-3, the H-4 display chain). Any other
+`result_kind`, or a value the tables here do not know, raises; the page then shows TX-APP-INTERNAL
+only (ER-1) and keeps nothing.
+
+Never shown and never read here (RS-19): `rule5_log` (with `untraceable_values`), `status_origin`,
+`reason_code`, `evaluation.failure`, `replan_rounds[].changes` (only `change_summary`),
+`adopted_conditions.free_text` and `route.engine_time_s`; no coordinate exists in a result.
+
+Texts of the result are shown as they are; because Streamlit reads markdown in these elements, every
+text of the result is escaped (`md`) so that it is shown literally. No file, log, network or session
+state is used here.
+"""
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta, timezone
+
+import streamlit as st
+
+from moto_copilot.plan import fmt_date, fmt_km, fmt_liters, fmt_minutes, fmt_pct, fmt_pct1, fmt_time
+from moto_copilot.plan.tables import (
+    CHECKPOINT_KIND_LABELS,
+    DEADLINE_LABELS,
+    REASON_CLASSES,
+    SOURCE_TIME_FIELDS,
+    TRIP_TYPE_LABELS,
+)
+from moto_copilot.plan.texts import (
+    CONFLICT_FIELD_LABELS,
+    TX_COVERAGE_NULL,
+    TX_COVERAGE_POSITIVE,
+    TX_COVERAGE_ZERO,
+    TX_DEFAULT_MARGIN,
+    TX_ETA_NOTE,
+    TX_EVALUATION_FAILED,
+    TX_LEG_LENGTH_DIFF,
+    TX_OPT_OUTBOUND,
+    TX_OPT_RETURN,
+    TX_REST_POLICY,
+    TX_RIGHT_OF_WAY_GPX_OR_TRIP,
+    TX_RIGHT_OF_WAY_ROUTING,
+    checkpoint_label,
+)
+
+from . import texts as T
+
+NONE = T.LABEL_NONE
+PLAN_STATUSES = ("FEASIBLE", "CONDITIONAL")
+RULE_IDS = (1, 2, 3, 4)
+_MD_SPECIAL = re.compile(r"([\\`*_{}\[\]<>()#+\-.!|$~:&=^\"'])")
+
+
+_BACKSLASH = chr(92)   # the markdown escape character (built so, not written as a backslash literal)
+
+
+def md(text: str) -> str:
+    """A text of the result, escaped so that Streamlit's markdown shows it literally: every ASCII
+    punctuation character gets a backslash (CommonMark backslash escapes); a newline is a space."""
+    if not isinstance(text, str):
+        raise TypeError("a text of the result must be a str")
+    return _MD_SPECIAL.sub(lambda m: _BACKSLASH + m.group(1), text).replace("\n", " ")
+
+
+def badge_md(spec: tuple[str, str]) -> str:
+    label, color = spec
+    return f":{color}-badge[{label}]"
+
+
+def _badge(spec: tuple[str, str]) -> None:
+    label, color = spec
+    st.badge(label, color=color)
+
+
+def _time_or_none(value) -> str:
+    return NONE if value is None else fmt_time(value)
+
+
+def _minutes_or_none(seconds) -> str:
+    """`time_margin_s` as minutes; None is 「—」. A negative margin (a candidate whose conservative
+    arrival is after its time limit) is written with a minus sign before `fmt_minutes` of its size
+    (provisional, worklog Q-3)."""
+    if seconds is None:
+        return NONE
+    if not isinstance(seconds, bool) and isinstance(seconds, (int, float)) and seconds < 0:
+        return "-" + fmt_minutes(-seconds)
+    return fmt_minutes(seconds)
+
+
+_PLUS8 = timezone(timedelta(hours=8))
+
+
+def _date_and_time(value: str) -> str:
+    """TX-APP-SNAPSHOT-AT: the time with its date (DF-7 and DF-1, both in +08:00)."""
+    moment = datetime.fromisoformat(value)
+    return f"{fmt_date(moment.astimezone(_PLUS8).date())} {fmt_time(value)}"
+
+
+# ================================================================ lookups (only fields of the result)
+
+def recommended(result: dict) -> dict:
+    return _candidate(result, result["recommended_plan_id"])
+
+
+def _candidate(result: dict, plan_id) -> dict:
+    found = [c for c in result["candidates"] if c["plan_id"] == plan_id]
+    if len(found) != 1:
+        raise ValueError("the result does not have exactly one candidate with that plan_id")
+    return found[0]
+
+
+def last_round(result: dict) -> list[dict]:
+    """RS-16: the candidates of the last round (largest `round_index`), by departure time."""
+    candidates = result["candidates"]
+    if not candidates:
+        return []
+    top = max(c["round_index"] for c in candidates)
+    return sorted((c for c in candidates if c["round_index"] == top), key=lambda c: c["departure_time"])
+
+
+def _evidence(result: dict) -> dict:
+    return {row["evidence_id"]: row for row in result["evidence"]}
+
+
+def _evidence_time(row: dict) -> str:
+    """RS-11: the time field of SOURCE_TIME_FIELDS that has a value, as DF-1; none is 「—」."""
+    values = [row.get(field) for field in SOURCE_TIME_FIELDS if row.get(field) is not None]
+    if len(values) > 1:
+        raise ValueError("an evidence row has more than one time field")
+    return fmt_time(values[0]) if values else NONE
+
+
+def _place_name(place) -> str:
+    """A PlaceRef's name; a road with its entry (RS-3, RS-12; see the worklog for the entry)."""
+    if place is None:
+        return NONE
+    name = place["name"]
+    if place.get("kind") == "road" and place.get("entry_ref_id") is not None:
+        return T.TX_ENTRY.format(name=name, entry=place["entry_ref_id"])
+    return name
+
+
+def _kinds(result: dict) -> dict:
+    """The checkpoint kinds the result states: the fuel plans of every candidate and the route's
+    turnaround (only fields of the result, no other source)."""
+    kinds = {}
+    for candidate in result["candidates"]:
+        for checkpoint in candidate["fuel_plan"]["checkpoints"]:
+            kinds[checkpoint["checkpoint_id"]] = checkpoint["kind"]
+    route = result.get("route")
+    if route is not None and route.get("turnaround_checkpoint_id") is not None:
+        kinds[route["turnaround_checkpoint_id"]] = "turnaround"
+    return kinds
+
+
+def _break_label(item: dict, kinds: dict) -> str:
+    """RS-12 (CL-APP-7): the TX-CPLABEL of a break's checkpoint. A refuel stop is at a
+    `fuel_station`; a rider's own break (`free_text`, `clarification`) is at a `waypoint` or the
+    turnaround (SPEC-001 4.1 rules 2 and 5). A break whose kind the result does not state is shown
+    with its checkpoint code (provisional, worklog Q-2)."""
+    cid = item["after_checkpoint_id"]
+    if item["purpose"] == "refuel":
+        return checkpoint_label(None, "fuel_station", cid)
+    kind = kinds.get(cid)
+    if kind is None and item["origin"] in ("free_text", "clarification"):
+        kind = "waypoint"
+    if kind is None:
+        return cid
+    return checkpoint_label(None, kind, cid)
+
+
+# ================================================================ RS-3, RS-5, RS-8
+
+def snapshot_label_time(result: dict) -> tuple[bool, str | None]:
+    """RS-5: whether the 「資料快照」 label is shown, and the snapshot time with its date."""
+    route = result["route"]
+    if route is None or route["route_source"] != "routing":
+        return False, None
+    conditions = result["adopted_conditions"]
+    row = _evidence(result).get(route["route_evidence_id"])
+    snapshot_at = row.get("snapshot_at") if row is not None else None
+    mode = conditions["data_mode"]
+    if mode == "snapshot":
+        shown = True
+    elif mode == "live":
+        shown = snapshot_at is not None and (
+            datetime.fromisoformat(snapshot_at) < datetime.fromisoformat(conditions["requested_at"]))
+    else:
+        raise ValueError("the result has a data mode the page does not know")
+    if not shown:
+        return False, None
+    return True, None if snapshot_at is None else _date_and_time(snapshot_at)
+
+
+def route_names(result: dict) -> str:
+    """RS-3: the trip type and the names of the origin, via and destination."""
+    request = result["adopted_conditions"]["route_request"]
+    route = result["route"]
+    if route["route_source"] == "target_gpx":
+        places = T.ROUTE_SOURCE_LABELS["target_gpx"]
+    else:
+        names = [_place_name(request["origin"])] + [_place_name(p) for p in request["via"]]
+        names.append(_place_name(request["destination"]))
+        places = T.TX_ROUTE_ARROW.join(names)
+    return T.TX_ROUTE_SUMMARY_SEPARATOR.join((TRIP_TYPE_LABELS[route["trip_type"]], places))
+
+
+def render_route_block(result: dict, area) -> None:
+    """RS-3 (DELTA §6): no engine time, no coordinate, no code but `snapshot_id`'s label."""
+    route = result["route"]
+    with area.container(border=True):
+        st.markdown(md(route_names(result)))
+        st.metric(T.LABEL_DISTANCE, fmt_km(route["distance_m"]))
+        if route["road_names"]:
+            st.markdown(f"**{T.LABEL_ROAD_NAMES}**")
+            st.markdown("\n".join(f"- {md(name)}" for name in route["road_names"]))
+        labels = st.container(horizontal=True)
+        with labels:
+            st.badge(T.ROUTE_SOURCE_LABELS[route["route_source"]], color="gray")
+            shown, at = snapshot_label_time(result)
+            if shown:
+                _badge(T.LABEL_SNAPSHOT)
+        if shown and at is not None:
+            st.caption(md(T.TX_APP_SNAPSHOT_AT.format(time=at)))
+        if route["leg_length_diff_flag"] is True:
+            st.info(md(TX_LEG_LENGTH_DIFF.format(leg_length_diff_pct=fmt_pct1(route["leg_length_diff_pct"]))))
+        if route["route_source"] == "routing":
+            st.caption(md(TX_RIGHT_OF_WAY_ROUTING))
+        else:
+            st.caption(md(TX_RIGHT_OF_WAY_GPX_OR_TRIP))
+
+
+def render_route_error(result: dict, area) -> None:
+    """RS-8 (DELTA §7.1): the message and 「可以怎麼做」 with the actions, as they are."""
+    error = result["route_error"]
+    with area.container():
+        st.error(md(error["message"]))
+        st.markdown(f"**{T.TX_WHAT_TO_DO}**")
+        st.markdown("\n".join(f"- {md(action)}" for action in error["actions"]))
+
+
+# ================================================================ RS-4, RS-6
+
+def route_summary(result: dict) -> str:
+    """RS-4: trip type, distance and the first three road names without repeats."""
+    route = result["route"]
+    parts = [TRIP_TYPE_LABELS[route["trip_type"]], T.TX_ROUTE_SUMMARY_KM.format(km=fmt_km(route["distance_m"]))]
+    roads = list(dict.fromkeys(route["road_names"]))[:T.TX_ROUTE_SUMMARY_ROADS]
+    if roads:
+        parts.append(T.TX_LIST_SEPARATOR.join(roads))
+    return T.TX_ROUTE_SUMMARY_SEPARATOR.join(parts)
+
+
+def coverage_text(route: dict) -> str:
+    """RS-4 (CR-C8): the coverage sentence of `ridden_share_pct`."""
+    share = route["ridden_share_pct"]
+    if share is None:
+        return TX_COVERAGE_NULL
+    if isinstance(share, bool) or not isinstance(share, (int, float)) or share < 0:
+        raise ValueError("ridden_share_pct is not a share")
+    if share == 0:
+        return TX_COVERAGE_ZERO
+    return TX_COVERAGE_POSITIVE.format(ridden_share_pct=fmt_pct(share))
+
+
+def unknown_rules(candidate: dict) -> list[dict]:
+    return [r for r in candidate["rule_results"] if r["result"] == "UNKNOWN"]
+
+
+def render_explanation(result: dict) -> None:
+    """RS-6 with CL-APP-2: `text` (the template), then `planner_text` only when `attached`."""
+    explanation = result["explanation"]
+    st.subheader(T.TITLE_EXPLANATION)
+    st.markdown(md(explanation["text"]))
+    status = explanation["planner_text_status"]
+    if status == "attached":
+        st.markdown(md(explanation["planner_text"]))
+        st.caption(T.TX_PLANNER_SUPPLEMENT)
+    elif status not in ("rejected", "not_generated"):
+        raise ValueError("planner_text_status is not one of SPEC-001 4.10")
+    if explanation["citations"]:
+        st.markdown(f"**{T.LABEL_CITATIONS}**")
+        lines = []
+        for citation in explanation["citations"]:
+            locator = citation.get("locator")
+            text = citation["title"] if locator is None else T.TX_LIST_SEPARATOR.join((citation["title"], locator))
+            lines.append(f"- {md(text)}")
+        st.markdown("\n".join(lines))
+
+
+def render_trip_plan(result: dict, result_meta, mode: str) -> None:
+    """RS-4: Trip Result of a `plan`, in the order of UI_CR01_DELTA section 8."""
+    candidate = recommended(result)
+    status = candidate["plan_status"]
+    if status not in PLAN_STATUSES:
+        raise ValueError("a plan's recommended candidate is not FEASIBLE or CONDITIONAL")
+    if result["evaluation"]["completed"] is not True:
+        raise ValueError("a plan's evaluation is not completed")
+    _badge(T.STATUS_LABELS[status])
+    if status == "CONDITIONAL":
+        unknown = unknown_rules(candidate)
+        lines = [f"**{md(T.TX_CHECK_TITLE.format(n=len(unknown)))}**", ""]
+        lines += [f"{i}. {md(T.TX_ITEM.format(label=T.RULE_NAMES[r['rule_id']], value=r['manual_check_guidance']))}"
+                  for i, r in enumerate(unknown, start=1)]
+        st.warning("\n".join(lines))
+        st.caption(T.TX_APP_SELF_CHECK)
+    cards = st.columns(4)
+    cards[0].metric(T.TX_APP_CARD_DEPART, fmt_time(candidate["departure_time"]))
+    cards[1].metric(T.LABEL_CARD_TYP, _time_or_none(candidate["eta_typ_end"]))
+    cards[2].metric(T.LABEL_CARD_SAFE, _time_or_none(candidate["eta_safe_end"]))
+    margin = candidate["time_margin_s"]
+    cards[3].metric(T.LABEL_CARD_MARGIN, NONE if margin is None else fmt_minutes(margin))
+    if result["route"]["trip_type"] == "round_trip":
+        cards[1].caption(T.TX_APP_ROUND_ARRIVAL)
+        cards[2].caption(T.TX_APP_ROUND_ARRIVAL)
+    st.caption(md(TX_ETA_NOTE))
+    if result_meta == "default":
+        st.caption(md(TX_DEFAULT_MARGIN))
+    st.markdown(md(route_summary(result)))
+    st.info(md(coverage_text(result["route"])))
+    render_explanation(result)
+    render_conditions(result)
+    render_fuel(result, candidate)
+    render_weather(candidate)
+    render_sources(result, mode)
+
+
+# ================================================================ RS-11, RS-12, RS-13, RS-14
+
+def condition_rows(result: dict) -> list[tuple[str, str]]:
+    """RS-12 (CL-APP-7): the structured adopted conditions; never `free_text` (RS-19)."""
+    conditions = result["adopted_conditions"]
+    request = conditions["route_request"]
+    trip = request["trip_type"]
+    route = result.get("route")
+    kinds = _kinds(result)
+    breaks = [(T.TX_BREAK_REFUEL if b["purpose"] == "refuel" else T.TX_BREAK_REST).format(
+        label=_break_label(b, kinds), minutes=fmt_minutes(b["duration_s"])) for b in conditions["breaks"]]
+    refuels = [checkpoint_label(None, "fuel_station", stop["checkpoint_id"]) for stop in conditions["refuel_stops"]]
+    via = [_place_name(p) for p in request["via"]]
+    return [
+        (CONFLICT_FIELD_LABELS["plan_date"], fmt_date(conditions["plan_date"])),
+        (CONFLICT_FIELD_LABELS["earliest_departure"], fmt_time(conditions["earliest_departure"])),
+        (DEADLINE_LABELS[trip] if trip is not None else T.TX_DEADLINE_UNSET_LABEL,
+         fmt_time(conditions["latest_arrival"])),
+        (CONFLICT_FIELD_LABELS["start_fuel_pct"], T.TX_PCT.format(pct=fmt_pct(conditions["start_fuel_pct"]))),
+        (CONFLICT_FIELD_LABELS["trip_type"], NONE if trip is None else TRIP_TYPE_LABELS[trip]),
+        (CHECKPOINT_KIND_LABELS["start"], _place_name(request["origin"])),
+        (T.LABEL_ROW_DESTINATION, _place_name(request["destination"])),
+        (CHECKPOINT_KIND_LABELS["waypoint"], T.TX_LIST_SEPARATOR.join(via) if via else NONE),
+        (T.LABEL_ROW_ROUTE_SOURCE, NONE if route is None else T.ROUTE_SOURCE_LABELS[route["route_source"]]),
+        (T.LABEL_ROW_REST_POLICY, TX_REST_POLICY[conditions["rest_policy"]]),
+        (T.LABEL_ROW_BREAKS, T.TX_LIST_SEPARATOR.join(breaks) if breaks else T.TX_NO_BREAK),
+        (T.LABEL_ROW_REFUELS, T.TX_LIST_SEPARATOR.join(refuels) if refuels else T.TX_NO_REFUEL),
+        (T.LABEL_ROW_DATA_MODE, T.DATA_MODE_VALUES[conditions["data_mode"]]),
+    ]
+
+
+def render_conditions(result: dict) -> None:
+    """RS-12: each conflict message (as it is) above the table."""
+    st.subheader(T.TITLE_CONDITIONS)
+    for conflict in result["adopted_conditions"]["conflicts"]:
+        st.info(md(conflict["message"]))
+    st.table([[md(name), md(value)] for name, value in condition_rows(result)], hide_header=True)
+
+
+def fuel_rows(result: dict, candidate: dict) -> list[dict]:
+    """RS-13 (CL-APP-4): the fuel plan's checkpoints in their order (travel order)."""
+    checkpoints = candidate["fuel_plan"]["checkpoints"]
+    round_trip = result["route"]["trip_type"] == "round_trip"
+    turn = None
+    if round_trip:
+        found = [i for i, c in enumerate(checkpoints) if c["checkpoint_id"] == result["route"]["turnaround_checkpoint_id"]]
+        if len(found) != 1:
+            raise ValueError("a round trip's fuel plan does not hold its turnaround once")
+        turn = found[0]
+    rows = []
+    for index, checkpoint in enumerate(checkpoints):
+        row = {T.LABEL_FUEL_CHECKPOINT: checkpoint_label(None, checkpoint["kind"], checkpoint["checkpoint_id"])}
+        if round_trip:
+            row[T.LABEL_FUEL_LEG] = TX_OPT_OUTBOUND if index <= turn else TX_OPT_RETURN
+        typ, safe = checkpoint["arrival_typ"], checkpoint["arrival_safe"]
+        row[T.LABEL_FUEL_WINDOW] = (NONE if typ is None or safe is None
+                                    else T.TX_FUEL_WINDOW.format(typ=fmt_time(typ), safe=fmt_time(safe)))
+        pct, liters = checkpoint["fuel_on_arrival_pct"], checkpoint["fuel_on_arrival_l"]
+        left = NONE if pct is None else T.TX_PCT.format(pct=fmt_pct(pct))
+        if pct is not None and liters is not None:
+            left += T.TX_FUEL_LITERS.format(liters=fmt_liters(liters))
+        row[T.LABEL_FUEL_LEFT] = left
+        row[T.LABEL_FUEL_REFUEL] = T.TX_REFUEL_YES if checkpoint["refuel_planned"] is True else T.TX_REFUEL_NO
+        row[T.LABEL_FUEL_STATUS] = T.TX_APP_STATION[checkpoint["station_status"]]
+        rows.append(row)
+    return rows
+
+
+def render_fuel(result: dict, candidate: dict) -> None:
+    st.subheader(T.TITLE_FUEL)
+    reserve = candidate["fuel_plan"]["reserve_pct"]
+    if reserve is not None:
+        st.caption(md(T.TX_FUEL_CAPTION.format(reserve_pct=fmt_pct(reserve))))
+    st.table([{md(k): md(v) for k, v in row.items()} for row in fuel_rows(result, candidate)], hide_index=True)
+
+
+def render_weather(candidate: dict) -> None:
+    """RS-14: v1 has no weather segments (W-CON-WX); no rain probability is shown."""
+    st.subheader(T.TITLE_WEATHER)
+    if candidate["weather"]:
+        raise ValueError("weather segments are not shown in v1 (W-CON-WX)")
+    st.info(T.TX_APP_WEATHER_NONE)
+
+
+def source_type_cell(row: dict, mode: str) -> str:
+    """RS-11: the type label; in the demo entry every row is 「模擬」 with the result's type beside it;
+    otherwise the label of `source_type` (「模擬」 when `simulated` is true)."""
+    stated = T.SOURCE_TYPE_LABELS[row["source_type"]]
+    if mode == "demo":
+        return f"{badge_md(T.LABEL_SIMULATED)} {md(stated[0])}"
+    if mode != "product":
+        raise ValueError("the backend mode is not product or demo")
+    return badge_md(T.LABEL_SIMULATED if row["simulated"] is True else stated)
+
+
+def render_sources(result: dict, mode: str) -> None:
+    st.subheader(T.TITLE_SOURCES)
+    if mode == "demo":
+        st.caption(T.TX_SOURCES_DEMO_CAPTION)
+    rows = [{T.LABEL_EV_ID: md(row["evidence_id"]), T.LABEL_EV_SOURCE: md(row["source"]),
+             T.LABEL_EV_TYPE: source_type_cell(row, mode), T.LABEL_EV_TIME: md(_evidence_time(row)),
+             T.LABEL_EV_VERSION: NONE if row["version"] is None else md(row["version"]),
+             T.LABEL_EV_COVERAGE: md(row["coverage"])} for row in result["evidence"]]
+    if rows:
+        st.table(rows, hide_index=True)
+
+
+# ================================================================ RS-15 to RS-18
+
+def render_rule(result: dict, rule: dict) -> None:
+    """RS-15: one rule (1 to 4) in a bordered container; `reason_code` is never shown."""
+    evidence = _evidence(result)
+    with st.container(border=True):
+        head = st.container(horizontal=True)
+        with head:
+            st.markdown(f"**{T.RULE_NAMES[rule['rule_id']]}**")
+            _badge(T.STATUS_LABELS[rule["result"]])
+        st.markdown(md(rule["reason"]))
+        if rule["result"] == "UNKNOWN":
+            sources = [T.TX_SOURCE_AND_TIME_ITEM.format(source=evidence[e]["source"], time=_evidence_time(evidence[e]))
+                       for e in rule["evidence_ids"]]
+            items = (
+                (T.LABEL_MISSING_ITEM, T.TX_ITEM.format(label=T.RULE_NAMES[rule["rule_id"]], value=rule["reason"])),
+                (T.LABEL_REASON, T.TX_ITEM.format(label=REASON_CLASSES[rule["reason_class"]], value=rule["reason"])),
+                (T.LABEL_SOURCE_AND_TIME, T.TX_LIST_SEPARATOR.join(sources) if sources else T.TX_APP_NO_SOURCE),
+                (T.LABEL_GUIDANCE, rule["manual_check_guidance"]),
+            )
+            for label, value in items:
+                st.markdown(f"**{label}**：{md(value)}")
+            st.caption(T.TX_APP_SELF_CHECK)
+
+
+def render_rules(result: dict, candidate: dict, which: str) -> None:
+    rules = {r["rule_id"]: r for r in candidate["rule_results"]}
+    if sorted(rules) != list(RULE_IDS) or len(candidate["rule_results"]) != len(RULE_IDS):
+        raise ValueError("a candidate does not have one result for each of rules 1 to 4")
+    st.subheader(md(T.TX_RULES_HEADING.format(which=which, time=fmt_time(candidate["departure_time"]))))
+    for rule_id in RULE_IDS:
+        render_rule(result, rules[rule_id])
+
+
+def render_final_check(result: dict) -> None:
+    """RS-18: rule 5 once, for a `plan` only."""
+    rule5 = result["explanation"]["rule5"]
+    if rule5["rule_id"] != 5:
+        raise ValueError("explanation.rule5 is not rule 5")
+    st.subheader(T.TITLE_FINAL)
+    with st.container(border=True):
+        head = st.container(horizontal=True)
+        with head:
+            st.markdown(f"**{T.RULE_NAMES[5]}**")
+            _badge(T.STATUS_LABELS[rule5["result"]])
+
+
+def candidate_rows(result: dict) -> list[dict]:
+    """RS-16: the last round's candidates by departure time, read only."""
+    tags = {}
+    if result["recommended_plan_id"] is not None:
+        tags[result["recommended_plan_id"]] = T.TX_TAG_RECOMMENDED
+    report = result.get("infeasibility_report")
+    if report is not None and report["representative"] is not None:
+        tags[report["representative"]["plan_id"]] = T.TX_REPRESENTATIVE
+    rows = []
+    for c in last_round(result):
+        issues = [T.TX_CAND_ISSUE.format(rule_id=r["rule_id"], result=r["result"])
+                  for r in sorted(c["rule_results"], key=lambda r: r["rule_id"]) if r["result"] != "PASS"]
+        rows.append({
+            T.LABEL_CAND_DEPART: fmt_time(c["departure_time"]),
+            T.LABEL_CARD_TYP: _time_or_none(c["eta_typ_end"]),
+            T.LABEL_CARD_SAFE: _time_or_none(c["eta_safe_end"]),
+            T.LABEL_CARD_MARGIN: _minutes_or_none(c["time_margin_s"]),
+            T.LABEL_CAND_STATUS: T.STATUS_LABELS[c["plan_status"]][0],
+            T.LABEL_CAND_ISSUES: T.TX_LIST_SEPARATOR.join(issues) if issues else NONE,
+            T.LABEL_CAND_TAG: tags.get(c["plan_id"], ""),
+        })
+    return rows
+
+
+def render_candidates(result: dict) -> None:
+    with st.expander(T.TITLE_CANDIDATES):
+        st.caption(T.TX_CANDIDATES_CAPTION)
+        rows = candidate_rows(result)
+        if rows:
+            st.dataframe(rows, hide_index=True)
+
+
+def replan_rows(result: dict) -> list[dict]:
+    """RS-17: round, `change_summary` (「—」 for round 0), candidates evaluated, best status."""
+    rows = []
+    for r in result["replan_rounds"]:
+        best = r["best_status"]
+        best_text = T.TX_NO_CANDIDATES if best == "NO_CANDIDATES" else T.STATUS_LABELS[best][0]
+        if best not in ("FEASIBLE", "CONDITIONAL", "INFEASIBLE", "NO_CANDIDATES"):
+            raise ValueError("best_status is not one of SPEC-001 4.9")
+        summary = r["change_summary"]
+        rows.append({T.LABEL_ROUND: str(r["round_index"]),
+                     T.LABEL_ROUND_CHANGES: NONE if r["round_index"] == 0 or summary is None else summary,
+                     T.LABEL_ROUND_EVALUATED: str(r["candidates_evaluated"]),
+                     T.LABEL_ROUND_BEST: best_text})
+    return rows
+
+
+def render_replan(result: dict) -> None:
+    st.subheader(T.TITLE_REPLAN)
+    st.caption(T.TX_REPLAN_CAPTION)
+    rows = replan_rows(result)
+    st.table([{k: md(v) for k, v in row.items()} for row in rows], hide_index=True)
+    rounds = result["replan_rounds"]
+    if rounds and rounds[-1]["stop_reason"] is not None:
+        st.caption(T.TX_APP_STOP[rounds[-1]["stop_reason"]])
+
+
+def render_validation_plan(result: dict) -> None:
+    render_rules(result, recommended(result), T.TX_RECOMMENDED_CANDIDATE)
+    render_final_check(result)
+    render_candidates(result)
+    render_replan(result)
+
+
+# ================================================================ RS-7, RS-9, RS-10
+
+def render_infeasible(result: dict, mode: str, trip_tab, validation_tab) -> None:
+    """RS-7 (CR-D1, CR-D2)."""
+    report = result["infeasibility_report"]
+    if result["evaluation"]["completed"] is not True or result["recommended_plan_id"] is not None:
+        raise ValueError("an infeasible result must be completed and have no recommendation")
+    with trip_tab:
+        _badge(T.STATUS_LABELS["INFEASIBLE"])
+        st.error(md(report["summary"]))
+        st.caption(T.TX_APP_INF_POINTER)
+        render_conditions(result)
+        render_sources(result, mode)
+    with validation_tab:
+        st.error(T.TX_INF_SUMMARY_LABEL + md(report["summary"]))
+        representative = report["representative"]
+        if representative is not None:
+            counts = report["fail_counts"]
+            st.caption(T.TX_FAIL_COUNTS_CAPTION.format(n=len(last_round(result))))
+            st.table([{T.LABEL_FAIL_RULE: T.RULE_NAMES[n], T.LABEL_FAIL_COUNT: str(counts[f"rule_{n}"])}
+                      for n in RULE_IDS], hide_index=True)
+            candidate = _candidate(result, representative["plan_id"])
+            st.subheader(md(T.TX_REPRESENTATIVE_HEADING.format(label=T.TX_REPRESENTATIVE,
+                                                                time=fmt_time(candidate["departure_time"]))))
+            _badge(T.STATUS_LABELS["INFEASIBLE"])
+            st.markdown(f"**{T.TX_NOT_VALID}**")
+            st.caption(T.TX_APP_REP_METHOD)
+        st.subheader(T.TITLE_ALTERNATIVES)
+        if report["alternatives"]:
+            st.markdown("\n".join(f"- {md(a['text'])}" for a in report["alternatives"]))
+        st.caption(T.TX_APP_ALT_NOTE)
+        if representative is not None:
+            render_rules(result, candidate, T.TX_REPRESENTATIVE)
+        render_candidates(result)
+        render_replan(result)
+
+
+def render_failed(result: dict, mode: str, text: str, trip_tab, validation_tab) -> None:
+    """RS-9, RS-10: the message in both tabs; Trip Result also the conditions and the evidence."""
+    with trip_tab:
+        st.error(text)
+        render_conditions(result)
+        render_sources(result, mode)
+    with validation_tab:
+        st.error(text)
+
+
+# ================================================================ RS-1
+
+def render_plan_result(result: dict, result_meta, *, mode: str, route_area, trip_tab, validation_tab) -> None:
+    """RS-1 (see the module text)."""
+    kind = result["result_kind"]
+    if kind == "route_error":
+        render_route_error(result, route_area)
+        with trip_tab:
+            st.info(T.TX_NO_ROUTE)
+            render_conditions(result)
+        with validation_tab:
+            st.info(T.TX_NO_ROUTE)
+        return
+    if kind not in ("plan", "infeasible", "evaluation_failed", "output_validation_error"):
+        raise ValueError("the result has a result_kind the page does not know")
+    render_route_block(result, route_area)
+    if kind == "plan":
+        with trip_tab:
+            render_trip_plan(result, result_meta, mode)
+        with validation_tab:
+            render_validation_plan(result)
+    elif kind == "infeasible":
+        render_infeasible(result, mode, trip_tab, validation_tab)
+    elif kind == "evaluation_failed":
+        render_failed(result, mode, md(TX_EVALUATION_FAILED), trip_tab, validation_tab)
+    else:
+        render_failed(result, mode, T.TX_APP_OUTPUT_ERROR, trip_tab, validation_tab)

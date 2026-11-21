@@ -154,12 +154,8 @@ def render_profile(summary) -> None:
 
 # ================================================================ the result area
 
-def render_plan_result(result: dict, result_meta, *, mode: str, route_area, trip_tab,
-                       validation_tab) -> None:
-    """The result area of a `run.PlanOutcome` (RS-*). APP-2 keeps only its place: TX-APP-IDLE in
-    both tabs; APP-3 replaces this one call with `mtc_app.results.render_plan_result`."""
-    trip_tab.info(T.TX_APP_IDLE)
-    validation_tab.info(T.TX_APP_IDLE)
+# APP-3 (SPEC-APP section 6.3): the result area of a `run.PlanOutcome` is RS-1 to RS-19.
+from .results import render_plan_result  # noqa: E402
 
 
 def _result_of(outcome) -> dict | None:
