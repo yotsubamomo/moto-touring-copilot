@@ -470,3 +470,10 @@ Decision: SPEC-CON v1、SPEC-VAL v1、SPEC-PLN v1 derived — 在 OC-1 boundary 
 | ID | 對象 | Clarification |
 | --- | --- | --- |
 | CL-PLN-9 | GD-5、GD-7、LM-6、R-33-DOC-1；PLN-1、PLN-5、G-APP、G-DOC | 檔名與路徑以 ASCII 的寫法辨識；組合記號在 NFKC 時與字母合成（例如 `ride.g\u0301px`、`C\u0301:\…`）或以其他文字系統的相似字母寫成的檔名與路徑，是 7.12 第 5 項的已知限制，GD 與 LM-6 不另外處理；文件與介面說明如實寫出 |
+
+**Clarifications（2026-11-21，續四）。** 由 Design Authority 依 Issue #34 的 BLOCKED-34-1 與 C-13 寫定；完整內容與 R-34-1、R-34-2、R-34-PLN-1、R-34-PLN6-1、R-34-PLN45-1 在 `decision-20261121-issue34-qda.md`。上文沒有改動。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PLN-10 | DD-PLN-1、§6.0；PLN-2～PLN-6、G-APP | `planner/__init__.py` 維持 PLN-1 的內容，PLN-2～PLN-6 不修改它（§6.0「只增加匯出」的許可對它們撤回）；公開名稱由各子模組的 `__all__` 提供；對外的入口是 `moto_copilot.planner.run`；`import moto_copilot.planner` 只載入 `form`、`guard` 與 `plan`，是永久的不變條件 |
+| CL-PLN-11 | §6.0 E-9；PLN-2～PLN-6 | 每張 Ticket 對自己新增的模組以 AST 與 `python -I -c "import moto_copilot.planner.<module>"` 證明匯入隔離：`llm/` 以外不載入 `anthropic`、`openai`、`moto_copilot.planner.llm`、HTTP 的請求端模組與 `experiments`，允許 DD-PLN-3 列出而且確實使用的模組；`planner/llm/` 在匯入時不載入 `anthropic`；PLN-1、PLN-2 的既有 E-9 測試保持通過、不得修改 |
