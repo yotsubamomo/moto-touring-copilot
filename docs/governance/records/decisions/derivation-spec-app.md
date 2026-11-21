@@ -501,3 +501,13 @@ Decision: SPEC-APP v1 derived — 在 OC-1 boundary 內；不改變 accepted 語
 | CL-APP-5 | DD-APP-5、DM-2；APP-4、SIA | DD-APP-5、DM-2 的「唯一的寫檔」指 app 自己的寫入。標準函式庫 `tempfile` 第一次決定暫存目錄時在系統暫存目錄建立並立即刪除的探測檔是已知例外，不是 app 的寫入；要陳述「沒有其他寫檔」時，以 `sys.addaudithook` 觀測 `open` 與 `os.open`，並列出這個例外（R-39-APP4-1） |
 
 TI-APP-CONF-1、TI-APP-ING-1 增列 R-39-CONF-1；新 tracked：**TI-APP-FUELNAME-1**（加油安排的站名；owner DA；不是完成 OC-1 所必需）。
+
+**Clarifications（2026-11-21，續）。** 由 Design Authority 依 Issue #40（APP-2）的 BLOCKED C-0 與 concerns C-1～C-6 寫定（治理 §5.3 第 2 類，不改變 accepted 語義）；完整的裁決與 R-40-1～R-40-4、R-40-APP3-1～3、R-40-APP4-1 在 `docs/governance/records/decisions/decision-20261121-issue40-qda.md`。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-APP-6 | §6.0 E-1、DD-APP-1；SPEC-UI0 CL-UI0-1；APP-2 | CL-UI0-1 的適用範圍是 `app/ui0_*.py`。`tests/test_ui0_skeleton.py` 第 20 行改為 `APP_SOURCES = sorted(APP_DIR.glob("ui0_*.py"))`，由 APP-2 修改，該檔其他部分不修改；E-1「既有測試不修改」只對這一行例外。APP-2 斷言這個範圍恰好是四個 Skeleton 檔，並以 SPEC-APP 的測試對 `app/main.py`、`app/demo.py`、`app/mtc_app/`、`app/mtc_demo/` 施加「不呼叫 `open`、`print`、`exec`、`eval`」「不使用 `st.success`」「沒有 E-7 的禁用說法」。不重開 SPEC-UI0；DD-APP-1 的入口位置不變 |
+| CL-APP-7 | §6.3、RS-4、RS-7、RS-11、RS-12、RS-15～RS-18；APP-3 | APP-3 可以在 `app/mtc_app/texts.py` 只增加常數。RS-\* 與 CL-APP-4 中以引號寫出的字是準確的文字；其餘標籤、欄名、表格說明與值依 `decision-20261121-issue40-qda.md` 第 2.2 節的表（多數逐字取自 G3 原型與 UI_DESIGN、UI_FLOW；RS-15 的標題改用 G3 的「規則 1 日照與期限」等，RS-12 的「休息安排」「補給安排」、RS-17 的「結構化的變更」取代原本的寫法） |
+| CL-APP-8 | §6.0 E-4；APP-2～APP-4 | Windows 上 asyncio 的 `socket.socketpair()` 模擬（行程內 127.0.0.1 的自我連線）不是網路請求：`tests/app_support.py` 以同一個模擬替換它，只連到自己剛建立的 listening socket 並核對對端，在 E-4 的範圍內；`connect` 與 `create_connection` 的拒絕不變，並有測試證明其他連線仍然失敗。APP-3、APP-4 沿用同一個 fixture |
+| CL-APP-9 | FI-1、FI-7、§4.10；APP-2 | 示範入口的日期欄位 `disabled=True`，值是目前情境 `preset` 的日期（沒有載入情境時是第一個情境的日期），下方 `st.caption` 是 TX-APP-DEMO-DATE「示範模式的合成資料只對應這一天，日期固定。」（DA）。正式入口照 FI-1 |
+| CL-APP-10 | DD-APP-1、DD-APP-2、PG-4；APP-2 | `mtc_app.page.render(backend, demo=None)`：正式入口不傳 `demo`；示範入口以 `DemoBackend.cases()` 組成示範控制傳入。頁面只依是否傳入示範控制顯示 PG-4、FI-6、FI-7、CL-APP-9 的元件，「模擬」標籤依 `backend.mode`（PG-3）；沒有依入口不同的判定 |
