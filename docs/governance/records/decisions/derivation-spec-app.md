@@ -527,3 +527,9 @@ TI-APP-CONF-1、TI-APP-ING-1 增列 R-39-CONF-1；新 tracked：**TI-APP-FUELNAM
 | CL-APP-14 | §6.0 E-1、§6.2、§6.3；APP-3 | APP-2 的結果區佔位依 §6.2 由 APP-3 取代。APP-3 可以在 `tests/test_app_page.py` 只改兩個斷言：第 1045 行改為規劃之後兩個分頁都不再含 TX-APP-IDLE；第 1160 行改為只斷言頁首最先出現的兩個 badge（`badges(at)[:2] == [":blue-badge[資料快照]", ":violet-badge[模擬]"]`，或意思相同的寫法）。該檔其他行不改；APP-3 的測試另證明頁首之後的 badge 只有 RS-2、RS-3、RS-5 的標籤。不重開 #40 |
 | CL-APP-15 | RS-12、CL-APP-7；APP-3 | 休息安排的檢查點種類只由結果確定：折返點（`route.turnaround_checkpoint_id`）、加油站（`purpose = refuel`）、任一候選 `fuel_plan.checkpoints` 記錄的種類、騎士自己的休息（`origin` 是 `free_text`／`clarification`，不是折返點）→ 途經點；標籤以 `checkpoint_label(None, kind, checkpoint_id)` 組成。其他情形顯示 TX-APP-CP-UNKNOWN「檢查點（{checkpoint_id}）」（DA）。不修改後端；結果中提供種類或名稱併入 TI-APP-FUELNAME-1 |
 | CL-APP-16 | RS-4、RS-12、RS-16、CL-APP-7、DF-2；APP-3 | 時間餘裕：`time_margin_s` ≥ 0 → 「{fmt_minutes(time_margin_s)} 分」；＜ 0 → 「-{fmt_minutes(−time_margin_s + 59)} 分」（超過期限的分鐘數無條件進位）；`None` → 「—」。休息安排的值是「{checkpoint_label}：{fmt_minutes(duration_s)} 分鐘（休息）」或「（加油停留）」。「分」「分鐘」取自 G3 原型；RS-4 AC(3) 的「等於 `fmt_*` 的結果」指數字部分。DF-2 不變 |
+
+**Clarification（2026-11-21，續四）。** 由 Design Authority 依 Issue #41 R1 的 RS-41-01 寫定（治理 §5.3 第 2 類，不改變 accepted 語義）；完整的裁決、R-41-5、R-41-APP4-2、TI-APP-TEST-1、TI-APP-PAGEDOC-1 在 `decision-20261121-issue41-qda.md` 第 7 節。上文沒有改動。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-APP-17 | CL-APP-14 第 (ii) 點、R-41-APP4-1、RS-11；APP-3、APP-4、SIA | 「頁首之後的 badge 只有 RS-2、RS-3、RS-5 的標籤」只指 `st.badge` 元素（APP-2 `badges(at)` 的範圍）。`st.table`／`st.dataframe` 儲存格中的 badge 指令另由 RS-11 規範：只在來源證據的「來源類型」欄，值只有 RS-11 的類型標籤（示範入口一律「模擬」，結果中的類型寫成旁邊的文字） |

@@ -95,3 +95,53 @@ CL-APP-14～CL-APP-16，內容如第 2.1～2.3 節。TI-APP-FUELNAME-1 的範圍
 讀過「讀過的證據」欄所列的檔案與段落。執行：`git rev-parse --short HEAD`（`9f4928a`）；`git status --short`（只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`）；限定在 `docs/`、`tests/`、`src/`、`prototype/` 的搜尋與閱讀。沒有執行 pytest（本 record 沒有修改程式）。沒有讀取、列出或搜尋 `data/`，沒有對任何名為 `data` 或 `.env` 的路徑執行 `ls`、`test`、`find`、`cat` 或類似指令，沒有讀 `.env`、GPX、保留行程或憑證，沒有執行 `experiments/` 下任何腳本；沒有網路、API 或 LLM 請求；沒有修改程式、測試、worklog、run record 或 FM-6 的檔案；沒有派工任何 subagent。只 stage 本 record 與 `derivation-spec-app.md`，在 topic branch 作本機 commit（SA-1），不 push。
 
 Decision (C-0, Q-2, Q-3, C-1～C-5): C-0 允許 APP-3 只改 `tests/test_app_page.py` 兩個佔位斷言（規劃之後分頁不再是 TX-APP-IDLE；只看頁首的兩個 badge），不重開 #40；Q-2 種類不明時顯示「檢查點（{checkpoint_id}）」，不改後端；Q-3 時間餘裕寫成「{n} 分」、負數「-{n} 分」（超過的分鐘數無條件進位）；休息加「分鐘」（G3 的單位）；C-2～C-5 確認；APP-3 需要 R-41-1～R-41-4；不改變 accepted 語義、已確認的文字、G3 或 DF-2；不需要 acceptor；沒有 escalation。
+
+## 7. 追加裁決（2026-11-21）：#41 R1 的 RS-41-01、F-1 與 OBS-1～OBS-3
+
+| 欄位 | 內容 |
+| --- | --- |
+| 派工來源 | OC-1 第五個 Formal run 的 Orchestrator（`run-20261121-oc1-run5.md` 事件 27），#41 R1（`Verdict: PASS`）之後、#41 結案之前；HEAD `3a45ab9` |
+| 讀過的證據 | `docs/governance/records/audit/issue-41-c1-r1.md` 全文（R1，Claude path，`Verdict: PASS`，SHA-256 `11e985b912b288afab37d6b726b14cf9a80d42bc16baf6e41b958a3e1a4f84fb`；P1、第 4 節 (7) RS-11、第 5 節 F-1、第 6 節 RS-41-01 與 OBS-1～OBS-3）；run record 事件 27；本 record 第 2.1 節（CL-APP-14）、第 3.2 節（R-41-APP4-1）；`derivation-spec-app.md` RS-2、RS-3、RS-5、RS-11、CL-APP-7 |
+| **結論** | **RS-41-01**：CL-APP-14 第 (ii) 點與 R-41-APP4-1 的「badge」只指 `st.badge` 元素（與 APP-2 的 `badges(at)` 同一範圍）；`st.table` 儲存格中的來源類型標籤由 RS-11 規範，另以 RS-11 核對（CL-APP-17）。受審的測試與 R1 的 probe 採用的讀法正確。**F-1、OBS-1～OBS-3**：都是 non-blocking，在契約內，處置與 owner 見第 7.3 節。**APP-3 不需要程式或測試的修改，不需要 R2**；只有 record-only 的 R-41-5 |
+
+### 7.1 不是 E-DA/D2
+
+RS-41-01 是 routing signal，問的是本 DA 用語的範圍；R1 沒有推翻本 DA 的任何決定，受審的實作與 R1 都依同一個讀法。F-1 是 Low、non-blocking 的 finding，關於一個測試斷言，不涉及本 DA 的決定。(D1) 不成立：只有一種讀法能與 RS-11 同時成立（第 7.2 節）。
+
+### 7.2 RS-41-01：「badge」的範圍
+
+CL-APP-14 第 (ii) 點是為了替換 APP-2 的 `badges(at)` 斷言（第 1160 行）而寫的防護：那個斷言數的是頁面上的 `st.badge` 元素（AppTest 的 Markdown badge 節點），用來證明規劃之後沒有 RS-2、RS-3、RS-5 以外的**狀態類標籤元件**。RS-11 依 DELTA §8 與 UI_DESIGN §4 要求來源證據的每一列有類型標籤；它在 `st.table` 的儲存格中以 badge 指令呈現（RS-11 的規定，worklog D-2），不是 `st.badge` 元素，也不屬於 RS-2、RS-3、RS-5。若把 (ii) 讀成也包含儲存格，示範入口的每一個結果都會違反 (ii)，而依 RS-11 寫出的實作也會違反——這不是本 DA 的意思。
+
+**裁決（CL-APP-17）。**
+1. CL-APP-14 第 (ii) 點與 R-41-APP4-1 的「頁首之後的 badge」**只指 `st.badge` 元素**（APP-2 `badges(at)` 的範圍）：頁首之後的 `st.badge` 只能是 RS-2 的狀態標籤、RS-3 的路線來源標籤與 RS-5 的「資料快照」標籤。
+2. `st.table`（或 `st.dataframe`）儲存格中的 badge 指令**另由 RS-11 規範**：它們只能出現在來源證據的「來源類型」欄，值只能是 RS-11 的五個類型標籤（示範入口一律「模擬」，結果中的類型寫成旁邊的文字）；其他表格與其他欄沒有 badge 指令。APP-3 的測試與 R1 的 P1 已依此核對（「表格儲存格中的 badge 只有 RS-11 的『模擬』」）。
+3. APP-4 的端到端依同一讀法核對兩者（R-41-APP4-2）。
+
+### 7.3 F-1、OBS-1～OBS-3 的處置
+
+| ID | 處置 | Owner |
+| --- | --- | --- |
+| F-1（Low）：`tests/test_app_results.py:552` 的 `assert not explanation["text"].endswith(explanation["planner_text"] + "X")` 幾乎恆真 | **接受為 non-blocking，不要求 correction。** AC(4)／R-39-APP3-1 的證據是同一測試第 553～557 行的順序斷言與 R1 的 P10，不依賴這一行；SIA 不得把這一行引為證據。刪除或改寫它只在之後有 Ticket 獲准修改 `tests/test_app_results.py` 時一併進行（APP-4 的範圍只有新的 `tests/test_app_e2e.py`，不修改它）。記為 **TI-APP-TEST-1** | DA（tracked）；SPEC-APP SIA 知悉 |
+| OBS-1：示範入口中結果本來就是 `simulated` 的列顯示「模擬」badge 加文字「模擬」 | **在契約內，不修改。** 這是 RS-11 與 UI_DESIGN §4 的規則（「模擬」旁寫結果中的類型）逐字套用的結果；重複的字不造成誤讀。要省略重複的文字屬 SPEC-APP 的修訂，本 DA 不認為值得因此修改已通過 R1 的程式 | DA（知悉）；APP-4 的瀏覽器檢查知悉 |
+| OBS-2：`app/mtc_app/page.py` 第 14～15 行的模組說明仍寫 APP-2 的佔位 | **在契約內**（§6.3 只允許改結果區那一處）；說明文字的更新記為 **TI-APP-PAGEDOC-1**，由下一個獲准修改 `page.py` 的 work item（例如 G-ING、W-APP-CONF）一併處理；不影響行為 | 下一個修改 `page.py` 的 work item；DA（derive 時寫入） |
+| OBS-3：`md()` 把換行換成空格 | **在契約內**：文字內容照原文顯示，只改變換行的呈現；v1 後端的固定文字沒有換行，只有 `attached` 的 Planner 文字可能有。APP-4 端到端時知悉；示範腳本的 EXPLAIN 回覆若含換行，畫面上是空格，不是缺陷 | APP-4 Executor（知悉） |
+
+### 7.4 Deltas
+
+**#41（APP-3）：不需要程式或測試的修改，不需要 R2。**
+
+| ID | 要求 | 位置 |
+| --- | --- | --- |
+| R-41-5 | worklog：RS-41-01、F-1、OBS-1～OBS-3 的處置引用本節（CL-APP-17、TI-APP-TEST-1、TI-APP-PAGEDOC-1）。record-only（orch-default §7 P7），不改變受審 subject 的 identity | `docs/governance/records/worklog/issue-41.md` |
+| R-41-APP4-2 | APP-4：依 CL-APP-17 核對——頁首之後的 `st.badge` 只有 RS-2、RS-3、RS-5 的標籤；表格儲存格中的 badge 指令只在來源證據的「來源類型」欄，值只有 RS-11 的類型標籤（示範入口一律「模擬」）；R-41-APP4-1 的 badge 依此讀 | `tests/test_app_e2e.py`；worklog |
+
+### 7.5 是否改變 accepted 語義；authority
+
+- **不改變 accepted 語義**；CL-APP-17 釐清本 DA 在 CL-APP-14 的用語（治理 §5.3 第 2 類）。**不改變** acceptor 已確認的文字或 G3。**不重開**已結案的 Spec 或 Ticket。
+- **不需要 acceptor**；**Escalation：沒有**（第 7.1 節）；**不觸及 FM-6**。
+
+### 7.6 執行紀錄
+
+讀過本節表頭所列的證據。執行：`git rev-parse --short HEAD`（`3a45ab9`）；`git status --short`（只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`）；R1 record 的 SHA-256（與派工給的 `11e985b9…84fb` 相同）；限定在 `docs/` 的搜尋。沒有執行 pytest；沒有讀取、列出或搜尋 `data/`，沒有對任何名為 `data` 或 `.env` 的路徑執行 `ls`、`test`、`find`、`cat` 或類似指令；沒有網路、API 或 LLM 請求；沒有修改程式、測試、worklog、run record 或 FM-6 的檔案。只 stage 本 record 與 `derivation-spec-app.md`，本機 commit，不 push。
+
+Decision (RS-41-01, F-1, OBS-1～3): 「頁首之後的 badge」只指 `st.badge` 元素；表格儲存格中的 badge 指令由 RS-11 規範、只在來源類型欄；F-1 non-blocking、不修改（TI-APP-TEST-1，SIA 不引用該行）；OBS-1～3 在契約內（TI-APP-PAGEDOC-1）；APP-3 不需要程式修改與 R2；不改變 accepted 語義、已確認的文字或 G3；沒有 escalation。
