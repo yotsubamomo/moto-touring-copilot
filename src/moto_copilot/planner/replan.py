@@ -14,7 +14,8 @@ step for changes to the arrangement, at most twice:
   before (RP-5) -> `not_materially_different` (D11). Neither of the two is evaluated. Otherwise round
   r + 1 is evaluated with the new arrangement.
 - RP-2, RP-3: every change is `{kind, checkpoint_id, to_duration_min}` (the `ReplanChange` of
-  `planner.types`, checked again here because a frozen dataclass can still be changed). The whole
+  `planner.types`, checked again here because a frozen dataclass can still be changed, and a field
+  can even be deleted: a missing field also refuses the proposal, R1-36-01). The whole
   proposal is refused if any change is not legal against the arrangement of the round just
   evaluated: the checkpoint must be on this route, and a proposal has at most one change per
   checkpoint; `add_refuel` needs a `fuel_station` checkpoint that is not at position 0 or n
@@ -42,7 +43,12 @@ step for changes to the arrangement, at most twice:
   each candidate of the round (DF-1 departure, plan status, FAIL and UNKNOWN rules with their codes,
   DF-1 `eta_safe_end`), each checkpoint (code, kind, TX-CPLABEL, leg, DF-5 distance from the start
   from the `cum_length_m` of the segment that ends there), the current breaks and refuel stops with
-  whether REPLAN may change them, and `refuel_duration_min`.
+  whether REPLAN may change them, and `refuel_duration_min`. The leg (CL-PLN-17): on a round trip the
+  turnaround itself and every checkpoint before it in travel order are `outbound`, the ones after it
+  `return`; a one-way trip is all `outbound`.
+- CL-PLN-18: every break lasts a positive whole number of minutes. `plan_rounds` refuses any other
+  length in the arrangement it is given (fixed-message ValueError, a program error) before any round
+  is evaluated and before the Planner is asked; nothing is rounded or changed.
 
 Every ETA, fuel computation and rule result comes from `planner.evaluate.evaluate_round` (C-2 of
 #35); every round recomputes them with `compute_fuel_plan`, so nothing here edits a FuelComputation
@@ -100,12 +106,13 @@ _NO_VALID_CHANGE, _NOT_DIFFERENT = "no_valid_change", "not_materially_different"
 
 def _no_chain(function):
     """The public function raises its own TypeError or ValueError (fixed messages) with no chain,
-    also when it is called while the caller handles another exception."""
+    also when it is called while the caller handles another exception. Any other exception that
+    gets out (an internal error) leaves with no chain as well (R1-36-01, DD-CON-2)."""
     @functools.wraps(function)
     def wrapper(*args, **kwargs):
         try:
             return function(*args, **kwargs)
-        except (TypeError, ValueError) as error:
+        except Exception as error:  # noqa: BLE001 - the same object is raised again, chain cleared
             error.__cause__ = None
             error.__context__ = None
             error.__suppress_context__ = False
@@ -170,6 +177,7 @@ class _Arrangement:
 # ================================================================ RP-7: the ReplanInput
 
 def _whole_minutes(duration_s: int) -> int:
+    """An internal assertion: `plan_rounds` has already refused other lengths (CL-PLN-18)."""
     if type(duration_s) is not int or duration_s <= 0 or duration_s % 60:
         raise ValueError("a break length is not a whole number of minutes")
     return duration_s // 60
@@ -227,19 +235,35 @@ def _ask(replan, request: ReplanInput):
     return output
 
 
+_MISSING = object()
+
+
+def _field(obj, name: str):
+    """A slot of an object of an exact `planner.types` class, or `_MISSING` when the slot was
+    deleted (`object.__delattr__`). Nothing of the AttributeError is kept (R1-36-01)."""
+    try:
+        return object.__getattribute__(obj, name)
+    except AttributeError:
+        return _MISSING
+
+
 def _proposal(output) -> tuple[tuple[str, str, int | None], ...] | None:
     """RP-2: the changes of a well-formed `ReplanOutput`, or None (a `StepFailure`, anything else,
-    or a change that does not have the RP-2 shape)."""
+    a missing field, or a change that does not have the RP-2 shape). The whole proposal is refused;
+    nothing of it is applied."""
     if type(output) is not ReplanOutput:  # a StepFailure, or anything else
         return None
-    changes = output.changes
-    if type(changes) is not tuple:
+    changes = _field(output, "changes")
+    if type(changes) is not tuple:  # also a deleted `changes`
         return None
     out = []
     for change in changes:
         if type(change) is not ReplanChange:
             return None
-        kind, cid, to_min = change.kind, change.checkpoint_id, change.to_duration_min
+        # a deleted field is `_MISSING`, which none of the checks below accepts
+        kind = _field(change, "kind")
+        cid = _field(change, "checkpoint_id")
+        to_min = _field(change, "to_duration_min")
         if type(kind) is not str or kind not in CHANGE_KINDS or type(cid) is not str:
             return None
         if kind in _DURATION_KINDS:
@@ -396,6 +420,16 @@ def _list_of_dicts(value, name: str) -> list[dict]:
     return [copy.deepcopy(item) for item in value]
 
 
+def _check_whole_minutes(breaks: list[dict]) -> None:
+    """CL-PLN-18 (R-36-1): every break of SPEC-PLN lasts a positive whole number of minutes
+    (`duration_s` an int that is a positive multiple of 60). Anything else is a program error,
+    refused before any round is evaluated; nothing is rounded or changed."""
+    for entry in breaks:
+        duration = entry.get("duration_s")
+        if type(duration) is not int or duration <= 0 or duration % 60:
+            raise ValueError("every break must last a whole number of minutes (CL-PLN-18)")
+
+
 @_no_chain
 def plan_rounds(prepared: PreparedRoute, *, planner, rule3, earliest_departure, latest_arrival,
                 plan_date, breaks: Sequence[dict], refuel_stops: Sequence[dict],
@@ -419,6 +453,7 @@ def plan_rounds(prepared: PreparedRoute, *, planner, rule3, earliest_departure, 
         raise TypeError("plan_rounds takes a StationInputs")
     current_breaks = _list_of_dicts(breaks, "breaks")
     current_stops = _list_of_dicts(refuel_stops, "refuel_stops")
+    _check_whole_minutes(current_breaks)  # before any round is evaluated (R-36-1)
     common = {"rule3": rule3, "earliest_departure": earliest_departure,
               "latest_arrival": latest_arrival, "plan_date": plan_date, "profile": profile,
               "start_fuel_pct": start_fuel_pct, "dusk": dusk, "stations": stations,

@@ -384,9 +384,10 @@ def test_ac1_the_refuel_break_of_a_system_refuel_stop_is_not_a_changeable_break(
     assert_valid(resolved, prepared, result)
 
 
-def test_rp7_a_break_that_is_not_whole_minutes_is_an_error_not_a_rounded_value(round_trip):
-    """RP-7 gives break lengths in whole minutes; a 90-second break cannot be written there and is
-    refused (fail closed, fixed message) instead of being rounded down for the Planner."""
+def test_rp7_a_break_that_is_not_whole_minutes_is_an_error_not_a_rounded_value(round_trip, evals):
+    """CL-PLN-18 (R-36-1; first written for RP-7): a 90-second break is refused at the entry
+    (fail closed, fixed message) instead of being rounded down for the Planner; no round is
+    evaluated."""
     _, prepared = round_trip
     cp = cps(prepared)
     planner = ScriptedPlanner(proposal())
@@ -395,6 +396,97 @@ def test_rp7_a_break_that_is_not_whole_minutes_is_an_error_not_a_rounded_value(r
            breaks=[{"after_checkpoint_id": cp["turn"], "duration_s": 90, "purpose": "rest",
                     "origin": "rider_profile"}])
     assert planner.requests == [] and "90" not in str(caught.value)
+    assert evals == []                                                     # added by R-36-2
+
+
+NOT_WHOLE_MINUTES = {"90_s": 90, "61_s": 61, "3601_s": 3601, "0_s": 0, "minus_60_s": -60, "float_120": 120.0,
+                     "bool": True, "str_120": "120", "none": None}
+
+
+@pytest.mark.parametrize("usable_round_0", [True, False], ids=["round_0_usable", "round_0_needs_replan"])
+@pytest.mark.parametrize("case", sorted(NOT_WHOLE_MINUTES) + ["missing_key", "rider_free_text_90_s",
+                                                               "refuel_break_90_s"])
+def test_r36_2_a_break_that_is_not_a_whole_number_of_minutes_is_refused_at_the_entry(
+        round_trip, evals, monkeypatch, usable_round_0, case):
+    """R-36-2 (i), CL-PLN-18: whether or not round 0 would need REPLAN, an arrangement with a break
+    that is not a positive multiple of 60 seconds is refused before anything runs: the Planner is
+    asked 0 times and no candidate is evaluated (no ETA is computed). The message has no value and
+    no chain, also when the entry is called while the caller handles another exception."""
+    _, prepared = round_trip
+    cp = cps(prepared)
+    etas = []
+    real_eta = E.compute_eta
+    monkeypatch.setattr(E, "compute_eta", lambda *a, **k: etas.append(1) or real_eta(*a, **k))
+    stops = []
+    if case in NOT_WHOLE_MINUTES:
+        breaks = [rest(cp["via_out"], 20, "free_text"),
+                  {"after_checkpoint_id": cp["turn"], "duration_s": NOT_WHOLE_MINUTES[case], "purpose": "rest",
+                   "origin": "rider_profile"}]
+    elif case == "missing_key":
+        breaks = [{"after_checkpoint_id": cp["turn"], "purpose": "rest", "origin": "rider_profile"}]
+    elif case == "rider_free_text_90_s":
+        breaks = [{"after_checkpoint_id": cp["via_out"], "duration_s": 90, "purpose": "rest", "origin": "free_text"}]
+    else:
+        stops = [{"checkpoint_id": cp["fs_both_out"], "origin": "replan"}]
+        breaks = [{"after_checkpoint_id": cp["fs_both_out"], "duration_s": 90, "purpose": "refuel",
+                   "origin": "replan"}]
+    planner = ScriptedPlanner(proposal())
+    rule3 = pln3.rule3_input() if usable_round_0 else all_infeasible()
+    try:
+        raise KeyError(SECRET)
+    except KeyError:
+        with pytest.raises(ValueError) as caught:
+            go(prepared, planner, rule3=rule3, breaks=breaks, refuel_stops=stops)
+    error = caught.value
+    assert str(error) == "every break must last a whole number of minutes (CL-PLN-18)"
+    assert error.__context__ is None and error.__cause__ is None
+    assert planner.requests == [] and evals == [] and etas == []
+
+
+def test_r36_2_the_same_arrangements_in_whole_minutes_work_as_before(round_trip, evals):
+    """R-36-2 (ii): positive multiples of 60 pass the entry (here 1, 2 and 60 minutes) and reach the
+    ReplanInput as whole minutes, unchanged."""
+    resolved, prepared = round_trip
+    cp = cps(prepared)
+    breaks = [rest(cp["via_out"], 1, "free_text"), rest(cp["turn"], 2, "rider_profile"),
+              rest(cp["via_ret"], 60, "clarification")]
+    planner = ScriptedPlanner(StepFailure("replan", "refusal"))
+    result = go(prepared, planner, rule3=all_infeasible(), breaks=breaks)
+    assert len(evals) == 1 and evals[0]["breaks"] == breaks
+    assert [(b.checkpoint_id, b.duration_min) for b in planner.requests[0].breaks] == [
+        (cp["via_out"], 1), (cp["turn"], 2), (cp["via_ret"], 60)]
+    assert result.breaks() == breaks
+    assert_valid(resolved, prepared, result)
+
+
+def test_r36_2_cl_pln_17_the_turnaround_and_checkpoints_at_its_position(tmp_path, monkeypatch):
+    """R-36-2 (iii), CL-PLN-17: on a round trip the turnaround itself and the checkpoints before it in
+    travel order are `outbound`; the ones after it are `return`, also a return checkpoint at the very
+    position of the turnaround. The synthetic catalog is moved so that the outbound station CP04 and
+    the return station CP06 both share the turnaround's position (CN-2 order: outbound, turnaround,
+    return)."""
+    real = E.build_catalog
+
+    def stations_at_the_turnaround(*args, **kwargs):
+        catalog = real(*args, **kwargs)
+        position = catalog.checkpoints[4]["after_seg_count"]                # the turnaround
+        catalog.checkpoints[3]["after_seg_count"] = position                # outbound station
+        catalog.checkpoints[5]["after_seg_count"] = position                # return station
+        return catalog
+
+    monkeypatch.setattr(E, "build_catalog", stations_at_the_turnaround)
+    prepared = pln3.prepared_of(pln3.routing_resolved(tmp_path))
+    monkeypatch.setattr(E, "build_catalog", real)
+    records = prepared.records()[2]
+    turn = records[4]
+    assert turn["kind"] == "turnaround"
+    assert records[3]["after_seg_count"] == turn["after_seg_count"] == records[5]["after_seg_count"]
+    planner = ScriptedPlanner(StepFailure("replan", "refusal"))
+    go(prepared, planner, rule3=all_infeasible())
+    legs = [(c.checkpoint_id, c.kind, c.leg) for c in planner.requests[0].checkpoints]
+    assert [leg for _, _, leg in legs] == ["outbound"] * 5 + ["return"] * 3
+    assert legs[4] == (turn["checkpoint_id"], "turnaround", "outbound")
+    assert legs[3][1:] == ("fuel_station", "outbound") and legs[5][1:] == ("fuel_station", "return")
 
 
 def test_ac1_the_same_changes_without_the_illegal_one_are_applied(round_trip, evals):
@@ -531,6 +623,56 @@ def test_ac1_a_malformed_planner_output_ends_with_no_valid_change(round_trip, ev
     out = [result.round_records(), result.candidates(), repr(result), result.breaks(), result.refuel_stops()]
     assert not any("SECRET" in s for s in pln3.strings_of(out))
     assert_valid(resolved, prepared, result, start_fuel=21.0)
+
+
+@pytest.mark.parametrize("field", ["changes", "kind", "checkpoint_id", "to_duration_min"])
+def test_r1_36_01_a_planner_output_with_a_deleted_field_ends_with_no_valid_change(round_trip, evals, field):
+    """R1-36-01: a `ReplanOutput` without `changes`, or a `ReplanChange` without one of its fields
+    (removed with `object.__delattr__`), refuses the whole proposal (`no_valid_change`): no further
+    round, no change of the proposal applied (a legal change comes first), nothing kept. The public
+    entry is called while the caller handles an exception that holds a sensitive sentinel; nothing
+    gets out, and if anything did, the sentinel would have to be in none of `str`, `args`,
+    `__cause__`, `__context__`."""
+    resolved, prepared = round_trip
+    cp = cps(prepared)
+    legal = change("add_break", cp["fs_both_out"], 8)
+    damaged = change("add_break", cp["turn"], 8)
+    output = proposal(legal, damaged)
+    object.__delattr__(output if field == "changes" else damaged, field)
+    planner = ScriptedPlanner(output)
+    try:
+        raise RuntimeError(SECRET)
+    except RuntimeError:
+        try:
+            result = go(prepared, planner, rule3=all_infeasible())
+        except Exception as error:  # noqa: BLE001 - must not happen; checked for leaks before failing
+            leaked = [str(error), *map(str, error.args), repr(error.__cause__), repr(error.__context__)]
+            assert not any("SECRET" in text for text in leaked)
+            raise AssertionError("plan_rounds raised for a damaged Planner output") from None
+    assert result.stop_reason == "no_valid_change" and len(evals) == 1 and result.replan_calls == 1
+    assert result.breaks() == [] and result.refuel_stops() == []          # nothing applied
+    assert stops_of(result) == ["no_valid_change"]
+    out = [result.round_records(), result.candidates(), repr(result)]
+    assert not any("SECRET" in s for s in pln3.strings_of(out))
+    assert_valid(resolved, prepared, result)
+
+
+def test_r1_36_01_an_unexpected_internal_error_leaves_with_no_chain(round_trip, monkeypatch):
+    """R1-36-01 (`_no_chain`): any exception that leaves `plan_rounds` has no `__cause__` and no
+    `__context__`, not only TypeError and ValueError. Exercised by forcing an internal KeyError."""
+    _, prepared = round_trip
+
+    def broken(*args, **kwargs):
+        raise KeyError("internal")
+
+    monkeypatch.setattr(R, "_replan_input", broken)
+    try:
+        raise RuntimeError(SECRET)
+    except RuntimeError:
+        with pytest.raises(KeyError) as caught:
+            go(prepared, ScriptedPlanner(), rule3=all_infeasible())
+    assert caught.value.__context__ is None and caught.value.__cause__ is None
+    assert not caught.value.__suppress_context__
 
 
 NOT_DIFFERENT = {
