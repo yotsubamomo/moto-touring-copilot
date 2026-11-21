@@ -519,3 +519,11 @@ TI-APP-CONF-1、TI-APP-ING-1 增列 R-39-CONF-1；新 tracked：**TI-APP-FUELNAM
 | CL-APP-11 | SS-2、PG-4、DD-APP-3、E-9；APP-2～APP-4、SIA | SS-2、PG-4 以反引號寫的是 session state 各鍵的概念名稱；字串值屬 HOW（`session.py` 的 `mtc-` 前綴與 `demo_case` 都接受）。程式與測試只經 `mtc_app.session` 的常數讀寫。DD-APP-3 的「不匯入」規範 `app/` 程式自己的直接匯入；經由允許的模組（`moto_copilot.planner.run`）間接載入 `ingest`、`routing.valhalla` 不是違反，執行時的不變條件是 E-9 的清單與 E-4、E-8 |
 | CL-APP-12 | DM-1、E-3；APP-3、APP-4 | DM-1 的 0°N、0°E 規則適用於表示位置的資料（幾何、地點、軌跡、快照、GPX、加油站位置）。偵測器測試的座標樣式哨兵只要求虛構、出處可追溯、不取自或接近私有資料；既有的 `24.1234, 120.5678`（SPEC-PLN GD-3 的範例）不修改，是否接近私人位置由 acceptor 在 push 前確認（Q-ACC-APP-2；TI-APP-SENTINEL-1）。之後的新哨兵用 0°N、0°E 附近的值（例如 `0.1234, 0.5678`），並在同一測試模組斷言 `plan.has_coordinate_pair` 對它成立 |
 | CL-APP-13 | PG-5、ER-1；APP-4、G-ING、W-APP-CONF | `app/` 的 Streamlit callback 不處理使用者輸入（只讀合成資料與元件的 key，不建構 `PlanForm`、`PlanContext` 或前票的輸入型別，不呼叫後端）。之後需要處理使用者輸入的 callback，由該 work item 的 derivation 決定 fail-closed 的做法（callback 內的 `try/except Exception` 與下一次執行的 TX-APP-INTERNAL，或 `client.showErrorDetails` 的設定）。正式入口沒有結果時依 PG-3 顯示的資料模式標籤維持不變（OBS-3），W-APP-CONF 時重新檢視 |
+
+**Clarifications（2026-11-21，續三）。** 由 Design Authority 依 Issue #41（APP-3）的 BLOCKED C-0、Q-2、Q-3 與 concerns C-1～C-5 寫定（治理 §5.3 第 2 類，不改變 accepted 語義）；完整的裁決與 R-41-1～R-41-4、R-41-APP4-1 在 `docs/governance/records/decisions/decision-20261121-issue41-qda.md`。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-APP-14 | §6.0 E-1、§6.2、§6.3；APP-3 | APP-2 的結果區佔位依 §6.2 由 APP-3 取代。APP-3 可以在 `tests/test_app_page.py` 只改兩個斷言：第 1045 行改為規劃之後兩個分頁都不再含 TX-APP-IDLE；第 1160 行改為只斷言頁首最先出現的兩個 badge（`badges(at)[:2] == [":blue-badge[資料快照]", ":violet-badge[模擬]"]`，或意思相同的寫法）。該檔其他行不改；APP-3 的測試另證明頁首之後的 badge 只有 RS-2、RS-3、RS-5 的標籤。不重開 #40 |
+| CL-APP-15 | RS-12、CL-APP-7；APP-3 | 休息安排的檢查點種類只由結果確定：折返點（`route.turnaround_checkpoint_id`）、加油站（`purpose = refuel`）、任一候選 `fuel_plan.checkpoints` 記錄的種類、騎士自己的休息（`origin` 是 `free_text`／`clarification`，不是折返點）→ 途經點；標籤以 `checkpoint_label(None, kind, checkpoint_id)` 組成。其他情形顯示 TX-APP-CP-UNKNOWN「檢查點（{checkpoint_id}）」（DA）。不修改後端；結果中提供種類或名稱併入 TI-APP-FUELNAME-1 |
+| CL-APP-16 | RS-4、RS-12、RS-16、CL-APP-7、DF-2；APP-3 | 時間餘裕：`time_margin_s` ≥ 0 → 「{fmt_minutes(time_margin_s)} 分」；＜ 0 → 「-{fmt_minutes(−time_margin_s + 59)} 分」（超過期限的分鐘數無條件進位）；`None` → 「—」。休息安排的值是「{checkpoint_label}：{fmt_minutes(duration_s)} 分鐘（休息）」或「（加油停留）」。「分」「分鐘」取自 G3 原型；RS-4 AC(3) 的「等於 `fmt_*` 的結果」指數字部分。DF-2 不變 |
