@@ -513,3 +513,9 @@ Decision: SPEC-CON v1、SPEC-VAL v1、SPEC-PLN v1 derived — 在 OC-1 boundary 
 | ID | 對象 | Clarification |
 | --- | --- | --- |
 | CL-PLN-22 | CL-PLN-21、LM-6；PLN-5 | 序列化之後的整份 JSON 文字只以 `plan.has_coordinate_pair` 與 `guard.has_high_precision_decimal`（兩種看法）檢查；不在序列化文字上套用 `.gpx`、路徑或 `text_problem` 的其他部分；字串的完整檢查照舊逐欄進行。CL-PLN-21 的「與字串相同的檢查」依此讀 |
+
+**Clarification（2026-11-21，續十）。** 由 Design Authority 依 Issue #38 R1 的 QDA-38-01 寫定；完整內容與 R-38-1～R-38-4、R-38-APP-1、TI-PLN-UX-1 在 `decision-20261121-issue38-qda.md`。上文沒有改動。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PLN-23 | RN-1、CQ-8、CL-PLN-10、R-34-PLN6-1；PLN-6、G-APP | RN-1 的 `Clarification` 是 `planner.run.Clarification`：`request` 與不透明的 `pending`（`PendingRun`，只有 `run` 能建立）；`pending` 只能在同一個行程中原樣交回 `run.continue_plan`，不得讀取、序列化或交給 `apply_answers`；`continue_plan` 拒絕任何不是 `PendingRun` 的值。PLN-2 的 `planner.types.Clarification`（`pending: PendingPlan`）只用在 `interpret` 與 `apply_answers` 之間，不出現在 run 的對外結果中 |
