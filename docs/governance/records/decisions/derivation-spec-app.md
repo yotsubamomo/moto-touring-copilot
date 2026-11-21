@@ -487,3 +487,17 @@ acceptor 的 UI Delta Gate 裁決寫：「正式 UI 須接入真實後端並完�
 沒有讀取、列出或搜尋 `data/`（含 `data/private/`），沒有對任何名為 `data` 或 `.env` 的路徑執行 `ls`、`test`、`find`、`cat` 或類似指令，沒有讀 `.env`、任何 GPX、保留行程或憑證，沒有執行 `experiments/` 下任何腳本；沒有呼叫 GitHub，沒有網路、API 或 LLM 請求，沒有任何支出；沒有修改程式、測試、`DESIGN.md`、`README.md`、`docs/spec/`、`docs/ui/`、`prototype/`、run record 或既有 records；沒有派工任何 subagent。只 stage 本 record 並在 topic branch 作本機 commit（SA-1），不 push。
 
 Decision: SPEC-APP v1 derived — 在 OC-1 boundary 內；不改變 accepted 語義，不改動 acceptor 已確認的文字或 G3；正式入口 `app/main.py` 在缺少元件時不呼叫後端並列出缺少的元件，示範入口 `app/demo.py` 以合成資料與腳本化的 transport 經真實後端程式走完全部流程並全程標示模擬；APP-1～APP-4 implementation-ready（Issue 建立後），只用合成資料與 mock；W-PLN-LIVE、W-VAL-R3、W-CON-WX、W-PLN-KB BLOCKED（acceptor），G-SRC、W-PLN-RREQ、G-ING、W-APP-CONF 未 ready；AB-1、AB-8 不因本 Spec 記為 PASS；Q-ACC-APP-1 交 acceptor（不擋執行）；不觸及 FM-6；沒有 escalation。
+
+## 13. Clarifications（2026-11-21）
+
+以下是 SPEC-APP v1 的 clarifications（治理 §5.3 第 2 類，不改變 accepted 語義），由 Design Authority 依 Issue #39 R1 audit 的 routing signals RS-39-01～RS-39-04 與 OBS-1、OBS-2 寫定；完整的裁決與 R-39-1、R-39-APP2-1～2、R-39-APP3-1～2、R-39-APP4-1、R-39-CONF-1 在 `docs/governance/records/decisions/decision-20261121-issue39-qda.md`。APP 各 Ticket 的派工 pack 必須附上對應的 R-\*（TI-CON-PLN-R29 的做法）。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-APP-1 | DD-APP-3、BE-4、E-8；APP-1、APP-2 | BE-4 是 DD-APP-3 的例外：只有 `app/mtc_app/backend.py` 可以 `from moto_copilot.pace import timed_rows, classify`（`classify` 用來以表頭 `category_scheme` 的門檻重新分類，使逐類別的計數與 `n_segments` 核對）；`mtc_app` 的其他模組不匯入 `moto_copilot.pace`。`profile_summary_from` 只接受 `curv-tercile-<c1>-<c2>`（各 1～4 位數的 ASCII 整數），其他寫法以固定訊息的 `ValueError` 拒絕（fail closed）；接上真實配速表時由 W-APP-CONF／G-ING 核對（R-39-CONF-1） |
+| CL-APP-2 | RS-6、ER-1；APP-3 | **取代 RS-6 的前兩句。** 說明區先顯示 `explanation.text`（固定模板）；`planner_text_status == "attached"` 時在它之後顯示 `explanation.planner_text`，下方 `st.caption("Planner 的補充說明")`；`rejected`、`not_generated` 時只顯示 `text`，沒有提示。「`attached` 而 `text` 不以 `planner_text` 結尾是程式錯誤（ER-1）」一句刪除，不另設一致性檢查（AS-7 已保證；DD-APP-4）。依據：SPEC-001 4.10、AS-4（`planner/assemble.py` 的 `rule5_gate`：`text` 只含模板）。`citations` 的顯示不變 |
+| CL-APP-3 | BE-1、BE-2、DM-6、SS-1；APP-1、APP-2 | BE-1 的 `AppBackend` 加入 `now() -> datetime`（有時區）。SS-1 的 `now` ＝ `backend.now()`。`ProductBackend.now()` 回傳目前的 `+08:00` 時間；`DemoBackend.now()` 回傳 `clock()`。`ProductBackend.form_extras()` 回傳兩個欄位都是 `None` 的 `FormExtras`（BE-5） |
+| CL-APP-4 | RS-13、§4.10 TX-APP-STATION；APP-3 | 加油安排依 G3 的原表格（DELTA §8）：表格說明「加油安排。安全保留油量 {reserve_pct}%，來自 Rider Profile。」（`fmt_pct`；`reserve_pct` 是 `None` 時不顯示）；欄「檢查點」（`checkpoint_label(None, kind, checkpoint_id)`：加油站是「加油站（{checkpoint_id}）」，v1 不顯示站名）、來回行程時「去程／回程」（RS-13 的規則）、「抵達時段」（`fmt_time(arrival_typ)`–`fmt_time(arrival_safe)`，任一是 `None` 時「—」）、「抵達時剩餘油量」（`fmt_pct(fuel_on_arrival_pct)`，有 `fuel_on_arrival_l` 時加「（{fmt_liters(fuel_on_arrival_l)} 公升）」；`None` 時「—」）、「補油安排」（「加油」／「不加油」）、「站點營業狀態」（TX-APP-STATION；`NOT_APPLICABLE` 改為「不適用」）。站名不從 PlanResult 以外的地方取得；要顯示站名屬新的 work item（TI-APP-FUELNAME-1，DA；需要修改已 phase-accepted 的 `plan/`、`sources/`、`planner/`） |
+| CL-APP-5 | DD-APP-5、DM-2；APP-4、SIA | DD-APP-5、DM-2 的「唯一的寫檔」指 app 自己的寫入。標準函式庫 `tempfile` 第一次決定暫存目錄時在系統暫存目錄建立並立即刪除的探測檔是已知例外，不是 app 的寫入；要陳述「沒有其他寫檔」時，以 `sys.addaudithook` 觀測 `open` 與 `os.open`，並列出這個例外（R-39-APP4-1） |
+
+TI-APP-CONF-1、TI-APP-ING-1 增列 R-39-CONF-1；新 tracked：**TI-APP-FUELNAME-1**（加油安排的站名；owner DA；不是完成 OC-1 所必需）。
