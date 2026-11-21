@@ -492,3 +492,10 @@ Decision: SPEC-CON v1、SPEC-VAL v1、SPEC-PLN v1 derived — 在 OC-1 boundary 
 | --- | --- | --- |
 | CL-PLN-15 | AR-2、EV-3、EV-4、CL-PLN-2、RN-2；PLN-6 | AR-2 的無休息 ETA 以 `departure_time = earliest_departure`、`breaks = []` 經 `guarded_eta` 計算；失敗時 `evaluation_failed`，`failure` 是 TX-STEP-ETA，`{time}` 是 `earliest_departure` 的 DF-1；RN-2 中第一個失敗的步驟優先（EV-4 已失敗時沿用涵蓋比例的 TX-STEP） |
 | CL-PLN-16 | TL-3、EV-6；PLN-6、G-SRC | `source_available = True` 時 `evidence` 必須是 `EV-ROAD`；G-SRC 保證，PLN-6 在 UNDERSTAND 之前檢查，不合格是工具輸入的錯誤（固定訊息的 `ValueError`，不是 `Outcome`）；規則 4 的 `evidence_ids` 維持「有來源時 `EV-ROAD`」 |
+
+**Clarifications（2026-11-21，續七）。** 由 Design Authority 依 Issue #36 R1 的 RS-36-01、RS-36-02 寫定；完整內容與 R-36-1～R-36-3、R-36-PLN5-1、R-36-PLN6-1 在 `decision-20261121-issue36-qda.md`。上文沒有改動。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PLN-17 | RP-7、LM-10；PLN-4、PLN-5 | 來回行程的檢查點 `leg`：折返點本身與它之前的是 `outbound`，之後的是 `return`（SPEC-RTE CN-2）；單向行程全部是 `outbound` |
+| CL-PLN-18 | BR-3、BR-5、AR-1、AR-2、RP-2、RP-7；PLN-2、PLN-4、PLN-6 | 每一筆休息的 `duration_s` 是 60 的正整數倍（不變條件）；PLN-4 的 `plan_rounds` 在評估之前一致拒絕不合格的安排（固定訊息的 `ValueError`，程式錯誤），不取整、不改長度；PLN-3 的 `evaluate_round` 照契約 4 不變 |
