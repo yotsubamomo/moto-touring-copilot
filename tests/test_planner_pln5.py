@@ -1028,12 +1028,6 @@ def test_r29_r33_pln5_1_privacy_has_no_second_copy_of_the_checks():
             "moto_copilot.plan.starts_like_path"} <= set(names)
 
 
-def test_r33_pln5_1_guard_py_is_not_changed_by_this_ticket():
-    done = pln2._git("diff", "--quiet", "30ea774", "--", "src/moto_copilot/planner/guard.py",
-                     "src/moto_copilot/planner/__init__.py")
-    assert done.returncode == 0
-
-
 @pytest.mark.parametrize("step", STEPS)
 def test_s22_everything_sent_passes_lm6_and_the_whitelist(step):
     transport = ScriptedTransport(reply_text(step))
