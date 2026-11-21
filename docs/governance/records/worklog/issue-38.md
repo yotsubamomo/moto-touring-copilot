@@ -958,3 +958,117 @@
 - 第 12、14.7 節不變。NV-38-C1-ALT：Alternate Review 尚未進行，由 Orchestrator 派工；第 15.5 節的 mutation 沒有由 reviewer 重做。
 - 本 correction **沒有任何真實 API 呼叫**，沒有網路、沒有建立 `anthropic.Anthropic` 或 `SpendAuthorization`，沒有讀取、列出或搜尋 `data/`、`.env` 或任何 GPX。
 - Correction commit `99ed2d4`；本節在之後的 record-only commit。沒有 push、沒有呼叫 GitHub。下一步：Orchestrator 派唯一一次 Alternate Review。
+
+## 16. 結案
+
+本節是 dispatcher（Orchestrator）P8 續派的 record-only 追加（run record 事件 109 之後），只追加，上文各節不改；與上文不同的地方以本節為準。審查與裁決的內容轉錄自各 record 的原文。record 的 SHA-256 由本 Executor 以 `sha256sum` 重算，commit 以 `git log` 核對，都與派工內容相同。程式與測試沒有修改。
+
+| 項目 | 內容 |
+| --- | --- |
+| R1 | `primary_reviewer`：Codex（`gpt-6.1-sol`／`high`，事件 100）。Record `docs/governance/records/audit/issue-38-c1-r1.md`（commit `26b90e9`，SHA-256 `3f9242b907bb8f013dbc6544cd8980593f4052461c3da732d0178c1a64df808d`）。Subject `71a9918`，BASE `2114d88`。**Verdict：BLOCKING**：R1-38-01（High）、R1-38-02（Medium）；C-7 → routing signal QDA-38-01；C-1～C-6、C-8～C-16 在契約內 |
+| DA（QDA-38-01） | `docs/governance/records/decisions/decision-20261121-issue38-qda.md` 第 1～6 節與 `derivation-spec-pln.md` §13 的 **CL-PLN-23**（commit `51a2f5c`，事件 101）。裁決：可以有兩層 pending，但 run 的對外結果不得共用 PLN-2 的型別——`planner.run.Clarification` 帶不透明的 `PendingRun`，只能原樣交回同一行程的 `continue_plan`；PLN-2 的 `planner.types.Clarification` 只在 `interpret` 與 `apply_answers` 之間。C-1、C-2、C-3、C-14 確認在契約內。要求 R-38-1～R-38-4；交給之後的 work items：R-38-APP-1、TI-PLN-UX-1 |
+| Correction 1 | `29464ea`（程式與測試）、`ae780cd`（worklog 第 14 節）（事件 102） |
+| R2 | `primary_reviewer`：Codex（`gpt-6.1-sol`／`high`，fresh，事件 104）。Record `docs/governance/records/audit/issue-38-c1-r2.md`（commit `a2395fd`，SHA-256 `6584bc19e91820243a1ba8b2b62ad03fbe5e4d6d0dbc7aa7aa2d1d1ebd7cc87f`）。Subject `ae780cd`，BASE `71a9918`。**Verdict：BLOCKING**：<br>• R2-38-01（High）：#38 自己定義的 `PlanResultInvalid` 的 constructor 不在邊界內；<br>• R1-38-01、R1-38-02：PARTIALLY RESOLVED；<br>• R-38-1～R-38-4 符合；C-17～C-19 在契約內；<br>• routing signal QDA-R2-38-01 |
+| DA（QDA-R2-38-01） | 同一 record 第 7 節與 **CL-PLN-24**（commit `a81723b`，事件 106）。裁決：#38 只對自己定義的類別負責 DD-CON-2 的 constructor 邊界；轉匯出的 `BreakBlocked`、`RefuelUnsupported`、`PreparationFailed` 沿用 PLN-2、PLN-3 的邊界；直接參數綁定時回顯 keyword 名稱是記錄在案的已知限制；呼叫者不得自行建構 Outcome。要求 R-38-5～R-38-7；tracked item TI-PLN-ERR-1 |
+| Correction 2 | `99ed2d4`（程式與測試）、`d253a75`（worklog 第 15 節）（事件 107） |
+| Alternate Review | 唯一一次（治理 §4.4）。`alternate_reviewer`：`gov-alternate-reviewer`（Fable 5.2／`high`，agentId `a60807ed3c42f043b`；事件 109 觀測 (`claude-fable-5-2`, `high`) 104 則，符合）。Record `docs/governance/records/audit/issue-38-c1-alt.md`（commit `bb6bbce`，SHA-256 `a31301353f3e4cdd3df6a1f2613e520888c1a4abbf4aba92fd5b4a91bdc8ae35`）。Subject `d253a75`。**`VERDICT: CLOSURE`**：<br>• R2-38-01 有效（在 `ae780cd` 重現）且已解決；<br>• R1-38-01、R1-38-02 的剩餘部分已解決（執行期列舉 9 個 class、31 個公開或 dunder 函式、13 個公開函式；622 次直接呼叫、742 個入口情境，五種觀測面都乾淨；沒有程式錯誤變成 Outcome）；<br>• R-38-1～R-38-7 符合；AC、follow-ups、H-4、H-2、H-3、RN-3、E-9 沒有回歸；<br>• C-17～C-21 在契約內；non-blocking 的 OBS-ALT38-1～5 |
+| Executor binding | 派工者核對本 Executor（agentId `ac7d03189e61f4a52`）：(`claude-opus-5-5`, `high`) 事件 98 的 239 則、事件 102 的 297 則、事件 107 的 326 則，集合都只有 1 個元素，**符合**。第 2、14.6、15.6 節的計數是撰寫當時的自我觀測。本專案不宣告 diversity 關係（Bindings 第 5 節），所以不主張 model diversity |
+
+**本 Ticket 在任何階段都沒有任何真實 API 呼叫**：測試期間沒有建立真的 `anthropic.Anthropic`，沒有建立 `SpendAuthorization`，Planner 一律是 `LlmPlanner(ScriptedTransport)`；沒有網路請求，沒有讀 `.env` 或任何憑證，沒有任何支出；沒有讀取、列出或搜尋 `data/`、任何 GPX 或保留行程，沒有執行 `experiments/` 下的任何腳本。所有 Planner 的回應都是腳本化的文字，只證明程式對這些回應的處理；不是語言模型的表現，也不是 AB-1、AB-9 或 E2 的實際執行。
+
+### 16.1 Findings 與要求的結案
+
+| 項目 | 修正（commit） | 判定 |
+| --- | --- | --- |
+| R1-38-01（High）：公開錯誤訊息回顯輸入（builtin 錯誤、參數綁定錯誤） | `29464ea`：`assemble.py` 的錯誤邊界（固定訊息、保留 builtin 類別、無鏈；`_call_fixed` 的步驟訊息），`run.py` 共用（第 14.1 節）；`99ed2d4`：`PlanResultInvalid` 的 constructor 也納入（第 15.1 節） | R2：PARTIALLY RESOLVED → Alternate：**RESOLVED**（§3.2、§3.3） |
+| R1-38-02（Medium）：新公開 class 的 constructor 與 setter 保留呼叫端的例外鏈 | `29464ea`：`_guarded` 套在每一個 #38 的 class（含 dataclass 生成的方法）；`99ed2d4`：`PlanResultInvalid` | R2：PARTIALLY RESOLVED → Alternate：**RESOLVED**（§3.2） |
+| R2-38-01（High）：`PlanResultInvalid` 的 constructor 不在邊界內 | `99ed2d4`：`_guarded(PlanResultInvalid)`；直接呼叫的回歸測試（五種觀測面）與執行期列舉的掃描 | Alternate：有效，**RESOLVED**（§3.1） |
+| R-38-1（`run.Clarification`） | `29464ea` | R2：符合；Alternate：**符合**（§4） |
+| R-38-2（`continue_plan` 拒絕非 `PendingRun`） | `29464ea` | R2：符合；Alternate：**符合** |
+| R-38-3（測試 (i)～(vi)） | `29464ea`（`99ed2d4` 補 traceback 的觀測面） | R2：符合；Alternate：**符合** |
+| R-38-4（worklog：C-1、C-2、C-3、C-7、C-14、TI-PLN-UX-1） | `ae780cd`（第 14.3 節） | R2：符合；Alternate：**符合** |
+| R-38-5（`run.py` 說明寫明 CL-PLN-24） | `99ed2d4` | Alternate：**符合** |
+| R-38-6（三個轉匯出類別的同一性；經產品路徑沒有 sentinel；不加包裝） | `99ed2d4` | Alternate：**符合** |
+| R-38-7（worklog：QDA-R2-38-01、TI-PLN-ERR-1） | `d253a75`（第 15.3 節） | Alternate：**符合** |
+
+### 16.2 DA 的決定
+
+| ID | 內容 | 位置 |
+| --- | --- | --- |
+| CL-PLN-23 | RN-1 的 `Clarification` 是 `planner.run.Clarification`：`request` 與不透明的 `pending`（`PendingRun`，只有 `run` 能建立）；`pending` 只能在同一個行程中原樣交回 `run.continue_plan`，不得讀取、序列化或交給 `apply_answers`；`continue_plan` 拒絕任何不是 `PendingRun` 的值；PLN-2 的 `planner.types.Clarification` 只用在 `interpret` 與 `apply_answers` 之間 | `decision-20261121-issue38-qda.md` 第 2.1、4 節；`derivation-spec-pln.md` §13（`51a2f5c`） |
+| CL-PLN-24 | 轉匯出的 `BreakBlocked`、`RefuelUnsupported`、`PreparationFailed` 是同一個類別物件，constructor 的 DD-CON-2 邊界由定義它的模組負責；PLN-6 只對自己定義的類別與函式負責；直接以錯誤參數建構這三個類別時的回顯是已知限制；呼叫者不得自行建構 Outcome；硬化屬 TI-PLN-ERR-1 | 同一 record 第 7 節；`derivation-spec-pln.md` §13（`a81723b`） |
+
+### 16.3 Concerns 的最後處置
+
+| 項目 | 處置（依據） | Owner |
+| --- | --- | --- |
+| C-1（只有目標 GPX 時以空 `free_text` 呼叫 UNDERSTAND） | **DA 已確認在契約內**（DA record 第 2.2 節；R1 第 6 節） | G-APP 知悉 |
+| C-2（resolver 異常 → `routing_unavailable`） | **DA 已確認在契約內** | W-PLN-RREQ（正式 resolver 的錯誤映射） |
+| C-3（UN-5 的空 `unresolved` 得到空引號） | **DA 已確認在契約內**；是否另訂文字是 TI-PLN-UX-1 | DA（TI-PLN-UX-1） |
+| C-4（模板 FAIL 時不呼叫 EXPLAIN） | R1：在契約內 | — |
+| C-5（第 0 輪之前失敗時 `adopted_conditions` 的兩個清單是空的） | R1：在契約內 | G-APP（依 `result_kind` 處理，不顯示成騎士的休息被取消） |
+| C-6（AR-2 的 ETA 每次都算） | R1：在契約內 | — |
+| C-7（`Clarification.pending` 的型別） | **QDA-38-01 已裁決**（CL-PLN-23），已實作 | G-APP（R-38-APP-1） |
+| C-8（`continue_plan` 要求同一份詞彙表與 Profile） | R1：在契約內；型別邊界依 CL-PLN-23 | G-APP |
+| C-9（`EV-PROFILE` 的 `source` 取 SPEC-001 §6） | R1：在契約內 | — |
+| C-10（遮蔽名稱不含道路入口的名稱） | R1：在契約內 | G-KB 知悉 |
+| C-11（`target_gpx` 里程 half up 取整數） | R1：在契約內 | — |
+| C-12（route_error 的 `evidence` 是空清單） | R1：在契約內 | — |
+| C-13（S4 的站名不去重） | R1：在契約內 | — |
+| C-14（Planner 文字通過規則 5 但 V-9 拒絕 → `PlanResultInvalid`） | **DA 已確認在契約內**（不在附加前另外過濾） | G-APP（把 `PlanResultInvalid` 當成程式錯誤） |
+| C-15（只有數字的道路名稱的組合不是窮舉） | R1：在契約內 | SIA 知悉 |
+| C-16（只捕捉 `Exception`） | R1：在契約內（OBS-ALT-1） | 擴大屬 DA |
+| C-17（替換後的錯誤不顯示原因） | R2、Alternate：在契約內 | G-APP、SIA 知悉（除錯以合成資料在本機重現） |
+| C-18（OBS-ALT-1～3 不在邊界內） | R2、Alternate：在契約內；擴大屬 DA | SIA 知悉；G-APP 不開啟 locals 的擷取 |
+| C-19（凍結欄位的賦值是 AttributeError、未知名稱是 TypeError） | R2、Alternate：在契約內 | SIA 知悉 |
+| C-20（繼承的方法與 property getter 不包裝） | Alternate：在契約內。**更正**：第 15.4 節寫「它們沒有 #38 的程式」，對繼承的方法正確，對 6 個 property getter 不精確——getter 有 #38 的程式（各一行）；它們不接受呼叫者的參數，讀取屬性是 OBS-ALT-2 所稱的物件層級操作（Alternate 第 7 節、OBS-ALT38-2） | SIA reviewer 知悉；擴大屬 DA |
+| C-21（列舉只涵蓋兩個模組自己的 class） | Alternate：在契約內（CL-PLN-24、R-38-6） | SIA reviewer、DA 知悉 |
+
+### 16.4 NOT VERIFIED／NOT RUN
+
+| ID | 項目 | Owner 與現況 |
+| --- | --- | --- |
+| NV-38-BIND（含 NV-38-R1-BIND、NV-R2-38-BIND、NV-ALT-38-BIND、NV-38-EXEC-BIND） | 各次 reviewer dispatch 與 Executor 的全程 binding | **Orchestrator**。已核對：R1 事件 100、R2 事件 104、Alternate 事件 109、Executor 事件 98／102／107，都符合 |
+| NV-38-PRIVATE（含 NV-ALT-38-PRIVATE） | 真實 GPX、住家附近的位置、保留行程、私有凍結產物與真實資料下的隱私效果 | **acceptor**（RB-7）。維持 NOT VERIFIED；沒有讀取、列出或搜尋 `data/` |
+| NR-38-LIVE（含 NR-ALT-38-LIVE） | 真實 Planner 的三個步驟、拒答率、提示效果、SDK、token 上界與實際費用；AB-1、AB-9 的實際執行 | **acceptor**（W-PLN-LIVE；RB-3、RB-4）。維持 **BLOCKED／NOT RUN**；本 Ticket 沒有任何真實 API 呼叫 |
+| NR-38-SRC（含 NR-ALT-38-SRC） | 正式的 resolver、真實的路線引擎、加油站、營業時段、暮光終、路況；規則 3 的實際判定 | **DA**（G-SRC、W-PLN-RREQ）；**acceptor**（W-VAL-R3）。NOT RUN；只以合成輸入與 stub 驗證接線 |
+| NR-38-EXP（含 NR-ALT-38-EXP） | 正式 E1 Lite、E2 | **acceptor**。NOT RUN；沒有執行 `experiments/` 下任何腳本 |
+| NV-38-APP | 介面上的顯示、`pending` 的使用、未預期例外的呈現 | G-APP 的 Executor；DA（R-38-APP-1、CL-PLN-23）。NOT VERIFIED |
+| NV-38-REMOTE（含 NV-ALT-38-REMOTE） | GitHub Issue #38 的遠端現況 | **Orchestrator**；沒有連網，以 pack 原文的 SHA-256 比對 |
+| NV-38-MUT（含 NV-ALT-38-MUT） | 第 9、14.5、15.5 節的 mutation 沒有由 reviewer 重做 | —（self-verification evidence，不是 gate） |
+| NV-ALT-38-FULL | Alternate Review 沒有重做完整的 R1 | —（R1 已完整審查；Alternate 以 full suite、diff 與 probes 判定沒有回歸） |
+| NV-ALT-38-SCOPE（含 NV-38-UNIVERSAL） | 非 `Exception` 的 BaseException、`capture_locals=True` 的 traceback、並行的呼叫；所有 Unicode、名稱、輸入的全稱性質 | 不在邊界內（OBS-ALT-1、OBS-ALT-3），沒有測；全稱性質不宣稱。擴大屬 **DA** |
+
+### 16.5 交給之後 work items 的 tracked items
+
+以 decision record 與 audit record 的原文為準。
+
+| ID | 對象 | 要求（摘要） | Owner |
+| --- | --- | --- | --- |
+| TI-PLN-UX-1 | G-APP、G-DOC | `not_in_gazetteer` 而 `unresolved` 為空時的顯示文字是否另訂（5.5 的文字已由 acceptor 確認，改動需要提案）（DA record 第 3.2 節；C-3） | **DA** |
+| TI-PLN-ERR-1 | 新的 Lightweight work item（需要 acceptor 的直接指示） | 讓轉匯出的 `BreakBlocked`、`RefuelUnsupported`、`PreparationFailed` 在任何參數綁定錯誤下也只給固定訊息、無例外鏈；須修改已結案的 `types.py`、`evaluate.py`（DA record 第 7 節；CL-PLN-24） | **DA**（需要時由 acceptor 指示） |
+| R-38-APP-1 | G-APP | 依 CL-PLN-23 使用 `run.Clarification`：只以 `isinstance(outcome, run.Clarification)` 辨認；把 `pending` 存在同一行程的 session state、原樣交回 `continue_plan`；不序列化、不讀取內容；回答以 CQ-8 的題號與選項字串（或整數分鐘）組成（DA record 第 3.2 節；DA 定義） | G-APP 的 Executor |
+| OBS-ALT38-1（Low） | 呼叫者直接建構並傳入型別不對的值時，`Rule5Gate` 與 `FormBlocked` 的 `repr` 會顯示那個值（CL-PLN-14 字面上的缺口；產品路徑不會發生） | 決定是否併入 TI-PLN-ERR-1 或記為已知限制 | **DA**；Orchestrator 轉達 SIA reviewer |
+| OBS-ALT38-2（Low） | 6 個 property getter 不在邊界內；手寫的唯讀 class 沒有 `__delattr__`（`del` 會成功）；`assemble.py` 說明沒有寫出 getter 不在內 | 若要擴大邊界或補上 `__delattr__`，由 DA 決定（可與 TI-PLN-ERR-1 一起考慮） | Orchestrator 轉達 SIA reviewer 與 G-APP 的 Executor 知悉；決定屬 **DA** |
+| OBS-ALT38-3（Low） | 呼叫者自建並改寫 `args` 的 `PlanResultInvalid` 在 run 內被拋出時會被當成自己的錯誤放行；需要刻意這樣做，沒有資料路徑 | 不需要動作 | Orchestrator 轉達 SIA reviewer 知悉 |
+| OBS-ALT38-4（資訊） | G-APP 建構的前票輸入型別（`DuskInput`、`StationInputs`、`RoadEventsInput`、`RiderProfile` 等）拒絕不合格輸入時訊息固定，但保留呼叫端的 `__context__` | TI-PLN-ERR-1 的範圍是否包含它們；G-APP 不在處理含私有資料的例外的 `except` 區塊內建構這些輸入 | **DA**；G-APP 的 Executor |
+| OBS-ALT38-5（資訊，H-2 相關） | 被規則 5 拒絕的 Planner 文字若含座標樣式，`rule5_log[*].untraceable_values` 會留下分開的數字片段（V-9 不擋；S13、R-32-PLN6-1 的既定設計） | 不顯示、不記錄 `untraceable_values`；改變留存內容屬 SPEC-VAL／SPEC-CON 的設計 | G-APP 的 Executor；Orchestrator 轉達 SIA reviewer；設計變更屬 **DA** |
+| C-17～C-21（本 worklog） | 見 16.3 | — | 見 16.3 |
+| 之前 Ticket 交來的事項 | #37 OBS-ALT-1～5、C-20 與 #35、#36 的 C-\* 依第 1 節的 follow-ups 處理；OBS-ALT-1～3 的邊界沿用（C-16、C-18） | — | SIA、DA 知悉 |
+
+### 16.6 結案
+
+- Issue #38（PLN-6）的 cycle 1 走過以下步驟：
+  1. R1 BLOCKING（R1-38-01、R1-38-02）；
+  2. DA 裁決 QDA-38-01（CL-PLN-23；`51a2f5c`）；
+  3. Correction 1（`29464ea`、`ae780cd`）；
+  4. R2 BLOCKING（R2-38-01；R1-38-01／02 部分解決）；
+  5. DA 裁決 QDA-R2-38-01（CL-PLN-24；`a81723b`）；
+  6. Correction 2（`99ed2d4`、`d253a75`）；
+  7. 唯一一次 Alternate Review：**`VERDICT: CLOSURE`**（`bb6bbce`）。
+- 沒有未解的 blocking finding，沒有需要 Final Adjudication 的事項。
+- 已 route 的 design questions 都有 decision：`decision-20261121-issue38-qda.md` 第 1～7 節。
+- 第 16.5 節的 tracked items 是之後 work items 的要求，不是 #38 的完成條件。
+- Ticket closure 由 Orchestrator 依 orch-default §7 判定。
+- **最終 audit subject：`d253a75`**。程式與測試的最後一次修改是 `99ed2d4`。在這個 subject 上的 full pytest 是 **`10143 passed`**（第 15.6 節；Alternate 自己的執行也是 `10143 passed`）。之後只有 record-only 的變更：run record `bfae3a0`、`f8cc45b`、Alternate record `bb6bbce`，以及本節。本節寫入前的 HEAD 是 `bb6bbce`；本節在另一個 record-only commit。
+- **沒有任何真實 API 呼叫。** 沒有 push。
