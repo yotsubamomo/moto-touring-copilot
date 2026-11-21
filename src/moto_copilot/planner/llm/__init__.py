@@ -4,7 +4,7 @@ The names are given by the submodules, each with its own `__all__` (CL-PLN-10); 
 module imports none of them:
 
 - `planner.llm.prompts`: the three system prompts and the JSON Schemas (LM-9, LM-10);
-- `planner.llm.privacy`: the check before anything is sent (LM-6, CL-PLN-21);
+- `planner.llm.privacy`: the check before anything is sent (LM-6, CL-PLN-21, CL-PLN-22);
 - `planner.llm.budget`: the model, the prices and the spend guard (LM-1, LM-4, CL-PLN-19,
   CL-PLN-20);
 - `planner.llm.transport`: `AnthropicTransport`, the only place that may load the Anthropic SDK,

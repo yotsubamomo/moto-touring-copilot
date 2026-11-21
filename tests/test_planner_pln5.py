@@ -1194,38 +1194,86 @@ def test_r37_3_ordinary_numbers_are_sent_unchanged(fuel):
     assert payload["form"]["start_fuel_pct"] == fuel and type(payload["form"]["start_fuel_pct"]) is type(fuel)
 
 
-def test_r37_3_the_serialized_text_check_is_text_problem_on_the_json_text(monkeypatch):
-    """The serialized check is `privacy.text_problem` itself, on the exact JSON text that would be
-    sent (`json.dumps(payload, ensure_ascii=False, allow_nan=False)`)."""
+def test_r37_7_the_serialized_text_check_is_serialized_problem_on_the_json_text(monkeypatch):
+    """R-37-7 (CL-PLN-22): the serialized check is `privacy.serialized_problem`, on the exact JSON
+    text that would be sent (`json.dumps(payload, ensure_ascii=False, allow_nan=False)`); `steps`
+    no longer applies `text_problem` to it."""
     seen = []
-    real = S.text_problem
+    real = S.serialized_problem
 
     def spy(text):
         seen.append(text)
         return real(text)
 
-    monkeypatch.setattr(S, "text_problem", spy)
+    monkeypatch.setattr(S, "serialized_problem", spy)
     transport = ScriptedTransport(reply_text("explain"))
     LlmPlanner(transport).explain(explain_from_plan_result())
     (_, sent), = transport.sent
     assert seen == [sent] and sent == json.dumps(json.loads(sent), ensure_ascii=False, allow_nan=False)
-    assert S.text_problem is not real                                     # the spy was used
-    monkeypatch.setattr(S, "text_problem", lambda text: True)
+    assert not hasattr(S, "text_problem")
+    monkeypatch.setattr(S, "serialized_problem", lambda text: True)
     transport = ScriptedTransport(reply_text("explain"))
     assert LlmPlanner(transport).explain(explain_from_plan_result()) == StepFailure("explain", "privacy_block")
     assert transport.sent == []
 
 
-def test_r37_3_known_side_effect_a_json_escape_after_white_space_is_refused():
-    """CL-PLN-21 applies `text_problem` (with its path check) to the JSON text: an ASCII quote or a
-    line break right after white space becomes a piece starting with a backslash, refused as a path.
-    A refusal (fail closed), recorded here; the same quote with no white space before it passes."""
-    for text in ('去 "合成湖" 休息', "去合成湖 \n休息"):
-        transport = ScriptedTransport(reply_text("understand"))
-        assert LlmPlanner(transport).understand(understand_input(free_text=text)) == StepFailure(
-            "understand", "privacy_block")
+def test_r37_7_serialized_problem_is_only_the_two_number_predicates_on_both_views(monkeypatch):
+    """CL-PLN-22: `plan.has_coordinate_pair` and `guard.has_high_precision_decimal`, on the NFKC
+    text and on the view without the GD-7 categories; no `.gpx` and no path check."""
+    assert PV.serialized_problem('{"a": 12.345678}') is True
+    assert PV.serialized_problem('{"a": "x"} 24.1234, 120.5678') is True
+    assert PV.serialized_problem('{"a": "x"} 24.1234\u200b, 120.5678') is True        # second view
+    assert PV.serialized_problem('{"a": "x"} 12.34\u200b567') is True                 # second view
+    for text in ('{"a": "ride.gpx"}', '{"a": "去 \\"合成湖\\" 休息"}', '{"a": "x \\n/home/x"}',
+                 '{"a": "C:\\\\x"}', '{"a": 12.3456, "b": 50.5}'):
+        assert PV.serialized_problem(text) is False, text
+    for name in ("has_coordinate_pair", "has_high_precision_decimal"):
+        with monkeypatch.context() as m:
+            m.setattr(PV, name, lambda text: False)
+            sample = '{"a": 12.345678}' if name == "has_high_precision_decimal" else '{"a": "x"} 24.1234, 120.5678'
+            assert PV.serialized_problem(sample) is False, name
+    with pytest.raises(TypeError):
+        PV.serialized_problem(b"x")
+
+
+@pytest.mark.parametrize("text", ['去 "合成湖" 休息', "第一段\n第二段", "去合成湖 \n休息", "去合成湖 \x01休息",
+                                  "去合成湖\t 休息", '去"合成湖"休息', "去合成湖\\休息"])
+def test_r37_8_quotes_line_breaks_and_backslashes_in_the_trip_description_are_sent(text):
+    """R-37-8: a trip description with a quote, a line break, or a quote or backslash after white
+    space is sent as written (the JSON escapes are not taken for paths)."""
     transport = ScriptedTransport(reply_text("understand"))
-    assert type(LlmPlanner(transport).understand(understand_input(free_text='去"合成湖"休息'))) is UnderstandOutput
+    assert type(LlmPlanner(transport).understand(understand_input(free_text=text))) is UnderstandOutput
+    (payload,) = sent_payloads(transport)
+    assert payload["free_text"] == text
+
+
+@pytest.mark.parametrize("text", ["照 ride.gpx 走", "去程 /home/x 休息", "從合成湖 24.1234, 120.5678 出發",
+                                  "C:\\rider\\x", "去合成湖 \\ 休息", "x \\\\server\\share"])
+def test_r37_8_gpx_paths_and_coordinates_in_a_string_are_still_refused_field_by_field(text):
+    """R-37-8: the full check of every string field (`outgoing_problem`) is unchanged."""
+    transport = ScriptedTransport()
+    assert LlmPlanner(transport).understand(understand_input(free_text=text)) == StepFailure(
+        "understand", "privacy_block")
+    assert transport.sent == []
+    assert PV.outgoing_problem(understand_payload(understand_input(free_text=text))) is True
+
+
+def test_r37_8_a_path_in_quotes_is_the_known_limit_of_paths_stuck_to_other_text():
+    """A path right after an ASCII quote (`"/home/x"`) is not a piece that starts like a path, so the
+    field check passes it, as GD-5 and V-9 do: the known limit of paths stuck to other text or in
+    brackets (decision-20261121-issue33-qda 2.3, R-33-DOC-1). The serialized check does not cover
+    it (CL-PLN-22); recorded here."""
+    text = '去 "/home/x" 休息'
+    assert PV.text_problem(text) is False and guard.check_free_text(text) == ()
+    assert PV.outgoing_problem(understand_payload(understand_input(free_text=text))) is False
+
+
+def test_r37_8_a_fuel_value_with_6_decimals_is_still_privacy_block():
+    transport = ScriptedTransport(reply_text("understand"))
+    assert LlmPlanner(transport).understand(understand_input(start_fuel_pct=12.345678)) == StepFailure(
+        "understand", "privacy_block")
+    assert transport.sent == []
+    assert PV.outgoing_problem(understand_payload(understand_input(start_fuel_pct=12.345678))) is False
 
 
 def test_s22_the_system_prompts_pass_lm6():
@@ -1642,6 +1690,7 @@ PUBLIC_ERRORS = {
     "ledger_for": (lambda: B.ledger_for(None), TypeError),
     "worst_case_usd": (lambda: B.worst_case_usd(None, "x"), TypeError),
     "text_problem": (lambda: PV.text_problem(b"x"), TypeError),
+    "serialized_problem": (lambda: PV.serialized_problem(b"x"), TypeError),
     "a deleted field in a builder": (lambda: explain_payload(_deleted(explain_from_plan_result(), "road_names")),
                                      AttributeError),
 }

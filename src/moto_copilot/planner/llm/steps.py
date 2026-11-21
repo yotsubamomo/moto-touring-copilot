@@ -11,8 +11,10 @@ transport or the model does. Each step:
    give only the fields LM-9 lists (the names of `planner.types`), and checks it against the input
    schema of `planner.llm.prompts` (`additionalProperties: false` at every level: the whitelist of
    LM-6) and with `planner.llm.privacy.outgoing_problem` (LM-6), and then applies
-   `planner.llm.privacy.text_problem` to the whole JSON text that would be sent (CL-PLN-21: numbers
-   are checked in their written form; nothing is rounded). If the input cannot be built, does not
+   `planner.llm.privacy.serialized_problem` to the whole JSON text that would be sent (CL-PLN-21,
+   CL-PLN-22: only the coordinate-pair and 5-decimal predicates, on both views, so numbers are
+   checked in their written form; nothing is rounded; the `.gpx` and path checks stay on the
+   string fields). If the input cannot be built, does not
    fit the schema or fails LM-6, the result is `privacy_block` and nothing is sent;
 2. sends the system prompt and the JSON text (`ensure_ascii=False`, no NaN) once through
    `transport.send`. A `TransportFailure` gives its reason; a transport that raises or returns
@@ -57,7 +59,7 @@ from ..types import (
     UnderstandOutput,
 )
 from . import _no_chain, prompts
-from .privacy import outgoing_problem, text_problem
+from .privacy import outgoing_problem, serialized_problem
 from .transport import TRANSPORT_FAILURE_REASONS, TransportFailure
 
 __all__ = [
@@ -203,7 +205,7 @@ def _outgoing_text(step: str, request) -> str | None:
         payload = _BUILD[step](request)
         if _valid(_INPUT[step], payload) and not outgoing_problem(payload):
             text = json.dumps(payload, ensure_ascii=False, allow_nan=False)
-            ok = type(text) is str and not text_problem(text)          # CL-PLN-21
+            ok = type(text) is str and not serialized_problem(text)    # CL-PLN-21, CL-PLN-22
     except Exception:  # noqa: BLE001 - what cannot be built and checked is not sent
         ok = False
     return text if ok else None

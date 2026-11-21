@@ -19,13 +19,14 @@ and checks it against the input schema of `planner.llm.prompts`). Before it is s
 - only `dict` (with `str` keys), `list`, `tuple`, `str`, `int`, finite `float`, `bool` and `None`
   may appear; anything else is refused.
 
-`planner.llm.steps` also applies `text_problem` to the whole JSON text that is sent, after
-`json.dumps(payload, ensure_ascii=False, allow_nan=False)` (CL-PLN-21), so a number is checked in
-its written form too: for example `start_fuel_pct = 12.345678` has 6 decimal places and is not
-sent. No number is rounded or changed. A side effect is that a JSON escape (a backslash before a
-quote, a line break or another control character) right after white space inside a string makes
-a piece that starts with a backslash, which the path check refuses; that is a refusal, never a
-leak.
+`serialized_problem(text)` is the check of the whole JSON text that is sent, after
+`json.dumps(payload, ensure_ascii=False, allow_nan=False)` (CL-PLN-21 as CL-PLN-22 reads it): only
+the two number predicates, `plan.has_coordinate_pair` and `guard.has_high_precision_decimal`, on
+both views. So a number is checked in its written form too: for example
+`start_fuel_pct = 12.345678` has 6 decimal places and is not sent. No number is rounded or
+changed. The `.gpx` and path checks are not applied to the serialized text (JSON escapes such as a
+backslash before a quote would look like the start of a path there); they stay on every string
+field through `outgoing_problem`, which is unchanged.
 
 When the check finds anything, the step is `privacy_block` and nothing is sent. The trip
 description has already passed the form check (SPEC-001 7.12); this check also covers the
@@ -39,8 +40,8 @@ another writing system is not caught. Neither this module nor the product claims
 holds no private location.
 
 In memory only: no file, no log, no environment variable (DD-PLN-4). Nothing of the checked
-content is kept or reported: the result is True or False; the one error (`text_problem` given
-something that is not a `str`) leaves with no chain (DD-CON-2, R1-37-01).
+content is kept or reported: the result is True or False; the one error (`text_problem` or
+`serialized_problem` given something that is not a `str`) leaves with no chain (DD-CON-2, R1-37-01).
 """
 from __future__ import annotations
 
@@ -51,7 +52,7 @@ from ...plan import has_coordinate_pair, has_gpx_name, starts_like_path
 from ..guard import _without_hidden, has_high_precision_decimal
 from . import _no_chain
 
-__all__ = ["FORBIDDEN_KEYS", "outgoing_problem", "text_problem"]
+__all__ = ["FORBIDDEN_KEYS", "outgoing_problem", "serialized_problem", "text_problem"]
 
 FORBIDDEN_KEYS = frozenset(("lat", "lon", "lng", "latitude", "longitude", "points", "shape",
                             "polyline", "end_lat", "end_lon", "trip_ids", "tracks", "path", "file"))
@@ -66,11 +67,25 @@ def _views(text: str) -> tuple[str, ...]:
     return (normalized,) if visible == normalized else (normalized, visible)
 
 
+def _number_problem(view: str) -> bool:
+    return has_coordinate_pair(view) or has_high_precision_decimal(view)
+
+
 def _view_problem(view: str) -> bool:
     return (has_coordinate_pair(view)
             or has_high_precision_decimal(view)
             or has_gpx_name(view)
             or any(starts_like_path(piece) for piece in view.split()))
+
+
+@_no_chain
+def serialized_problem(text: str) -> bool:
+    """CL-PLN-22: the whole serialized JSON text, on both views, with the two number predicates
+    only (`plan.has_coordinate_pair`, `guard.has_high_precision_decimal`). True when it must not be
+    sent."""
+    if type(text) is not str:
+        raise TypeError("serialized_problem takes a str")  # fixed text: the value is not echoed
+    return any(_number_problem(view) for view in _views(text))
 
 
 @_no_chain
