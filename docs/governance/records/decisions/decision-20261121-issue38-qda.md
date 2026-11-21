@@ -76,3 +76,35 @@ R1 把 C-7 列為 routing signal，明示「非 implementation blocking finding�
 只讀了「讀過的證據」列的檔案；所有 shell 指令都先 `cd /d/nchu/2026/AIoT/git_repository/moto-touring-copilot || exit 1`；搜尋都限定在上列路徑；沒有 `cd` 進 `docs/` 的子資料夾。沒有讀取、列出、搜尋或檢查 `data/` 或 `.env`，沒有執行任何程式或測試，沒有網路或 API 請求，沒有修改程式或測試，沒有派工任何 subagent。本 record 與 `derivation-spec-pln.md` 的追加由本 DA 依派工指示在 topic branch 作本機 commit（SA-1），不 push。
 
 Decision (QDA-38-01): run 層的追問結果是 `planner.run.Clarification`，`pending` 是不透明的 `PendingRun`、只交回 `run.continue_plan`；PLN-2 的 `planner.types.Clarification` 只在 `interpret` 與 `apply_answers` 之間使用（CL-PLN-23）；C-1、C-2、C-3、C-14 確認在契約內；#38 依 R-38-1～R-38-4，與 R1-38-01、R1-38-02 同一次 correction；不改變 accepted 語義；沒有 escalation。
+
+## 7. 追加裁決：QDA-R2-38-01（轉匯出的 Outcome 類別的 constructor 邊界；2026-11-21）
+
+| 欄位 | 內容 |
+| --- | --- |
+| 來源 | `docs/governance/records/audit/issue-38-c1-r2.md` 全文（R2 `Verdict: BLOCKING`，SHA-256 `6584bc19e91820243a1ba8b2b62ad03fbe5e4d6d0dbc7aa7aa2d1d1ebd7cc87f`；第 3 節 R2-38-01 只作背景；第 6 節 QDA-R2-38-01）；run record 事件 102～105；`src/moto_copilot/planner/run.py` 的 `__all__`；`planner/types.py` 的 `RefuelUnsupported`、`BreakBlocked`（第 935～962 行，frozen dataclass，`__post_init__` 以固定訊息檢查 `messages`）；`planner/evaluate.py` 的 `PreparationFailed`（第 195～215 行，只接受 U-17 的文字）；`decision-20261121-issue34-qda.md` R-34-PLN6-1；本 record 第 1～6 節 |
+| 決定者 | Design Authority（以 `gov-design-authority` 續派；binding 由派工者核對） |
+
+**問題（R2 原文）。** 「RN-1／R-34-PLN6-1 要求 run 轉匯出既有 Outcome 類別時，DD-CON-2 的 constructor 呼叫邊界是否也由 run 承擔？若是，在不得修改 types.py／evaluate.py 且目前 tests 保持 class identity 的條件下，應由哪個 work item 承接；若本票只負責自行定義的類別，請明確記錄轉匯出 constructor 的範圍。」
+
+**裁決：#38 只對它自己定義的類別負責；轉匯出的類別沿用其所屬（已結案）Ticket 建立的錯誤邊界；殘留的部分是記錄在案的已知限制，不在本 run 中修正（CL-PLN-24）。**
+
+1. **範圍。** `run` 轉匯出 `BreakBlocked`、`RefuelUnsupported`（PLN-2，`types.py`）與 `PreparationFailed`（PLN-3，`evaluate.py`），是 R-34-PLN6-1「`run` 是對外入口」的要求；轉匯出是**同一個類別物件**（class identity），不是新的公開介面。DD-CON-2 的 constructor 邊界由**定義該類別的 Ticket** 承擔：PLN-2、PLN-3 各自的 R1、R2 已對這些類別的參數值檢查（固定訊息、不回顯值）作過審查並結案。#38 的責任範圍是 `run.py`、`assemble.py` 中它自己定義的類別與函式（含 `PlanResultInvalid`，即 R2-38-01）。R1 的 required fix 也只指向「本票新公開 class」。
+2. **殘留的限制。** 這三個類別在呼叫者**直接**以未知的關鍵字或錯誤的參數數目建構時，會得到 Python 自己的參數綁定 `TypeError`：訊息含呼叫者寫的關鍵字名稱，並保留呼叫者當時正在處理的例外。它們的欄位值檢查是固定訊息、不回顯值；回顯的只是呼叫者程式碼中的關鍵字名稱，不是執行期的資料，而且產品中只有 PLN-2、PLN-3、PLN-6 自己的程式以正確的參數建構它們。這是記錄在案的已知限制，不是 DD-CON-2 對執行期資料的違反。
+3. **呼叫者的規則（G-APP 等）。** Outcome 類別只由 `run` 回傳；呼叫者以 `isinstance` 辨認並讀取欄位，**不得自行建構** Outcome 物件（`PlanOutcome`、`PendingRun` 已只能由 `run` 建立）。
+4. **之後是否硬化。** 若要讓這三個類別在任何參數綁定錯誤下也只給固定訊息、無例外鏈，必須修改已結案的 `types.py`、`evaluate.py`。依 Bindings 第 4 節，這是「已結案工作之後的單點修正」，屬新的 Lightweight work item，需要 acceptor 的直接指示作為其 Outcome Contract。本 DA 不認為它是完成 OC-1 所必需的，記為 tracked item **TI-PLN-ERR-1**（owner DA；需要時由 acceptor 指示）。本 run 不重開 PLN-2、PLN-3。
+
+**不是 E-DA/D2**：本 DA 先前沒有對轉匯出類別的 constructor 邊界作過決定；R2 明示這是 routing signal，不是 finding。**不需要 acceptor**（TI-PLN-ERR-1 只在 acceptor 想要時才啟動）。**不重開任何已結案的 Ticket。**
+
+**對 #38 的要求（Executor；與 R2-38-01 的修正同一次 correction，之後的 Alternate Review 一併涵蓋）。**
+
+| ID | 要求 | 檔 |
+| --- | --- | --- |
+| R-38-5 | `run.py` 的模組說明寫明 CL-PLN-24：轉匯出的 `BreakBlocked`、`RefuelUnsupported`、`PreparationFailed` 是 PLN-2、PLN-3 的同一個類別，constructor 的邊界由它們所屬的模組負責；呼叫者不得自行建構 Outcome 物件 | `src/moto_copilot/planner/run.py` |
+| R-38-6 | 測試：`run.BreakBlocked is planner.types.BreakBlocked`、`run.RefuelUnsupported is planner.types.RefuelUnsupported`、`run.PreparationFailed is planner.evaluate.PreparationFailed`；`start_plan`／`continue_plan` 回傳的這三種 Outcome 經由產品路徑建構時，錯誤與 `repr` 不含 sentinel（既有案例即可，必要時補一例）。不要求、也不得為這三個類別的直接參數綁定錯誤加測試或包裝 | 本票的測試檔 |
+| R-38-7 | worklog：QDA-R2-38-01 的處置引用本節；TI-PLN-ERR-1 記為 tracked | `docs/governance/records/worklog/issue-38.md` |
+
+範圍不變（`planner/run.py`、`planner/assemble.py`、本票測試與 worklog）；`types.py`、`evaluate.py`、`planner/__init__.py` 不改；FM-6 不觸及。
+
+**是否改變 accepted 語義：否。** RN-1 的 Outcome 與 R-34-PLN6-1 都不變；本節只界定 DD-CON-2 的責任範圍並記錄已知限制。本節由本 DA 追加，上文沒有刪除。只讀了「來源」列的檔案；所有 shell 指令都先 `cd … || exit 1`；沒有讀取、列出或檢查 `data/` 或 `.env`，沒有執行任何程式或測試，沒有修改程式或測試；依派工指示在 topic branch 作本機 commit，不 push。
+
+Decision (QDA-R2-38-01): #38 只對自己定義的類別負責 DD-CON-2 的 constructor 邊界；轉匯出的三個 Outcome 類別沿用 PLN-2、PLN-3 的邊界，直接參數綁定時回顯關鍵字名稱是記錄在案的已知限制，呼叫者不得自行建構 Outcome（CL-PLN-24）；硬化需要 acceptor 指示的新 Lightweight work item（TI-PLN-ERR-1）；#38 依 R-38-5～R-38-7；不重開已結案的 Ticket；不改變 accepted 語義；不是 E-DA/D2；不需要 acceptor；沒有 escalation。

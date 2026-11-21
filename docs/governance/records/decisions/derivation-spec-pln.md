@@ -519,3 +519,9 @@ Decision: SPEC-CON v1、SPEC-VAL v1、SPEC-PLN v1 derived — 在 OC-1 boundary 
 | ID | 對象 | Clarification |
 | --- | --- | --- |
 | CL-PLN-23 | RN-1、CQ-8、CL-PLN-10、R-34-PLN6-1；PLN-6、G-APP | RN-1 的 `Clarification` 是 `planner.run.Clarification`：`request` 與不透明的 `pending`（`PendingRun`，只有 `run` 能建立）；`pending` 只能在同一個行程中原樣交回 `run.continue_plan`，不得讀取、序列化或交給 `apply_answers`；`continue_plan` 拒絕任何不是 `PendingRun` 的值。PLN-2 的 `planner.types.Clarification`（`pending: PendingPlan`）只用在 `interpret` 與 `apply_answers` 之間，不出現在 run 的對外結果中 |
+
+**Clarification（2026-11-21，續十一）。** 由 Design Authority 依 Issue #38 R2 的 QDA-R2-38-01 寫定；完整內容與 R-38-5～R-38-7、TI-PLN-ERR-1 在 `decision-20261121-issue38-qda.md` 第 7 節。上文沒有改動。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PLN-24 | RN-1、R-34-PLN6-1、DD-CON-2；PLN-6、G-APP | `run` 轉匯出的 `BreakBlocked`、`RefuelUnsupported`（PLN-2）與 `PreparationFailed`（PLN-3）是同一個類別物件，constructor 的 DD-CON-2 邊界由定義它的模組負責；PLN-6 只對自己定義的類別與函式負責。直接以未知關鍵字或錯誤參數數目建構這三個類別時，Python 的參數綁定錯誤會回顯關鍵字名稱並保留呼叫者的例外，是已知限制；呼叫者不得自行建構 Outcome 物件。硬化屬需要 acceptor 指示的新 Lightweight work item（TI-PLN-ERR-1） |
