@@ -485,3 +485,10 @@ Decision: SPEC-CON v1、SPEC-VAL v1、SPEC-PLN v1 derived — 在 OC-1 boundary 
 | CL-PLN-12 | PD-VOC、PD-PRO、SPEC-001 4.1；PLN-2、G-KB | `turnaround` 是保留代號：詞彙表的地點代號、道路入口代號與出發錨點代號都不得是它（逐字比較），建構時以固定訊息的 `ValueError` 拒絕；追問的答案在主程式內保留類別，不以字串推斷 |
 | CL-PLN-13 | UN-5、UN-7、UN-1、CQ-8、AR-1、AR-2、§6.2 AC(8)；PLN-2、PLN-6、G-KB | (1) 順序 UN-1／UN-2 → UN-4 → UN-5 → UN-7 → 追問；(2) `via` 重複代號是 `invalid_output`；(3) 地點名稱、每條道路的入口名稱、出發錨點的名稱互不衝突，也不等於固定選項的文字，由 `PlaceVocabulary` 與 `check_vocabulary_for_profile` 檢查，不合格是設定錯誤，PLN-6 在 UNDERSTAND 之前檢查；(4) AC(8) 只限制 AR-2，折返點的預設休息在 ETA 未知時照常 |
 | CL-PLN-14 | PD-IO、DD-CON-2；PLN-2～PLN-6 | 輸入輸出型別與中間資料的 `repr` 不含未經驗證或可能取自行程描述的字串 |
+
+**Clarifications（2026-11-21，續六）。** 由 Design Authority 依 Issue #35 R1 的 RS-35-01、RS-35-02 寫定；完整內容與 R-35-PLN6-1～4、R-35-PLN4-1、R-35-SRC-1、TI-PLN-TL3-1 在 `decision-20261121-issue35-qda.md`。上文沒有改動。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PLN-15 | AR-2、EV-3、EV-4、CL-PLN-2、RN-2；PLN-6 | AR-2 的無休息 ETA 以 `departure_time = earliest_departure`、`breaks = []` 經 `guarded_eta` 計算；失敗時 `evaluation_failed`，`failure` 是 TX-STEP-ETA，`{time}` 是 `earliest_departure` 的 DF-1；RN-2 中第一個失敗的步驟優先（EV-4 已失敗時沿用涵蓋比例的 TX-STEP） |
+| CL-PLN-16 | TL-3、EV-6；PLN-6、G-SRC | `source_available = True` 時 `evidence` 必須是 `EV-ROAD`；G-SRC 保證，PLN-6 在 UNDERSTAND 之前檢查，不合格是工具輸入的錯誤（固定訊息的 `ValueError`，不是 `Outcome`）；規則 4 的 `evidence_ids` 維持「有來源時 `EV-ROAD`」 |
