@@ -494,7 +494,7 @@ def test_ac3_rs4_the_order_of_trip_result_is_delta_section_8_and_conditional_ite
     assert metrics == [(T.TX_APP_CARD_DEPART, fmt_time(candidate["departure_time"])),
                        (T.LABEL_CARD_TYP, fmt_time(candidate["eta_typ_end"])),
                        (T.LABEL_CARD_SAFE, fmt_time(candidate["eta_safe_end"])),
-                       (T.LABEL_CARD_MARGIN, fmt_minutes(candidate["time_margin_s"]))]
+                       (T.LABEL_CARD_MARGIN, f"{fmt_minutes(candidate['time_margin_s'])} 分")]   # CL-APP-16
     order = [v for k, v in items if k in ("Caption", "Markdown", "Info", "Subheader")]
     marks = [plan_texts.TX_ETA_NOTE, R.route_summary(result), plan_texts.TX_COVERAGE_POSITIVE.format(
         ridden_share_pct=fmt_pct(result["route"]["ridden_share_pct"])), T.TITLE_EXPLANATION,
@@ -862,7 +862,7 @@ def allowed(result: dict) -> dict[str, set[str]]:
         if key == "distance_m":
             kms.add(fmt_km(value))
         if key.endswith("_s"):
-            minutes.add(fmt_minutes(abs(value)) if value >= 0 else "-" + fmt_minutes(-value))
+            minutes.add(f"{fmt_minutes(value)} 分" if value >= 0 else f"-{fmt_minutes(-value + 59)} 分")
         if key.endswith("_l"):
             liters.add(fmt_liters(value))
     return {"time": times, "pct": pcts, "km": kms, "minutes": minutes, "liters": liters}
@@ -898,7 +898,7 @@ def test_ac11_nfr1_every_time_distance_and_percentage_traces_to_a_field(case_id)
         by_time = {fmt_time(c["departure_time"]): c for c in R.last_round(result)}
         for row in rows:
             candidate = by_time[row[0]]
-            assert row[3] == R._minutes_or_none(candidate["time_margin_s"])
+            assert row[3] == R.margin_text(candidate["time_margin_s"])
             assert row[1] == R._time_or_none(candidate["eta_typ_end"])
             assert row[2] == R._time_or_none(candidate["eta_safe_end"])
     assert found > 0
@@ -925,9 +925,9 @@ def test_rs12_the_adopted_conditions():
     breaks = conditions["breaks"]
     assert [b["purpose"] for b in breaks] == ["refuel", "refuel", "rest"]
     assert rows["休息安排"] == "、".join([
-        f"加油站（{breaks[0]['after_checkpoint_id']}）：10（加油停留）",
-        f"加油站（{breaks[1]['after_checkpoint_id']}）：10（加油停留）",
-        "途經點：20（休息）"])                                       # the rider's break is at a waypoint
+        f"加油站（{breaks[0]['after_checkpoint_id']}）：10 分鐘（加油停留）",
+        f"加油站（{breaks[1]['after_checkpoint_id']}）：10 分鐘（加油停留）",
+        "途經點：20 分鐘（休息）"])                                       # the rider's break is at a waypoint
     assert rows["補給安排"] == "、".join(f"加油站（{s['checkpoint_id']}）" for s in conditions["refuel_stops"])
     assert rows["資料模式"] == "Snapshot Mode（固定的資料快照）"
 
@@ -953,8 +953,21 @@ def test_rs12_the_checkpoint_kind_of_a_break():
                           kinds) == "加油站（C-S）"
     assert R._break_label({"after_checkpoint_id": "C-W", "purpose": "rest", "origin": "clarification"}, kinds) == "途經點"
     assert R._break_label({"after_checkpoint_id": "C-W", "purpose": "rest", "origin": "free_text"}, kinds) == "途經點"
-    # Provisional (worklog Q-2): a system break whose kind the result does not state shows its code.
-    assert R._break_label({"after_checkpoint_id": "C-U", "purpose": "rest", "origin": "replan"}, kinds) == "C-U"
+    # CL-APP-15 (R-41-2): a system break whose kind the result does not state is TX-APP-CP-UNKNOWN.
+    for origin in ("replan", "rider_profile"):
+        assert R._break_label({"after_checkpoint_id": "C-U", "purpose": "rest", "origin": origin},
+                              kinds) == "檢查點（C-U）"
+    assert T.TX_APP_CP_UNKNOWN == "檢查點（{checkpoint_id}）"
+
+
+def test_r41_2_the_system_break_of_replan_infeasible_is_an_unknown_checkpoint():
+    at, result, _ = show_case("replan-infeasible")
+    (item,) = result["adopted_conditions"]["breaks"]
+    assert item["origin"] == "replan" and item["purpose"] == "rest"
+    cid = item["after_checkpoint_id"]
+    assert cid not in R._kinds(result)                                     # the result states no kind
+    rows = dict(map(tuple, condition_table(at)))
+    assert rows["休息安排"] == f"檢查點（{cid}）：{fmt_minutes(item['duration_s'])} 分鐘（休息）"
 
 
 def test_rs12_a_route_error_has_unknown_values_as_a_dash():
@@ -1022,10 +1035,88 @@ def test_rs16_the_expander_and_no_row_selection():
     assert list(frame.proto.selection_mode) == []                       # on_select="ignore": no row selection
 
 
-def test_rs16_a_negative_margin_is_written_with_a_minus_sign():
-    """Provisional (worklog Q-3): DF-2 has no negative minutes; the size is DF-2 of the absolute."""
-    assert R._minutes_or_none(-90) == "-1" and R._minutes_or_none(0) == "0" and R._minutes_or_none(None) == "—"
-    assert R._minutes_or_none(125) == fmt_minutes(125)
+@pytest.mark.parametrize("seconds, shown", [(-117, "-2 分"), (-60, "-1 分"), (-61, "-2 分"), (0, "0 分"),
+                                            (479, "7 分"), (None, "—")])
+def test_r41_3_the_time_margin_cl_app_16(seconds, shown):
+    """CL-APP-16: 「{n} 分」; a negative margin is the overrun rounded up; None is 「—」 (DF-2 unchanged)."""
+    assert R.margin_text(seconds) == shown
+
+
+def test_r41_3_a_margin_that_is_not_an_int_fails_closed():
+    for bad in (True, 1.5, "60"):
+        with pytest.raises(TypeError):
+            R.margin_text(bad)
+    with pytest.raises(ValueError):
+        fmt_minutes(-1)                                                    # DF-2 itself is unchanged
+
+
+@pytest.mark.parametrize("case_id", ["replan-infeasible", "replan-found"])
+def test_r41_3_the_demo_cases_with_a_negative_margin_render_without_the_internal_text(case_id):
+    at = demo_plan(case_id)
+    assert T.TX_APP_INTERNAL not in [plain(e.value) for e in at.error]
+    result = stored(at, S.OUTCOME).result
+    negative = [c for c in R.last_round(result) if c["time_margin_s"] is not None and c["time_margin_s"] < 0]
+    assert [c["time_margin_s"] for c in negative] == [-117]
+    frame = [n.value for n in walk(at._tree) if kind(n) == "Dataframe"][0]
+    row = [r for r in table_rows(frame) if r[0] == fmt_time(negative[0]["departure_time"])][0]
+    assert row[3] == "-2 分"
+
+
+DEMO_PLAN_CASES = ["feasible-attached", "conditional-rejected", "round-trip-break-direction", "replan-found",
+                   "replan-infeasible", "target-gpx", "default-margin", "coverage-zero", "evaluation-failed",
+                   "not-in-gazetteer", "snapshot-missing"]
+
+
+@pytest.mark.parametrize("case_id", DEMO_PLAN_CASES)
+def test_r41_1_after_the_header_every_badge_is_one_rs2_rs3_or_rs5_requires(case_id):
+    """CL-APP-14 (ii): in app/demo.py after 「規劃」, the first two badges are the header's (PG-3) and every
+    other badge is a status label (RS-2), a route source label (RS-3) or the snapshot label (RS-5)."""
+    at = demo_plan(case_id)
+    result = stored(at, S.OUTCOME).result
+    found = [n.value for n in walk(at._tree) if kind(n) == "Markdown" and "-badge[" in (n.value or "")]
+    assert found[:2] == [":blue-badge[資料快照]", ":violet-badge[模擬]"]
+    allowed = {f":{color}-badge[{text}]" for text, color in T.STATUS_LABELS.values()}
+    allowed |= {f":gray-badge[{text}]" for text in T.ROUTE_SOURCE_LABELS.values()}
+    allowed |= {":blue-badge[資料快照]"}
+    rest = found[2:]
+    assert all(b in allowed for b in rest), [b for b in rest if b not in allowed]
+    if result["result_kind"] in ("plan", "infeasible"):
+        assert rest and rest[0] == f":gray-badge[{T.ROUTE_SOURCE_LABELS[result['route']['route_source']]}]"
+        assert any(b in {f":{c}-badge[{t}]" for t, c in T.STATUS_LABELS.values()} for b in rest)
+    if result["result_kind"] == "plan":
+        assert T.TX_APP_IDLE not in [plain(n.value) for n in walk(at.tabs[0]) if kind(n) == "Info"]
+    if result["result_kind"] in NO_STATUS_KINDS:
+        assert not [b for b in rest if b in {f":{c}-badge[{t}]" for t, c in T.STATUS_LABELS.values()}]
+
+
+# R-41-1 (CL-APP-14 (i)): tests/test_app_page.py differs from its APP-2 version (635b077, SHA-256
+# below) only in the two authorized assertions.
+APP2_PAGE_TEST_SHA256 = "7ffad655527add0f7e905c7e44e9056f58f1c7b1a124f52909cd87670515ba98"
+AUTHORIZED_LINES = (
+    ('    assert in_tab(at, 0, "Info") == [T.TX_APP_IDLE] and in_tab(at, 1, "Info") == [T.TX_APP_IDLE]\n\n\n',
+     '    assert T.TX_APP_IDLE not in in_tab(at, 0, "Info") and T.TX_APP_IDLE not in in_tab(at, 1, "Info")\n\n\n'),
+    ('    assert badges(at) == [":blue-badge[資料快照]", ":violet-badge[模擬]"]\n',
+     '    assert badges(at)[:2] == [":blue-badge[資料快照]", ":violet-badge[模擬]"]\n'),
+)
+
+
+def test_r41_1_the_page_test_differs_from_app2_only_in_the_two_authorized_lines():
+    import hashlib
+    current = (ROOT / "tests" / "test_app_page.py").read_bytes().decode("utf-8")
+    restored = current
+    for old, new in AUTHORIZED_LINES:
+        assert current.count(new) == 1 and old not in current
+        restored = restored.replace(new, old, 1)
+    assert hashlib.sha256(restored.encode("utf-8")).hexdigest() == APP2_PAGE_TEST_SHA256
+    changed = [i for i, (a, b) in enumerate(zip(restored.splitlines(), current.splitlines()), 1) if a != b]
+    assert changed == [1045, 1160] and len(restored.splitlines()) == len(current.splitlines())
+
+
+def test_r41_1_the_page_test_still_passes_in_full():
+    out = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_app_page.py"],
+                         capture_output=True, text=True, cwd=str(ROOT), timeout=900)
+    assert out.returncode == 0, out.stdout[-600:]
+    assert re.search(r"\b\d+ passed\b", out.stdout) and " failed" not in out.stdout
 
 
 def test_rs17_no_candidates_and_an_unknown_stop_reason():
@@ -1142,8 +1233,13 @@ def test_e7_r40_app3_2_the_cl_app_7_texts_are_word_for_word_the_record():
     for text in (T.TX_CHECK_TITLE, T.TX_SOURCES_DEMO_CAPTION, T.TX_CANDIDATES_CAPTION, T.TX_FAIL_COUNTS_CAPTION,
                  T.TX_REPLAN_CAPTION):
         assert text in qda, text
-    assert "「{checkpoint_label}：{fmt_minutes(duration_s)}（休息）」或「（加油停留）」" in qda
-    assert T.TX_BREAK_REST == "{label}：{minutes}（休息）" and T.TX_BREAK_REFUEL == "{label}：{minutes}（加油停留）"
+    assert "「{checkpoint_label}：{fmt_minutes(duration_s)}（休息）」或「（加油停留）」" in qda   # CL-APP-7
+    record = _read(RECORD)                                                 # CL-APP-16 adds 「分鐘」
+    assert "「{checkpoint_label}：{fmt_minutes(duration_s)} 分鐘（休息）」或「（加油停留）」" in record
+    assert T.TX_BREAK_REST == "{label}：{minutes} 分鐘（休息）" and T.TX_BREAK_REFUEL == "{label}：{minutes} 分鐘（加油停留）"
+    assert "「{fmt_minutes(time_margin_s)} 分」" in record and "「-{fmt_minutes(−time_margin_s + 59)} 分」" in record
+    assert T.TX_MARGIN == "{minutes} 分" and T.TX_MARGIN_NEGATIVE == "-{minutes} 分"
+    assert "TX-APP-CP-UNKNOWN「檢查點（{checkpoint_id}）」" in record and T.TX_APP_CP_UNKNOWN == "檢查點（{checkpoint_id}）"
     assert "「{規則編號}（FAIL）」" in qda and T.TX_CAND_ISSUE == "{rule_id}（{result}）"
 
 

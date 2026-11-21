@@ -304,8 +304,8 @@ LABEL_ROW_REST_POLICY = "休息策略"
 LABEL_ROW_BREAKS = "休息安排"
 LABEL_ROW_REFUELS = "補給安排"
 LABEL_ROW_DATA_MODE = "資料模式"
-TX_BREAK_REST = "{label}：{minutes}（休息）"
-TX_BREAK_REFUEL = "{label}：{minutes}（加油停留）"
+TX_BREAK_REST = "{label}：{minutes} 分鐘（休息）"            # CL-APP-16: 「分鐘」 from the G3 prototype
+TX_BREAK_REFUEL = "{label}：{minutes} 分鐘（加油停留）"
 TX_NO_BREAK = "沒有休息"
 TX_NO_REFUEL = "不加油"
 DATA_MODE_VALUES = MappingProxyType({
@@ -349,3 +349,12 @@ LABEL_ROUND_EVALUATED = "評估的候選數"
 LABEL_ROUND_BEST = "最佳狀態"
 TX_REPLAN_CAPTION = "初次評估加上最多 2 次重新規劃。只會調整休息與加油安排。"
 TX_NO_CANDIDATES = "沒有候選"
+
+# CL-APP-15 (DA, decision-20261121-issue41-qda §2.2): a break's checkpoint whose kind the result does
+# not state.
+TX_APP_CP_UNKNOWN = "檢查點（{checkpoint_id}）"
+
+# CL-APP-16 (DA, decision-20261121-issue41-qda §2.3; 「分」 from the G3 prototype): the time margin of
+# RS-4 and RS-16. A negative margin is the overrun in minutes rounded up.
+TX_MARGIN = "{minutes} 分"
+TX_MARGIN_NEGATIVE = "-{minutes} 分"

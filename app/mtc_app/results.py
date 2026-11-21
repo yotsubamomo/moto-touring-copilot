@@ -91,15 +91,17 @@ def _time_or_none(value) -> str:
     return NONE if value is None else fmt_time(value)
 
 
-def _minutes_or_none(seconds) -> str:
-    """`time_margin_s` as minutes; None is 「—」. A negative margin (a candidate whose conservative
-    arrival is after its time limit) is written with a minus sign before `fmt_minutes` of its size
-    (provisional, worklog Q-3)."""
+def margin_text(seconds) -> str:
+    """CL-APP-16: `time_margin_s` ≥ 0 is 「{fmt_minutes} 分」; < 0 (a candidate whose conservative arrival
+    is after its time limit) is 「-{fmt_minutes(−s + 59)} 分」, the overrun rounded up; None is 「—」.
+    DF-2 itself is unchanged; a value that is not an int fails closed."""
     if seconds is None:
         return NONE
-    if not isinstance(seconds, bool) and isinstance(seconds, (int, float)) and seconds < 0:
-        return "-" + fmt_minutes(-seconds)
-    return fmt_minutes(seconds)
+    if isinstance(seconds, bool) or not isinstance(seconds, int):
+        raise TypeError("time_margin_s must be an int or None")
+    if seconds < 0:
+        return T.TX_MARGIN_NEGATIVE.format(minutes=fmt_minutes(-seconds + 59))
+    return T.TX_MARGIN.format(minutes=fmt_minutes(seconds))
 
 
 _PLUS8 = timezone(timedelta(hours=8))
@@ -171,8 +173,8 @@ def _kinds(result: dict) -> dict:
 def _break_label(item: dict, kinds: dict) -> str:
     """RS-12 (CL-APP-7): the TX-CPLABEL of a break's checkpoint. A refuel stop is at a
     `fuel_station`; a rider's own break (`free_text`, `clarification`) is at a `waypoint` or the
-    turnaround (SPEC-001 4.1 rules 2 and 5). A break whose kind the result does not state is shown
-    with its checkpoint code (provisional, worklog Q-2)."""
+    turnaround (SPEC-001 4.1 rules 2 and 5). A break whose kind the result does not state is
+    TX-APP-CP-UNKNOWN (CL-APP-15); no kind is guessed."""
     cid = item["after_checkpoint_id"]
     if item["purpose"] == "refuel":
         return checkpoint_label(None, "fuel_station", cid)
@@ -180,7 +182,7 @@ def _break_label(item: dict, kinds: dict) -> str:
     if kind is None and item["origin"] in ("free_text", "clarification"):
         kind = "waypoint"
     if kind is None:
-        return cid
+        return T.TX_APP_CP_UNKNOWN.format(checkpoint_id=cid)
     return checkpoint_label(None, kind, cid)
 
 
@@ -323,8 +325,7 @@ def render_trip_plan(result: dict, result_meta, mode: str) -> None:
     cards[0].metric(T.TX_APP_CARD_DEPART, fmt_time(candidate["departure_time"]))
     cards[1].metric(T.LABEL_CARD_TYP, _time_or_none(candidate["eta_typ_end"]))
     cards[2].metric(T.LABEL_CARD_SAFE, _time_or_none(candidate["eta_safe_end"]))
-    margin = candidate["time_margin_s"]
-    cards[3].metric(T.LABEL_CARD_MARGIN, NONE if margin is None else fmt_minutes(margin))
+    cards[3].metric(T.LABEL_CARD_MARGIN, margin_text(candidate["time_margin_s"]))
     if result["route"]["trip_type"] == "round_trip":
         cards[1].caption(T.TX_APP_ROUND_ARRIVAL)
         cards[2].caption(T.TX_APP_ROUND_ARRIVAL)
@@ -510,7 +511,7 @@ def candidate_rows(result: dict) -> list[dict]:
             T.LABEL_CAND_DEPART: fmt_time(c["departure_time"]),
             T.LABEL_CARD_TYP: _time_or_none(c["eta_typ_end"]),
             T.LABEL_CARD_SAFE: _time_or_none(c["eta_safe_end"]),
-            T.LABEL_CARD_MARGIN: _minutes_or_none(c["time_margin_s"]),
+            T.LABEL_CARD_MARGIN: margin_text(c["time_margin_s"]),
             T.LABEL_CAND_STATUS: T.STATUS_LABELS[c["plan_status"]][0],
             T.LABEL_CAND_ISSUES: T.TX_LIST_SEPARATOR.join(issues) if issues else NONE,
             T.LABEL_CAND_TAG: tags.get(c["plan_id"], ""),

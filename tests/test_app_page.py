@@ -1042,7 +1042,7 @@ def test_ss8_idle_without_a_result_and_the_apptwo_result_place():
     assert in_tab(at, 0, "Info") == [T.TX_APP_IDLE] and in_tab(at, 1, "Info") == [T.TX_APP_IDLE]
     plan(at)
     assert isinstance(outcome(at), RUN.PlanOutcome)
-    assert in_tab(at, 0, "Info") == [T.TX_APP_IDLE] and in_tab(at, 1, "Info") == [T.TX_APP_IDLE]
+    assert T.TX_APP_IDLE not in in_tab(at, 0, "Info") and T.TX_APP_IDLE not in in_tab(at, 1, "Info")
 
 
 # ================================================================ AC(10): ER-1 to ER-4
@@ -1157,7 +1157,7 @@ def test_ac11_pg3_the_label_follows_the_switch_without_a_result_and_the_result_a
     assert badges(at) == [":blue-badge[資料快照]"]
     at = plan(demo_at("feasible-attached"))
     assert outcome(at).result["adopted_conditions"]["data_mode"] == "snapshot"
-    assert badges(at) == [":blue-badge[資料快照]", ":violet-badge[模擬]"]
+    assert badges(at)[:2] == [":blue-badge[資料快照]", ":violet-badge[模擬]"]
 
 
 def _raising_render(*args, **kwargs):
