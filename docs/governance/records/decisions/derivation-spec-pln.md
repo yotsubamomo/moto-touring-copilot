@@ -477,3 +477,11 @@ Decision: SPEC-CON v1、SPEC-VAL v1、SPEC-PLN v1 derived — 在 OC-1 boundary 
 | --- | --- | --- |
 | CL-PLN-10 | DD-PLN-1、§6.0；PLN-2～PLN-6、G-APP | `planner/__init__.py` 維持 PLN-1 的內容，PLN-2～PLN-6 不修改它（§6.0「只增加匯出」的許可對它們撤回）；公開名稱由各子模組的 `__all__` 提供；對外的入口是 `moto_copilot.planner.run`；`import moto_copilot.planner` 只載入 `form`、`guard` 與 `plan`，是永久的不變條件 |
 | CL-PLN-11 | §6.0 E-9；PLN-2～PLN-6 | 每張 Ticket 對自己新增的模組以 AST 與 `python -I -c "import moto_copilot.planner.<module>"` 證明匯入隔離：`llm/` 以外不載入 `anthropic`、`openai`、`moto_copilot.planner.llm`、HTTP 的請求端模組與 `experiments`，允許 DD-PLN-3 列出而且確實使用的模組；`planner/llm/` 在匯入時不載入 `anthropic`；PLN-1、PLN-2 的既有 E-9 測試保持通過、不得修改 |
+
+**Clarifications（2026-11-21，續五）。** 由 Design Authority 依 Issue #34 R1 的 R1-34-01 與 QDA-34-01～05 寫定；完整內容與 R-34-3～R-34-10、R-34-PLN4-1、R-34-PLN6-2、R-34-PLN5-1、R-34-KB-1、TI-PLN-BR5-1 在 `decision-20261121-issue34-r1-qda.md`。上文沒有改動。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PLN-12 | PD-VOC、PD-PRO、SPEC-001 4.1；PLN-2、G-KB | `turnaround` 是保留代號：詞彙表的地點代號、道路入口代號與出發錨點代號都不得是它（逐字比較），建構時以固定訊息的 `ValueError` 拒絕；追問的答案在主程式內保留類別，不以字串推斷 |
+| CL-PLN-13 | UN-5、UN-7、UN-1、CQ-8、AR-1、AR-2、§6.2 AC(8)；PLN-2、PLN-6、G-KB | (1) 順序 UN-1／UN-2 → UN-4 → UN-5 → UN-7 → 追問；(2) `via` 重複代號是 `invalid_output`；(3) 地點名稱、每條道路的入口名稱、出發錨點的名稱互不衝突，也不等於固定選項的文字，由 `PlaceVocabulary` 與 `check_vocabulary_for_profile` 檢查，不合格是設定錯誤，PLN-6 在 UNDERSTAND 之前檢查；(4) AC(8) 只限制 AR-2，折返點的預設休息在 ETA 未知時照常 |
+| CL-PLN-14 | PD-IO、DD-CON-2；PLN-2～PLN-6 | 輸入輸出型別與中間資料的 `repr` 不含未經驗證或可能取自行程描述的字串 |
