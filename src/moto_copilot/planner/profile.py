@@ -10,6 +10,19 @@ replace it with a value of its own.
 names, aliases and the entries of roads; it holds no coordinates. Its content comes from G-KB /
 G-RREQ; the tests use invented public-style names.
 
+Two rules make the vocabulary usable by the main program (decision-20261121-issue34-r1-qda):
+
+- CL-PLN-12: `turnaround` is a reserved code. SPEC-001 4.1 BreakRequest uses one string `place`
+  for a landmark code or the fixed value `turnaround`, so no vocabulary code, road entry code or
+  start anchor code may be `turnaround` (exact comparison; `Turnaround` is an ordinary code).
+- CL-PLN-13 (3): CQ-8 answers a question by its option string, so the names offered as options
+  must be distinct: every place name of the vocabulary differs from every other, the entry names
+  of one road differ from each other, the start anchor's name differs from every place name, and
+  none of them equals a fixed option text (`plan.texts.TX_OPT_*`). Exact comparison.
+  `PlaceVocabulary` checks its part when it is built; `check_vocabulary_for_profile` checks the
+  start anchor against it (and checks the vocabulary again). A violation is a configuration
+  error (ValueError), not a planning result.
+
 Every object is a frozen dataclass checked when it is built. Errors are TypeError or ValueError
 with a fixed message that names the field and never its value, and carry no chained exception
 (DD-CON-2). This module works in memory only: no file, no log, no environment variable (DD-PLN-4).
@@ -21,12 +34,17 @@ import re
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
+from ..plan import texts
+
 __all__ = [
+    "FIXED_OPTION_TEXTS",
     "PLACE_OPTION_KINDS",
+    "RESERVED_REF_ID",
     "VOCABULARY_KINDS",
     "PlaceOption",
     "PlaceVocabulary",
     "RiderProfile",
+    "check_vocabulary_for_profile",
 ]
 
 PLACE_OPTION_KINDS = ("start_anchor", "landmark", "road")
@@ -34,6 +52,13 @@ PLACE_OPTION_KINDS = ("start_anchor", "landmark", "road")
 
 VOCABULARY_KINDS = ("landmark", "road")
 """The kinds a PlaceVocabulary option may have (PD-VOC)."""
+
+RESERVED_REF_ID = "turnaround"
+"""CL-PLN-12: the fixed BreakRequest `place` of the turnaround; never a place code."""
+
+FIXED_OPTION_TEXTS = frozenset((texts.TX_OPT_TURNAROUND, texts.TX_OPT_NO_BREAK, texts.TX_OPT_OUTBOUND,
+                                texts.TX_OPT_RETURN, texts.TX_OPT_ONE, texts.TX_OPT_ROUND))
+"""CL-PLN-13 (3): the fixed option texts no place, entry or start anchor name may equal."""
 
 # SPEC-CON SC-1: `ref_id` is 1 to 64 characters, none of them a control character.
 _REF_ID = re.compile(r"[^\u0000-\u001f\u007f-\u009f]{1,64}")
@@ -49,6 +74,14 @@ def check_ref_id(value, name: str) -> str:
         raise TypeError(f"{name} must be a str")
     if _REF_ID.fullmatch(value) is None:
         raise ValueError(f"{name} must be 1 to 64 characters without control characters")
+    return value
+
+
+def _check_place_code(value, name: str) -> str:
+    """A place code: SC-1 `ref_id`, and not the reserved code (CL-PLN-12)."""
+    check_ref_id(value, name)
+    if value == RESERVED_REF_ID:
+        raise ValueError(f"{name} must not be the reserved code of the turnaround (CL-PLN-12)")
     return value
 
 
@@ -84,7 +117,7 @@ class PlaceOption:
     entries: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
-        check_ref_id(self.ref_id, "PlaceOption.ref_id")
+        _check_place_code(self.ref_id, "PlaceOption.ref_id")
         if type(self.kind) is not str:
             raise TypeError("PlaceOption.kind must be a str")
         if self.kind not in PLACE_OPTION_KINDS:
@@ -98,7 +131,7 @@ class PlaceOption:
             pair = _as_tuple(entry, "PlaceOption.entries item")
             if len(pair) != 2:
                 raise ValueError("PlaceOption.entries item must be (ref_id, name)")
-            entries.append((check_ref_id(pair[0], "PlaceOption.entries ref_id"),
+            entries.append((_check_place_code(pair[0], "PlaceOption.entries ref_id"),
                             check_text(pair[1], "PlaceOption.entries name")))
         if self.kind == "road" and not entries:
             raise ValueError("a road PlaceOption must have at least one entry")
@@ -115,36 +148,60 @@ class PlaceOption:
         return None
 
 
+def _rebuilt(option) -> PlaceOption:
+    """The option checked again from its fields: a PlaceOption changed after it was built (with
+    `object.__setattr__`) fails here as it would have failed when it was built."""
+    if type(option) is not PlaceOption:
+        raise TypeError("a PlaceOption is required")
+    try:
+        values = (option.ref_id, option.kind, option.name, option.aliases, option.entries)
+    except AttributeError:
+        values = None
+    if values is None:
+        raise TypeError("a complete PlaceOption is required")
+    return PlaceOption(*values)
+
+
+def _checked_options(options: tuple) -> tuple[PlaceOption, ...]:
+    """PD-VOC with CL-PLN-12 and CL-PLN-13 (3) over the options of one vocabulary."""
+    codes: set[str] = set()
+    names: set[str] = set()
+    for original in options:
+        option = _rebuilt(original)
+        if option.kind not in VOCABULARY_KINDS:
+            raise ValueError("PlaceVocabulary.options items must be landmark or road")
+        for ref in [option.ref_id] + [ref for ref, _ in option.entries]:
+            if ref in codes:
+                raise ValueError("PlaceVocabulary ref_id values must be unique")
+            codes.add(ref)
+        if option.name in names:
+            raise ValueError("PlaceVocabulary place names must be distinct (CL-PLN-13)")
+        names.add(option.name)
+        entry_names = [name for _, name in option.entries]
+        if len(set(entry_names)) != len(entry_names):
+            raise ValueError("the entry names of one road must be distinct (CL-PLN-13)")
+        if option.name in FIXED_OPTION_TEXTS or any(n in FIXED_OPTION_TEXTS for n in entry_names):
+            raise ValueError("a place or entry name must not equal a fixed option text (CL-PLN-13)")
+    return tuple(options)
+
+
 @dataclass(frozen=True, slots=True)
 class PlaceVocabulary:
     """PD-VOC: the places the Planner sees, in a fixed order. Every `ref_id` (options and road
-    entries) is unique; the Profile's start anchor must not reuse one of them either (checked
-    where both are known, `planner.understand.interpret`)."""
+    entries) is unique and none is the reserved code (CL-PLN-12); the place names are distinct,
+    the entry names of each road are distinct, and no name equals a fixed option text (CL-PLN-13
+    (3)). The Profile's start anchor is checked against it by `check_vocabulary_for_profile`."""
 
     options: tuple[PlaceOption, ...]
     _by_ref: MappingProxyType = field(init=False, repr=False, compare=False)
     _entry_refs: frozenset = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        options = _as_tuple(self.options, "PlaceVocabulary.options")
-        seen: set[str] = set()
-        by_ref: dict[str, PlaceOption] = {}
-        entry_refs: set[str] = set()
-        for option in options:
-            if type(option) is not PlaceOption:
-                raise TypeError("PlaceVocabulary.options items must be PlaceOption")
-            if option.kind not in VOCABULARY_KINDS:
-                raise ValueError("PlaceVocabulary.options items must be landmark or road")
-            refs = [option.ref_id] + [ref for ref, _ in option.entries]
-            for ref in refs:
-                if ref in seen:
-                    raise ValueError("PlaceVocabulary ref_id values must be unique")
-                seen.add(ref)
-            by_ref[option.ref_id] = option
-            entry_refs.update(ref for ref, _ in option.entries)
+        options = _checked_options(_as_tuple(self.options, "PlaceVocabulary.options"))
         object.__setattr__(self, "options", options)
-        object.__setattr__(self, "_by_ref", MappingProxyType(by_ref))
-        object.__setattr__(self, "_entry_refs", frozenset(entry_refs))
+        object.__setattr__(self, "_by_ref", MappingProxyType({o.ref_id: o for o in options}))
+        object.__setattr__(self, "_entry_refs",
+                           frozenset(ref for o in options for ref, _ in o.entries))
 
     def get(self, ref_id) -> PlaceOption | None:
         """The option whose `ref_id` is `ref_id` (not a road entry), or None."""
@@ -219,5 +276,33 @@ class RiderProfile:
         if self.start_anchor is not None:
             if type(self.start_anchor) is not PlaceOption:
                 raise TypeError("RiderProfile.start_anchor must be a PlaceOption or None")
-            if self.start_anchor.kind != "start_anchor":
+            anchor = _rebuilt(self.start_anchor)  # also CL-PLN-12: not the reserved code
+            if anchor.kind != "start_anchor":
                 raise ValueError("RiderProfile.start_anchor must have kind start_anchor")
+
+
+def check_vocabulary_for_profile(vocabulary: PlaceVocabulary, profile: RiderProfile) -> None:
+    """CL-PLN-13 (3) for a vocabulary used with a Profile (R-34-6). Checks the vocabulary again
+    (PD-VOC, CL-PLN-12, CL-PLN-13), and that the start anchor (if any) is a start anchor whose
+    code is not the reserved code and not a vocabulary code, and whose name is not a place name
+    and not a fixed option text. Returns None; a violation is a configuration error: TypeError or
+    ValueError with a fixed message. `planner.understand.interpret` calls it first; PLN-6 calls
+    it before UNDERSTAND (R-34-PLN6-2)."""
+    if type(vocabulary) is not PlaceVocabulary:
+        raise TypeError("check_vocabulary_for_profile takes a PlaceVocabulary")
+    if type(profile) is not RiderProfile:
+        raise TypeError("check_vocabulary_for_profile takes a RiderProfile")
+    options = _checked_options(_as_tuple(vocabulary.options, "PlaceVocabulary.options"))
+    if dict(vocabulary._by_ref) != {o.ref_id: o for o in options}:
+        raise ValueError("the PlaceVocabulary was changed after it was built")
+    if profile.start_anchor is None:
+        return
+    anchor = _rebuilt(profile.start_anchor)
+    if anchor.kind != "start_anchor":
+        raise ValueError("RiderProfile.start_anchor must have kind start_anchor")
+    codes = {o.ref_id for o in options} | {ref for o in options for ref, _ in o.entries}
+    if anchor.ref_id in codes:
+        raise ValueError("the start anchor's ref_id is also a vocabulary ref_id (PD-VOC)")
+    if anchor.name in {o.name for o in options} or anchor.name in FIXED_OPTION_TEXTS:
+        raise ValueError("the start anchor's name must differ from every place name and fixed "
+                         "option text (CL-PLN-13)")

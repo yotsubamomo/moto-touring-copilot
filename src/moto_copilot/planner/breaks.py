@@ -123,12 +123,15 @@ def _legs(catalog: _Catalog):
 def map_rider_breaks(break_requests: Sequence[BreakRequest], route_request: dict, route: dict,
                      checkpoints: Sequence[dict]) -> tuple[dict, ...] | BreakBlocked:
     """BR-1 to BR-4. `break_requests` are `planner.understand.Understood.break_requests`;
-    `route_request` the RouteRequest that was resolved; `route` and `checkpoints` the route
-    catalog's records (contract 2, checkpoints in travel order).
+    `route_request` the RouteRequest that was resolved (its `via` codes must be distinct);
+    `route` and `checkpoints` the route catalog's records (contract 2, checkpoints in travel
+    order).
 
     The k-th outbound `waypoint` checkpoint is `via[k]`; the k-th return one is the k-th of `via`
     reversed (WP-1, CN-2, CN-3). A break at a waypoint of a round trip goes to the checkpoint of
-    its `direction`; a break at the turnaround to the `turnaround` checkpoint. Any mapped
+    its `direction`; a break at the turnaround to the `turnaround` checkpoint. The category is the
+    request's `place_kind` (R-34-4); a request whose category and place do not agree is an
+    internal error (ValueError) and is never mapped elsewhere. Any mapped
     checkpoint at position 0 or n makes the result `BreakBlocked` with one TX-BREAK-ENDPOINT per
     such break (BR-2). Two breaks on one checkpoint become one (BR-3): the lengths add up, and the
     origin is `free_text` when either is."""
@@ -142,6 +145,8 @@ def map_rider_breaks(break_requests: Sequence[BreakRequest], route_request: dict
         if type(place) is not dict or type(place.get("ref_id")) is not str:
             raise TypeError("route_request.via items must be PlaceRef dicts")
         via_refs.append(place["ref_id"])
+    if len(set(via_refs)) != len(via_refs):
+        raise ValueError("route_request.via codes must be distinct (CL-PLN-13)")
     if type(break_requests) not in (list, tuple):
         raise TypeError("break_requests must be a list or a tuple")
     outbound, back, turnaround = _legs(catalog)
@@ -156,13 +161,15 @@ def map_rider_breaks(break_requests: Sequence[BreakRequest], route_request: dict
             raise TypeError("break_requests items must be BreakRequest")
         if br.duration_s is None:
             raise ValueError("a BreakRequest without a length cannot be mapped")
-        if br.place == TURNAROUND:
+        if br.place_kind == "turnaround":  # by the kept category, never by the string (R-34-4)
             if turnaround is None:
                 raise BreakArrangementError("turnaround_on_one_way")
+            if br.place != TURNAROUND:
+                raise ValueError("a turnaround BreakRequest must have the place turnaround")
             cid = turnaround
-        else:
-            if via_refs.count(br.place) != 1:
-                raise ValueError("a BreakRequest place must be one via code or the turnaround")
+        elif br.place_kind == "via":
+            if br.place == TURNAROUND or via_refs.count(br.place) != 1:
+                raise ValueError("a via BreakRequest place must be one via code of the route request")
             k = via_refs.index(br.place)
             if catalog.trip_type == "one_way":
                 cid = outbound[k]
@@ -172,6 +179,8 @@ def map_rider_breaks(break_requests: Sequence[BreakRequest], route_request: dict
                 cid = back[len(via_refs) - 1 - k]
             else:
                 raise ValueError("a BreakRequest at a waypoint of a round trip needs a direction")
+        else:
+            raise ValueError("a BreakRequest has no place category")
         if not 0 < catalog.position[cid] < catalog.n:  # BR-2: never moved elsewhere
             endpoint_messages.append(texts.TX_BREAK_ENDPOINT.format(source_text=br.source_text))
             continue
@@ -338,4 +347,3 @@ def arrange_round0(*, rider_breaks: Sequence[dict], refuel_stops: Sequence[dict]
             arrangement[here[0]] = default_break(here[0])
             acc, pending = 0.0, False
     return catalog.sorted(arrangement)
-

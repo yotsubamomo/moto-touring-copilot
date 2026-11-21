@@ -484,6 +484,7 @@ def test_ac3_un7_a_refuel_request_is_refuel_unsupported_with_one_message_each():
 
 
 def test_un5_comes_before_un7_in_the_un_order():
+    """QDA-34-01, CL-PLN-13 (1) (decision-20261121-issue34-r1-qda 2.2): UN-5 before UN-7."""
     text = "去合成村，在合成站加油。"
     result = run(out(unresolved_names=("合成村",), refuel_requests=("在合成站加油",)), f=form(free_text=text))
     assert type(result) is RouteNotResolved
@@ -794,7 +795,8 @@ def test_ac6_the_pending_plan_is_not_changed_by_applying_answers():
 # ================================================================ AC(7): BR-1 to BR-5
 
 def _requests(*items):
-    return tuple(BreakRequest(place=p, direction=d, duration_s=s, source_text=t, origin=o)
+    return tuple(BreakRequest(place_kind="turnaround" if p == U.TURNAROUND else "via", place=p, direction=d,
+                              duration_s=s, source_text=t, origin=o)
                  for p, d, s, t, o in items)
 
 
@@ -963,6 +965,8 @@ def test_ac8_reset_at_a_checkpoint_that_already_has_a_break():
 
 
 def test_ac8_eta_unknown_places_no_accumulated_default_break():
+    """QDA-34-05, CL-PLN-13 (4) (decision-20261121-issue34-r1-qda 2.6): AC(8) limits AR-2 only;
+    the AR-1 (2) turnaround default break stays when the ETA is unknown."""
     route, cps = catalog(FUEL5, 6, "one_way")
     assert arrange(route, cps, [1800.0] * 6, status="unknown") == ()
     route, cps = catalog(ROUND, 8)  # the turnaround break of AR-1 (2) needs no accumulation
@@ -1112,17 +1116,197 @@ def test_pd_voc_the_start_anchor_must_not_reuse_a_vocabulary_ref_id():
 
 
 def test_question_options_must_be_distinct():
-    twin = PlaceVocabulary((LM_A, PlaceOption("LM-A2", "landmark", "合成山莊"), LM_B))
-    with pytest.raises(ValueError, match="not distinct"):
-        run(out(origin=None), vocabulary=twin)
+    """CL-PLN-13 (3): twin names are now refused when the vocabulary is built (the assertion of
+    the first version, a ValueError from `interpret`, is replaced; see the worklog)."""
+    with pytest.raises(ValueError, match="CL-PLN-13"):
+        PlaceVocabulary((LM_A, PlaceOption("LM-A2", "landmark", "合成山莊"), LM_B))
+    with pytest.raises(ValueError, match="not distinct"):  # the internal assertion stays
+        U._question("place", "other", "x", ["a", "a"], [1, 2])
 
 
-def test_a_break_on_a_landmark_listed_twice_in_via_is_invalid_output():
+@pytest.mark.parametrize("via,breaks", [
+    pytest.param(("LM-A", "LM-C", "LM-A"), (("LM-A", "return"),), id="break-at-the-twice-listed-landmark"),
+    pytest.param(("LM-A", "LM-C", "LM-A"), (("LM-C", "return"),), id="break-at-another-landmark"),
+    pytest.param(("LM-A", "LM-A"), (), id="no-break"),
+    pytest.param(("LM-A", "LM-A"), ((None, None),), id="break-without-a-place"),
+])
+def test_a_via_code_listed_twice_is_invalid_output(via, breaks):
+    """CL-PLN-13 (2), R-34-5: a via code listed twice is `invalid_output` on every path (the
+    first version accepted it when no break pointed at it; that assertion is replaced)."""
     text = "回程在合成山莊休息 20 分鐘"
-    o = out(via=(PlaceChoice("LM-A"), PlaceChoice("LM-C"), PlaceChoice("LM-A")),
-            break_requests=(brk("LM-A", "return", text=text),))
+    o = out(via=tuple(PlaceChoice(r) for r in via),
+            break_requests=tuple(brk(p, d, text=text) for p, d in breaks))
     assert run(o, f=form(free_text=text)) == INVALID
-    assert type(run(out(via=(PlaceChoice("LM-A"), PlaceChoice("LM-A"))))) is Understood  # no break there
+    with pytest.raises(ValueError, match="distinct"):
+        map_rider_breaks((), _rr(via=("LM-A", "LM-A")), *catalog(
+            [("start", 0), ("waypoint", 1), ("waypoint", 2), ("turnaround", 4), ("waypoint", 6),
+             ("waypoint", 7), ("end", 8)], 8))
+
+
+# ================================================================ R1-34-01, CL-PLN-12: the reserved code
+
+def test_r34_3_the_r1_p6_vocabulary_is_refused_when_it_is_built():
+    """R1 4 P-6: a landmark coded `turnaround` is refused by the constructor (fixed message)."""
+    with pytest.raises(ValueError, match="CL-PLN-12") as caught:
+        PlaceOption("turnaround", "landmark", "Synthetic waypoint")
+    assert "Synthetic waypoint" not in str(caught.value) and caught.value.__context__ is None
+    with pytest.raises(ValueError, match="CL-PLN-12"):
+        PlaceOption("RD-9", "road", "合成二號公路", entries=(("turnaround", "合成二號公路北口"),))
+    corrupted = PlaceOption("LM-Z", "landmark", "Synthetic waypoint")
+    object.__setattr__(corrupted, "ref_id", "turnaround")
+    with pytest.raises(ValueError, match="CL-PLN-12"):
+        PlaceVocabulary((corrupted, PlaceOption("DEST", "landmark", "Synthetic destination")))
+    assert PlaceOption("Turnaround", "landmark", "x").ref_id == "Turnaround"  # exact comparison
+    assert U.TURNAROUND == P.RESERVED_REF_ID == "turnaround"
+
+
+def test_r34_3_a_start_anchor_coded_turnaround_is_refused():
+    with pytest.raises(ValueError, match="CL-PLN-12"):
+        PlaceOption("turnaround", "start_anchor", "合成出發錨點")
+    anchor = PlaceOption("SA-9", "start_anchor", "合成出發錨點")
+    object.__setattr__(anchor, "ref_id", "turnaround")
+    with pytest.raises(ValueError, match="CL-PLN-12"):
+        profile(start_anchor=anchor)
+    p = profile(start_anchor=PlaceOption("SA-9", "start_anchor", "合成出發錨點"))
+    object.__setattr__(p.start_anchor, "ref_id", "turnaround")
+    with pytest.raises(ValueError, match="CL-PLN-12"):
+        P.check_vocabulary_for_profile(VOCAB, p)
+    with pytest.raises(ValueError, match="CL-PLN-12"):
+        run(out(), p=p)
+
+
+@pytest.mark.parametrize("trip,answers,expected", [
+    pytest.param("round_trip", {0: "合成山莊", 1: texts.TX_OPT_OUTBOUND}, ("via", "LM-A", 3, "waypoint"), id="via-outbound"),
+    pytest.param("round_trip", {0: "合成山莊", 1: texts.TX_OPT_RETURN}, ("via", "LM-A", 5, "waypoint"), id="via-return"),
+    pytest.param("round_trip", {0: texts.TX_OPT_TURNAROUND}, ("turnaround", U.TURNAROUND, 4, "turnaround"), id="turnaround"),
+    pytest.param("one_way", {0: "合成山莊"}, ("via", "LM-A", 3, "waypoint"), id="one-way-via"),
+])
+def test_r34_4_the_chosen_place_keeps_its_category_to_the_checkpoint(trip, answers, expected):
+    """R-34-4, R-34-8 (ii): normal constructors -> clarification -> the chosen place -> the
+    checkpoint of that place (a waypoint for a waypoint, the turnaround for 折返點)."""
+    text = "找個地方休息 20 分鐘"
+    pending = clar(run(out(trip_type=trip, break_requests=(brk(None, text=text),)), f=form(free_text=text))).pending
+    done = understood(apply_answers(pending, answers))
+    (b,) = done.break_requests
+    kind, place, n, cp_kind = expected
+    assert (b.place_kind, b.place, b.origin) == (kind, place, "clarification")
+    route, cps = catalog(ROUND if trip == "round_trip" else ONE_WAY, 8, trip)
+    (placed,) = map_rider_breaks(done.break_requests, done.route_request, route, cps)
+    assert placed["after_checkpoint_id"] == cp(n)
+    assert {c["checkpoint_id"]: c["kind"] for c in cps}[placed["after_checkpoint_id"]] == cp_kind
+
+
+def test_r34_4_a_category_that_does_not_fit_its_place_is_an_internal_error_not_a_move():
+    route, cps = catalog(ROUND, 8)
+    for kind, place in (("turnaround", "LM-A"), ("via", U.TURNAROUND), ("lake", "LM-A"), ("via", "")):
+        with pytest.raises((TypeError, ValueError)):
+            BreakRequest(place_kind=kind, place=place, direction="return", duration_s=60, source_text="x",
+                         origin="free_text")
+    for kind, place in (("turnaround", "LM-A"), ("via", U.TURNAROUND), ("via", "LM-C"), (None, "LM-A"),
+                        ("via", "哨兵-地標")):
+        br = BreakRequest(place_kind="via", place="LM-A", direction="return", duration_s=60, source_text="x",
+                          origin="free_text")
+        object.__setattr__(br, "place_kind", kind)
+        object.__setattr__(br, "place", place)
+        with pytest.raises(ValueError, match="BreakRequest") as caught:  # a fixed message, no echo
+            map_rider_breaks((br,), _rr(), route, cps)
+        assert place not in str(caught.value) and caught.value.__context__ is None
+
+
+# ================================================================ CL-PLN-13 (3): names
+
+@pytest.mark.parametrize("options", [
+    pytest.param((LM_A, PlaceOption("LM-Y", "landmark", "合成山莊")), id="two-landmarks"),
+    pytest.param((LM_A, PlaceOption("RD-Y", "road", "合成山莊", entries=(("RD-Y-1", "合成北口"),))), id="landmark-and-road"),
+    pytest.param((PlaceOption("RD-Y", "road", "合成二號公路", entries=(("RD-Y-1", "合成口"), ("RD-Y-2", "合成口"))),),
+                 id="entries-of-one-road"),
+] + [pytest.param((PlaceOption("LM-Y", "landmark", t),), id=f"name-is-fixed-{i}")
+     for i, t in enumerate(sorted(P.FIXED_OPTION_TEXTS))]
+  + [pytest.param((PlaceOption("RD-Y", "road", "合成二號公路", entries=(("RD-Y-1", t),)),), id=f"entry-is-fixed-{i}")
+     for i, t in enumerate(sorted(P.FIXED_OPTION_TEXTS))])
+def test_r34_6_vocabulary_names_must_be_distinct_and_not_fixed_options(options):
+    with pytest.raises(ValueError, match="CL-PLN-13"):
+        PlaceVocabulary(options)
+
+
+def test_r34_6_the_fixed_option_texts_are_the_six_tx_opt_texts():
+    assert P.FIXED_OPTION_TEXTS == {texts.TX_OPT_TURNAROUND, texts.TX_OPT_NO_BREAK, texts.TX_OPT_OUTBOUND,
+                                    texts.TX_OPT_RETURN, texts.TX_OPT_ONE, texts.TX_OPT_ROUND}
+    two_roads = PlaceVocabulary((PlaceOption("RD-Y", "road", "合成二號公路", entries=(("RD-Y-1", "北口"),)),
+                                 PlaceOption("RD-Z", "road", "合成三號公路", entries=(("RD-Z-1", "北口"),))))
+    assert len(two_roads.options) == 2  # entry names need only differ within one road
+
+
+@pytest.mark.parametrize("name", ["合成山莊", "合成公路"] + sorted(P.FIXED_OPTION_TEXTS))
+def test_r34_6_the_start_anchor_name_must_not_be_a_place_name_or_a_fixed_option(name):
+    p = profile(start_anchor=PlaceOption("SA-1", "start_anchor", name))
+    with pytest.raises(ValueError, match="CL-PLN-13"):
+        P.check_vocabulary_for_profile(VOCAB, p)
+    with pytest.raises(ValueError, match="CL-PLN-13"):
+        run(out(), p=p)  # interpret calls it first
+
+
+def test_r34_6_check_vocabulary_for_profile():
+    assert P.check_vocabulary_for_profile(VOCAB, profile()) is None
+    assert P.check_vocabulary_for_profile(VOCAB, profile(start_anchor=None)) is None
+    for args in ((list(VOCAB.options), profile()), (VOCAB, None)):
+        with pytest.raises(TypeError):
+            P.check_vocabulary_for_profile(*args)
+    with pytest.raises(ValueError, match="PD-VOC"):
+        P.check_vocabulary_for_profile(VOCAB, profile(start_anchor=PlaceOption("LM-A", "start_anchor", "合成錨點")))
+    changed = PlaceVocabulary((PlaceOption("LM-Q", "landmark", "合成甲"), PlaceOption("LM-R", "landmark", "合成乙")))
+    object.__setattr__(changed.options[1], "name", "合成甲")
+    with pytest.raises(ValueError, match="CL-PLN-13"):
+        P.check_vocabulary_for_profile(changed, profile())
+    moved = PlaceVocabulary((PlaceOption("LM-Q", "landmark", "合成甲"),))
+    object.__setattr__(moved.options[0], "ref_id", "LM-S")
+    with pytest.raises(ValueError, match="changed"):
+        P.check_vocabulary_for_profile(moved, profile())
+    assert "check_vocabulary_for_profile" in P.__all__
+
+
+# ================================================================ R1-34-02, CL-PLN-14: reprs
+
+def test_r34_7_no_pd_io_or_intermediate_repr_shows_an_unchecked_string():
+    s = "哨兵字串-R34"
+    ev = _ev("EV-DUSK")
+    ev["coverage"] = s
+    things = [
+        PlaceChoice(s), DestinationChoice(s, s), brk(s, text=s), PlannerConflict("plan_date", s),
+        out(origin=PlaceChoice(s), destination=DestinationChoice(s, s), via=(PlaceChoice(s),), route_text=s,
+            unresolved_names=(s,), break_requests=(brk(s, text=s),), conflicts=(PlannerConflict("trip_type", s),),
+            refuel_requests=(s,)),
+        T.UnderstandForm(trip_type=None, plan_date=s, earliest_departure=s, latest_arrival=s, start_fuel_pct=1.0,
+                         has_target_gpx=False),
+        BreakRequest(place_kind="via", place=s, direction=None, duration_s=60, source_text=s, origin="free_text"),
+        T.ReplanCandidate(departure=s, plan_status="FEASIBLE", fail_rules=(), unknown_rules=(), eta_safe_end=s),
+        T.ReplanCheckpoint(checkpoint_id=s, kind="waypoint", label=s, leg="outbound", distance_km=s),
+        T.ReplanBreak(checkpoint_id=s, duration_min=1, purpose="rest", origin="replan", changeable=True),
+        T.ReplanRefuelStop(checkpoint_id=s, origin="replan", changeable=True),
+        T.ReplanChange(kind="remove_break", checkpoint_id=s, to_duration_min=None),
+        T.ExplainInput(plan_status="FEASIBLE", departure=s, eta_typ=s, eta_safe=s, time_limit=s, margin_min=s,
+                       distance_km=s, road_names=(s,), refuel_names=(s,), unknown_rules=(), deadline_label=s,
+                       trip_type_label=s),
+        T.ExplainOutput(s), T.DuskInput(DUSK_AT, None, ev), T.RoadEventsInput(True, ((s, "closure"),), None),
+        T.Rule3Input(lambda ctx: {}, None), T.StationInputs([], s, {}, None),
+    ]
+    things.append(T.ReplanInput(round_index=0, trip_type="one_way", deadline_label=s, candidates=[things[7]],
+                                checkpoints=[things[8]], breaks=[things[9]], refuel_stops=[things[10]],
+                                refuel_duration_min=10))
+    things.append(T.ReplanOutput([things[11]]))
+    for thing in things:
+        assert s not in repr(thing), type(thing).__name__
+    text = f"{s} 找個地方休息一下"
+    result = run(out(break_requests=(brk(None, minutes=None, text=f"{s} 找個地方休息一下"),)), f=form(free_text=text))
+    pending = clar(result).pending
+    assert all(s not in repr(x) for x in (result, pending, *pending._drafts, *pending._questions))
+
+
+def test_n34_01_a_step_failure_with_a_deleted_field_is_invalid_output():
+    for name in ("step", "reason"):
+        broken = StepFailure("understand", "refusal")
+        object.__delattr__(broken, name)
+        assert run(broken) == INVALID
 
 
 # ================================================================ PD-IO
@@ -1331,7 +1515,8 @@ def test_errors_and_reprs_do_not_echo_the_trip_description_or_values():
     result = run(out(break_requests=(brk("LM-A", "return", minutes=None, text=f"{SENTINEL} 回程在合成山莊休息一下"),)), f=f)
     c = clar(result)
     for thing in (c, c.pending, out(route_text=SENTINEL), brk("LM-A", text=SENTINEL),
-                  BreakRequest(place="LM-A", direction=None, duration_s=60, source_text=SENTINEL, origin="free_text"),
+                  BreakRequest(place_kind="via", place="LM-A", direction=None, duration_s=60, source_text=SENTINEL,
+                               origin="free_text"),
                   PlannerConflict("trip_type", SENTINEL), RefuelUnsupported((SENTINEL,)), BreakBlocked((SENTINEL,)),
                   T.UnderstandInput(free_text=SENTINEL, form=T.UnderstandForm(
                       trip_type=None, plan_date="2026-11-21", earliest_departure="08:00", latest_arrival="17:00",
@@ -1469,9 +1654,30 @@ def test_e7_wording(filename):
         assert phrase not in lowered, (filename, phrase)
 
 
-@pytest.mark.parametrize("filename", PLN2_FILES + ("../../../tests/test_planner_pln2.py",))
-def test_lf_line_endings(filename):
-    assert b"\r" not in (PLANNER_DIR / filename).read_bytes()
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True)
+
+
+@pytest.mark.parametrize("path", [f"src/moto_copilot/planner/{name}" for name in PLN2_FILES]
+                         + ["tests/test_planner_pln2.py"])
+def test_lf_line_endings(path):
+    """The committed bytes are LF (R1-34-03). The check reads Git, not the checkout, so it holds
+    in a checkout with `core.autocrlf=true` (CRLF in the working tree): for a tracked file, the
+    index entry must be `i/lf` (`git ls-files --eol`) and its blob (`git show :<path>`) must have
+    no CR; the working tree may only have the CRLF that the checkout added (no lone CR). A file
+    that is not tracked yet is checked on its working-tree bytes, which are what `git add` will
+    take; it is never skipped. Any other Git failure fails the test."""
+    working = (ROOT / path).read_bytes()
+    assert b"\r" not in working.replace(b"\r\n", b"\n"), "a lone CR in the working tree"
+    tracked = _git("ls-files", "--error-unmatch", "--", path)
+    if tracked.returncode != 0:
+        assert tracked.returncode == 1 and b"did not match" in tracked.stderr, tracked.stderr
+        assert b"\r" not in working, "a file that is not tracked yet must be LF"
+        return
+    eol = _git("ls-files", "--eol", "--", path)
+    assert eol.returncode == 0 and eol.stdout.split()[0] == b"i/lf", eol.stdout
+    blob = _git("show", f":{path}")
+    assert blob.returncode == 0 and blob.stdout and b"\r" not in blob.stdout
 
 
 def _fresh(code: str) -> dict:

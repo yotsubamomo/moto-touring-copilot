@@ -20,8 +20,13 @@ UNDERSTAND output (PD-IO) and returns exactly one of:
 `Understood` or `BreakBlocked`; a missing or wrong answer to a question that must be answered is a
 ValueError (the interface must let the rider answer every question; it is not a planning result).
 
-The checks run in the order of the UN numbers: the shape and UN-2 / UN-2a, UN-1, then UN-3, UN-4,
-UN-5, UN-7 and the questions. A rider-requested break is never dropped: it is either mapped, or
+`interpret` first checks the vocabulary with the Profile (`profile.check_vocabulary_for_profile`,
+CL-PLN-13 (3)); a violation is a configuration error (ValueError), not a result. Then the checks
+run in the order of the UN numbers (CL-PLN-13 (1)): the shape and UN-2 / UN-2a, UN-1 (with a via
+code listed twice also `invalid_output`, CL-PLN-13 (2)), then UN-3, UN-4, UN-5, UN-7 and the
+questions. `turnaround` is a reserved code (CL-PLN-12): a break place `turnaround` always means
+the turnaround, and every answer keeps its category (`via` or `turnaround`) into the resulting
+`BreakRequest.place_kind` (R-34-4). A rider-requested break is never dropped: it is either mapped, or
 asked about, or cancelled by the rider's own answer, or reported as `BreakBlocked` (SPEC-001 4.1
 rule 9). A cancelled break does not change `rest_policy` (S49, S83).
 
@@ -40,7 +45,14 @@ from dataclasses import dataclass, field
 from ..plan import has_coordinate_pair, has_gpx_name, starts_like_path, texts, validate_plan_response
 from ..plan.texts import CONFLICT_FIELD_LABELS
 from .form import PlanForm, check_form
-from .profile import PlaceOption, PlaceVocabulary, RiderProfile, check_ref_id
+from .profile import (
+    RESERVED_REF_ID,
+    PlaceOption,
+    PlaceVocabulary,
+    RiderProfile,
+    check_ref_id,
+    check_vocabulary_for_profile,
+)
 from .types import (
     BreakBlocked,
     BreakRequest,
@@ -62,8 +74,9 @@ __all__ = [
     "interpret",
 ]
 
-TURNAROUND = "turnaround"
-"""The fixed BreakRequest `place` of the turnaround (SPEC-001 4.1)."""
+TURNAROUND = RESERVED_REF_ID
+"""The fixed BreakRequest `place` of the turnaround (SPEC-001 4.1); a reserved code that no
+vocabulary or start anchor code may use (CL-PLN-12)."""
 
 ANSWER_MINUTES_MIN, ANSWER_MINUTES_MAX = 1, 600
 """CQ-6, CQ-7: an answer in minutes is an int from 1 to 600."""
@@ -127,11 +140,12 @@ class Understood:
                 f"n_breaks={len(self.break_requests)}, rest_policy={self.rest_policy!r})")
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, repr=False)
 class _Draft:
     """One rider-requested break while questions are open."""
 
-    place: str | None          # a via code, TURNAROUND, or None when the place is asked
+    place_kind: str | None     # "via" or "turnaround" (R-34-4), or None when the place is asked
+    place: str | None          # the via code, TURNAROUND, or None when the place is asked
     direction: str | None
     duration_s: int | None
     source_text: str = field(repr=False)
@@ -140,7 +154,7 @@ class _Draft:
     duration_q: int | None
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, repr=False)
 class _Question:
     kind: str                  # start, entry, trip, place, direction, duration, d_duration, d_interval
     topic: str
@@ -179,12 +193,10 @@ def _check_context(form, vocabulary, profile, request_id) -> None:
         raise TypeError("interpret takes a PlaceVocabulary")
     if type(profile) is not RiderProfile:
         raise TypeError("interpret takes a RiderProfile")
+    check_vocabulary_for_profile(vocabulary, profile)  # CL-PLN-13 (3): first, a configuration check
     check_ref_id(request_id, "request_id")  # SC-1: the same pattern as ref_id
     if not check_form(form).ok:
         raise ValueError("interpret needs a form that passed check_form")
-    anchor = profile.start_anchor
-    if anchor is not None and anchor.ref_id in vocabulary.all_ref_ids():
-        raise ValueError("the start anchor's ref_id is also a vocabulary ref_id (PD-VOC)")
 
 
 # ================================================================ UN-2, UN-2a: quotes
@@ -244,6 +256,8 @@ def _places(o: UnderstandOutput, vocabulary: PlaceVocabulary, anchor: PlaceOptio
         if option is None or option.kind != "landmark":
             return None
         via.append(_place_ref("landmark", option.ref_id, option.name))
+    if len({p["ref_id"] for p in via}) != len(via):  # CL-PLN-13 (2): a via code twice
+        return None
     return origin, destination, via
 
 
@@ -360,7 +374,7 @@ def interpret(output, *, form: PlanForm, vocabulary: PlaceVocabulary, profile: R
     if type(output) is StepFailure:
         try:  # rebuilt, so a StepFailure changed after it was built cannot pass through
             passed = StepFailure(output.step, output.reason)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, AttributeError):  # AttributeError: a field was deleted (N-34-01)
             return _invalid()
         return passed if passed.step == "understand" else _invalid()
     if understand_output_problem(output):
@@ -403,34 +417,31 @@ def interpret(output, *, form: PlanForm, vocabulary: PlaceVocabulary, profile: R
 
     drafts: list[_Draft] = []
     for b in output.break_requests:  # UN-6, then CQ-4 to CQ-6 in request order
-        place = b.place
+        place, kind = b.place, None
         if place is not None and known_round and destination is not None \
                 and place == destination["ref_id"]:
-            place = TURNAROUND
-        if place == TURNAROUND:
-            mapped = known_round
-        else:
-            hits = via_refs.count(place) if place is not None else 0
-            if hits > 1:  # the same landmark twice in `via`: no single checkpoint to map to
-                return _invalid()
-            mapped = hits == 1
+            place, kind = TURNAROUND, "turnaround"
+        elif place == TURNAROUND:  # the reserved code: never a landmark (CL-PLN-12)
+            kind = "turnaround" if known_round else None
+        elif place is not None and place in via_refs:  # each via code is there once (CL-PLN-13)
+            kind = "via"
+        mapped = kind is not None
         index = len(drafts)
         place_q = direction_q = duration_q = None
         if not mapped:
             place_q = len(questions)
             questions.append(_place_question(b.source_text, via, known_round, index))
-        at_waypoint = (place in via_refs) if mapped else bool(via)
+        at_waypoint = (kind == "via") if mapped else bool(via)
         direction = b.direction if maybe_round else None
-        if direction is None and maybe_round and at_waypoint and (mapped or place_q is not None):
-            if not mapped or place != TURNAROUND:
-                direction_q = len(questions)
-                questions.append(_direction_question(b.source_text, place_q is not None,
-                                                     trip_type is None, index))
+        if direction is None and maybe_round and at_waypoint:
+            direction_q = len(questions)
+            questions.append(_direction_question(b.source_text, place_q is not None,
+                                                 trip_type is None, index))
         duration_s = b.duration_min * 60 if b.duration_min is not None else None
         if duration_s is None:
             duration_q = len(questions)
             questions.append(_duration_question(b.source_text, index))
-        drafts.append(_Draft(place if mapped else None, direction, duration_s, b.source_text,
+        drafts.append(_Draft(kind, place if mapped else None, direction, duration_s, b.source_text,
                              place_q, direction_q, duration_q))
 
     interval, duration = profile.default_break_interval_min, profile.default_break_duration_min
@@ -442,7 +453,8 @@ def interpret(output, *, form: PlanForm, vocabulary: PlaceVocabulary, profile: R
             questions.append(_question("d_interval", "other", texts.TX_Q_DINT, None, ()))
 
     if not questions:  # CQ-9
-        breaks = tuple(BreakRequest(place=d.place, direction=d.direction if maybe_round else None,
+        breaks = tuple(BreakRequest(place_kind=d.place_kind, place=d.place,
+                                    direction=d.direction if maybe_round else None,
                                     duration_s=d.duration_s, source_text=d.source_text,
                                     origin="free_text") for d in drafts)
         return Understood(route_request, breaks, rest_policy, tuple(conflicts), interval, duration)
@@ -526,33 +538,32 @@ def apply_answers(pending: PendingPlan, answers: Mapping) -> Understood | BreakB
             raise ValueError("unknown question kind")
 
     round_trip = route_request["trip_type"] == "round_trip"
-    via_refs = [p["ref_id"] for p in route_request["via"]]
     breaks: list[BreakRequest] = []
     blocked: list[str] = []
     for d in pending._drafts:
         used = False
-        place, direction, duration_s = d.place, d.direction, d.duration_s
+        kind, place, direction, duration_s = d.place_kind, d.place, d.direction, d.duration_s
         if d.place_q is not None:
-            answer = chosen.get(d.place_q)
+            answer = chosen.get(d.place_q)  # (category, value): the category is kept (R-34-4)
             if answer is not None and answer[0] == "cancel":
                 continue
-            place = answer[1] if answer is not None else None
+            kind, place = answer if answer is not None else (None, None)
             used = answer is not None
         if d.direction_q is not None and d.direction_q in chosen:
             if chosen[d.direction_q] is None:  # 不安排這段休息, whatever the trip type
                 continue
-            if round_trip and place in via_refs:
+            if round_trip and kind == "via":
                 direction, used = chosen[d.direction_q], True
         if d.duration_q is not None:
             duration_s, used = chosen[d.duration_q], True
         if not round_trip:
             direction = None  # one way: no direction (S85)
-        if place is None or (round_trip and place in via_refs and direction is None) \
-                or (place == TURNAROUND and not round_trip):
+        if kind is None or (round_trip and kind == "via" and direction is None) \
+                or (kind == "turnaround" and not round_trip):
             blocked.append(texts.TX_BREAK_UNPLACEABLE.format(source_text=d.source_text))
             continue
-        breaks.append(BreakRequest(place=place, direction=direction, duration_s=duration_s,
-                                   source_text=d.source_text,
+        breaks.append(BreakRequest(place_kind=kind, place=place, direction=direction,
+                                   duration_s=duration_s, source_text=d.source_text,
                                    origin="clarification" if used else "free_text"))
     if blocked:
         return BreakBlocked(tuple(blocked))

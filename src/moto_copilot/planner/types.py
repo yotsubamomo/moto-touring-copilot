@@ -38,7 +38,7 @@ from ..plan.schema import (
     REST_POLICIES,
 )
 from ..plan.tables import REASON_CODES
-from .profile import PlaceOption, check_ref_id, check_text
+from .profile import RESERVED_REF_ID, PlaceOption, check_text
 
 if TYPE_CHECKING:  # annotations only; nothing of routing is imported at run time here
     from ..routing import AdoptedRoute, RouteFailure
@@ -47,6 +47,7 @@ if TYPE_CHECKING:  # annotations only; nothing of routing is imported at run tim
 __all__ = [
     "BREAK_DIRECTIONS",
     "BREAK_REQUEST_ORIGINS",
+    "PLACE_KINDS",
     "CONFLICT_FIELDS_FROM_PLANNER",
     "STEP_FAILURE_REASONS",
     "STEP_NAMES",
@@ -91,6 +92,9 @@ STEP_FAILURE_REASONS = ("refusal", "truncated", "unexpected_stop", "api_error", 
 TRIP_TYPES = ("one_way", "round_trip")
 BREAK_DIRECTIONS = ("outbound", "return")
 BREAK_REQUEST_ORIGINS = ("free_text", "clarification")
+PLACE_KINDS = ("via", "turnaround")
+"""BreakRequest `place_kind` (R-34-4)."""
+TURNAROUND_PLACE = RESERVED_REF_ID
 # LM-9: the ConflictNotice `field` enum without `target_gpx_ref`.
 CONFLICT_FIELDS_FROM_PLANNER = ("trip_type", "plan_date", "earliest_departure", "latest_arrival",
                                 "start_fuel_pct")
@@ -99,6 +103,12 @@ EXPLAIN_TEXT_MAX = 600
 
 
 # ================================================================ small checks
+
+def _summary(obj, **shown) -> str:
+    """CL-PLN-14: a fixed `repr` that shows only checked enums, flags and counts, never a string
+    that is unchecked or may come from the trip description (codes, names, quotes, labels)."""
+    return f"{type(obj).__name__}(" + ", ".join(f"{k}={v!r}" for k, v in shown.items()) + ")"
+
 
 def _is_int(value) -> bool:
     return type(value) is int  # not bool
@@ -181,7 +191,7 @@ class StepFailure:
 
 # ---------------------------------------------------------------- UNDERSTAND (LM-9)
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class UnderstandForm:
     """LM-9 UNDERSTAND input `form`. The two times are DF-1 strings (`HH:MM`), the date DF-7."""
 
@@ -201,8 +211,11 @@ class UnderstandForm:
         if type(self.has_target_gpx) is not bool:
             raise TypeError("UnderstandForm.has_target_gpx must be a bool")
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, trip_type=self.trip_type, has_target_gpx=self.has_target_gpx)
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class UnderstandInput:
     """LM-9 UNDERSTAND input: the trip description (already through GD), the form, the vocabulary
     and the start anchor (code and name only). No coordinates."""
@@ -225,8 +238,12 @@ class UnderstandInput:
             raise TypeError("UnderstandInput.start_anchor must be a start_anchor PlaceOption or None")
         object.__setattr__(self, "vocabulary", vocabulary)
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, n_vocabulary=len(self.vocabulary),
+                        has_start_anchor=self.start_anchor is not None)
 
-@dataclass(frozen=True, slots=True)
+
+@dataclass(frozen=True, slots=True, repr=False)
 class PlaceChoice:
     """LM-9 `{ref_id}` (origin, each via)."""
 
@@ -236,8 +253,11 @@ class PlaceChoice:
         if type(self.ref_id) is not str:
             raise TypeError("PlaceChoice.ref_id must be a str")
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self)
 
-@dataclass(frozen=True, slots=True)
+
+@dataclass(frozen=True, slots=True, repr=False)
 class DestinationChoice:
     """LM-9 `{ref_id, entry_ref_id}` (destination)."""
 
@@ -249,8 +269,11 @@ class DestinationChoice:
             raise TypeError("DestinationChoice.ref_id must be a str")
         _str_or_none(self.entry_ref_id, "DestinationChoice.entry_ref_id")
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, has_entry=self.entry_ref_id is not None)
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class PlannerBreakRequest:
     """LM-9 `break_requests[]`: `{place, direction, duration_min, source_text}`. `place` is any
     string or None (UN-6 decides whether it can be mapped); `duration_min` is 1 to 600 or None."""
@@ -267,8 +290,11 @@ class PlannerBreakRequest:
         if type(self.source_text) is not str:
             raise TypeError("PlannerBreakRequest.source_text must be a str")
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, direction=self.direction, duration_min=self.duration_min)
 
-@dataclass(frozen=True, slots=True)
+
+@dataclass(frozen=True, slots=True, repr=False)
 class PlannerConflict:
     """LM-9 `conflicts[]`: `{field, free_text_value}`."""
 
@@ -280,8 +306,11 @@ class PlannerConflict:
         if type(self.free_text_value) is not str:
             raise TypeError("PlannerConflict.free_text_value must be a str")
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, field=self.field)
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class UnderstandOutput:
     """LM-9 UNDERSTAND output. Lists may be given as lists; they are kept as tuples.
 
@@ -309,6 +338,11 @@ class UnderstandOutput:
             object.__setattr__(self, name, tuple(value))
         if understand_output_problem(self):
             raise ValueError("UnderstandOutput does not have the LM-9 shape")
+
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, trip_type=self.trip_type, rest_policy=self.rest_policy,
+                        n_via=len(self.via), n_break_requests=len(self.break_requests),
+                        n_conflicts=len(self.conflicts))
 
 
 def understand_output_problem(output) -> bool:
@@ -384,7 +418,7 @@ class RuleCode:
         _enum(self.reason_code, tuple(REASON_CODES), "RuleCode.reason_code")
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class ReplanCandidate:
     """RP-7: one candidate of the round. Times are DF-1 strings; `eta_safe_end` may be None."""
 
@@ -403,8 +437,12 @@ class ReplanCandidate:
                            _tuple_of(self.unknown_rules, RuleCode, "ReplanCandidate.unknown_rules"))
         _str_or_none(self.eta_safe_end, "ReplanCandidate.eta_safe_end")
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, plan_status=self.plan_status, n_fail_rules=len(self.fail_rules),
+                        n_unknown_rules=len(self.unknown_rules))
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class ReplanCheckpoint:
     """RP-7: one checkpoint (no coordinates): its code, kind, TX-CPLABEL label, leg and the
     distance from the start as a DF-5 string."""
@@ -422,8 +460,11 @@ class ReplanCheckpoint:
         _enum(self.leg, BREAK_DIRECTIONS, "ReplanCheckpoint.leg")
         check_text(self.distance_km, "ReplanCheckpoint.distance_km")
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, kind=self.kind, leg=self.leg)
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class ReplanBreak:
     """RP-7: one break of the current arrangement and whether REPLAN may change it."""
 
@@ -445,8 +486,12 @@ class ReplanBreak:
         if type(self.changeable) is not bool:
             raise TypeError("ReplanBreak.changeable must be a bool")
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, duration_min=self.duration_min, purpose=self.purpose,
+                        origin=self.origin, changeable=self.changeable)
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class ReplanRefuelStop:
     """RP-7: one refuel stop of the current arrangement and whether REPLAN may change it."""
 
@@ -460,8 +505,11 @@ class ReplanRefuelStop:
         if type(self.changeable) is not bool:
             raise TypeError("ReplanRefuelStop.changeable must be a bool")
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, origin=self.origin, changeable=self.changeable)
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class ReplanInput:
     """RP-7 (no coordinates): the round, the trip type, the deadline label, the candidates of this
     round, the checkpoints, the current breaks and refuel stops, and the refuel duration."""
@@ -486,8 +534,13 @@ class ReplanInput:
         if not _is_int(self.refuel_duration_min) or self.refuel_duration_min <= 0:
             raise TypeError("ReplanInput.refuel_duration_min must be an int greater than 0")
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, round_index=self.round_index, trip_type=self.trip_type,
+                        n_candidates=len(self.candidates), n_checkpoints=len(self.checkpoints),
+                        n_breaks=len(self.breaks), n_refuel_stops=len(self.refuel_stops))
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class ReplanChange:
     """RP-2: `{kind, checkpoint_id, to_duration_min}`; `to_duration_min` is 1 to 600 for
     `add_break` and `change_break_duration`, and None for the other kinds."""
@@ -507,8 +560,11 @@ class ReplanChange:
         elif self.to_duration_min is not None:
             raise ValueError("ReplanChange.to_duration_min must be None for this kind")
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, kind=self.kind, to_duration_min=self.to_duration_min)
 
-@dataclass(frozen=True, slots=True)
+
+@dataclass(frozen=True, slots=True, repr=False)
 class ReplanOutput:
     """LM-9 REPLAN output `{changes: [...]}`."""
 
@@ -517,10 +573,13 @@ class ReplanOutput:
     def __post_init__(self) -> None:
         object.__setattr__(self, "changes", _tuple_of(self.changes, ReplanChange, "ReplanOutput.changes"))
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, n_changes=len(self.changes))
+
 
 # ---------------------------------------------------------------- EXPLAIN (LM-9)
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class ExplainInput:
     """LM-9 EXPLAIN input. The values are DF strings or None; the names are display names."""
 
@@ -549,8 +608,11 @@ class ExplainInput:
         check_text(self.deadline_label, "ExplainInput.deadline_label")
         check_text(self.trip_type_label, "ExplainInput.trip_type_label")
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, plan_status=self.plan_status, n_unknown_rules=len(self.unknown_rules))
 
-@dataclass(frozen=True, slots=True)
+
+@dataclass(frozen=True, slots=True, repr=False)
 class ExplainOutput:
     """LM-9 EXPLAIN output `{text}`: 1 to 600 characters."""
 
@@ -561,6 +623,9 @@ class ExplainOutput:
             raise TypeError("ExplainOutput.text must be a str")
         if not 1 <= len(self.text) <= EXPLAIN_TEXT_MAX:
             raise ValueError("ExplainOutput.text must be 1 to 600 characters")
+
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self)
 
 
 class PlannerSteps(Protocol):
@@ -647,7 +712,7 @@ class PaceInputs:
 
 # ================================================================ TL-1 to TL-5
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, repr=False)
 class DuskInput:
     """TL-1: `civil_dusk` is an aware datetime or None; None exactly when `unknown_class` is
     `SOURCE_ERROR` or `NO_SOURCE`. `evidence` is `EV-DUSK` or None."""
@@ -665,6 +730,10 @@ class DuskInput:
             if self.unknown_class is not None:
                 raise ValueError("DuskInput.unknown_class must be None when civil_dusk is given")
         object.__setattr__(self, "evidence", _evidence(self.evidence, "EV-DUSK", "DuskInput.evidence"))
+
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, has_civil_dusk=self.civil_dusk is not None,
+                        unknown_class=self.unknown_class, has_evidence=self.evidence is not None)
 
 
 def _hours(hours) -> MappingProxyType:
@@ -718,11 +787,11 @@ class StationInputs:
         return [copy.deepcopy(s) for s in self.stations]
 
     def __repr__(self) -> str:
-        return (f"StationInputs(n_stations={len(self.stations)}, "
-                f"station_snapshot_version={self.station_snapshot_version!r})")
+        return _summary(self, n_stations=len(self.stations), n_hours=len(self.hours),
+                        has_evidence=self.evidence is not None)  # CL-PLN-14
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, repr=False)
 class RoadEventsInput:
     """TL-3: `events` are `(event_id, kind)` with kind `closure` or `control`, already limited to
     this route and `plan_date`. `source_available = False` means no events and no evidence."""
@@ -748,6 +817,10 @@ class RoadEventsInput:
             raise ValueError("RoadEventsInput without a source has no events and no evidence")
         object.__setattr__(self, "events", tuple(events))
         object.__setattr__(self, "evidence", evidence)
+
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, source_available=self.source_available, n_events=len(self.events),
+                        has_evidence=self.evidence is not None)
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -780,7 +853,7 @@ class Rule3Context:
         return f"Rule3Context(n_segments={len(self.route_segments)}, trip_type={self.trip_type!r})"
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, repr=False)
 class Rule3Input:
     """TL-4: `evaluate(Rule3Context) -> dict` returns rule 3's RuleResult (checked by the
     evaluation, PLN-3). There is no default implementation and no default value (fail closed until
@@ -793,6 +866,9 @@ class Rule3Input:
         if not callable(self.evaluate):
             raise TypeError("Rule3Input.evaluate must be callable")
         object.__setattr__(self, "evidence", _evidence(self.evidence, "EV-FORECAST", "Rule3Input.evidence"))
+
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, has_evidence=self.evidence is not None)
 
 
 def check_tool_evidence(data_mode: str, dusk: DuskInput, stations: StationInputs,
@@ -813,20 +889,28 @@ def check_tool_evidence(data_mode: str, dusk: DuskInput, stations: StationInputs
 
 # ================================================================ BreakRequest and outcomes
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class BreakRequest:
-    """SPEC-001 4.1 BreakRequest: the intermediate form of one rider-requested break, before it is
-    mapped to a checkpoint. `place` is a landmark code (one of the route request's `via`), the
-    fixed value `turnaround`, or None; `duration_s` is greater than 0 or None."""
+    """SPEC-001 4.1 BreakRequest after interpretation: one rider-requested break whose place is
+    known, before it is mapped to a checkpoint. `place_kind` keeps the category of the place
+    (CL-PLN-12, R-34-4): `via` means `place` is the code of one of the route request's `via`
+    landmarks; `turnaround` means the turnaround, and `place` is the fixed value `turnaround`.
+    `planner.breaks.map_rider_breaks` maps by `place_kind`, never by comparing `place` with
+    `turnaround`. `duration_s` is greater than 0 or None (None only before CQ-6 is answered; such
+    a request cannot be mapped)."""
 
-    place: str | None
+    place_kind: str
+    place: str
     direction: str | None
     duration_s: int | None
     source_text: str = field(repr=False)
     origin: str
 
     def __post_init__(self) -> None:
-        _str_or_none(self.place, "BreakRequest.place")
+        _enum(self.place_kind, PLACE_KINDS, "BreakRequest.place_kind")
+        check_text(self.place, "BreakRequest.place")
+        if (self.place == TURNAROUND_PLACE) != (self.place_kind == "turnaround"):
+            raise ValueError("BreakRequest.place does not match its place_kind (CL-PLN-12)")
         _enum(self.direction, BREAK_DIRECTIONS, "BreakRequest.direction", nullable=True)
         if self.duration_s is not None:
             if not _is_int(self.duration_s):
@@ -836,6 +920,10 @@ class BreakRequest:
         check_text(self.source_text, "BreakRequest.source_text")
         _enum(self.origin, BREAK_REQUEST_ORIGINS, "BreakRequest.origin")
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, place_kind=self.place_kind, direction=self.direction,
+                        duration_s=self.duration_s, origin=self.origin)
+
 
 def _messages(value, name: str) -> tuple[str, ...]:
     messages = _tuple_of(value, str, name)
@@ -844,7 +932,7 @@ def _messages(value, name: str) -> tuple[str, ...]:
     return messages
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, repr=False)
 class RefuelUnsupported:
     """UN-7 (RN-1): the trip description names where to refuel; no plan. One
     TX-REFUEL-UNSUPPORTED message per request."""
@@ -854,8 +942,11 @@ class RefuelUnsupported:
     def __post_init__(self) -> None:
         object.__setattr__(self, "messages", _messages(self.messages, "RefuelUnsupported.messages"))
 
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, n_messages=len(self.messages))
 
-@dataclass(frozen=True, slots=True)
+
+@dataclass(frozen=True, slots=True, repr=False)
 class BreakBlocked:
     """CQ-8, BR-2 (RN-1): a rider-requested break cannot be arranged; no plan. One U-12
     (TX_BREAK_UNPLACEABLE) or TX-BREAK-ENDPOINT message per affected break."""
@@ -864,6 +955,9 @@ class BreakBlocked:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "messages", _messages(self.messages, "BreakBlocked.messages"))
+
+    def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
+        return _summary(self, n_messages=len(self.messages))
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -881,4 +975,3 @@ class Clarification:
 
     def __repr__(self) -> str:
         return f"Clarification(n_questions={len(self._request['questions'])})"
-
