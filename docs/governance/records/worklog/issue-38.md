@@ -1,0 +1,466 @@
+# Worklog — Issue #38（SPEC-PLN PLN-6）結果的組裝、入口與 G-PLN 的合成整合（`planner/assemble.py`、`planner/run.py`）
+
+| 欄位 | 內容 |
+| --- | --- |
+| Work item | GitHub Issue #38（SPEC-PLN PLN-6），OC-1 第四個 Formal run `run-20261120-oc1-run4` |
+| Lane | Formal（Spec＋Tickets＋Orchestrator） |
+| 狀態 | **回報 `DONE_WITH_CONCERNS`**：新增 `planner/assemble.py`、`planner/run.py` 與 `tests/test_integration_pln.py`（122 個測試）；AC(1)～AC(7) 與每一項 follow-up 都有測試證據（第 6 節）；full pytest `10110 passed`（第 10 節）；最終 56 個 mutation 中 53 個 KILLED、3 個是等價 mutant（第 9 節）。Concerns 都不阻擋，各有 owner（第 11 節）。Independent audit 還沒有進行；Ticket closure 由 Orchestrator 依 orch-default §7 判定，本 worklog 不宣告 closure |
+| Subject | branch `oc1-run4-pln`；派工時的 HEAD 是 `ac091a6`（Ticket BASE）。派工之後 Orchestrator 加了 record-only commit `2114d88`（run record）；實作 commit **`1f938f2`** 在它之後。本 worklog 在另一個 commit |
+| 日期 | 2026-11-21 |
+
+**本 Ticket 沒有任何真實 API 呼叫。** 測試只用 `LlmPlanner(ScriptedTransport)`；測試期間沒有建立 `anthropic.Anthropic`（假模組計數為 0），沒有建立 `SpendAuthorization`，沒有網路請求，沒有讀 `.env`、任何憑證或 `ANTHROPIC_BASE_URL` 以外的環境變數，沒有任何支出。所有 Planner 的回應都是腳本化的文字，只證明程式對這些回應的處理；不是語言模型的實際表現，也不是 AB-1、AB-9 或 E2 的實際執行。
+
+## 1. Contract reference
+
+- **Ticket**：Issue #38 的內文。scratchpad 原文檔（`issue4-pln-6-body.md`）以 `sha256sum` 重算為 `1997a5c900774d07b116a5bd573d550223b945ba2160f52b5bb4ec0e13a12d13`，與派工內容的值相同。內文是 `derivation-spec-pln.md` 第 6.0、6.6 節（Issue 引用 commit `284e33b`）。沒有呼叫 GitHub。
+- **Spec**：SPEC-PLN v1（`docs/governance/records/decisions/derivation-spec-pln.md`），讀了全文。特別依據：DD-PLN-1～DD-PLN-5；PD-IO、PD-INJ、TL-1～TL-5；UN-\*、CQ-\*、BR-\*、AR-\*；EV-\*；RP-\*；LM-6、LM-8、LM-9；**第 4.9 節 RT-1、AS-1～AS-8、RN-1～RN-3**；第 4.10 節（FM-6）；第 6.0、6.6、8 節（SPLN-AC\*）；第 13 節 CL-PLN-1～CL-PLN-22（特別是 CL-PLN-2、3、4、10、11、15、16、18、22）。
+- **共用的契約**：
+  - SPEC-CON：PlanResult 與各物件（SC-\*）、V-1～V-16、TX-EXPL、TX-INF、TX-ALT、TX-CPLABEL、5.5 的路線錯誤文字、DF-1～DF-7、§13 CL-CON-1、CL-CON-2。
+  - SPEC-VAL：ST-2～ST-5、R5-1～R5-6、§13 CL-VAL-1～CL-VAL-15、INV-T、INV-J、L1～L9。
+  - SPEC-001：§2「隱私」「對語言模型的隱私」、4.1、4.3、4.4、4.9～4.13、§6、7.7、7.12；§9 的 S2、S12～S15、S20、S22、S26；DESIGN §8 測試規格第 13、14 項（D13、D14）。
+- **Issue 建立之後追加的要求（TI-CON-PLN-R29，派工內容帶入；各自讀過原始 record 的該列）**：
+  - **R-29-PLN6-1**、**R-29-PLN6-2**（`decision-20261120-issue29-qda.md` 第 85～86 行）。
+  - **R-30-PLN6-1**（`decision-20261121-issue30-qda.md` 第 40 行）。
+  - **R-32-PLN6-1**（`decision-20261121-issue32-qda.md` 第 76 行）、**R-32-PLN6-2**、**R-32-PLN6-3**（第 148～149 行）、**R-32-PLN6-4**、**R-32-PLN6-5**（第 480～481 行）。
+  - **R-34-PLN6-1**（`decision-20261121-issue34-qda.md` 第 63 行）、**R-34-PLN6-2**（`decision-20261121-issue34-r1-qda.md` 第 90 行）。
+  - **R-35-PLN6-1～R-35-PLN6-4**（`decision-20261121-issue35-qda.md` 第 46～49 行）。
+  - **R-36-PLN6-1**（`decision-20261121-issue36-qda.md` 第 51 行）。
+  - **R-37-PLN6-1**（`decision-20261121-issue37-qda.md` 第 65 行）。
+  - 之前 Ticket 交給 PLN-6 的事項：`worklog/issue-35.md` §14 的 C-2、C-6、C-9；`worklog/issue-36.md` §15 的 C-8、C-9；`worklog/issue-37.md` §18 的 C-5、C-9、C-12、C-20、OBS-ALT-1～5；`worklog/issue-34.md` §17 的 NC-34-3；`worklog/issue-33.md` §13 的 CL-PLN-9 與輸入保護的限制。
+- **其他約束（派工內容）**：CL-PLN-10、CL-PLN-11（R-34-PLN-1）：不修改 `planner/__init__.py`、`planner/llm/*` 與既有測試；新名稱在 `assemble.py`、`run.py` 的 `__all__`；E-9 以 AST 與 `python -I -c` 證明（測試明確把 `src` 加進 `sys.path`）。不修改 `plan/`、`validator/`、`sources/`、`routes/`、`routing/`、`pace/`、`ingest/` 與 PLN-1～PLN-5 的 `planner/*`。高風險類別 **H-4**、**H-2**、**H-3**。只用合成證據。
+- **治理**：`.claude/agents/gov-executor.md`；Bindings m3 第 3.4、3.6、4、5、7 節；`decision-20261117-high-risk-categories.md` 第 3～5 節；Implementation Profile default-v2 §3～§5、§9；治理本文 §3.5、§3.7、§3.8。
+- **讀過的教訓**：步驟之間不遺失值的類別；`repr`、訊息、例外 args 與鏈都不回顯輸入、引文、座標或模型輸出；畸形輸入 fail closed；公開出口清除例外鏈；「所有輸入」的宣稱只限於測過的範圍。
+
+## 2. Executing role and binding reference
+
+- **角色與派工**：角色是 `executor`，由 Orchestrator（root session `4aa33b53-7e44-4d34-b9b8-e631fb6f55c2`）以 `gov-executor` 派工，fresh context。有效 mapping：`claude-opus-5-5`／`high`（Bindings O-1）。沒有 escalation，沒有替代。
+- **Binding 證據**（Bindings 第 3.6 節）：
+  - 檔案：`~/.claude/projects/D--nchu-2026-AIoT-git-repository-moto-touring-copilot/4aa33b53-7e44-4d34-b9b8-e631fb6f55c2/subagents/agent-ac7d03189e61f4a52.{meta.json,jsonl}`。
+  - `meta.json`：`agentType` 是 `gov-executor`，`description` 是「Executor: PLN-6 (#38)」，`pickedEffortModel` 是 `claude-opus-5-5`。
+- **自我觀測**：agentId `ac7d03189e61f4a52`。撰寫本節時，jsonl 中 `"model"` 是 `claude-opus-5-5` 的有 349 筆、`"effort"` 是 `high` 的有 347 筆，兩者的集合都只有 1 個元素。這是 Executor 的自我觀測，不是派工者的核對；之後的訊息不在計數內。派工者在採用 return 前依第 3.6 節做全程核對。
+- **Bounded assignments**：沒有使用 `gov-investigator` 或 `gov-bounded-worker`，也沒有派工任何 subagent。
+
+## 3. 範圍與排除
+
+- **範圍**（Ticket 6.6＋第 1 節的 follow-ups）：
+  - 新增 `src/moto_copilot/planner/assemble.py`（RT-1、AS-1～AS-8）。
+  - 新增 `src/moto_copilot/planner/run.py`（RN-1～RN-3，對外的入口）。
+  - 新增測試檔 `tests/test_integration_pln.py`（AC(1) 的整合、AC(2) 的各路徑、AC(3)～AC(7) 與 follow-ups，以及組裝函式的單元測試）。
+  - 本 worklog。
+  - 沒有建立 `tests/pln_synthetic.py`：合成資料在測試檔內，另外唯讀匯入既有測試模組的輔助內容：`test_integration_rte`（合成幾何、衍生路段表、加油站、軌跡）、`test_routing_engine`（引擎替身、GPX 位元組）、`test_planner_pln3`（Profile、證據、規則 3 的 stub、加油站輸入、掃描函式、LF 檢查）、`test_planner_pln2`（匯入與 I/O 的 AST 檢查器）、`test_plan_con1`（用語掃描）。
+- **排除**（Ticket 6.6，沒有做）：介面（G-APP）；真實 API（W-PLN-LIVE）；正式的 resolver（W-PLN-RREQ；測試以合成 resolver 代替）；知識庫（W-PLN-KB；`citations` 一律是空清單）；工具資料的取得（G-SRC；暮光終、加油站、路況以合成輸入注入）；規則 3 的實際判定（W-VAL-R3；注入的 stub）。
+- **沒有修改的路徑**：
+  - `planner/__init__.py`、`guard.py`、`form.py`、`types.py`、`profile.py`、`understand.py`、`breaks.py`、`evaluate.py`、`replan.py`、`planner/llm/*`。
+  - `plan/`、`validator/`、`sources/`、`routes/`、`routing/`、`contracts/`、`ingest/`、`pace/`。
+  - `experiments/`（含 `e1_lite/`、`freeze/`、`llm_smoke_test/`）、`app/`、`ANALYSIS_PLAN.md`。
+  - 既有測試、`tests/conftest.py`、`DESIGN.md`、`README.md`、`docs/spec/`、`docs/ui/`、`prototype/`、`pyproject.toml`、`.streamlit/`、其他 records（含 run record；沒有 stage 它）、`docs/review/ui-delta-review-20261120.zip`（沒有 stage）。
+  - 沒有在 `ingest/`、`pace/`、`experiments/e1_lite/` 下新增 `.py`。
+
+## 4. Work performed
+
+1. 讀第 1 節的契約、follow-up records 的各列、各 worklog 的結案節與治理文件；以 `sha256sum` 核對 Issue 內文。
+2. 讀要使用的程式：`planner/types.py`、`understand.py`、`breaks.py`、`evaluate.py`、`replan.py`、`profile.py`、`form.py`、`planner/llm/__init__.py`、`steps.py`、`transport.py`、`privacy.py`、`prompts.py` 的 Schema；`plan/__init__.py`、`texts.py`（TX-EXPL、TX-INF、TX-ALT、路線錯誤文字）、`schema.py`、`validate.py`（V-2～V-16）；`validator/__init__.py`、`rule5.py`（`check_traceability`、`is_mask_eligible`、`is_road_name_usable`、`rule5_attempt`、`rule5_result`）；`routing` 的 `AdoptedRoute`、`AdoptedLeg`、`RouteFailure`、`acquired_at`；既有測試的合成輔助內容。
+3. 實作 `assemble.py`、`run.py`；在 scratchpad 以合成路線探查主情境（Clarification → 回程 → CONDITIONAL）與只有數字的道路名稱的模板。
+4. 寫 `tests/test_integration_pln.py`；full pytest 一次（第 10 節的第一次）；再依 mutation 規劃時找到的缺口補測試（S2b、FEASIBLE 的模板、`engine_time_s`、`snapshot_at`、外來的 `RS-` 代號、EXPLAIN 步驟拋出例外或給出畸形輸出、V-9 拒絕 Planner 文字）。
+5. 暫時性的 mutation checks（第 9 節），每一輪結束後以 SHA-256 核對兩個檔已還原。
+6. 實作 commit `1f938f2`（本機，沒有 push）；在這個 subject 上執行 full pytest（第 10 節）；撰寫本 worklog。
+
+## 5. Decisions and assumptions
+
+都是 accepted contract 內的 HOW，沒有改變 requirement、AC、invariant 或 gate；每一項都在 fail-closed 的方向。可能需要 DA 知悉的讀法另列在第 11 節（concerns）。
+
+| # | 決定 | 依據 |
+| --- | --- | --- |
+| D-1 | **公開介面**。`run.__all__`：`start_plan`、`continue_plan`、`PlanContext`、`Outcome`（型別聯集）、`OUTCOME_TYPES`、`FormBlocked`、`PlannerUnavailable`、`RefuelUnsupported`、`BreakBlocked`、`Clarification`、`PreparationFailed`、`PlanOutcome`、`PendingRun`、`PlanResultInvalid`。`RefuelUnsupported`、`BreakBlocked`、`Clarification` 是 `planner.types` 的同一物件，`PreparationFailed` 是 `planner.evaluate` 的同一物件（不另定一份）。`assemble.__all__`：`route_name`、`route_summary`、`plan_request`、`evidence`、`compose_template`、`explain_input`、`mask_names`、`rule5_gate`、`Rule5Gate`、`Template`、`infeasibility_report`、`route_error`、`plan_result`、`PlanResultInvalid`、`ROUTE_NAME_SEPARATOR` | R-34-PLN6-1、CL-PLN-10、CL-PLN-2 |
+| D-2 | **`PlanContext`**：RN-1 的十一個欄位（`profile`、`vocabulary`、`planner`、`resolve_route`、`pace`、`dusk`、`stations`、`road_events`、`rule3`、`request_id`、`now`），凍結的 dataclass，建立時與每個入口再檢查型別（`rule3` 必填、沒有預設，TL-4；`request_id` 依 SC-1；`now` 有時區）；`repr` 是 `PlanContext()` | RN-1、TL-4、CL-PLN-14 |
+| D-3 | **RN-2 的順序與錯誤**：表單檢查（不通過 → `FormBlocked`，不呼叫任何東西）→ `check_vocabulary_for_profile`（R-34-PLN6-2）→ CL-PLN-16（`source_available = True` 而 `evidence` 不是 `EV-ROAD` → 固定訊息的 ValueError）→ `check_tool_evidence`（TL-5、S8）→ UNDERSTAND。這三項檢查不通過都拋出，不是 `Outcome`，UNDERSTAND 之前所以 transport 呼叫 0 次 | R-34-PLN6-2、R-35-PLN6-2、TL-5 |
+| D-4 | **UNDERSTAND**：`UnderstandInput` 依 LM-9（`form` 的時間是 DF-1、日期是 DF-7）；只有目標 GPX、沒有行程描述時，`free_text` 是空字串（見 C-1）。步驟拋出例外 → `StepFailure("understand", "api_error")` → `PlannerUnavailable`；任何 `StepFailure`（含 `privacy_block`）與 `interpret` 判定的 `invalid_output` 都是 `PlannerUnavailable`（TX-PLANNER-UNAVAILABLE） | LM-8、R-37-PLN6-1、#37 C-9 |
+| D-5 | **解讀之後**：`RouteNotResolved` → `not_in_gazetteer` 的 route_error（`unresolved` 以「、」相接）；`RefuelUnsupported` 原樣回傳；`Clarification` → `Clarification(request, PendingRun)`（見 D-6）；`Understood` → 路線解析。`continue_plan` 不呼叫 UNDERSTAND | RN-2、UN-5、UN-7、AS-8 |
+| D-6 | **`PendingRun`**：RN-1 的 `pending`。PLN-2 的 `PendingPlan` 沒有表單，`continue_plan(pending, answers, ctx)` 又需要表單（期限、出發油量、原文、`data_mode`），所以 `PendingRun` 保存 PLN-2 的 `PendingPlan`、已通過檢查的 `PlanForm` 與 `start_plan` 的詞彙表、Profile；只有 `run` 能建立；`repr` 是 `PendingRun()`。`continue_plan` 再跑 `check_form`、要求同一份詞彙表與 Profile（否則 ValueError）、再做 D-3 的三項檢查，再 `apply_answers`（缺答案的 ValueError 不轉成 `Outcome`）（見 C-7） | RN-1、CQ-8 |
+| D-7 | **Resolver**：`ctx.resolve_route` 拋出例外、回傳 `ResolvedRoute` 與 `RouteFailure` 以外的物件、`RouteFailure` 的代碼不在 4.13 的六個（或 `target_gpx_not_round_trip` 的 case 不是兩種之一）、或 `ResolvedRoute` 不是這個請求的路線（行程型態不同、來源與 `target_gpx_ref` 不符、`routing` 的 `RS-` 代號與 `snapshot_id` 不符）→ route_error `routing_unavailable`；例外不保存（見 C-2） | DD-PLN-5、R-29-PLN6-2 |
+| D-8 | **路線準備之後的順序**：`prepare_route`（`PreparationFailed` 原樣回傳）→ RouteSummary 與 Evidence → EV-4 已失敗則 `failed_round(TX_STEP_COVERAGE)`，之後什麼都不跑（不算 AR-2 的 ETA、不對應休息）→ `map_rider_breaks`（`BreakArrangementError` → `failed_round(TX_STEP_CATALOG)`；`BreakBlocked` 原樣回傳）→ AR-2 的無休息 ETA：`guarded_eta(departure_time=earliest_departure, breaks=[])`，`EvaluationError` → `failed_round(TX_STEP_ETA.format(time=fmt_time(earliest_departure)))` → `arrange_round0`（第 0 輪只來自它，`refuel_stops = []`）→ `plan_rounds`（入口的 ValueError 是程式錯誤，照原樣拋出）。AR-2 的 ETA 每次都算，因為 `arrange_round0` 的介面一律需要它（見 C-6） | CL-PLN-15、R-35-PLN6-1、R-36-PLN6-1、#35 C-1、C-6 |
+| D-9 | **結果的種類**：`stop_reason` 是 None → `evaluation_failed`；`found` → AS-4 的關卡通過是 `plan`、沒通過是 `output_validation_error`（`recommended_plan_id` 保留）；其他三種 → `infeasible`（AS-5）。`evaluation` 是最後一輪的 `evaluation()`；`candidates` 是全部輪次；`replan_rounds` 是 `round_records()`；`adopted_conditions` 的休息與加油停留是 `ReplanResult.breaks()`、`refuel_stops()`（S12）。在第 0 輪安排之前就失敗時，`adopted_conditions` 的兩個清單是空的（第 0 輪沒有形成，見 C-5） | #36 C-8、CL-CON-1、S12 |
+| D-10 | **RT-1**：`routing` 路線的名稱是 route request 的 `origin`、各 `via`、`destination` 的 `name` 以「 → 」相接；`target_gpx` 是 None（由 `routes` 命名） | RT-1 |
+| D-11 | **AS-2**：`routing` 的 `distance_m` 是 `AdoptedRoute.legs` 的整數 `distance_m` 總和，`engine_time_s` 是快照各 leg 的總和，快照每個 leg 的 `freeway_check` 必須是 `pass`（否則 ValueError，fail closed）；來回的 `leg_length_diff_pct` 以 DF-4 寫出再存成 `float`，旗標以存下的值判定 ＞ 2；`target_gpx` 的 `distance_m` 是各 leg 長度總和以 half up 取整數（見 C-11）；`road_names` 是去程再回程依序相接 | AS-2 |
+| D-12 | **AS-6**：`EV-ETA`（`built_at` 是配速表表頭的 `built_at` 換成 `+08:00`，`coverage` 的趟數是表頭的 `n_trips`）、`EV-PROFILE`（`source` 是 SPEC-001 §6 建議表的「Rider Profile」，見 C-9）、`EV-ROUTE`（`routing`：`snapshot_at` ＝ `acquired_at(snapshot)`；`target_gpx`：`built_at` ＝ `now`），再接注入的 `EV-DUSK`、`EV-STATION`、`EV-ROAD`、規則 3 的證據（非 None 才放，深拷貝，`simulated` 原樣）。route_error 的 `evidence` 是空清單（見 C-12） | AS-6、TL-5、NFR5 |
+| D-13 | **AS-3／CL-PLN-4**：S1；終點 ETA 都有值時 S2a（`margin` 以 DF-2，`time_margin_s` 是 None 或負數是程式錯誤），否則 S2b；道路名稱依 CL-PLN-4 第 1 點；S4 只列推薦候選 `fuel_plan.checkpoints` 中 `refuel_planned` 的檢查點，依它的順序，名稱依 CL-PLN-4 第 2 點，不去重（見 C-13）；S5 在 `CONDITIONAL` 時以「規則 n」依編號列出 UNKNOWN 的規則。模板的形狀只由兩個判斷式決定，不試呼叫 `check_traceability`。EXPLAIN 的 `road_names`、`refuel_names` 是同一份清單 | AS-3、CL-PLN-3、CL-PLN-4、R-32-PLN6-2、R-32-PLN6-4、R-30-PLN6-1 |
+| D-14 | **AS-4 的遮蔽名稱**：詞彙表各地點的 `name` 與 `aliases`、出發錨點的 `name`、路線目錄檢查點非 null 的 `name`，只放 `is_mask_eligible` 成立的，去重；不放入道路入口的名稱（見 C-10），從不放 Planner 的文字 | AS-4、CL-PLN-3、R-32-PLN6-1 |
+| D-15 | **AS-4 的關卡**：(1) 模板 FAIL → `output_validation_error`，`rule5_log` 只有這一筆，**不呼叫 EXPLAIN**（見 C-4）；(2) EXPLAIN 只呼叫一次；只接受 `type(...) is ExplainOutput` 而且重新讀出的 `text` 是 1～600 字元的 `str`；`StepFailure`、步驟拋出例外、其他物件或被改過的輸出 → `not_generated`（沒有這一筆 log）；通過 → 附加（中間不加字元）、`attached`；沒通過 → `rejected`，不顯示；(3) 最後顯示的全部文字再檢查（`final_output`），FAIL → `output_validation_error`。`attempt` 依序編號；`checked_at` 是 `ctx.now`。Planner 的文字只交給規則 5，不讀它做任何其他判斷 | AS-4、7.7、D13、D14、H-4、LM-8 |
+| D-16 | **AS-5**：`summary` ＝ TX-INF-SUMMARY（`n` 是最後一輪的候選數）＋每條 `fail_counts` ＞ 0 的規則一句 TX-INF-RULE，中間不加字元；`representative` 只用 `validator.representative_failure`，只放 `plan_id`；`alternatives` 是代表性失敗候選 FAIL 的規則依編號各一則 TX-ALT，`verified`、`auto_executed` 都是 `false` | AS-5、R-30-PLN6-1 |
+| D-17 | **AS-8**：`message` 與 `actions` 取 5.5（`actions` 是只有那一則文字的清單）；`target_gpx_not_round_trip` 依 `RouteFailure.case` 選兩則之一；`not_in_gazetteer` 的 `unresolved` 寫進訊息、也放在 `unresolved`，其他代碼 `unresolved` 是空清單 | AS-8、S14 |
+| D-18 | **AS-7**：所有 PlanResult 都經 `assemble.plan_result` 這一個出口，回傳前 `validate_plan_response`；違反 → `PlanResultInvalid`（`violation_ids` 只有 V-ID，訊息只列 V-ID）。ClarificationRequest 回傳前也再檢查一次 | AS-7、E-8 |
+| D-19 | **例外與 repr**：兩個模組的公開函式以 `_no_chain` 包住（同一個例外物件、清除 `__cause__`／`__context__`）；捕捉注入工具的例外時只設旗標，在處理區塊之外組成結果，例外不保存。`FormBlocked` 的 `repr` 只有 FM-2 代碼；`PlannerUnavailable()`、`PlanOutcome(result_kind=...)`、`PendingRun()`、`Rule5Gate(...)`、`Template(...)` 都只有計數或固定值 | DD-CON-2、DD-PLN-5、CL-PLN-14、#37 C-20 |
+| D-20 | **隔離**：兩個模組只匯入標準函式庫、`moto_copilot.plan`、`moto_copilot.validator`、`moto_copilot.routing` 的 `RouteFailure` 與 `acquired_at`（DD-PLN-3 列出的名稱），與 `planner` 的 `assemble`、`breaks`、`evaluate`、`form`、`profile`、`replan`、`types`、`understand`；不匯入 `pace`、`routes`、`sources`、`contracts`、`ingest`、`experiments`、`planner.llm`、LLM 或 HTTP client；不建立 `SpendAuthorization`；每一個 ETA 都經 `planner.evaluate` | DD-PLN-2、DD-PLN-3、R-35-PLN6-3、R-37-PLN6-1 |
+
+## 6. E-2：AC 與 follow-ups 的測試（`tests/test_integration_pln.py`，全部 PASS，subject `1f938f2`）
+
+| AC／要求 | 測試 | 結果 |
+| --- | --- | --- |
+| AC(1) SPLN-AC2：`start_plan` → `Clarification`（來回、途經點的休息沒有方向，U-11 逐字）→ `continue_plan`（「回程」）→ `plan`（規則 4 `R4_NO_SOURCE` UNKNOWN → `CONDITIONAL`） | `test_ac1_spln_ac2_clarification_then_answer_then_a_conditional_plan` | PASS |
+| AC(1) 休息在回程的 `waypoint` 檢查點、`eta_typ` 含它（S65、S67） | 同上：`adopted_conditions.breaks` 一筆 1200 s、`clarification`，檢查點是名為「Synthetic via A」、在折返點之後的 `waypoint`；每一次候選的 `compute_eta` 都收到這筆休息；06:00 候選的 `eta_typ_end` 比 AR-2 的無休息 ETA 晚恰好 1200 s | PASS |
+| AC(1) `ridden_share_pct` ＝ `compute_ridden_share` | 同上，並 `test_ac3_s20_…` | PASS |
+| AC(1) 模板通過規則 5、無法追溯的 Planner 文字（`23:59`）`rejected` 不在 `explanation`、`rule5_log` 三筆（S13） | 同上：`[(1, template, PASS), (2, planner, FAIL), (3, final_output, PASS)]`，`untraceable_values == ["23:59"]` | PASS |
+| AC(1) 每一個環節實際經過 PLN-1～PLN-5、SPEC-VAL 與 `routes` | 同上：spy 記錄 `check_form`、`check_vocabulary_for_profile`、`interpret`、`apply_answers`、`prepare_route`、`build_catalog`、`compute_ridden_share`、`map_rider_breaks`、`guarded_eta`、`arrange_round0`、`plan_rounds`、`check_category_scheme`／`compute_eta`（1＋44 次，次數相等）、`check_traceability`；Planner 是 `LlmPlanner(ScriptedTransport)`；配速表在測試中以 `pace.build_pace_table` 由合成衍生路段表建立；resolver 經 `routing.get_route` 的 Snapshot Mode | PASS |
+| AC(2) `infeasible` 經一次合法的重新規劃後 `found` | `test_ac2_infeasible_then_one_legal_replan_then_found`（出發油量 21 % 使規則 2 FAIL；REPLAN `add_refuel` → 第 1 輪 `found`；呼叫 UNDERSTAND、REPLAN、EXPLAIN） | PASS |
+| AC(2) 兩次後仍不可行：`infeasible`、代表性失敗候選、TX-ALT | `test_ac2_two_replans_still_infeasible_with_the_representative_and_tx_alt`（`max_replans`；`representative` 在最後一輪、由 `validator.representative_failure` 選出；TX-ALT R2 逐字；`summary` 依 TX-INF 逐字） | PASS |
+| AC(2) `evaluation_failed` | `test_ac2_r29_pln6_1_evaluation_failed_by_rule3_raising[1/5]`（第 1 個候選中止：`candidates_evaluated = 0`、`NO_CANDIDATES`；第 5 個：4 個）；`test_ac2_r35_pln6_1_…ar2_eta_failure…`；`test_ac2_r35_pln6_1_an_ev4_failure_…`；`test_ac2_a_catalog_that_does_not_fit_…`（BR-1） | PASS |
+| AC(2) `route_error` 六個代碼、`target_gpx_not_round_trip` 兩則（S14）、S15 | `test_ac2_route_error_not_in_gazetteer_from_un5`、`…snapshot_missing_from_an_empty_store`、`…errors_of_the_engine_in_the_normal_mode[highway_in_route/routing_unavailable]`、`test_ac2_s14_route_errors_of_the_target_gpx_…[target_gpx_invalid/end_not_at_start/turnaround_unconfirmed]`（都經真的 `routing.get_route`）、`test_ac2_a_resolver_that_fails_or_misbehaves_…`（7 種）；`assert_route_error`：`message`／`actions` 與測試中逐字寫出的 5.5 相同，`route`、`evaluation` 等是 null，三個清單是空的，沒有任何「數字＋公里」、沒有道路名稱，Planner 的 `route_text` 不被當成路線 | PASS |
+| AC(2) `FormBlocked`：行程描述被擋下時 Planner 呼叫 0 次（S26） | `test_ac2_s26_form_blocked_calls_no_planner`（4 種寫法 × `LlmPlanner(ScriptedTransport)` 與計數的假 `PlannerSteps`：transport 0 次、假物件 0 次、resolver 0 次；`repr` 不含原文）；`test_ac2_form_blocked_returns_every_error_…`（缺出發油量不進入規劃） | PASS |
+| AC(2) `PlannerUnavailable`（UNDERSTAND 拒答） | `test_ac2_planner_unavailable_when_understand_fails`（`refusal`、`budget`、不是 JSON、transport 拋出）、`…for_an_output_that_breaks_un1`、`test_r37_pln6_1_an_understand_step_that_raises_…` | PASS |
+| AC(2) `RefuelUnsupported` | `test_ac2_refuel_unsupported`（TX-REFUEL-UNSUPPORTED 逐字；resolver 0 次） | PASS |
+| AC(2) `BreakBlocked` | `test_ac2_break_blocked_when_the_direction_question_is_not_answered`（U-12 逐字） | PASS |
+| AC(2) `output_validation_error`（單元測試直接對 AS-4 的關卡給不合格的模板） | `test_ac2_d13_the_gate_given_a_failing_template_is_output_validation_error`（`passed = False`、`rule5_log` 一筆、EXPLAIN 0 次；組成的 `output_validation_error` 通過 E-8）、`test_ac2_d13_a_failing_final_check_…`（第 (3) 步） | PASS |
+| AC(3) S2 | 每一個結果都經 `outcome_result` → `validate_plan_response`（含 V-2）；`test_ac3_s2_every_result_kind_has_the_4_3_shape` | PASS |
+| AC(3) S12 | `test_ac3_s12_adopted_conditions_are_the_last_round_and_nothing_else_changed`（兩次 REPLAN 後的休息與加油停留；日期、期限、出發油量、路線不變）；AC(2) 的 `found` 測試 | PASS |
+| AC(3) S20：涵蓋比例與去回里程差的數值等於路線摘要 | `test_ac3_s20_the_coverage_and_leg_difference_are_the_route_summary_values`（與獨立計算比對；以這兩個值寫出的 5.5 句子通過規則 5；`engine_time_s`、`road_names`、`EV-ROUTE.snapshot_at`） | PASS |
+| AC(3) D13、D14 | `test_ac3_d13_d14_end_to_end_a_template_that_fails_is_output_validation_error`（強制模板 FAIL：不顯示狀態、`recommended_plan_id` 保留、不重新評估、不呼叫 EXPLAIN、FAIL 的文字只在 `rule5_log`）；AC(1)、R-32 的 `rejected` 案例（D14） | PASS |
+| AC(4) H-4：Planner 寫「FEASIBLE」等狀態時結果不變 | `test_ac4_h4_planner_text_cannot_change_any_status`（4 種文字；與另一段文字的同一計畫比較：`candidates`、`replan_rounds`、`recommended_plan_id`、模板、`rule5` 都相同） | PASS |
+| AC(5) E-8；送給 transport 的每一份輸入都通過 LM-6（S22） | `outcome_result` 與 `assert_valid`；autouse fixture 在每個測試結束時對每一個 `ScriptedTransport` 的每一份文字跑 `outgoing_problem`、`serialized_problem`，並確認沒有合成幾何的座標；`test_e4_the_lm6_and_rn3_checks_catch_what_they_must` | PASS |
+| AC(6) RN-3：transport 呼叫 ≤ 4 | 同一個 fixture 對每個 transport 檢查（UNDERSTAND ≤ 1、REPLAN ≤ 2、EXPLAIN ≤ 1、合計 ≤ 4）；`test_ac6_rn3_a_plan_with_two_replans_and_an_explanation_makes_four_calls`（恰好 4） | PASS |
+| AC(7) E-4、E-9 | 第 7 節 | PASS |
+| R-29-PLN6-1 | `test_ac2_r29_pln6_1_a_catalog_that_cannot_be_built_is_preparation_failed`（不合格的合成加油站 → `PreparationFailed`，沒有 PlanResult、沒有 `PlanResultInvalid`）；`…evaluation_failed_by_rule3_raising[1]`（通過 V-2、V-13） | PASS |
+| R-29-PLN6-2 | `test_r29_pln6_2_the_producer_invariants_of_c6`；route_error 的 5.5 逐字見 AC(2) | PASS |
+| R-30-PLN6-1 | `test_ac2_two_replans_…`（spy：`representative_failure` 收到最後一輪）、`test_r30_pln6_1_the_template_departure_is_df1_of_the_departure_time`（出發 06:00:30 起算）、`test_r30_pln6_1_the_modules_never_rank_or_use_rank_key`（AST） | PASS |
+| R-32-PLN6-1 | `test_r32_pln6_1_the_template_and_the_mask_names`（模板與測試中依 SPEC-CON 4.4(b) 寫出的文字逐字相同；遮蔽名稱只來自詞彙表名稱與別名、出發錨點、檢查點；CL-VAL-5 (v) 的剩餘數字 `7` 使 Planner 文字 `rejected`；被拒的文字不顯示、不送出） | PASS |
+| R-32-PLN6-2、R-32-PLN6-3 | `test_r32_pln6_2_r32_pln6_5_stations_named_or_labelled_and_the_template_passes`（`null`、`101`、`合成站12`、`合成站 5 公里` 以代號標籤、`Synthetic Station Good` 以名稱指名；模板 PASS） | PASS |
+| R-32-PLN6-4 | 同上與 `test_r32_pln6_5_…`：EXPLAIN 的 `road_names`、`refuel_names` 等於模板的清單 | PASS |
+| R-32-PLN6-5 | `test_r32_pln6_5_digit_only_road_names_and_the_template_passes`（`330`、`1`、`00`、`84.0`；以及與這個計畫的餘裕 `2`、里程 `6.1`、時間 `16`、`57` 相同的名稱；模板 PASS；「330 公里」的 Planner 文字 `rejected`）、`test_r32_pln6_5_an_unusable_road_name_gives_s3_…`（S3、`road_names` 空；模板與 Planner 文字都 PASS → `final_output` PASS）；R-32-PLN6-2 的測試 | PASS |
+| R-34-PLN6-1 | `test_r34_pln6_1_run_is_the_entry_point_with_every_outcome_type`、`test_r34_pln6_1_this_file_imports_the_entry_point_from_run_not_from_the_package` | PASS |
+| R-34-PLN6-2 | `test_r34_pln6_2_a_vocabulary_that_does_not_fit_the_profile_raises_before_understand`（ValueError、沒有鏈、transport 0 次） | PASS |
+| R-35-PLN6-1 | `test_ac2_r35_pln6_1_an_ar2_eta_failure_…`（`guarded_eta` 以 `earliest_departure`、`breaks = []`；TX-STEP-ETA 06:07）、`test_ac2_r35_pln6_1_an_ev4_failure_…`（沿用涵蓋比例；AR-2 的 ETA 不算） | PASS |
+| R-35-PLN6-2 | `test_r35_pln6_2_a_road_source_without_ev_road_raises_before_understand` | PASS |
+| R-35-PLN6-3 | `test_r35_pln6_3_and_r37_pln6_1_by_ast`；AC(1) 的 `compute_eta` 次數等於 guard 次數 | PASS |
+| R-35-PLN6-4 | `test_r35_pln6_4_a_profile_without_tank_or_consumption_…[tank_capacity_l/consumption_l_per_100km]`（`R2_PROFILE_INCOMPLETE`、沒有 FEASIBLE；對照組 FEASIBLE、模板逐字） | PASS |
+| R-36-PLN6-1 | `test_r36_pln6_1_round_0_comes_only_from_arrange_round0_and_a_refused_arrangement_raises` | PASS |
+| R-37-PLN6-1 | `test_r37_pln6_1_privacy_block_at_understand_…`（`PlannerUnavailable`，送出 0 次）、`…at_replan_is_no_valid_change`、`…at_explain_is_not_generated`；`test_r35_pln6_3_and_r37_pln6_1_by_ast`（沒有 `SpendAuthorization`、`AnthropicTransport`、`LlmPlanner`、`planner.llm`） | PASS |
+| LM-8 的 EXPLAIN | `test_lm8_an_explain_failure_is_not_generated_and_the_plan_stays`、`test_as4_an_explain_step_without_a_usable_text_is_not_generated` | PASS |
+| AS-3 S2b、AS-6、RT-1、AS-8、AS-7 | `test_as3_s2b_when_the_end_eta_is_unknown`、`test_as6_the_evidence_of_a_routing_plan`、`test_a_target_gpx_round_trip_plan_without_a_trip_description`、`test_rt1_…`、`test_route_error_records_for_every_code`、`test_plan_result_invalid_names_only_the_v_ids`、`test_as7_a_planner_text_that_rule5_passes_but_v9_refuses_…` | PASS |
+| TL-4、TL-5、CQ-8、DD-CON-2、CL-PLN-14、唯讀 | `test_tl4_without_rule3_no_plan_starts`、`test_tl5_live_evidence_in_snapshot_mode_…`、`test_cq8_a_missing_answer_is_an_error_not_an_outcome`、`test_errors_of_the_entry_points_have_no_chain_and_echo_nothing`、`test_cl_pln_14_reprs_show_no_input`、`test_outcomes_are_read_only_and_give_copies`、`test_only_run_makes_plan_outcomes_and_pending_runs`、`test_continue_plan_needs_the_context_of_start_plan`、`test_the_context_is_checked_when_it_is_built` | PASS |
+| E-7、LF | `test_e7_wording[assemble/run]`、`test_lf_line_endings[3 個檔]` | PASS |
+| AS-2 的旗標 | `test_as2_the_leg_difference_flag_is_decided_on_the_stored_value[2.0/2.1/1.9]` | PASS |
+
+## 7. E-1、E-3～E-9
+
+- **E-1**：見第 10 節。沒有新增 xfail 或 skip。
+- **E-3**：資料全部是合成的：路線是 `tests/test_integration_rte.py` 以公式產生、0°N 0°E 附近公海上的合成幾何；引擎回應是 `tests/test_routing_engine.py` 的替身，快照存在 pytest 的 `tmp_path`；目標 GPX 是測試中產生的位元組；配速表在測試中以 `pace.build_pace_table` 由合成衍生路段表建立；詞彙表（`Synthetic origin`、`Synthetic via A`、`Synthetic destination`、別名「合成起點廣場」）、加油站（`SYN-ST-*`）、營業時段、暮光終、路況（沒有來源；R-35-PLN6-4 用合成的 `EV-ROAD`）、證據、Rider Profile 與規則 3 的 stub 都是虛構的。diff 中沒有真實軌跡、住家附近的座標或私人位置。
+- **E-4**：每個測試都有 autouse fixture：`socket.socket.connect` 與 `socket.create_connection` 換成會拋出例外的函式；`sys.modules["anthropic"]` 換成會計數的假模組，計數在每個測試結束時必須是 0。生效的證據：`test_e4_the_network_guard_is_in_effect`、`test_e4_the_anthropic_client_counter_is_in_effect`。**測試期間沒有建立 `anthropic.Anthropic`**。Planner 一律是 `LlmPlanner(ScriptedTransport)`（`ScriptedTransport` 在測試檔內；PLN-1 AC(2) 另用計數的假 `PlannerSteps`）；沒有使用 `AnthropicTransport`、`client_factory` 或 `SpendAuthorization`，所以「假的 `client_factory` 計數」以假模組的計數代替（與 PLN-3、PLN-4 相同）。同一個 fixture 在每個測試結束時對每一份送給 transport 的文字檢查 LM-6（AC(5)）與 RN-3（AC(6)）。
+- **E-5**：見第 10 節的 E-5 段落。
+- **E-6**：見第 8 節。
+- **E-7**：`assemble.py`、`run.py` 通過 `con1._wording_violations` 與禁用詞掃描（`test_e7_wording`，另掃描「最晚的可行」）。結果文字中沒有「最晚的可行出發時間」（`evaluation_failed` 的測試）。本 worklog 的寫法：保守估計不稱為百分位數，降雨的規則不稱為官方警特報，不與 Google Maps 比較，不宣稱門檻或折返判斷已驗證，隱私說明不宣稱檔案只留在本機；scripted 或合成的結果不寫成 LLM、AB-1、AB-9 或 E2 的實際執行。
+- **E-8**：本 Ticket 產生的每一個 PlanResult 都經 `assemble.plan_result` 的 `validate_plan_response`（AS-7）；每一個測試再以 `assert_valid` 檢查一次；ClarificationRequest 在 `run` 中與測試中都檢查。
+- **E-9**（CL-PLN-11）：
+  - AST（`test_e9_ast_the_new_modules_import_only_what_dd_pln_3_allows[assemble/run]`）：允許的只有標準函式庫（不含 PLN-2 測試的禁止清單）、`moto_copilot.plan`、`moto_copilot.validator`、`moto_copilot.routing` 的 `acquired_at`、`RouteFailure`，與 `planner` 的 `assemble`、`breaks`、`evaluate`、`form`、`profile`、`replan`、`types`、`understand`；沒有開檔、log、`print` 或環境變數。檢查器的正反例：`test_e9_the_pln6_import_checker_catches_what_it_must`。另有 `test_r35_pln6_3_and_r37_pln6_1_by_ast`（沒有 `pace`、`compute_eta`、`planner.llm`、`SpendAuthorization`）。
+  - 子行程（`test_e9_python_isolated_import_loads_no_llm_and_no_http[assemble/run]`）：`python -I -c "…; sys.path.insert(0, <src>); import moto_copilot.planner.<module>; …"`。**package 沒有安裝，所以子行程明確把 `src` 加進 `sys.path`**（`-I` 不把腳本目錄與工作目錄放進去），測試的 docstring 寫明了這一點。確認 `sys.flags.isolated == 1`；`sys.modules` 中沒有 `anthropic`、`openai`、`httpx`、`requests`、`urllib3`、`aiohttp`、`urllib.request`、`http.client`、`socket`、`ssl`、`experiments`、`moto_copilot.planner.llm`（名稱或前綴）。
+  - `import moto_copilot.planner` 仍然不載入 `run`、`assemble`、`anthropic` 與 `planner.llm`（CL-PLN-10，`test_e9_the_package_import_still_loads_only_form_guard_and_plan`）；PLN-1～PLN-5 既有的 E-9 測試照常通過，沒有修改。
+
+## 8. E-6：H-4、H-2、H-3 self-verification
+
+依 `decision-20261117-high-risk-categories.md` 第 5 節的清單逐項核對。這是 self-verification，不是 audit。
+
+**H-4（判定 3.4 第 2 項：Planner 輸出與 Validator 結果的合併、規則 5 的關卡、計畫狀態不可被改寫）**
+
+| 項目 | 證據 |
+| --- | --- |
+| 計畫狀態與規則結果不能被 Planner 改寫 | Planner 的 EXPLAIN 文字只交給 `check_traceability`，程式不讀它做其他判斷；`test_ac4_h4_…`（4 種狀態字眼）。狀態、規則、候選、推薦都來自 PLN-3／PLN-4／`validator` |
+| 規則 5 未通過時不顯示計畫狀態 | 模板 FAIL 或 `final_output` FAIL → `output_validation_error`，`explanation` 是 null（D13 的三個測試）；M07、M10、M38 KILLED |
+| 沒通過的 Planner 文字不在輸出、不重新產生 | `rejected` 的案例（AC(1)、R-32 三個）；EXPLAIN 最多一次（RN-3 的 fixture）；M08、M09、M11 KILLED |
+| 缺漏、失敗的每一條路徑是明確結果，不是計畫 | `PlannerUnavailable`、`RefuelUnsupported`、`BreakBlocked`、`PreparationFailed`、`evaluation_failed`（EV-4、BR-1、AR-2、EV-8 四種）、`route_error`（六個代碼＋resolver 的七種異常）、設定錯誤拋出（R-34-PLN6-2、R-35-PLN6-2、TL-5、CL-PLN-18、CQ-8）；沒有任何一條路徑把 Planner 輸出當成路線或數值（S15） |
+| 不預設滿油、規則 4 不預設 PASS、ETA 未知不補值 | `test_ac2_form_blocked_…`（缺出發油量）；AC(1)（`R4_NO_SOURCE` UNKNOWN）；`test_as3_s2b_…`（ETA 未知時 S2b，不寫時間）；`test_r35_pln6_4_…`（缺油箱或油耗 → UNKNOWN，沒有 FEASIBLE） |
+| 騎士的休息不被默默省略 | AC(1)（回程的休息進入 `breaks` 與每一次 ETA）；`BreakBlocked` 案例；評估失敗不產生計畫 |
+| 評估失敗不宣稱最晚可行出發時間 | `evaluation_failed` 的結果沒有 `recommended_plan_id`、`explanation`，文字沒有「最晚的可行出發時間」 |
+
+**H-2（判定 3.2 第 3、4 項：外送內容的組成、結果中不含座標）**
+
+| 項目 | 證據 |
+| --- | --- |
+| 送給 transport 的每一份內容通過 LM-6 | autouse fixture：每一份文字都通過 `outgoing_problem` 與 `serialized_problem`，而且不含合成幾何、加油站、途經點座標的寫法；LM-6 擋下時什麼都不送（`privacy_block` 的三個測試，transport 的送出次數證明） |
+| 結果中不含座標、折線、軌跡、路徑 | `outcome_result` 對每一個結果：沒有 LM-6 的禁止鍵；每個字串都沒有座標對、`.gpx`、路徑開頭；不含合成座標的寫法；V-9 在每一個結果上執行 |
+| 目標 GPX 只以雜湊記錄 | `test_a_target_gpx_round_trip_plan_without_a_trip_description`：`target_gpx_ref` 是 SHA-256；沒有路徑或檔名 |
+| 例外、repr 不外流 | resolver、UNDERSTAND、EXPLAIN 拋出含座標與路徑的 `SECRET` 時，結果與 `repr` 都不含它；`test_cl_pln_14_reprs_show_no_input`；`test_errors_of_the_entry_points_have_no_chain_and_echo_nothing` |
+| `git ls-files` 不含私有路徑 | `git ls-files -- 'data/*' '.env' \| wc -l` 是 `0`（只取計數）；本 Ticket 沒有讀取、列出或搜尋 `data/`，沒有對任何名為 `data` 或 `.env` 的路徑執行 `ls`、`test`、`find`、`cat` |
+
+**H-3（判定 3.3 第 4 項：顯示的固定文字、模擬證據的標示）**
+
+| 項目 | 證據 |
+| --- | --- |
+| 顯示的文字都是固定文字 | 模板（TX-EXPL）、路線錯誤（5.5）、TX-INF、TX-ALT、TX-PLANNER-UNAVAILABLE、TX-REFUEL-UNSUPPORTED、U-11、U-12 都與測試中逐字寫出的原文相同；本 Ticket 沒有新增使用者可見的文字（`EV-PROFILE` 的 `source` 取 SPEC-001 §6 建議表，C-9） |
+| 模擬證據原樣標示 | `test_r35_pln6_4_…`：注入的 `EV-ROAD` 是 `simulated`，結果中 `simulated = true`、`source_type = simulated`；程式產生的三種證據都是 `simulated = false`，型別依 §6 |
+| 用語 | E-7 |
+| 未執行的檢查如實標示 | 第 12 節 NOT VERIFIED／NOT RUN；沒有任何真實 API 呼叫 |
+
+## 9. Mutation checks（暫時性；self-verification，不是 audit）
+
+- **工具**：`scratchpad/pln6/mutate.py`（不在 tracked evidence 內）。每個 mutant 是對 `assemble.py`（A）或 `run.py`（R）的一處字串替換；套用後執行 `pytest -q -x -p no:cacheprovider tests/test_integration_pln.py`，再寫回原始位元組。
+- **還原的證據**：每一輪結束後 SHA-256 是 `assemble.py` `2130af70075e1243c236cd8659c35a3a0ffd86101a96a228c66e84ce1eca15ea`、`run.py` `a1c6d78630bb7bb5af5786ec38b1d10ff0f992031549b5cfcbdf45d9da62c590`，等於 commit `1f938f2` 中的檔案；`git status` 只剩原本的未追蹤檔與本 worklog。
+- **第一輪**（56 個，在補測試之前規劃）：52 個 KILLED，4 個存活：M16 是測試缺口（旗標的邊界 2.0），補上 `test_as2_the_leg_difference_flag_is_decided_on_the_stored_value` 後重跑存活的 4 個：M16 KILLED。另外，在規劃 mutation 時先找到並補上的缺口：S2b（M02、M05 的對象）、FEASIBLE 的模板（M04）、`engine_time_s`（M18）、`snapshot_at`（M20）、外來的 `RS-` 代號（M33）、EXPLAIN 步驟拋出例外或畸形輸出（M45、M46）、V-9 拒絕 Planner 文字（M56）。
+- **最終**（最終程式與測試）：**56 個中 53 個 KILLED，3 個是等價 mutant**。
+
+| ID | 檔 | Mutation | 結果（攔下它的第一個測試） |
+| --- | --- | --- | --- |
+| M01 | A | S3r 不檢查 `is_road_name_usable` | KILLED `test_r32_pln6_5_an_unusable_road_name_…` |
+| M02 | A | 道路名稱不去重 | KILLED `test_as3_s2b_…` |
+| M03 | A | S4 不檢查 `is_mask_eligible` | KILLED `test_r32_pln6_2_r32_pln6_5_stations_…` |
+| M04 | A | S5 在 FEASIBLE 時也加 | KILLED `test_r35_pln6_4_…` |
+| M05 | A | S2a 的條件 `and` → `or` | **等價**：`evaluate._end_times` 只會給兩個終點時間都有或都沒有 |
+| M06 | A | 模板的餘裕 ＋60 秒 | KILLED `test_ac1_…` |
+| M07 | A | 模板 FAIL 不停止 | KILLED `test_ac2_d13_the_gate_given_a_failing_template_…` |
+| M08 | A | Planner 文字一律附加 | KILLED `test_ac1_…` |
+| M09 | A | 模板與 Planner 文字之間加換行 | KILLED `test_ac2_d13_a_failing_final_check_…` |
+| M10 | A | 忽略 `final_output` 的 FAIL | KILLED `test_ac2_d13_a_failing_final_check_…` |
+| M11 | A | 不呼叫 EXPLAIN | KILLED `test_ac1_…` |
+| M12 | A | 遮蔽名稱不以 `is_mask_eligible` 過濾 | **等價**：`check_traceability` 自己只使用合格的名稱（CL-VAL-11；CL-PLN-3「放不放都一樣」） |
+| M13 | A | 不放出發錨點的名稱 | KILLED `test_r32_pln6_1_…` |
+| M14 | A | 不放別名 | KILLED `test_r32_pln6_1_…` |
+| M15 | A | 去回里程差不以 DF-4 存 | KILLED `test_ac3_s20_…` |
+| M16 | A | 旗標 `> 2` → `>= 2` | KILLED `test_as2_the_leg_difference_flag_…[2.0-False]`（第一輪存活，補測試後） |
+| M17 | A | target GPX 取整數改為捨去 | KILLED `test_a_target_gpx_round_trip_plan_…` |
+| M18 | A | `engine_time_s` 只取第一個 leg | KILLED `test_ac3_s20_…` |
+| M19 | A | 道路名稱先回程後去程 | KILLED `test_r32_pln6_5_digit_only_road_names_…` |
+| M20 | A | `EV-ROUTE.snapshot_at` 改為 `now` | KILLED `test_ac3_s20_…` |
+| M21 | A | 不放注入的證據 | KILLED `test_ac1_…`（V-5 → `PlanResultInvalid`） |
+| M22 | R | 不可行報告用第 0 輪的候選 | KILLED `test_ac2_two_replans_…` |
+| M23 | A | TX-ALT 給全部四條規則 | KILLED `test_ac2_two_replans_…` |
+| M24 | A | 代表性失敗候選不用 `representative_failure` | KILLED `test_ac2_two_replans_…` |
+| M25 | A | `unresolved` 以「,」相接 | KILLED `test_route_error_records_for_every_code` |
+| M26 | A | `target_gpx_not_round_trip` 固定用第一則 | KILLED `test_ac2_s14_…[turnaround_unconfirmed]` |
+| M27 | R | 不擋下表單錯誤 | KILLED `test_ac2_s26_…` |
+| M28 | R | 不在 UNDERSTAND 前檢查詞彙表 | KILLED `test_ac1_…`（spy）／`test_r34_pln6_2_…` |
+| M29 | R | 不檢查 CL-PLN-16 | KILLED `test_r35_pln6_2_…` |
+| M30 | R | 不檢查 TL-5／S8 | KILLED `test_tl5_…` |
+| M31 | R | resolver 的例外不攔下 | KILLED `test_ac2_a_resolver_…[raises]` |
+| M32 | R | 不核對行程型態 | KILLED `test_ac2_a_resolver_…[other trip type]` |
+| M33 | R | 不核對 `RS-` 與 `snapshot_id` | KILLED `test_ac2_a_resolver_…[foreign route id]` |
+| M34 | R | EV-4 失敗報成路線目錄的準備 | KILLED `test_ac2_r35_pln6_1_an_ev4_failure_…` |
+| M35 | R | EV-4 失敗之後繼續 | KILLED `test_ac2_r35_pln6_1_an_ev4_failure_…` |
+| M36 | R | AR-2 的 ETA 晚一分鐘出發 | KILLED `test_ac1_…` |
+| M37 | R | AR-2 失敗的時間寫成 `latest_arrival` | KILLED `test_ac2_r35_pln6_1_an_ar2_eta_failure_…` |
+| M38 | R | 關卡失敗仍回報 `plan` | KILLED `test_ac3_d13_d14_…` |
+| M39 | R | 評估失敗不走 `evaluation_failed` | KILLED `test_ac2_r29_pln6_1_…[1]` |
+| M40 | R | `continue_plan` 不核對詞彙表與 Profile | KILLED `test_continue_plan_needs_…` |
+| M41 | R | `adopted_conditions` 用第 0 輪的安排 | KILLED `test_ac2_infeasible_then_one_legal_replan_…` |
+| M42 | R | `PlanOutcome.result` 不拷貝 | KILLED `test_outcomes_are_read_only_…` |
+| M43 | A | RT-1 的分隔改為「 - 」 | KILLED `test_as6_…` |
+| M44 | R | 沒有行程描述時送 None | KILLED `test_ac2_s14_…[target_gpx_invalid]` |
+| M45 | A | EXPLAIN 的例外不攔下 | KILLED `test_as4_…[raises]` |
+| M46 | A | 不檢查 Planner 文字的長度 | KILLED `test_as4_…[empty text]` |
+| M47 | R | UNDERSTAND 的 `StepFailure` 不轉成 `PlannerUnavailable` | KILLED `test_ac2_planner_unavailable_…` |
+| M48 | R | 拿掉 `start_plan` 的表單型別檢查 | **等價**：`check_form` 以同樣的固定訊息 TypeError 拒絕，鏈同樣清除 |
+| M49 | R | 不清除 `__context__` | KILLED `test_errors_of_the_entry_points_…` |
+| M50 | A | `not_in_gazetteer` 不填入名稱 | KILLED `test_ac2_route_error_not_in_gazetteer_from_un5` |
+| M51 | R | 回傳 PLN-2 的 `Clarification`（沒有表單） | KILLED `test_ac1_…` |
+| M52 | A | 不寫 S4 | KILLED `test_ac2_infeasible_then_one_legal_replan_…` |
+| M53 | A | EXPLAIN 的 `refuel_names` 是空的 | KILLED `test_r32_pln6_2_…` |
+| M54 | A | EXPLAIN 的 `road_names` 不依 CL-PLN-4 | KILLED `test_r32_pln6_2_…` |
+| M55 | R | 不做 UNDERSTAND 前的三項檢查 | KILLED `test_r34_pln6_2_…` |
+| M56 | A | 不以 `validate_plan_response` 檢查 | KILLED `test_as7_…` |
+
+## 10. E-1：full pytest
+
+- **Subject**：`1f938f2`（實作 commit）；工作目錄除了未追蹤的 `docs/review/ui-delta-review-20261120.zip` 與本 worklog 之外乾淨。指令：`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`（`-p no:cacheprovider` 只是不寫 `.pytest_cache`）。
+- 實作前的基準：在 mutation 前的版本（110 個 PLN-6 測試）上第一次 full pytest 是 `10098 passed`；之後補了 12 個測試。
+- 結果：**`10110 passed`**（其中 `tests/test_integration_pln.py` 收集 122 個）。完整輸出：
+
+```text
+........................................................................ [  0%]
+........................................................................ [  1%]
+........................................................................ [  2%]
+........................................................................ [  2%]
+........................................................................ [  3%]
+........................................................................ [  4%]
+........................................................................ [  4%]
+........................................................................ [  5%]
+........................................................................ [  6%]
+........................................................................ [  7%]
+........................................................................ [  7%]
+........................................................................ [  8%]
+........................................................................ [  9%]
+........................................................................ [  9%]
+........................................................................ [ 10%]
+........................................................................ [ 11%]
+........................................................................ [ 12%]
+........................................................................ [ 12%]
+........................................................................ [ 13%]
+........................................................................ [ 14%]
+........................................................................ [ 14%]
+........................................................................ [ 15%]
+........................................................................ [ 16%]
+........................................................................ [ 17%]
+........................................................................ [ 17%]
+........................................................................ [ 18%]
+........................................................................ [ 19%]
+........................................................................ [ 19%]
+........................................................................ [ 20%]
+........................................................................ [ 21%]
+........................................................................ [ 22%]
+........................................................................ [ 22%]
+........................................................................ [ 23%]
+........................................................................ [ 24%]
+........................................................................ [ 24%]
+........................................................................ [ 25%]
+........................................................................ [ 26%]
+........................................................................ [ 27%]
+........................................................................ [ 27%]
+........................................................................ [ 28%]
+........................................................................ [ 29%]
+........................................................................ [ 29%]
+........................................................................ [ 30%]
+........................................................................ [ 31%]
+........................................................................ [ 32%]
+........................................................................ [ 32%]
+........................................................................ [ 33%]
+........................................................................ [ 34%]
+........................................................................ [ 34%]
+........................................................................ [ 35%]
+........................................................................ [ 36%]
+........................................................................ [ 37%]
+........................................................................ [ 37%]
+........................................................................ [ 38%]
+........................................................................ [ 39%]
+........................................................................ [ 39%]
+........................................................................ [ 40%]
+........................................................................ [ 41%]
+........................................................................ [ 42%]
+........................................................................ [ 42%]
+........................................................................ [ 43%]
+........................................................................ [ 44%]
+........................................................................ [ 44%]
+........................................................................ [ 45%]
+........................................................................ [ 46%]
+........................................................................ [ 47%]
+........................................................................ [ 47%]
+........................................................................ [ 48%]
+........................................................................ [ 49%]
+........................................................................ [ 49%]
+........................................................................ [ 50%]
+........................................................................ [ 51%]
+........................................................................ [ 51%]
+........................................................................ [ 52%]
+........................................................................ [ 53%]
+........................................................................ [ 54%]
+........................................................................ [ 54%]
+........................................................................ [ 55%]
+........................................................................ [ 56%]
+........................................................................ [ 56%]
+........................................................................ [ 57%]
+........................................................................ [ 58%]
+........................................................................ [ 59%]
+........................................................................ [ 59%]
+........................................................................ [ 60%]
+........................................................................ [ 61%]
+........................................................................ [ 61%]
+........................................................................ [ 62%]
+........................................................................ [ 63%]
+........................................................................ [ 64%]
+........................................................................ [ 64%]
+........................................................................ [ 65%]
+........................................................................ [ 66%]
+........................................................................ [ 66%]
+........................................................................ [ 67%]
+........................................................................ [ 68%]
+........................................................................ [ 69%]
+........................................................................ [ 69%]
+........................................................................ [ 70%]
+........................................................................ [ 71%]
+........................................................................ [ 71%]
+........................................................................ [ 72%]
+........................................................................ [ 73%]
+........................................................................ [ 74%]
+........................................................................ [ 74%]
+........................................................................ [ 75%]
+........................................................................ [ 76%]
+........................................................................ [ 76%]
+........................................................................ [ 77%]
+........................................................................ [ 78%]
+........................................................................ [ 79%]
+........................................................................ [ 79%]
+........................................................................ [ 80%]
+........................................................................ [ 81%]
+........................................................................ [ 81%]
+........................................................................ [ 82%]
+........................................................................ [ 83%]
+........................................................................ [ 84%]
+........................................................................ [ 84%]
+........................................................................ [ 85%]
+........................................................................ [ 86%]
+........................................................................ [ 86%]
+........................................................................ [ 87%]
+........................................................................ [ 88%]
+........................................................................ [ 89%]
+........................................................................ [ 89%]
+........................................................................ [ 90%]
+........................................................................ [ 91%]
+........................................................................ [ 91%]
+........................................................................ [ 92%]
+........................................................................ [ 93%]
+........................................................................ [ 94%]
+........................................................................ [ 94%]
+........................................................................ [ 95%]
+........................................................................ [ 96%]
+........................................................................ [ 96%]
+........................................................................ [ 97%]
+........................................................................ [ 98%]
+........................................................................ [ 98%]
+........................................................................ [ 99%]
+..............................                                           [100%]
+10110 passed in 345.28s (0:05:45)
+```
+
+**E-5**：
+
+- `git diff --stat ac091a6..1f938f2`：
+
+  ```text
+   .../records/run/run-20261120-oc1-run4.md           |    1 +
+   src/moto_copilot/planner/assemble.py               |  688 ++++++++
+   src/moto_copilot/planner/run.py                    |  577 +++++++
+   tests/test_integration_pln.py                      | 1771 ++++++++++++++++++++
+   4 files changed, 3037 insertions(+)
+  ```
+
+  run record 那一行是 Orchestrator 的 record-only commit `2114d88`，不是本 Ticket 的變更。
+- `git diff --name-only ac091a6..1f938f2 -- src/moto_copilot/contracts src/moto_copilot/ingest src/moto_copilot/pace experiments/e1_lite` 的輸出是空的（FM-6）。
+- 「不得修改」的其他路徑（`planner/__init__.py`、`planner/llm`、`plan`、`validator`、`sources`、`routes`、`routing`、`experiments`、`app`、`DESIGN.md`、`README.md`、`docs/spec`、`docs/ui`、`prototype`、`pyproject.toml`、`tests/conftest.py`）在同一範圍的 `git diff --name-only` 是 0 行；既有測試檔沒有變更。
+- `git ls-files -- 'data/*' '.env' | wc -l` 是 `0`。staged 清單沒有 `.env`、GPX 或 `data/` 的路徑。
+
+## 11. Concerns（都不阻擋）
+
+| ID | 內容 | Owner |
+| --- | --- | --- |
+| C-1 | **#37 C-9（只有目標 GPX）**：沒有行程描述時仍依 RN-2 呼叫 UNDERSTAND，`free_text` 送空字串；行程型態與 `rest_policy` 照 UN-3、UN-8 取自 Planner（任何引文都會因 UN-2 而不合格）。另一種做法（不呼叫 UNDERSTAND、自行決定 `rest_policy`）需要補上語義，所以沒有採用 | **DA**（確認讀法）；G-APP 知悉 |
+| C-2 | **Resolver 的異常**（D-7）：例外、非預期物件、六個代碼以外的代碼、未知的 case、或不是這個請求的路線，一律是 route_error `routing_unavailable`。DD-PLN-5 寫「route_error 等」，沒有指定哪一個代碼 | **DA**；W-PLN-RREQ 的 Executor 知悉 |
+| C-3 | **UN-5 的空 `unresolved`**（#34 C-6）：目的地缺而沒有詞彙表以外的名稱時，AS-8 的模板照字面得到「行程描述中的「」不在目前支援的公路與地標清單內…」。照 AS-8 實作，沒有另寫文字；resolver 回傳 `not_in_gazetteer` 時同樣 | **DA**（文字是否要另一則）；G-APP |
+| C-4 | **模板 FAIL 時不呼叫 EXPLAIN**（D-15）：AS-4 的 (2) 沒有寫條件；模板 FAIL 時沒有要顯示的文字，(3) 也沒有對象，所以停在 (1)，`rule5_log` 只有一筆。兩種讀法的 `result_kind` 與顯示內容相同，差別只在 `rule5_log` 的筆數與一次 LLM 呼叫 | DA 知悉 |
+| C-5 | **第 0 輪安排之前的評估失敗**（EV-4、BR-1、AR-2 的 ETA）：`adopted_conditions.breaks`／`refuel_stops` 是空的（沒有形成任何一輪的安排）。S12 只寫「最後一輪的安排」 | DA 知悉；G-APP（不要把空清單顯示成騎士的休息被取消） |
+| C-6 | **AR-2 的 ETA 每次都算**（D-8）：`arrange_round0` 的介面一律需要無休息的 ETA，所以 `rest_policy = none` 或有騎士的休息時也算；它失敗時結果是 `evaluation_failed`（TX-STEP-ETA），即使預設休息不會套用。CL-PLN-15「第一個失敗的步驟優先」 | DA 知悉 |
+| C-7 | **`Clarification.pending` 是 `run.PendingRun`**（D-6）：它包著 PLN-2 的 `PendingPlan` 與表單、詞彙表、Profile；`planner.types.Clarification` 的說明寫 `pending` 是給 `apply_answers` 的 `PendingPlan`。RN-1 沒有寫 `continue_plan` 怎麼取得表單；沒有修改 `types.py` | **DA**（RN-1 的讀法）；G-APP 只把 `pending` 原樣交回 `continue_plan` |
+| C-8 | `continue_plan` 要求與 `start_plan` 相同的詞彙表與 Profile（否則 ValueError），並重新做 D-3 的檢查；`ctx` 其他欄位（resolver、工具輸入、`now`、`request_id`）以續接時的值為準 | G-APP 知悉 |
+| C-9 | `EV-PROFILE` 的 `source` 是「Rider Profile」：AS-6 沒有寫，取自 SPEC-001 §6 建議表的「來源」欄（`EV-ETA` 的「個人配速表與路線目錄」與同一欄一致） | DA 知悉 |
+| C-10 | 遮蔽名稱只用詞彙表地點的 `name` 與 `aliases`，不含道路入口的名稱（D-14）；方向是遮蔽較少（較保守） | DA、G-KB 知悉 |
+| C-11 | `target_gpx` 的 `distance_m`「取整數」以 half up（與 DF 一致） | DA 知悉 |
+| C-12 | route_error 的 `evidence` 是空清單（4.13 允許；沒有路線、沒有 ETA） | DA 知悉 |
+| C-13 | S4 的加油站名稱不去重（AS-3 只對 S3r 寫了去重）；兩個計畫加油站同名時會列兩次 | DA 知悉 |
+| C-14 | **Planner 文字與 V-9**：規則 5 只檢查數值與道路寫法，所以以路徑開頭、含 `.gpx` 或座標對的 Planner 文字可能 `attached`；V-9 隨後拒絕整個結果，`start_plan`／`continue_plan` 拋出 `PlanResultInvalid`（fail closed，沒有部分結果，`test_as7_…` 證明），模板本身沒有問題的計畫因此也不顯示。契約沒有在附加前以 V-9 的判斷式檢查 Planner 文字的規則，本 Ticket 不自行增加 | **DA**（是否在 AS-4 的 (2) 加上這項檢查） |
+| C-15 | 合成資料中路線只有約 6.1 km；「只有數字的道路名稱」除了 R-32-PLN6-5 列出的 `330`、`1`、`00`、`84.0`，另以這個計畫實際的餘裕 `2`、里程 `6.1`、時間片段 `16`、`57` 測試。其他數值組合沒有測 | SIA 知悉 |
+| C-16 | OBS-ALT-1（不是 `Exception` 的 `BaseException`）：本 Ticket 捕捉注入工具的例外時也只捕捉 `Exception`；`KeyboardInterrupt` 等照原樣離開 | SIA、DA 知悉（擴大屬 DA） |
+
+## 12. NOT VERIFIED／NOT RUN
+
+| ID | 項目 | Owner 與現況 |
+| --- | --- | --- |
+| NV-38-PRIVATE | 真實 GPX、住家位置、私有騎乘資料、保留行程上的行為與隱私效果 | **acceptor**（RB-7）。NOT VERIFIED；沒有讀取、列出或搜尋 `data/` |
+| NR-38-LIVE | 真實 LLM 的三個步驟、拒答率、提示效果、費用；AB-1、AB-9 的實際執行 | **acceptor**（W-PLN-LIVE；RB-3、RB-4）。**BLOCKED／NOT RUN**；沒有任何真實 API 呼叫 |
+| NR-38-SRC | 真實的路線引擎、加油站、營業時段、暮光終、路況；規則 3 的實際判定 | **acceptor**（W-VAL-R3）；DA（G-SRC、W-PLN-RREQ）。NOT RUN；只以合成輸入與 stub 驗證接線 |
+| NR-38-EXP | E1 Lite、E2 | **acceptor**。NOT RUN；沒有執行 `experiments/` 下任何腳本 |
+| NV-38-APP | G-APP 的顯示、`Outcome` 在介面上的處理 | G-APP 的 Executor。NOT VERIFIED |
+| NV-38-ISSUE | GitHub Issue #38 的遠端現況 | Orchestrator；沒有連網，以 pack 原文的 SHA-256 比對 |
+| NV-38-BIND | Executor 的全程 binding | Orchestrator（第 2 節只是自我觀測） |
+| NV-38-ALL | 「所有輸入」的全稱性質 | 不宣稱；只限第 6、9 節實際測過的案例 |
+| NV-38-MUT | 第 9 節的 mutation 沒有由 reviewer 重做 | —（self-verification evidence，不是 gate） |
+
+## 13. Audit status、交付與 remaining work
+
+- **Audit status**：Formal，每票 independent audit 是 required（Bindings 第 5 節）；尚未進行，由 Orchestrator 派工。第 6～9 節是 Executor 的 self-verification，不是 audit。
+
+- 本 Ticket 的實作與測試已完成（`1f938f2`），等待 Orchestrator 派工 independent audit（R1）；之後是 SPEC-PLN 的 Spec Integration Audit 與 DA 的 phase acceptance。
+- 第 11 節標示 DA 的 concerns（C-1、C-2、C-3、C-7、C-14）需要 DA 確認讀法或決定；都不阻擋本 Ticket 的 audit。
+- 沒有 push、沒有開 PR、沒有呼叫 GitHub。
