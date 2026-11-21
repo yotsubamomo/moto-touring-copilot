@@ -1576,7 +1576,8 @@ def test_r34_pln6_1_run_is_the_entry_point_with_every_outcome_type():
     assert expected <= set(RUN.__all__)
     assert all(hasattr(RUN, name) for name in RUN.__all__)
     assert RUN.PreparationFailed is evaluate.PreparationFailed
-    assert RUN.Clarification is planner_types.Clarification
+    assert RUN.Clarification is not planner_types.Clarification            # CL-PLN-23
+    assert {"Clarification", "PendingRun"} <= set(RUN.__all__)             # R-38-3 (vi)
     assert RUN.RefuelUnsupported is planner_types.RefuelUnsupported
     assert RUN.BreakBlocked is planner_types.BreakBlocked
     assert set(RUN.OUTCOME_TYPES) == {RUN.FormBlocked, RUN.PlannerUnavailable, RUN.RefuelUnsupported,
@@ -1673,6 +1674,187 @@ def test_errors_of_the_entry_points_have_no_chain_and_echo_nothing(tmp_path):
 def test_tl4_without_rule3_no_plan_starts(tmp_path):
     with pytest.raises(TypeError):
         context(tmp_path=tmp_path, rule3=None)
+
+
+
+# ================================================================ #38 cycle 1: R1-38-01, R1-38-02, R-38-1 to R-38-4
+
+def _caught(call):
+    """Calls `call` while a caller exception (with the sentinel) is being handled; returns the
+    error it raised."""
+    try:
+        raise RuntimeError(SECRET)
+    except RuntimeError:
+        try:
+            call()
+        except Exception as error:  # noqa: BLE001 - the error under test
+            return error
+    raise AssertionError("an error was expected")
+
+
+def assert_fixed(error, kind, *, sentinel=SECRET) -> None:
+    """R1-38-01, R1-38-02: the error keeps its kind, its message has no input, and nothing is
+    chained (also with a caller exception pending)."""
+    assert isinstance(error, kind), type(error)
+    for piece in (sentinel, "24.1234", "/home/rider", "ride.gpx"):
+        assert piece not in str(error) and piece not in repr(error.args)
+    assert error.__cause__ is None and error.__context__ is None
+
+
+def test_r1_38_01_a_malformed_tool_built_at_through_start_plan_is_a_fixed_error():
+    """The reproduction of R1 3.1 through the real `start_plan` exit: the pace header's `built_at`
+    is a sentinel; `datetime.fromisoformat` would word it."""
+    data = eng.gpx(rte.OUT + rte.GPX_BACK)
+    pace = the_pace()
+    header = dict(pace.header, built_at=SECRET)
+    transport = ScriptedTransport(gpx_reply())
+    ctx = context(transport, resolver=GpxResolver(data), pace=PaceInputs(header, pace.categories, pace.tracks))
+    error = _caught(lambda: start_plan(gpx_form(data), ctx))
+    assert_fixed(error, ValueError)
+    assert "ISO 8601" in str(error)
+    assert transport.steps() == ["understand"]
+
+
+@pytest.mark.parametrize("call", ["start_plan", "continue_plan", "route_error", "plan_result", "rule5_gate"])
+def test_r1_38_01_an_unknown_keyword_is_a_fixed_type_error(call):
+    target = {"start_plan": start_plan, "continue_plan": continue_plan, "route_error": A.route_error,
+              "plan_result": A.plan_result, "rule5_gate": A.rule5_gate}[call]
+    error = _caught(lambda: target(**{SECRET: None}))
+    assert_fixed(error, TypeError)
+    assert str(error).endswith("failed (TypeError); the details are not shown")
+
+
+def test_r1_38_01_errors_of_other_modules_keep_their_kind_and_get_a_fixed_message(tmp_path, monkeypatch):
+    """A configuration or program error of another module keeps its builtin kind; its message is
+    replaced by a fixed one that names the step (CL-PLN-13, CQ-8, CL-PLN-18)."""
+    def secret_value_error(*args, **kwargs):
+        raise ValueError(SECRET)
+    for name, call in (("check_vocabulary_for_profile", "start"), ("check_tool_evidence", "start"),
+                       ("apply_answers", "continue"), ("plan_rounds", "continue")):
+        with monkeypatch.context() as patch:
+            patch.setattr(RUN, name, secret_value_error)
+            transport = ScriptedTransport(understand_reply())
+            ctx = context(transport, tmp_path=tmp_path / name)
+            if call == "start":
+                error = _caught(lambda: start_plan(form(), ctx))
+            else:
+                patch.undo()
+                pending = start_plan(form(), ctx).pending
+                patch.setattr(RUN, name, secret_value_error)
+                error = _caught(lambda: continue_plan(pending, {0: "回程"}, ctx))
+        assert_fixed(error, ValueError)
+        assert {"check_vocabulary_for_profile": "CL-PLN-13", "check_tool_evidence": "TL-5",
+                "apply_answers": "CQ-8", "plan_rounds": "CL-PLN-18"}[name] in str(error)
+
+
+def test_r1_38_01_a_foreign_lookup_error_keeps_a_builtin_kind(tmp_path, monkeypatch):
+    def secret_key_error(*args, **kwargs):
+        raise KeyError(SECRET)
+    monkeypatch.setattr(RUN, "route_summary", secret_key_error)
+    transport = ScriptedTransport(understand_reply())
+    ctx = context(transport, tmp_path=tmp_path)
+    pending = start_plan(form(), ctx).pending
+    error = _caught(lambda: continue_plan(pending, {0: "回程"}, ctx))
+    assert_fixed(error, LookupError)
+
+
+def test_r1_38_01_plan_result_invalid_keeps_its_v_ids_through_the_entry_point(tmp_path):
+    transport = ScriptedTransport(understand_reply(), explain_reply("/home/rider 出發。"))
+    ctx = context(transport, tmp_path=tmp_path)
+    pending = start_plan(form(), ctx).pending
+    error = _caught(lambda: continue_plan(pending, {0: "回程"}, ctx))
+    assert type(error) is PlanResultInvalid and error.violation_ids == ("V-9",)
+    assert_fixed(error, ValueError, sentinel="/home/rider")
+
+
+def _valid_outcomes(tmp_path):
+    transport = ScriptedTransport(understand_reply(), explain_reply("計畫狀態：CONDITIONAL。"))
+    ctx = context(transport, tmp_path=tmp_path)
+    clarification = start_plan(form(), ctx)
+    outcome = continue_plan(clarification.pending, {0: "回程"}, ctx)
+    blocked = start_plan(form(free_text="中正路 123 號"), ctx)
+    return ctx, clarification, outcome, blocked
+
+
+def test_r1_38_02_constructors_and_setters_are_behind_the_boundary(tmp_path):
+    ctx, clarification, outcome, blocked = _valid_outcomes(tmp_path)
+    template = A.Template("x", (), (), ())
+    calls = {
+        "PlanContext()": (lambda: PlanContext(), TypeError),
+        "PlanContext(bad keyword)": (lambda: PlanContext(**{SECRET: 1}), TypeError),
+        "PlanContext(bad request_id)": (lambda: context(tmp_path=tmp_path / "x", request_id="\x00" + SECRET),
+                                        ValueError),
+        "FormBlocked(sentinel)": (lambda: FormBlocked(SECRET), TypeError),
+        "FormBlocked(bad keyword)": (lambda: FormBlocked(**{SECRET: 1}), TypeError),
+        "PlannerUnavailable(sentinel)": (lambda: PlannerUnavailable(SECRET), ValueError),
+        "PlannerUnavailable.message =": (lambda: setattr(PlannerUnavailable(texts.TX_PLANNER_UNAVAILABLE),
+                                                         "message", SECRET), AttributeError),
+        "PlanOutcome(...)": (lambda: PlanOutcome(SECRET, {}), TypeError),
+        "PlanOutcome._result =": (lambda: setattr(outcome, "_result", SECRET), AttributeError),
+        "PendingRun(...)": (lambda: PendingRun(SECRET, None, None, None, None), TypeError),
+        "PendingRun._form =": (lambda: setattr(clarification.pending, "_form", SECRET), AttributeError),
+        "Clarification(...)": (lambda: RUN.Clarification(SECRET, SECRET), TypeError),
+        "Clarification.pending =": (lambda: setattr(clarification, "pending", SECRET), AttributeError),
+        "FormBlocked.errors =": (lambda: setattr(blocked, "errors", SECRET), AttributeError),
+        "PlanContext.now =": (lambda: setattr(ctx, "now", SECRET), AttributeError),
+        "PlanContext.<unknown> =": (lambda: setattr(ctx, SECRET, 1), (TypeError, AttributeError)),
+        "Template.text =": (lambda: setattr(template, "text", SECRET), AttributeError),
+        "Template(bad arity)": (lambda: A.Template(SECRET), TypeError),
+        "Rule5Gate.passed =": (lambda: setattr(A.Rule5Gate(True, None, [], 0), "passed", SECRET),
+                               AttributeError),
+    }
+    for label, (call, kind) in calls.items():
+        error = _caught(call)
+        assert_fixed(error, kind)
+        assert error.__context__ is None and error.__cause__ is None, label
+
+
+def test_r38_3_i_ii_the_clarification_of_a_run_is_run_clarification_with_a_pending_run(tmp_path):
+    from moto_copilot.planner import types as planner_types
+    transport = ScriptedTransport(understand_reply(), explain_reply("計畫狀態：CONDITIONAL。"))
+    ctx = context(transport, tmp_path=tmp_path)
+    first = start_plan(form(), ctx)
+    assert type(first) is RUN.Clarification and type(first) is not planner_types.Clarification
+    assert isinstance(first, RUN.Clarification) and type(first.pending) is PendingRun
+    assert_valid(first.request)
+    taken = first.request
+    taken["questions"].clear()                                            # a copy at each read
+    assert first.request["questions"] and first.request is not first.request
+    result = outcome_result(continue_plan(first.pending, {0: "回程"}, ctx))
+    assert result["result_kind"] == "plan"
+
+
+def test_r38_3_iii_continue_plan_refuses_anything_that_is_not_a_pending_run(tmp_path, spy):
+    transport = ScriptedTransport(understand_reply())
+    ctx = context(transport, tmp_path=tmp_path)
+    first = start_plan(form(), ctx)
+    pln2_clarification = spy["out:interpret"][0]                     # PLN-2's own result
+    pln2_pending = pln2_clarification.pending
+    for value in (pln2_pending, pln2_clarification, first, None, SECRET, {"pending": SECRET}):
+        error = _caught(lambda: continue_plan(value, {0: "回程"}, ctx))
+        assert_fixed(error, TypeError)
+        assert str(error) == "continue_plan takes the PendingRun of a planner.run.Clarification"
+
+
+def test_r38_3_iv_apply_answers_refuses_a_pending_run(tmp_path):
+    from moto_copilot.planner.understand import apply_answers
+    transport = ScriptedTransport(understand_reply())
+    first = start_plan(form(), context(transport, tmp_path=tmp_path))
+    with pytest.raises(TypeError, match="apply_answers takes a PendingPlan"):
+        apply_answers(first.pending, {0: "回程"})
+
+
+def test_r38_3_v_the_repr_of_run_clarification_shows_no_question_or_trip_text(tmp_path):
+    text = TEXT.replace("休息 20 分鐘", "休息 20 分鐘SENTINELTEXT")
+    reply = understand_reply(break_requests=[{"place": "SYN-VIA-A", "direction": None, "duration_min": 20,
+                                              "source_text": BREAK_QUOTE + "SENTINELTEXT"}])
+    transport = ScriptedTransport(reply)
+    first = start_plan(form(free_text=text), context(transport, tmp_path=tmp_path))
+    assert type(first) is RUN.Clarification
+    assert "SENTINELTEXT" in json.dumps(first.request, ensure_ascii=False)
+    for shown in (repr(first), repr(first.pending), str(first)):
+        assert "SENTINELTEXT" not in shown and "Synthetic" not in shown and "休息" not in shown
+    assert repr(first) == "Clarification(n_questions=1)"
 
 
 # ================================================================ E-9 (CL-PLN-11): isolation

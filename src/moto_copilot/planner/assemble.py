@@ -45,15 +45,38 @@ The pieces of a PlanResult, each from the structured outputs of the tools and of
 
 Privacy (H-2): nothing here reads a coordinate into a result. The route summary has codes, names,
 distances and times only; the route catalog's records are read only for checkpoint codes, kinds and
-names. Errors are TypeError or ValueError with a fixed message that names no value, and leave with
-no chained exception (DD-CON-2). In memory only: no file, no log, no environment variable, no
+names. In memory only: no file, no log, no environment variable, no
 network (DD-PLN-4). This module does not import `moto_copilot.planner.llm`, an LLM client, an HTTP
 client or `moto_copilot.pace` (DD-PLN-2, R-35-PLN6-3); every ETA comes from `planner.evaluate`.
+
+The error boundary (DD-CON-2, DD-PLN-5; R1-38-01, R1-38-02 of #38), shared with `planner.run`:
+
+- `_fixed(kind, message)` makes one of this module's or `planner.run`'s own errors: a TypeError,
+  ValueError or AttributeError (or `PlanResultInvalid`, which names only V-IDs) with a fixed message
+  that names a function or a field and never a value;
+- `_no_chain(function)` wraps every public function, and `_guarded(cls)` every public or dunder
+  function of a public class (the constructors and the setters that refuse a change, including
+  the ones `dataclasses` generates). An own error leaves as the same object; any other `Exception`
+  (a builtin error that words its input, such as `datetime.fromisoformat`, an argument-binding
+  error that names an unknown keyword, an error of another module or of a caller-supplied object)
+  is replaced by a new error of the same builtin kind (TypeError, ValueError, AttributeError,
+  LookupError, ArithmeticError, otherwise RuntimeError) whose fixed message names only the
+  function. Either way it leaves with no `__cause__` and no `__context__`, also when the caller is
+  handling another exception at the time;
+- `_call_fixed(kind_message, function, ...)` calls a function of another module and turns any
+  `Exception` of it into an own error of the same builtin kind with the given fixed message, so a
+  configuration or program error keeps its class and says which step refused.
+
+Not covered, as in `planner.llm` (OBS-ALT-1 to 3 of #37): a `BaseException` that is not an
+`Exception`, object-level operations such as reading an attribute that does not exist, and
+tracebacks that capture local variables.
 """
 from __future__ import annotations
 
 import copy
 import functools
+import re
+import types
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
@@ -121,25 +144,94 @@ class PlanResultInvalid(ValueError):
     no path); no partial result is returned."""
 
     def __init__(self, violation_ids: Sequence[str]) -> None:
-        ids = tuple(sorted(set(violation_ids)))
+        ids = tuple(sorted({v for v in violation_ids if type(v) is str and _V_ID.fullmatch(v)}))
         super().__init__("the plan result does not conform: " + ", ".join(ids))
         self.violation_ids = ids
+        self._planner_run_fixed = _MARK
+
+
+# ================================================================ the error boundary
+
+_MARK = object()          # only `_fixed` and `PlanResultInvalid` put it on an error
+_BOUNDARY = "_planner_run_boundary"
+_KINDS = (TypeError, ValueError, AttributeError, LookupError, ArithmeticError)
+
+
+_V_ID = re.compile(r"V-[0-9]{1,2}")
+
+
+def _fixed(kind, message: str):
+    """One of the own errors: `kind(message)` with a fixed message, marked as such."""
+    error = kind(message)
+    error._planner_run_fixed = _MARK
+    return error
+
+
+def _is_fixed(error) -> bool:
+    marked = False
+    try:
+        marked = object.__getattribute__(error, "__dict__").get("_planner_run_fixed") is _MARK
+    except Exception:  # noqa: BLE001 - an error that cannot be looked at is not one of ours
+        marked = False
+    return marked
+
+
+def _kind(error):
+    return next((k for k in _KINDS if isinstance(error, k)), RuntimeError)
+
+
+def _replacement(error, function):
+    kind = _kind(error)
+    name = getattr(function, "__qualname__", None)
+    name = name if type(name) is str else "a planner function"
+    return _fixed(kind, f"{name} failed ({kind.__name__}); the details are not shown")
+
+
+def _raise_without_chain(error):
+    try:
+        raise error
+    except BaseException as same:  # noqa: BLE001 - the same object, raised again with no chain
+        same.__cause__ = None
+        same.__context__ = None
+        same.__suppress_context__ = False
+        raise same
 
 
 def _no_chain(function):
-    """A public function leaves with its own error, or any other error, with no chain: `__cause__`
-    and `__context__` are cleared, also when it is called while the caller handles another
-    exception (the same object is raised again, DD-CON-2)."""
+    """The error boundary of one public function or method (see the module text)."""
     @functools.wraps(function)
     def wrapper(*args, **kwargs):
         try:
             return function(*args, **kwargs)
-        except Exception as error:  # noqa: BLE001 - the same object is raised again, chain cleared
-            error.__cause__ = None
-            error.__context__ = None
-            error.__suppress_context__ = False
-            raise error
+        except Exception as error:  # noqa: BLE001 - replaced or raised again, chain cleared
+            _raise_without_chain(error if _is_fixed(error) else _replacement(error, function))
+    setattr(wrapper, _BOUNDARY, True)
     return wrapper
+
+
+def _guarded(cls):
+    """`_no_chain` on every public or dunder function of `cls` (generated ones included)."""
+    for name, value in list(cls.__dict__.items()):
+        dunder = name.startswith("__") and name.endswith("__")
+        if name.startswith("_") and not dunder:
+            continue
+        if isinstance(value, types.FunctionType) and not getattr(value, _BOUNDARY, False):
+            setattr(cls, name, _no_chain(value))
+    return cls
+
+
+def _call_fixed(message: str, function, *args, **kwargs):
+    """Calls a function of another module. Any `Exception` it raises becomes an own error of the
+    same builtin kind with `message` (fixed; it names the step, never a value). Nothing of the
+    original error is kept: the new error is raised outside the handler."""
+    failed, kind, out = False, None, None
+    try:
+        out = function(*args, **kwargs)
+    except Exception as error:  # noqa: BLE001 - replaced by a fixed error below
+        failed, kind = True, _kind(error)
+    if failed:
+        raise _fixed(kind, message)
+    return out
 
 
 def _aware(value) -> bool:
@@ -155,15 +247,17 @@ def _aware(value) -> bool:
 def _sc1(value: datetime) -> str:
     """An SC-1 time (`+08:00`) of an aware datetime, its fraction as it is."""
     if not _aware(value):
-        raise TypeError("a time of the result must be an aware datetime")
+        raise _fixed(TypeError, "a time of the result must be an aware datetime")
     return value.astimezone(PLUS8).isoformat()
 
 
 def _sc1_of_text(value) -> str:
     """An SC-1 time from an ISO 8601 text with an offset (a tool's `built_at`)."""
     if type(value) is not str:
-        raise ValueError("a tool time is not an ISO 8601 text")
-    return _sc1(datetime.fromisoformat(value))
+        raise _fixed(ValueError, "a tool time is not an ISO 8601 text")
+    moment = _call_fixed("a tool time is not an ISO 8601 text with an offset",
+                         datetime.fromisoformat, value)
+    return _sc1(moment)
 
 
 # ================================================================ RT-1
@@ -173,16 +267,16 @@ def route_name(route_request: Mapping) -> str:
     """RT-1: the display names of the origin, each via and the destination, joined by
     `ROUTE_NAME_SEPARATOR`. Only for a `routing` route (all three are given)."""
     if not isinstance(route_request, Mapping):
-        raise TypeError("route_name takes a RouteRequest")
+        raise _fixed(TypeError, "route_name takes a RouteRequest")
     origin, destination, via = (route_request.get("origin"), route_request.get("destination"),
                                 route_request.get("via"))
     if not isinstance(origin, Mapping) or not isinstance(destination, Mapping) \
             or type(via) is not list:
-        raise ValueError("route_name needs the origin, the via list and the destination")
+        raise _fixed(ValueError, "route_name needs the origin, the via list and the destination")
     names = [origin.get("name")] + [p.get("name") if isinstance(p, Mapping) else None for p in via]
     names.append(destination.get("name"))
     if not all(type(n) is str and n for n in names):
-        raise ValueError("every place of the route request needs a display name")
+        raise _fixed(ValueError, "every place of the route request needs a display name")
     return ROUTE_NAME_SEPARATOR.join(names)
 
 
@@ -190,14 +284,14 @@ def route_name(route_request: Mapping) -> str:
 
 def _half_up_int(value) -> int:
     if type(value) not in (int, float):
-        raise ValueError("a leg length is not a number")
+        raise _fixed(ValueError, "a leg length is not a number")
     return int(Decimal(str(value)).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
 def _snapshot_legs(resolved: ResolvedRoute, n_legs: int) -> list[dict]:
     legs = resolved.snapshot.get("legs") if isinstance(resolved.snapshot, dict) else None
     if type(legs) is not list or len(legs) != n_legs or not all(type(leg) is dict for leg in legs):
-        raise ValueError("the snapshot does not have the legs of the adopted route")
+        raise _fixed(ValueError, "the snapshot does not have the legs of the adopted route")
     return legs
 
 
@@ -205,38 +299,38 @@ def _snapshot_legs(resolved: ResolvedRoute, n_legs: int) -> list[dict]:
 def route_summary(resolved: ResolvedRoute, prepared: PreparedRoute) -> dict:
     """AS-2: the RouteSummary (SPEC-001 4.12) of the adopted route (see the module text)."""
     if type(resolved) is not ResolvedRoute:
-        raise TypeError("route_summary takes the ResolvedRoute of this plan")
+        raise _fixed(TypeError, "route_summary takes the ResolvedRoute of this plan")
     if type(prepared) is not PreparedRoute:
-        raise TypeError("route_summary takes the PreparedRoute of this plan")
+        raise _fixed(TypeError, "route_summary takes the PreparedRoute of this plan")
     route = resolved.route
     if route.route_id != prepared.route_id or route.trip_type != prepared.trip_type \
             or route.route_source != prepared.route_source:
-        raise ValueError("the prepared route is not the adopted route")
+        raise _fixed(ValueError, "the prepared route is not the adopted route")
     legs = route.legs
     if len(legs) != (2 if route.trip_type == "round_trip" else 1):
-        raise ValueError("the adopted route does not have the legs of its trip type")
+        raise _fixed(ValueError, "the adopted route does not have the legs of its trip type")
     road_names = []
     for leg in legs:
         if not all(type(n) is str for n in leg.road_names):
-            raise ValueError("a road name is not a str")
+            raise _fixed(ValueError, "a road name is not a str")
         road_names += list(leg.road_names)
     if route.route_source == "routing":
         snapshot_legs = _snapshot_legs(resolved, len(legs))
         lengths = [leg.distance_m for leg in legs]
         if not all(type(m) is int and m >= 0 for m in lengths):
-            raise ValueError("a routing leg has no integer distance_m")
+            raise _fixed(ValueError, "a routing leg has no integer distance_m")
         times = [leg.get("engine_time_s") for leg in snapshot_legs]
         if not all(type(t) is int and t >= 0 for t in times):
-            raise ValueError("a snapshot leg has no integer engine_time_s")
+            raise _fixed(ValueError, "a snapshot leg has no integer engine_time_s")
         if not all(leg.get("freeway_check") == "pass" for leg in snapshot_legs):
-            raise ValueError("a snapshot leg did not pass the freeway check")
+            raise _fixed(ValueError, "a snapshot leg did not pass the freeway check")
         distance, engine_time, freeway = sum(lengths), sum(times), "pass"
         diff = flag = None
         if route.trip_type == "round_trip":
             out_m, back_m = lengths
             mean = (out_m + back_m) / 2
             if not mean > 0:
-                raise ValueError("a round trip needs legs longer than 0")
+                raise _fixed(ValueError, "a round trip needs legs longer than 0")
             diff = float(fmt_pct1(abs(out_m - back_m) / mean * 100))  # DF-4, stored as a float
             flag = diff > 2
         snapshot_id = route.snapshot_id
@@ -305,10 +399,10 @@ def evidence(*, resolved: ResolvedRoute, prepared: PreparedRoute, profile: Rider
     header, _ = prepared.pace()
     n_trips, version = header.get("n_trips"), header.get("pace_version")
     if type(n_trips) is not int or type(version) is not str or not version:
-        raise ValueError("the pace table header has no n_trips or pace_version")
+        raise _fixed(ValueError, "the pace table header has no n_trips or pace_version")
     catalog_version = prepared.catalog_version
     if type(catalog_version) is not str or not catalog_version:
-        raise ValueError("the route catalog has no catalog_version")
+        raise _fixed(ValueError, "the route catalog has no catalog_version")
     rows = [
         _evidence_row("EV-ETA", _SOURCE_ETA, "local_derived",
                       built_at=_sc1_of_text(header.get("built_at")), version=version,
@@ -322,14 +416,14 @@ def evidence(*, resolved: ResolvedRoute, prepared: PreparedRoute, profile: Rider
         engine_name, engine_version = snapshot.get("engine_name"), snapshot.get("engine_version")
         map_date = snapshot.get("map_data_date")
         if type(engine_name) is not str or type(engine_version) is not str:
-            raise ValueError("the snapshot has no engine name or version")
+            raise _fixed(ValueError, "the snapshot has no engine name or version")
         if map_date is not None and type(map_date) is not str:
-            raise ValueError("the snapshot map_data_date is not a date text")
+            raise _fixed(ValueError, "the snapshot map_data_date is not a date text")
         if type(route_name_text) is not str or not route_name_text:
-            raise ValueError("a routing route needs its RT-1 name")
+            raise _fixed(ValueError, "a routing route needs its RT-1 name")
         rows.append(_evidence_row(
             "EV-ROUTE", f"路線引擎 {engine_name}（OpenStreetMap 圖資）", "snapshot",
-            snapshot_at=_sc1(acquired_at(snapshot)),
+            snapshot_at=_sc1(_call_fixed("the snapshot has no acquisition time", acquired_at, snapshot)),
             version=f"{engine_version}；圖資日期 {_MAP_DATE_UNREPORTED if map_date is None else map_date}",
             coverage=f"{route_name_text}；{trip_label}"))
     else:
@@ -348,6 +442,7 @@ def _eta_coverage(n_trips: int, catalog_version: str, n_segments: int) -> str:
 
 # ================================================================ AS-3 with CL-PLN-4
 
+@_guarded
 class Template:
     """The fixed template (AS-3) and the two lists CL-PLN-4 point 4 gives EXPLAIN. Read-only."""
 
@@ -361,7 +456,7 @@ class Template:
         object.__setattr__(self, "unknown_rules", unknown_rules)
 
     def __setattr__(self, name, value) -> None:
-        raise AttributeError("Template is read-only")
+        raise _fixed(AttributeError, "Template is read-only")
 
     def __repr__(self) -> str:  # CL-PLN-14: no name and no text
         return (f"Template(n_road_names={len(self.road_names)}, "
@@ -374,7 +469,7 @@ def _road_list(names: Sequence[str]) -> tuple[str, ...]:
     out: list[str] = []
     for name in names:
         if type(name) is not str:
-            raise ValueError("a road name is not a str")
+            raise _fixed(ValueError, "a road name is not a str")
         stripped = name.strip()
         if stripped and stripped not in out:
             out.append(stripped)
@@ -396,9 +491,9 @@ def _station_names(candidate: Mapping, checkpoints: Sequence[Mapping]) -> tuple[
         cid = row["checkpoint_id"]
         kind, name = names_by_id.get(cid, (None, None))
         if kind != "fuel_station":
-            raise ValueError("a planned refuel is not at a fuel_station checkpoint of the route")
+            raise _fixed(ValueError, "a planned refuel is not at a fuel_station checkpoint of the route")
         if name is not None and type(name) is not str:
-            raise ValueError("a checkpoint name is not a str")
+            raise _fixed(ValueError, "a checkpoint name is not a str")
         if name is not None and is_mask_eligible(name):
             out.append(name.strip())
         else:
@@ -415,7 +510,7 @@ def _unknown_rules(candidate: Mapping) -> tuple[RuleCode, ...]:
 def _margin(candidate: Mapping) -> int | None:
     margin = candidate["time_margin_s"]
     if margin is not None and (type(margin) is not int or margin < 0):
-        raise ValueError("a recommended candidate has a negative or malformed time margin")
+        raise _fixed(ValueError, "a recommended candidate has a negative or malformed time margin")
     return margin
 
 
@@ -426,14 +521,14 @@ def compose_template(candidate: Mapping, route: Mapping, checkpoints: Sequence[M
     checkpoint records (for the station names)."""
     status = candidate["plan_status"]
     if status not in ("FEASIBLE", "CONDITIONAL"):
-        raise ValueError("the fixed template is made only for a recommended candidate")
+        raise _fixed(ValueError, "the fixed template is made only for a recommended candidate")
     parts = [texts.TX_EXPL_S1.format(plan_status=status)]
     departure = fmt_time(candidate["departure_time"])
     typ, safe = candidate["eta_typ_end"], candidate["eta_safe_end"]
     if typ is not None and safe is not None:
         margin = _margin(candidate)
         if margin is None:
-            raise ValueError("a candidate with both end times has a time margin")
+            raise _fixed(ValueError, "a candidate with both end times has a time margin")
         parts.append(texts.TX_EXPL_S2A.format(
             departure=departure, eta_typ=fmt_time(typ), eta_safe=fmt_time(safe),
             time_limit=fmt_time(candidate["time_limit"]), margin=fmt_minutes(margin)))
@@ -462,9 +557,9 @@ def explain_input(candidate: Mapping, route: Mapping, template: Template, trip_t
     """LM-9 EXPLAIN input with CL-PLN-4 point 4: the values in DF formats from the recommended
     candidate and the route summary; `road_names` and `refuel_names` are the template's lists."""
     if type(template) is not Template:
-        raise TypeError("explain_input takes the Template of the candidate")
+        raise _fixed(TypeError, "explain_input takes the Template of the candidate")
     if trip_type not in _TRIP_TYPES:
-        raise ValueError("trip_type must be one_way or round_trip")
+        raise _fixed(ValueError, "trip_type must be one_way or round_trip")
     typ, safe = candidate["eta_typ_end"], candidate["eta_safe_end"]
     margin = _margin(candidate)
     return ExplainInput(
@@ -492,9 +587,9 @@ def mask_names(vocabulary: PlaceVocabulary, profile: RiderProfile,
     name and the route catalog's checkpoint names, each only when `validator.is_mask_eligible`
     accepts it, in that order without repeats. Nothing of the Planner is used (R-32-PLN6-1)."""
     if type(vocabulary) is not PlaceVocabulary:
-        raise TypeError("mask_names takes a PlaceVocabulary")
+        raise _fixed(TypeError, "mask_names takes a PlaceVocabulary")
     if type(profile) is not RiderProfile:
-        raise TypeError("mask_names takes a RiderProfile")
+        raise _fixed(TypeError, "mask_names takes a RiderProfile")
     found: list[str] = []
     for option in vocabulary.options:
         found.append(option.name)
@@ -507,12 +602,13 @@ def mask_names(vocabulary: PlaceVocabulary, profile: RiderProfile,
     out: list[str] = []
     for name in found:
         if type(name) is not str:
-            raise ValueError("a mask name is not a str")
+            raise _fixed(ValueError, "a mask name is not a str")
         if name not in out and is_mask_eligible(name):
             out.append(name)
     return tuple(out)
 
 
+@_guarded
 class Rule5Gate:
     """The result of `rule5_gate`. `passed` is False for `output_validation_error`; `explanation`
     is the Explanation (SPEC-001 4.10) when it passed and None otherwise; `rule5_log` the
@@ -528,7 +624,7 @@ class Rule5Gate:
         object.__setattr__(self, "explain_calls", explain_calls)
 
     def __setattr__(self, name, value) -> None:
-        raise AttributeError("Rule5Gate is read-only")
+        raise _fixed(AttributeError, "Rule5Gate is read-only")
 
     @property
     def explanation(self) -> dict | None:
@@ -577,11 +673,11 @@ def rule5_gate(template_text: str, *, candidate: Mapping, route: Mapping, masks:
     step (`PlannerSteps.explain`); it is called at most once, and only when the template passed.
     `request` is the EXPLAIN input (`explain_input`)."""
     if type(template_text) is not str or not template_text:
-        raise TypeError("rule5_gate takes the template text")
+        raise _fixed(TypeError, "rule5_gate takes the template text")
     if not callable(explain):
-        raise TypeError("rule5_gate takes the EXPLAIN step")
+        raise _fixed(TypeError, "rule5_gate takes the EXPLAIN step")
     if type(request) is not ExplainInput:
-        raise TypeError("rule5_gate takes the EXPLAIN input")
+        raise _fixed(TypeError, "rule5_gate takes the EXPLAIN input")
     masks = tuple(masks)
     log: list[dict] = []
 
@@ -615,7 +711,7 @@ def infeasibility_report(last_round: Sequence[Mapping]) -> dict:
     """AS-5: the InfeasibilityReport over the candidates of the last round (all INFEASIBLE)."""
     candidates = [copy.deepcopy(dict(c)) for c in last_round]
     if any(c["plan_status"] != "INFEASIBLE" for c in candidates):
-        raise ValueError("an infeasibility report is only for a last round with no usable candidate")
+        raise _fixed(ValueError, "an infeasibility report is only for a last round with no usable candidate")
     counts = fail_counts(candidates)
     summary = texts.TX_INF_SUMMARY.format(n=len(candidates)) + "".join(
         texts.TX_INF_RULE.format(rule_id=n, count=counts[f"rule_{n}"])
@@ -639,16 +735,16 @@ def route_error(code: str, case: str | None = None, unresolved: Sequence[str] = 
     `target_gpx_not_round_trip` takes `case` (`end_not_at_start` or `turnaround_unconfirmed`);
     `not_in_gazetteer` writes `unresolved` joined by 「、」 into its message."""
     if type(code) is not str or code not in texts.ROUTE_ERROR_CODES:
-        raise ValueError("code is not one of the six route error codes")
+        raise _fixed(ValueError, "code is not one of the six route error codes")
     if code == "target_gpx_not_round_trip":
         if type(case) is not str or case not in texts.ROUTE_ERROR_TEXTS_NOT_ROUND_TRIP:
-            raise ValueError("target_gpx_not_round_trip needs one of its two cases")
+            raise _fixed(ValueError, "target_gpx_not_round_trip needs one of its two cases")
         fixed = texts.ROUTE_ERROR_TEXTS_NOT_ROUND_TRIP[case]
     else:
         fixed = texts.ROUTE_ERROR_TEXTS[code]
     names = list(unresolved) if code == "not_in_gazetteer" else []
     if not all(type(n) is str for n in names):
-        raise ValueError("unresolved names must be str")
+        raise _fixed(ValueError, "unresolved names must be str")
     message = fixed.message
     if code == "not_in_gazetteer":
         message = message.format(unresolved=texts.TX_EXPL_LIST_SEPARATOR.join(names))

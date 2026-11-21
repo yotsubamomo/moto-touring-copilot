@@ -9,8 +9,18 @@ and `continue_plan(pending, answers, ctx)` return one `Outcome`:
 - `PlannerUnavailable(message)`: the UNDERSTAND step failed (any `StepFailure`, also
   `privacy_block`, or an output that is not valid, LM-8); TX-PLANNER-UNAVAILABLE; no PlanResult.
 - `RefuelUnsupported(messages)` (UN-7) and `BreakBlocked(messages)` (CQ-8, BR-2).
-- `Clarification(request, pending)`: the one round of questions (CQ-1 to CQ-7). `pending` is a
-  `PendingRun`, kept in memory only, for `continue_plan`.
+- `Clarification(request, pending)`: the one round of questions (CQ-1 to CQ-7). This is
+  `planner.run.Clarification` (CL-PLN-23), not PLN-2's `planner.types.Clarification`: `request` is
+  the ClarificationRequest (a new copy at each read; it passed `plan.validate_plan_response`) and
+  `pending` is an opaque `PendingRun` that only this module makes (it holds PLN-2's
+  `PendingPlan`, the checked form, the vocabulary and the Profile). The caller recognises it with
+  `isinstance(outcome, run.Clarification)` and gives `pending`, unchanged and in the same
+  process, back to `continue_plan` with a `PlanContext` of the same vocabulary and Profile; it
+  does not read it, serialise it, copy it to another process or give it to
+  `planner.understand.apply_answers` (which refuses it). `continue_plan` refuses anything that is
+  not a `PendingRun` (also PLN-2's `PendingPlan`, `planner.types.Clarification` and None) with a
+  fixed-message TypeError. PLN-2's `planner.types.Clarification` is used only between `interpret`
+  and `apply_answers` and is never a result of this module.
 - `PreparationFailed(message)`: the route catalog could not be built (EV-1, CL-PLN-2); no
   PlanResult.
 - `PlanOutcome(result)`: a PlanResult (`plan`, `infeasible`, `route_error`, `evaluation_failed` or
@@ -35,8 +45,13 @@ without its `EV-ROAD` evidence (CL-PLN-16), injected `live_api` evidence in Snap
 missing answer (CQ-8), an arrangement `plan_rounds` refuses (CL-PLN-18) and a result that does not
 pass `plan.validate_plan_response` (`PlanResultInvalid`, AS-7) raise; they are configuration or
 program errors and are never turned into an outcome or a plan. They are checked before UNDERSTAND
-where RN-2 puts them, so the Planner is not called then. Every error leaves with no chained
-exception (DD-CON-2).
+where RN-2 puts them, so the Planner is not called then. Every error leaves through the error
+boundary of `planner.assemble` (R1-38-01, R1-38-02): it keeps its builtin kind, has a fixed
+message that names a step or a field and never a value (an error of another module or a builtin
+error, such as an unknown keyword, is replaced by one), `PlanResultInvalid` keeps its V-IDs, and
+nothing is chained (no `__cause__`, no `__context__`), also when the caller is handling another
+exception. The constructors and the setters of this module's classes, the generated ones of
+`PlanContext` included, are behind the same boundary (DD-CON-2).
 
 The injected tools. An exception of the Planner's UNDERSTAND step is `PlannerUnavailable`; of
 EXPLAIN, `not_generated`; of REPLAN, `no_valid_change` (PLN-4). The resolver is `ctx.resolve_route`
@@ -58,7 +73,6 @@ what the program does with those replies; they are not the language model's beha
 from __future__ import annotations
 
 import copy
-import functools
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -67,6 +81,10 @@ from ..plan import fmt_date, fmt_time, texts, validate_plan_response
 from ..routing import RouteFailure
 from .assemble import (
     PlanResultInvalid,
+    _call_fixed,
+    _fixed,
+    _guarded,
+    _no_chain,
     compose_template,
     evidence,
     explain_input,
@@ -93,7 +111,6 @@ from .profile import PlaceVocabulary, RiderProfile, check_ref_id, check_vocabula
 from .replan import plan_rounds
 from .types import (
     BreakBlocked,
-    Clarification,
     DuskInput,
     PaceInputs,
     RefuelUnsupported,
@@ -106,6 +123,7 @@ from .types import (
     UnderstandInput,
     check_tool_evidence,
 )
+from .types import Clarification as _UnderstandClarification
 from .understand import PendingPlan, RouteNotResolved, Understood, apply_answers, interpret
 
 __all__ = [
@@ -129,24 +147,9 @@ _KEY = object()  # only this module makes PendingRun and PlanOutcome objects
 _NOT_ROUND_TRIP_CASES = ("end_not_at_start", "turnaround_unconfirmed")
 
 
-def _no_chain(function):
-    """The entry points leave with their own error, or any other error, with no chain: the same
-    object is raised again with `__cause__` and `__context__` cleared, also when the caller calls
-    them while it handles another exception (DD-CON-2)."""
-    @functools.wraps(function)
-    def wrapper(*args, **kwargs):
-        try:
-            return function(*args, **kwargs)
-        except Exception as error:  # noqa: BLE001 - the same object is raised again, chain cleared
-            error.__cause__ = None
-            error.__context__ = None
-            error.__suppress_context__ = False
-            raise error
-    return wrapper
-
-
 # ================================================================ the outcomes (RN-1)
 
+@_guarded
 class FormBlocked:
     """RN-1: the form did not pass `check_form`. `errors` are its `FormError`s (codes and fixed
     texts only, never the trip description)."""
@@ -156,11 +159,11 @@ class FormBlocked:
     def __init__(self, errors) -> None:
         if type(errors) not in (tuple, list) or not errors or \
                 not all(type(e) is FormError for e in errors):
-            raise TypeError("FormBlocked takes the FormError list of check_form")
+            raise _fixed(TypeError, "FormBlocked takes the FormError list of check_form")
         object.__setattr__(self, "errors", tuple(errors))
 
     def __setattr__(self, name, value) -> None:
-        raise AttributeError("FormBlocked is read-only")
+        raise _fixed(AttributeError, "FormBlocked is read-only")
 
     @property
     def codes(self) -> tuple[str, ...]:
@@ -170,6 +173,7 @@ class FormBlocked:
         return f"FormBlocked(codes={self.codes!r})"
 
 
+@_guarded
 class PlannerUnavailable:
     """RN-1, LM-8: the UNDERSTAND step gave no usable output. `message` is
     TX-PLANNER-UNAVAILABLE."""
@@ -178,16 +182,17 @@ class PlannerUnavailable:
 
     def __init__(self, message: str) -> None:
         if message != texts.TX_PLANNER_UNAVAILABLE:
-            raise ValueError("PlannerUnavailable.message must be TX-PLANNER-UNAVAILABLE")
+            raise _fixed(ValueError, "PlannerUnavailable.message must be TX-PLANNER-UNAVAILABLE")
         object.__setattr__(self, "message", message)
 
     def __setattr__(self, name, value) -> None:
-        raise AttributeError("PlannerUnavailable is read-only")
+        raise _fixed(AttributeError, "PlannerUnavailable is read-only")
 
     def __repr__(self) -> str:
         return "PlannerUnavailable()"
 
 
+@_guarded
 class PlanOutcome:
     """RN-1: a PlanResult that passed `plan.validate_plan_response` (AS-7). Only this module makes
     one; `result` gives a new copy each time it is read."""
@@ -196,11 +201,11 @@ class PlanOutcome:
 
     def __init__(self, key, result: dict) -> None:
         if key is not _KEY:
-            raise TypeError("a PlanOutcome is made only by planner.run")
+            raise _fixed(TypeError, "a PlanOutcome is made only by planner.run")
         object.__setattr__(self, "_result", copy.deepcopy(result))
 
     def __setattr__(self, name, value) -> None:
-        raise AttributeError("PlanOutcome is read-only")
+        raise _fixed(AttributeError, "PlanOutcome is read-only")
 
     @property
     def result(self) -> dict:
@@ -214,6 +219,7 @@ class PlanOutcome:
         return f"PlanOutcome(result_kind={self.result_kind!r})"
 
 
+@_guarded
 class PendingRun:
     """RN-1 `pending` of a `Clarification`: the PLN-2 `PendingPlan` with the checked form, the
     vocabulary and the Profile of `start_plan`, for `continue_plan`. In memory only; only this
@@ -224,17 +230,46 @@ class PendingRun:
     def __init__(self, key, plan: PendingPlan, form: PlanForm, vocabulary: PlaceVocabulary,
                  profile: RiderProfile) -> None:
         if key is not _KEY:
-            raise TypeError("a PendingRun is made only by planner.run")
+            raise _fixed(TypeError, "a PendingRun is made only by planner.run")
         object.__setattr__(self, "_plan", plan)
         object.__setattr__(self, "_form", form)
         object.__setattr__(self, "_vocabulary", vocabulary)
         object.__setattr__(self, "_profile", profile)
 
     def __setattr__(self, name, value) -> None:
-        raise AttributeError("PendingRun is read-only")
+        raise _fixed(AttributeError, "PendingRun is read-only")
 
     def __repr__(self) -> str:
         return "PendingRun()"
+
+
+@_guarded
+class Clarification:
+    """RN-1 with CL-PLN-23: the one round of questions of a planning run. `request` is the
+    ClarificationRequest (SPEC-001 4.2), checked with `plan.validate_plan_response` and given as a
+    new copy at each read; `pending` is the opaque `PendingRun` for `continue_plan` (see the module
+    text). Read-only; the `repr` shows the number of questions only (CL-PLN-14)."""
+
+    __slots__ = ("_request", "pending")
+
+    def __init__(self, request: dict, pending: PendingRun) -> None:
+        if type(pending) is not PendingRun:
+            raise _fixed(TypeError, "Clarification.pending must be the PendingRun of planner.run")
+        if type(request) is not dict or validate_plan_response(request) \
+                or "questions" not in request or "result_kind" in request:
+            raise _fixed(ValueError, "Clarification.request must be a ClarificationRequest")
+        object.__setattr__(self, "_request", copy.deepcopy(request))
+        object.__setattr__(self, "pending", pending)
+
+    def __setattr__(self, name, value) -> None:
+        raise _fixed(AttributeError, "Clarification is read-only")
+
+    @property
+    def request(self) -> dict:
+        return copy.deepcopy(self._request)
+
+    def __repr__(self) -> str:
+        return f"Clarification(n_questions={len(self._request['questions'])})"
 
 
 Outcome = (FormBlocked | PlannerUnavailable | RefuelUnsupported | BreakBlocked | Clarification
@@ -268,21 +303,23 @@ def _aware(value) -> bool:
 
 def _check_context(ctx) -> None:
     if type(ctx) is not PlanContext:
-        raise TypeError("the planning run takes a PlanContext")
+        raise _fixed(TypeError, "the planning run takes a PlanContext")
     for name, kind in (("profile", RiderProfile), ("vocabulary", PlaceVocabulary),
                        ("pace", PaceInputs), ("dusk", DuskInput), ("stations", StationInputs),
                        ("road_events", RoadEventsInput), ("rule3", Rule3Input)):
         if type(getattr(ctx, name, None)) is not kind:
-            raise TypeError(f"PlanContext.{name} must be a {kind.__name__}")
+            raise _fixed(TypeError, f"PlanContext.{name} must be a {kind.__name__}")
     if not all(_callable_attribute(ctx.planner, step) for step in ("understand", "replan", "explain")):
-        raise TypeError("PlanContext.planner must be a PlannerSteps")
+        raise _fixed(TypeError, "PlanContext.planner must be a PlannerSteps")
     if not callable(ctx.resolve_route):
-        raise TypeError("PlanContext.resolve_route must be callable")
-    check_ref_id(ctx.request_id, "PlanContext.request_id")
+        raise _fixed(TypeError, "PlanContext.resolve_route must be callable")
+    _call_fixed("PlanContext.request_id must be 1 to 64 characters without control characters",
+                check_ref_id, ctx.request_id, "PlanContext.request_id")
     if not _aware(ctx.now):
-        raise TypeError("PlanContext.now must be an aware datetime")
+        raise _fixed(TypeError, "PlanContext.now must be an aware datetime")
 
 
+@_guarded
 @dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class PlanContext:
     """RN-1 `ctx`: the Rider Profile, the vocabulary, the Planner (`PlannerSteps`, injected by the
@@ -312,13 +349,16 @@ class PlanContext:
 def _check_configuration(ctx: PlanContext, form: PlanForm) -> None:
     """Before UNDERSTAND (RN-2): CL-PLN-13 (3) (R-34-PLN6-2), CL-PLN-16 (R-35-PLN6-2) and TL-5 / S8.
     Each violation is a configuration or tool input error (fixed message), not an outcome."""
-    check_vocabulary_for_profile(ctx.vocabulary, ctx.profile)
+    _call_fixed("the vocabulary does not fit the Rider Profile (CL-PLN-13 (3))",
+                check_vocabulary_for_profile, ctx.vocabulary, ctx.profile)
     road = ctx.road_events
     if road.source_available is True:
         evidence_row = road.evidence
         if type(evidence_row) is not dict or evidence_row.get("evidence_id") != "EV-ROAD":
-            raise ValueError("a road events source needs its EV-ROAD evidence (CL-PLN-16)")
-    check_tool_evidence(form.data_mode, ctx.dusk, ctx.stations, ctx.road_events, ctx.rule3)
+            raise _fixed(ValueError, "a road events source needs its EV-ROAD evidence (CL-PLN-16)")
+    _call_fixed("the injected evidence is not allowed for this data mode (TL-5, S8)",
+                check_tool_evidence, form.data_mode, ctx.dusk, ctx.stations, ctx.road_events,
+                ctx.rule3)
 
 
 # ================================================================ UNDERSTAND
@@ -482,8 +522,9 @@ def _plan(understood: Understood, form: PlanForm, ctx: PlanContext):
                             default_break_duration_min=understood.default_break_duration_min,
                             refuel_duration_min=ctx.profile.refuel_duration_min,
                             eta_header=eta[0], eta_segments=eta[1])
-    rounds = plan_rounds(prepared, planner=ctx.planner, rule3=ctx.rule3, earliest_departure=earliest,
-                         latest_arrival=latest, plan_date=form.plan_date, breaks=list(round0),
+    rounds = _call_fixed("plan_rounds refused the round 0 arrangement or its inputs (a program "
+                         "error; CL-PLN-18)", plan_rounds, prepared, planner=ctx.planner,
+                         rule3=ctx.rule3, earliest_departure=earliest, latest_arrival=latest, plan_date=form.plan_date, breaks=list(round0),
                          refuel_stops=[], profile=ctx.profile, start_fuel_pct=form.start_fuel_pct,
                          dusk=ctx.dusk, stations=ctx.stations, road_events=ctx.road_events,
                          computed_at=ctx.now)
@@ -518,7 +559,7 @@ def _plan(understood: Understood, form: PlanForm, ctx: PlanContext):
 
 # ================================================================ the entry points
 
-def _clarification(read: Clarification, form: PlanForm, ctx: PlanContext) -> Clarification:
+def _clarification(read: _UnderstandClarification, form: PlanForm, ctx: PlanContext) -> Clarification:
     request = read.request
     problems = validate_plan_response(request)    # E-8, AS-7 for the ClarificationRequest
     if problems:
@@ -530,7 +571,7 @@ def _clarification(read: Clarification, form: PlanForm, ctx: PlanContext) -> Cla
 def start_plan(form: PlanForm, ctx: PlanContext):
     """RN-1, RN-2: one planning run from the form (see the module text). Returns an `Outcome`."""
     if type(form) is not PlanForm:
-        raise TypeError("start_plan takes a PlanForm")
+        raise _fixed(TypeError, "start_plan takes a PlanForm")
     _check_context(ctx)
     checked = check_form(form)
     if not checked.ok:                            # S26: nothing else runs, no Planner call
@@ -547,10 +588,10 @@ def start_plan(form: PlanForm, ctx: PlanContext):
                                     code="not_in_gazetteer", case=None, unresolved=read.unresolved)
     if type(read) is RefuelUnsupported:           # UN-7
         return read
-    if type(read) is Clarification:
+    if type(read) is _UnderstandClarification:
         return _clarification(read, form, ctx)
     if type(read) is not Understood:
-        raise TypeError("interpret gave no known result")
+        raise _fixed(TypeError, "interpret gave no known result")
     return _plan(read, form, ctx)
 
 
@@ -560,18 +601,19 @@ def continue_plan(pending: PendingRun, answers: Mapping, ctx: PlanContext):
     `Clarification`; `answers` as for `planner.understand.apply_answers` (CQ-8); `ctx` must have
     the vocabulary and the Profile of `start_plan`. UNDERSTAND is not called again. Returns an
     `Outcome`."""
-    if type(pending) is not PendingRun:
-        raise TypeError("continue_plan takes the PendingRun of a Clarification")
+    if type(pending) is not PendingRun:   # CL-PLN-23: also PLN-2's PendingPlan, None, anything else
+        raise _fixed(TypeError, "continue_plan takes the PendingRun of a planner.run.Clarification")
     _check_context(ctx)
     form = pending._form
     if type(form) is not PlanForm or not check_form(form).ok:
-        raise ValueError("continue_plan needs the checked form of start_plan")
+        raise _fixed(ValueError, "continue_plan needs the checked form of start_plan")
     if ctx.vocabulary != pending._vocabulary or ctx.profile != pending._profile:
-        raise ValueError("continue_plan needs the vocabulary and the Profile of start_plan")
+        raise _fixed(ValueError, "continue_plan needs the vocabulary and the Profile of start_plan")
     _check_configuration(ctx, form)
-    read = apply_answers(pending._plan, answers)
+    read = _call_fixed("the answers do not answer the questions of this round (CQ-8)",
+                       apply_answers, pending._plan, answers)
     if type(read) is BreakBlocked:                # CQ-8
         return read
     if type(read) is not Understood:
-        raise TypeError("apply_answers gave no known result")
+        raise _fixed(TypeError, "apply_answers gave no known result")
     return _plan(read, form, ctx)
