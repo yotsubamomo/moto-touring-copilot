@@ -632,3 +632,85 @@
 - 第 12 節的 NV-36-01～08 維持。新增 **NV-36-09**：本 Executor 在 correction 期間的 binding，由 dispatcher 依 Bindings 第 3.6 節核對（agentId `ad09255e589971006`；撰寫時自我觀測的集合仍只有 (`claude-opus-5-5`, `high`)）。
 - 「所有輸入」只限於本節與第 6、9 節實際測過的案例。
 - Remaining work：R2（由 Orchestrator 派工）；R-36-PLN5-1、R-36-PLN6-1 交給之後的 Ticket。沒有 push。
+
+## 15. 結案
+
+本節是 dispatcher（Orchestrator）P8 續派的 record-only 追加（run record 事件 83），只追加，上文各節不改；與上文不同的地方以本節為準。審查與裁決的內容轉錄自各 record 的原文。record 的 SHA-256 與 commit 由本 Executor 以 `sha256sum` 與 `git log` 重算。程式與測試沒有修改。
+
+| 項目 | 內容 |
+| --- | --- |
+| R1 | `primary_reviewer`：Codex（`gpt-6.1-sol`／`high`），fresh thread，worktree `cx36r1`（detached `36a5755`），BASE `f149686`（run record 事件 79）。Record `docs/governance/records/audit/issue-36-c1-r1.md`（commit `b302620`，SHA-256 `d6e8a15281cc853955dd71d9efa78dd4860ae76c36427ee4e1826f641b7c5085`，本 Executor 重算，與派工內容的 `d6e8a152…5085` 相同）。Subject `36a5755`。**Verdict：BLOCKING**：R1-36-01（Medium，blocking）；routing signals RS-36-01、RS-36-02 交 DA |
+| DA（RS-36-01、RS-36-02） | `docs/governance/records/decisions/decision-20261121-issue36-qda.md` 與 `derivation-spec-pln.md` §13 的 CL-PLN-17、CL-PLN-18（commit `bc3b48a`）。本 Executor 重算該 record 的 SHA-256 為 `34a06b7e164ace6b9f2ecb375900e9816287fb5e86550d6a6502a64128987f3d`（`bc3b48a` 中的 blob 與現在的檔案相同）。**注意**：run record 事件 80 寫的是 `34a06b7e…3d227f`，尾端與重算值不同；本 Executor 不修改 run record，交 Orchestrator 核對（第 15.3 節 NV-36-C-01）。裁決：折返點屬 `outbound`，現行行為維持（CL-PLN-17）；休息長度一律整分鐘，`plan_rounds` 入口一致拒絕（CL-PLN-18）；#36 依 R-36-1～R-36-3 修改 |
+| Correction | 同一 Executor（agentId `ad09255e589971006`）續派（事件 81）：commit `17c126c`（`replan.py`、`tests/test_planner_pln4.py`）、worklog commit `af455a1`（第 14 節） |
+| R2 | `primary_reviewer`：Codex（`gpt-6.1-sol`／`high`），fresh thread，worktree `cx36r2`（detached `af455a1`），BASE `36a5755`（R1 subject）（事件 82）。Record `docs/governance/records/audit/issue-36-c1-r2.md`（commit `5f8d026`，SHA-256 `45657d9546d162fc77ffdf73b6321b525305cf5d9039192d62efc8a04396bfbc`，本 Executor 重算，與派工內容的 `45657d95…bfbc` 相同）。Subject `af455a1`。**Verdict：PASS**：R1-36-01 RESOLVED；R-36-1～R-36-3 成立；擴大後的 `_no_chain` 以同一個例外物件再拋出，不把程式錯誤轉成業務結果；沒有回歸，沒有新的 finding。R2 自己的 full pytest：`9471 passed`（兩次） |
+| Model diversity | Executor 是 `claude-opus-5-5`，Primary 是 Codex。R2 record 記為 **no model diversity claim**；本專案不宣告 diversity 關係（Bindings 第 5 節） |
+| Executor binding | Orchestrator 核對本 Executor 的全程（實作與 correction）：(`claude-opus-5-5`, `high`) 188 則，集合只有 1 個元素，**符合**（事件 81）。第 2 節、第 14.9 節的計數是撰寫當時的自我觀測 |
+
+### 15.1 R1 的 finding 與 routing signals
+
+| 項目 | Disposition | Owner |
+| --- | --- | --- |
+| R1-36-01（Medium，blocking）：缺欄位的 `ReplanOutput`／`ReplanChange` 使 `plan_rounds` 拋出未清鏈的 `AttributeError` | **RESOLVED**（R2 第 4 節）：`_field` 讀 slot，缺欄位時整份提案 `no_valid_change`，不套用部分變更；`_no_chain` 對任何離開 `plan_rounds` 的例外清除鏈（同一物件再拋出）。修正 `17c126c`，證據見第 14.2 節 | #36 Executor（完成） |
+| RS-36-01：折返點的 `leg` | **CL-PLN-17**（DA record 第 2.1 節）：折返點本身與它之前的檢查點是 `outbound`，之後是 `return`；`replan.py` 不改，第 14.4 節 (iii) 的測試確認同一位置的情形 | PLN-5（R-36-PLN5-1） |
+| RS-36-02：不是整分鐘的休息 | **CL-PLN-18**（DA record 第 2.2 節）：`plan_rounds` 入口、評估之前一致拒絕（R-36-1，第 14.3 節）；PLN-3 的 `evaluate_round` 不變 | PLN-6（R-36-PLN6-1） |
+
+### 15.2 Concerns 的 disposition（第 11 節）
+
+C-1、C-7 引用 DA record；其他依 R1 第 6 節的判讀（R2 第 5 節沒有改變）。
+
+| 項目 | Disposition（依據） | Owner |
+| --- | --- | --- |
+| C-1（折返點的 `leg`） | **CL-PLN-17**（DA record 第 2.1 節），見 15.1；PLN-5 的提示說明 `leg` 的定義 | PLN-5（R-36-PLN5-1） |
+| C-2（`remove_refuel` 的 from／to） | R1：在契約內（RP-2：`from` 取自原安排，其他種類的 `to_duration_min` 是 null）。保留；PLN-6 不把 `add_refuel` 的 `to_duration_s` 當成實際休息長度 | PLN-6 |
+| C-3（`change_break_duration` 保留 `origin`） | R1：在契約內（RP-4 沒有要求改來源；騎士的兩種來源不可能走到此分支）。保留 | PLN-6、SIA |
+| C-4（步驟拋出例外／畸形輸出） | R1：步驟拋出 `Exception` 在契約內（LM-8、DD-PLN-5）；缺欄位的缺口由 R1-36-01 修正（R2 RESOLVED）。PLN-5 仍回傳 `planner.types` 的既有型別 | PLN-5 |
+| C-5（空提案 → `not_materially_different`） | R1：在契約內（沒有 minItems 的明文）。PLN-5 的 JSON Schema 若另行拒絕，屬它的契約核對，不回溯改本 Ticket | PLN-5、SIA |
+| C-6（以前一輪的安排判定合法性） | R1：在契約內（同一檢查點不得兩筆；先在前一輪移除，下一輪才能新增）。保留 | PLN-5（提案時遵守） |
+| C-7（不是整分鐘的休息） | **CL-PLN-18**（DA record 第 2.2 節）：入口拒絕（R-36-1）；入口的 `ValueError` 是程式錯誤，不轉成 `Outcome` | PLN-6（R-36-PLN6-1） |
+| C-8（給 PLN-6 的介面） | R1：在契約內（最後評估的安排、跨輪候選、`evaluation_failed` 與 `stop_reason` 的對應符合 S12、V-13；AR-2 的失敗依 CL-PLN-15 在前一層處理）。交接；PLN-6 的組裝未驗證 | PLN-6 |
+| C-9（測試中的 LM-6 清單） | R1：在契約內，本 Ticket 的證據足夠；不取代 PLN-5 真正的隱私檢查與 PLN-6 對每一份 transport 輸入的整合驗證 | PLN-5、PLN-6、SIA |
+| C-10（E-8 的外殼） | R1：在契約內；不得宣稱已證明 AS-\* | PLN-6、SIA |
+| C-11（傳遞載入） | R1：在契約內（直接匯入符合 DD-PLN-3；禁止清單沒有載入） | SIA |
+| C-12（假的 client 計數） | R1：本 Ticket 可接受；PLN-5 仍須依自己的契約測 `client_factory` 與 transport | PLN-5、SIA |
+
+### 15.3 NOT VERIFIED／NOT RUN
+
+| ID | 項目 | Owner 與現況 |
+| --- | --- | --- |
+| NV-36-R1-01 | R1 的全程 binding、Codex 的精確 model、rollout 存取、record 原樣轉錄的雜湊 | **Orchestrator**。已核對：事件 79，`turn_context` 集合 {(`gpt-6.1-sol`, `high`, `workspace-write`)}，符合；record SHA-256 見上表 |
+| NV-36-R1-02 | 真實騎乘資料、保留行程、真實加油站與營業時段、預報、路況、暮光終、真實路線品質 | **acceptor**（RB-3、RB-7）；G-SRC、W-PLN-RREQ 的 DA derivation。維持 NOT VERIFIED |
+| NV-36-R1-03 | 真實 LLM、拒答率、提案品質、AB-1／AB-9 的實際執行、API 支出；規則 3 的真實判定 | **acceptor**（W-PLN-LIVE、RB-4；W-VAL-R3）。維持 NOT RUN |
+| NV-36-R1-04 | PLN-5 的 LM-6／transport、PLN-6 的 AS-\*／`Outcome`、SPEC-PLN 的整合與 phase acceptance | 之後各 Ticket 的 Executor、SIA reviewer、DA。維持 NOT VERIFIED |
+| NV-36-R1-05 | E1 Lite、E2 | **acceptor**。NOT RUN（本 Ticket 排除；沒有執行 `experiments/`） |
+| NV-36-R1-06 | GitHub Issue #36 的遠端現況 | Orchestrator。沒有連網；以 pack 原文的 SHA-256 比對 |
+| NV-36-R2-01 | R2 與 correction 的全程 binding、rollout 存取、record 原樣轉錄 | **Orchestrator**。已核對：R2 是事件 82，`turn_context` 集合 {(`gpt-6.1-sol`, `high`, `workspace-write`)}，符合；Executor 全程 188 則，符合（事件 81）；R2 record SHA-256 見上表 |
+| NV-36-R2-02 | 私有騎乘資料、保留行程上的效果與真實位置的隱私 | **acceptor**（RB-7）。維持 NOT VERIFIED；不以合成 probes 宣稱已驗證 |
+| NV-36-R2-03 | 真實 Planner LLM 與外部 API、AB-1／AB-9、E1 Lite／E2 | **acceptor**。維持 BLOCKED／NOT RUN |
+| NV-36-R2-04 | 第 9、14.7 節的 mutation 沒有由 reviewer 重跑；暫存工具不在 tracked evidence 內 | —（不影響 verdict）。R2 以完整測試、原始碼與獨立 probes 判定；mutation 是 self-verification，不是 gate |
+| NV-36-01～09（第 12、14.9 節） | 真實資料、真實 LLM、規則 3、PLN-5／PLN-6 的接線、E1 Lite／E2、遠端 Issue、全稱宣稱、Executor binding | 同第 12、14.9 節的 owner；NV-36-08、NV-36-09 已由事件 81 核對（188 則，符合）；其他維持原狀 |
+| NV-36-C-01 | run record 事件 80 記載的 DA record SHA-256 尾端（`…3d227f`）與本 Executor 重算值（`…28987f3d`）不同 | **Orchestrator**：核對並視需要以 record-only 的方式更正 run record；本 Executor 不修改它 |
+
+### 15.4 交給之後 Ticket 的 tracked items
+
+以 decision record 與 R1 第 6 節的原文為準。
+
+| ID | 對象 | 要求（摘要） |
+| --- | --- | --- |
+| R-36-PLN5-1 | PLN-5（LM-10） | REPLAN 的提示說明 `leg` 的定義（CL-PLN-17：`outbound` 含折返點本身，`return` 從折返點之後開始）與「休息長度以整數分鐘表示」；`to_duration_min` 維持 1～600 的整數（RP-2） |
+| R-36-PLN6-1 | PLN-6 | 交給 `plan_rounds` 的第 0 輪安排只來自 `arrange_round0` 與 BR-5 的加油休息（滿足 CL-PLN-18）；`plan_rounds` 入口的 `ValueError` 是程式錯誤，不轉成 `Outcome`（與 AS-7 的 `PlanResultInvalid` 同類） |
+| C-4（本 worklog） | PLN-5 | REPLAN 步驟回傳 `planner.types` 的 `ReplanOutput`／`StepFailure`；拋出例外或其他物件在 PLN-4 都是 `no_valid_change` |
+| C-5（本 worklog） | PLN-5、SIA | 空提案在 PLN-4 是 `not_materially_different`；PLN-5 的 JSON Schema 是否允許空的 `changes` 由它的契約核對 |
+| C-8（本 worklog） | PLN-6 | `ReplanResult.stop_reason` → `result_kind`；`candidates()` 是全部輪次的候選；`breaks()`、`refuel_stops()` 是最後一輪評估所用的安排（S12）；InfeasibilityReport 依 AS-5；AR-2 的失敗以 `failed_round` 在 `plan_rounds` 之前處理（CL-PLN-15）；不把 `add_refuel` 的 `to_duration_s` 當成實際休息長度（C-2） |
+| C-9（本 worklog） | PLN-5、PLN-6、SIA | ReplanInput 以真正的 LM-6 再檢查（PLN-6 AC(5)：送給 transport 的每一份輸入都通過 LM-6） |
+| C-10（本 worklog） | PLN-6、SIA | 測試中的 PlanResult 外殼不是 AS-\* 的證明 |
+| C-11（本 worklog） | SIA | `replan` 經由 `evaluate` 傳遞載入 `routes`、`pace`、`validator`、`sources`；`replan.py` 自己的匯入只限 DD-PLN-3 |
+| C-12（本 worklog） | PLN-5、SIA | `client_factory` 與 transport 的計數由 PLN-5 依自己的契約測試 |
+
+### 15.5 結案
+
+- Issue #36（PLN-4）的 cycle 1：R1 BLOCKING（R1-36-01）→ DA 裁決 RS-36-01、RS-36-02（CL-PLN-17、CL-PLN-18）→ targeted correction（`17c126c`、`af455a1`）→ R2 PASS。沒有剩餘的 blocking finding，沒有新的 finding。
+- 已 route 的 design questions 都有 decision：`decision-20261121-issue36-qda.md`（`bc3b48a`）。
+- 第 15.4 節的 tracked items 是之後 Ticket 的要求，不是 #36 的完成條件。
+- Ticket closure 由 Orchestrator 依 orch-default §7 判定。
+- **最終 audit subject：`af455a1`**（實作 `9a8a637`＋correction `17c126c`）。之後只有 record-only 的變更：run record `eb5d36d`、R2 record `5f8d026`，以及本節。本節寫入前的 HEAD 是 `5f8d026`；本節在另一個 record-only commit。
+- 沒有 push。
