@@ -1018,3 +1018,90 @@ M	tests/test_planner_pln1.py
 ### 12.10 Audit status 與 remaining work
 
 依第 7.4 節，這次修改與 R-33-1～R-33-6 由同一次 independent review 涵蓋，形式由 Orchestrator 決定。本 Ticket 沒有剩下的 BLOCKED 項目。
+
+## 13. 結案
+
+本節是 dispatcher（Orchestrator）P8 續派的 record-only 追加。審查結果與裁決照各 record 的原文轉錄。兩份 audit record 的 SHA-256 與 commit，由本 Executor 以 `sha256sum` 與 `git log` 重算過，與派工內容相同。上文各節不改；與上文不同的地方以本節為準。程式與測試沒有修改。
+
+| 項目 | 內容 |
+| --- | --- |
+| R1 | Codex（`primary_reviewer`）。Record `docs/governance/records/audit/issue-33-c1-r1.md`（commit `0c87cad`，SHA-256 `eeac4cbdfc9652c443221d319e33df57a77ae7cc35012e6fc92da6e2eaf0abb5`，本 Executor 重算相同）。Subject `d388df3`。Verdict：**PASS**。沒有 implementation finding；C-1～C-3 提為 routing signals QDA-33-01～03 |
+| DA（QDA-33-01～03） | `decision-20261121-issue33-qda.md` 第 1～6 節與 `derivation-spec-pln.md` §13 的 CL-PLN-5～CL-PLN-7（commit `0c702b1`）。QDA-33-01 維持，QDA-33-02 維持，QDA-33-03 收緊；要求 R-33-1～R-33-6。修改在 `11713de`，worklog 第 11 節在 `ab32fb4`（含 BLOCKED-33-1） |
+| DA（BLOCKED-33-1、C-10） | 同一 record 第 7 節與 CL-PLN-8（commit `0e035bf`）。BLOCKED-33-1 選 (a)，更正第 2.1 節第 7 列；C-10 收緊；要求 R-33-7、R-33-8。修改在 `1cdaddb`，worklog 第 12 節在 `059185f` |
+| R2 | Codex（`primary_reviewer`，fresh），範圍是 R-33-1～R-33-8。Record `docs/governance/records/audit/issue-33-c1-r2.md`（commit `595c8bd`，SHA-256 `0e3f542645341494cca04b8cfb73d836b2bc2fd9d39b474ea187dc6ce994f8ec`，本 Executor 重算相同）。Subject `059185f`，BASE `d388df3`。Verdict：**PASS**。沒有 blocking finding；另有 non-blocking 的 N-R2-33-01（Low）與 routing signal QDA-R2-33-01 |
+| DA（QDA-R2-33-01） | 同一 record 第 8 節與 CL-PLN-9（commit `2693d81`）。列為 7.12 第 5 項的已知限制，**產物不改**，不需要審後驗證 |
+| Executor binding | Dispatcher 核對本 Executor（agentId `a5f5305d4d969c0c7`）的全程：(`claude-opus-5-5`, `high`) 207 則，集合只有 1 個元素，**符合**（run record 事件 54、55）。第 2、11.10、12.9 節寫的 109、171、205 則，是撰寫當時的自我觀測。本專案不宣告 diversity 關係（Bindings 第 5 節），所以不主張 model diversity |
+
+### 13.1 更正：第 11.9 節 C-9 的例子（N-R2-33-01）
+
+第 11.9 節 C-9 寫「合成路兩號出口」與「合成路十字口三號」這類寫法「也會擋下」。**第二例是錯的**：`check_free_text("合成路十字口三號")` 回傳 `()`。原因是 GD-1 的填充字元不含「字」與「口」，從「路」起算，到「十」之後就斷了；整段也沒有 GD-2 的「樓」。這是正確的契約行為，不是誤擋。第一例「合成路兩號出口」回傳 `("free_text_blocked",)`，屬實。以上兩例都由 R2 獨立實測，本 Executor 在本節寫入前也以 `PYTHONPATH=src` 重跑，結果相同。這個錯誤沒有被拿來建立任何 AC 或測試，也沒有改變 `guard.py`。依 append-only，第 11.9 節原文不改，以本節為準；R-33-DOC-1 承接 C-9 時，不得用「合成路十字口三號」當誤擋的例子（第 13.5 節）。
+
+### 13.2 QDA-R2-33-01：NFKC 合成後的帶重音字母（已知限制）
+
+依 `decision-20261121-issue33-qda.md` 第 8 節（CL-PLN-9），這是 7.12 第 5 項的已知限制，產物不改。R2 第 7 節的兩個實測例子：
+
+| 輸入 | NFKC 之後 | `check_free_text` |
+| --- | --- | --- |
+| `ride.ǵpx` | `ride.ǵpx`（`ǵ`，Ll） | `()` |
+| `Ć:\synthetic\x` | `Ć:\synthetic\x`（`Ć`，Lu） | `()` |
+
+組合重音在 NFKC 時與前面的字母合成為一個字母，GD-7 的第二種看法已經沒有 `M*` 字元可去掉，所以 GD-5 與 V-9 都不命中。檔名與路徑一律以 ASCII 的 `.gpx` 與 `[A-Za-z]:\` 辨識（R-29、CL-CON-2）。以其他文字系統的相似字母寫成的檔名與路徑，同樣不在範圍內。本 Executor 在本節寫入前重跑兩例，都是 `()`。這項限制由 R-33-DOC-1 與 PLN-5 承接（第 13.5 節）。
+
+### 13.3 Concerns 的 disposition
+
+| 項目 | Disposition（依據） | Owner |
+| --- | --- | --- |
+| C-1（GD-1 的 16 個字元） | QDA-33-01 → CL-PLN-5：維持，只計填充字元（第 2.1 節）。BLOCKED-33-1：第 7 列依第 7.1 節更正為擋下（CL-PLN-8）。已有測試 | — |
+| C-2（與門牌同形的道路寫法） | QDA-33-02 → CL-PLN-6：兩例是 7.12 第 4 項容許的誤擋；P1～P6 不擋下（第 2.2 節）。已有測試 | G-KB：R-33-KB-1 |
+| C-3（擋不住的寫法） | QDA-33-03 → CL-PLN-7：中文數字、GD-6、GD-7 收緊；其餘列為已知限制（第 2.3 節）。已實作 | G-APP、G-DOC：R-33-DOC-1 |
+| C-4（`FormError` 沒有欄位名稱） | 在契約內，不需修正（R1 第 7 節） | G-APP 的 DA（需要時） |
+| C-5（FM-1 型別嚴格） | 在契約內（R1 第 7 節） | G-APP 的 Executor／DA（組表單時轉成內建型別） |
+| C-6（`trip_type`、`data_mode` 的 `ValueError`） | 在契約內，不新增代碼（R1 第 7 節） | G-APP |
+| C-7（匯入既有測試的輔助函式） | 在契約內（R1 第 7 節） | 之後修改那些輔助函式的 Executor；Orchestrator 傳遞 |
+| C-8（GD-6 擋下與位置無關的數字） | 第 7.3 節：在契約內，知悉；R2 第 7 節實測確認 | G-APP、G-DOC：R-33-DOC-1 |
+| C-9（中文數字造成的同形誤擋） | 第 7.3 節：在契約內，知悉。例子依第 13.1 節更正 | G-APP、G-DOC：R-33-DOC-1 |
+| C-10（GD-7 沒有去掉 `M*`、`S*`） | 第 7.2 節：收緊（CL-PLN-8）。已實作，R2 確認 | — |
+| C-11（去掉 `Sm` 之後多擋的寫法） | R2 第 7 節：CL-PLN-8 的直接結果，在契約內，不需再 route | G-APP、G-DOC：R-33-DOC-1 |
+| C-12（`_without_hidden` 是私有函式） | R2 第 7 節：同一 package 內可以直接匯入呼叫（R2 實跑過），不需要改 `__init__.py` 或另做裁決；PLN-5 必須重用同一個函式與類別，照 NFKC 之後的順序，不得複製類別清單 | PLN-5 的 Executor；Orchestrator 傳遞 R-33-PLN5-1；SPEC-PLN 的 SIA 核對接線 |
+| BLOCKED-33-1 | 第 7.1 節解除（第 12.1 節） | — |
+| N-R2-33-01 | 第 13.1 節更正 | Orchestrator 把更正一併傳給 G-APP／G-DOC |
+| QDA-R2-33-01 | 第 8 節：已知限制，產物不改（第 13.2 節） | G-APP、G-DOC、PLN-5（第 13.5 節） |
+
+### 13.4 NOT VERIFIED／NOT RUN
+
+| ID | 項目 | Owner 與現況 |
+| --- | --- | --- |
+| NV-33-BIND（R1） | R1 dispatch 的 binding 與 Executor 的全程 binding | dispatcher／Orchestrator。Executor 的全程核對已補齊（run record 事件 54、55，207 則，符合）；R1 dispatch 的核對由 Orchestrator 記在 run record |
+| NV-33-ISSUE（R1） | GitHub Issue #33 的遠端現況與原文位元組 hash（沒有連網） | Orchestrator；沿用既有的 Issue 原文 evidence |
+| NV-33-REAL（R1） | 在真實 GPX、保留行程、住家位置或真實使用分布上的保護效果 | **acceptor**（RB-7）。維持 NOT VERIFIED |
+| NR-33-LIVE（R1） | 真實 LLM／HTTP／API、正式 E1 Lite／E2、費用與模型的實際表現 | **acceptor**（RB-3、RB-4、正式實驗的指示）。維持 NOT RUN |
+| NV-33-INTEGRATION（R1） | PLN-2 的 UN-2a、PLN-5 的 LM-6、PLN-6 以計數的假 `PlannerSteps` 驗證與正式入口、G-APP／G-E2／G-DOC 的接線 | 之後各 Ticket 的 Executor／DA；Orchestrator 派工；SPEC-PLN 的 SIA。維持 NOT VERIFIED |
+| NV-33-MUT（R1） | Executor 的 62 項 mutation checks 沒有重做 | Orchestrator（保管 self-verification evidence）；不是 gate |
+| NV-33-ALL（R1） | 涵蓋全部 Unicode、全部輸入的全稱保證 | DA。不宣稱一定擋下私人位置；QDA-R2-33-01 的殘餘情形已列為限制（第 13.2 節） |
+| NV-R2-33-BIND（R2） | R2 dispatch 的 binding，與 R1 之後 Executor 的全程 binding | dispatcher／Orchestrator。Executor 的部分已補齊（事件 54、55）；R2 dispatch 的核對由 Orchestrator 記在 run record |
+| NV-R2-33-ISSUE（R2） | 遠端 Issue 原文的 hash 與狀態 | Orchestrator |
+| NV-R2-33-PRIVATE（R2） | 在私有 GPX、住家位置、保留行程與真實使用分布上的保護效果 | **acceptor**（RB-7）。維持 NOT VERIFIED |
+| NR-R2-33-LIVE（R2） | 真實 LLM、HTTP／API、正式 E1 Lite／E2、費用與模型表現 | **acceptor**。維持 NOT RUN |
+| NV-R2-33-INTEGRATION（R2） | PLN-2 的引文、PLN-5 的 LM-6 重用與送出、PLN-6 的計數 fake 與正式入口、G-APP／G-DOC 的實際文案、尚未選定的詞彙表 | 之後各 Ticket 的 Executor／DA；Orchestrator；SPEC-PLN 的 SIA。維持 NOT VERIFIED |
+| NV-R2-33-MUTATION（R2） | worklog 中 80／89 項 mutation checks 沒有重做；暫存腳本不在交付內 | Orchestrator（保管 self-verification evidence）；不是 gate |
+| NV-R2-33-UNIVERSAL（R2） | 全部 Unicode 組合與語意上私人位置的保證 | DA：QDA-R2-33-01 已處置為已知限制（CL-PLN-9）。全稱保證維持 NOT VERIFIED，也不宣稱 |
+
+### 13.5 交給之後 Ticket 的 tracked items
+
+| ID | 對象 | 要求（摘要；以 decision record 原文為準） |
+| --- | --- | --- |
+| R-33-PLN2-1 | PLN-2（UN-2a） | 不變：引文仍以 `plan` 的三個判斷式檢查。另加一例：引文含零寬字元、去掉之後變成路徑開頭時，照 UN-2a 的原定義判定，不另外加 GD-7 的看法（第 4.2 節） |
+| R-33-PLN5-1 | PLN-5（LM-6） | 座標、`.gpx`、路徑與 `has_high_precision_decimal` 的檢查，也要在第二種看法上執行，任一份成立就是 `privacy_block`（第 4.2 節）。類別與 CL-PLN-8 **相同**（第 7.4 節）。重用 `planner.guard._without_hidden`，不另寫類別清單（C-12）。CL-PLN-9 的限制同樣適用：不要求 LM-6 另外處理合成字母（第 8 節）。PLN-5 的派工內容要附上第 8 節 |
+| R-33-KB-1 | G-KB 的 derivation | 詞彙表的公路名稱與別名，要以 CL-PLN-6 的方式證明不被 GD 擋下；不合格就調整名稱或別名，不以 GD 的例外處理（第 4.2 節） |
+| R-33-DOC-1 | G-APP、G-DOC | 介面的 U-3 說明與 `DESIGN.md` §12 要寫明：輸入保護是樣式比對；會誤擋與門牌同形的道路寫法，請騎士改寫；擋不住的寫法有：不寫「號」的門牌、與文字黏連或在括號中的路徑、以地名或敘述透露的位置（第 4.2 節），以及街道用語與數字之間有標點或括號的門牌（第 7.2 節）；不得寫成「行程描述一定不含私人位置」。**另加（CL-PLN-9，第 8 節）**：檔名與路徑以 ASCII 的寫法辨識；帶重音的字母或其他文字系統的相似字母寫成的檔名或路徑不會被擋下；不得寫成能擋下所有檔名與路徑。誤擋的例子另有 C-8（GD-6）、C-9（中文數字）、C-11（`Sm` 符號）。**C-9 的例子依 N-R2-33-01 更正（第 13.1 節）**：「合成路十字口三號」不會被擋下，不得當作誤擋的例子 |
+| C-7 | 之後修改 `tests/test_plan_con1.py`、`tests/test_plan_con2.py` 輔助函式的 Ticket | 本測試匯入 `plan_result()`、`_wording_violations`、`SPEC_001`、`DECISION_QDA`、`ROOT`、`SRC_DIR`；那些輔助函式改動時，本測試要跟著調整。Orchestrator 傳遞 |
+
+### 13.6 結案
+
+- Issue #33（PLN-1）完成：R1 PASS、R2 PASS，沒有未解的 blocking finding。
+- 已 route 的 design questions 都有 decision：QDA-33-01～03（第 1～6 節）、BLOCKED-33-1 與 C-10（第 7 節）、QDA-R2-33-01（第 8 節）。
+- N-R2-33-01 已在第 13.1 節更正。
+- 第 13.5 節的 tracked items 是之後 Ticket 的要求，不是 #33 的完成條件。
+- Ticket closure 由 Orchestrator 依 orch-default §7 判定。
+- 最終 audit subject：**`059185f`**（程式 `1cdaddb`）。之後只有 record-only 的變更：run record `2dcb06d`、R2 record `595c8bd`、DA 第 8 節 `2693d81`，以及本節。本節寫入前的 HEAD 是 `2693d81`；本節在另一個 record-only commit。
+- 沒有 push。
