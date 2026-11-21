@@ -117,3 +117,64 @@ CL-APP-6～CL-APP-10，內容如第 2 節。
 讀過「讀過的證據」欄所列的檔案與段落。執行：`git rev-parse --short HEAD`（`1e1ef3c`）；`git status --short`（只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`）；限定在 `docs/`、`tests/`、`prototype/`、`src/` 的搜尋與閱讀。沒有執行 pytest（本 record 沒有修改程式）。沒有讀取、列出或搜尋 `data/`，沒有對任何名為 `data` 或 `.env` 的路徑執行 `ls`、`test`、`find`、`cat` 或類似指令，沒有讀 `.env`、GPX、保留行程或憑證，沒有執行 `experiments/` 下任何腳本；沒有網路、GitHub、API 或 LLM 請求；沒有修改程式、測試、worklog、run record、`docs/spec/`、`docs/ui/`、`prototype/` 或 FM-6 的檔案；沒有派工任何 subagent。只 stage 本 record 與 `derivation-spec-app.md`，在 topic branch 作本機 commit（SA-1），不 push。
 
 Decision (C-0～C-6): C-0 採 (a)——CL-UI0-1 的範圍是 `app/ui0_*.py`，`tests/test_ui0_skeleton.py` 的掃描範圍改一行，由 APP-2 修改、經 #40 R1 審查，不重開 SPEC-UI0；C-1 APP-3 可在 `texts.py` 只增加常數，標籤依 CL-APP-7（多數逐字取自 G3）；C-2 在 E-4 的範圍內；C-3 示範入口的日期固定；C-5、C-6 在契約內；APP-2 需要 R-40-1～R-40-4 的 targeted correction；不改變 accepted 語義、已確認的文字或 G3；不需要 acceptor；沒有 escalation。
+
+## 7. 追加裁決（2026-11-21）：#40 R1 的 RS-40-01、F-1 與 OBS-1～OBS-3
+
+| 欄位 | 內容 |
+| --- | --- |
+| 派工來源 | OC-1 第五個 Formal run 的 Orchestrator（`run-20261121-oc1-run5.md` 事件 18），#40 R1（`Verdict: PASS`）之後、#40 結案與 APP-3 派工之前；HEAD `7678d91` |
+| 讀過的證據 | `docs/governance/records/audit/issue-40-c1-r1.md` 全文（R1，Claude path，`Verdict: PASS`，SHA-256 `52153c843ad8de2a922aed5822b2babbd395d05fa218a47bc0dc53a71d7a1cd2`；第 5 節 F-1、第 6 節 RS-40-01 與 OBS-1～OBS-3、第 7 節 NOT VERIFIED）；run record 事件 18；`app/mtc_app/session.py` 第 25～45 行（session state 的鍵常數）；`app/mtc_app/page.py` 與入口中的 `on_click`／`on_change`（只有 `page.py:117` 的載入情境）；`tests/` 中含 `24.1234` 的行（`git grep` 的範圍只限 `tests/`；SPEC-APP 的 `test_app_page.py`、`test_app_backend.py` 與 Run 4 的 `test_plan_con2.py`、`test_planner_pln1.py`～`pln5.py`、`test_validator_val1.py`、`test_integration_pln.py`）；`derivation-spec-pln.md` GD-3；`origin/main` 的 `docs`、`tests`、`src`、`app` 中沒有這個字串（`git grep`，沒有命中）；以 `python -I` 核對 `plan.has_coordinate_pair("0.1234, 0.5678")` 與 `("0.5678 0.1234")` 都是 `True` |
+| **結論** | **RS-40-01**：SS-2、PG-4 以反引號寫的是鍵的概念名稱，不是字面值；接受 `mtc-` 前綴，不改名；測試一律經 `session.py` 的常數讀取（CL-APP-11）。**F-1**：DM-1 的 0°N、0°E 規則適用於表示位置的資料（幾何、地點、軌跡、快照、GPX）；偵測器測試的座標樣式哨兵只要求是可追溯的虛構字串。`24.1234, 120.5678` 的出處是本 DA 在 SPEC-PLN GD-3 自訂的範例，可追溯；**APP-1、APP-2 不改**，Run 4 已結案的測試也不改；新的哨兵改用 0°N、0°E 附近的值（CL-APP-12）。這個字串是否與任何私人位置重合是 NOT VERIFIED，只影響 push，列為 acceptor 問題 **Q-ACC-APP-2**（不擋本 run）。**OBS-1～OBS-3**：都在契約內，寫明讀法與 owner（CL-APP-11、CL-APP-13）。**APP-1、APP-2 都不需要程式或測試的修改，不需要 R2**；只有 record-only 的 R-40-5 |
+
+### 7.1 不是 E-DA/D2
+
+RS-40-01 是 routing signal；F-1 是 Low、non-blocking 的 finding，它沒有推翻本 DA 的任何決定（DM-1 沒有寫偵測器哨兵的情形，R1 自己的建議也是「之後需要座標樣式的哨兵時，改用 0°N、0°E 附近的值」）；OBS 只是觀察。(D1) 不成立：F-1 的兩個做法（改測試或不改）後果的差別只在 push 前是否需要 acceptor 確認，而 push 本來就保留給 acceptor（RB-1），可以由現有規則裁決。
+
+### 7.2 RS-40-01：session state 的鍵名
+
+SS-2 的原文是「Session state 的鍵（全部在 `session.py` 定義為常數）」，列出的 `outcome`、`pending`……是各個鍵的角色；SS-2 沒有規定字串值。字串值屬 HOW。**接受**目前的 `mtc-outcome`、`mtc-pending`、`mtc-pending-ctx`、`mtc-submitted`、`mtc-result-meta` 與 `demo_case`，不改名（CL-APP-11）。前綴可以避免與元件的 `key` 衝突，不需要統一 `demo_case`。APP-3、APP-4 的程式與測試一律經 `mtc_app.session` 的常數（`OUTCOME`、`PENDING`、`PENDING_CTX`、`SUBMITTED`、`RESULT_META`、`DEMO_CASE`）讀寫 session state，不寫字面值（R-40-APP3-4、R-40-APP4-2）。
+
+### 7.3 F-1：測試中的座標樣式哨兵
+
+**事實。** `24.1234, 120.5678` 出現在 SPEC-APP 的 `tests/test_app_page.py:64`、`tests/test_app_backend.py:64`、`:742`、`:945`，也出現在 Run 4 已 phase-accepted 的八個測試檔中（SPEC-CON、SPEC-VAL、SPEC-PLN）。它的出處是 `derivation-spec-pln.md` GD-3：本 DA 為「座標」樣式寫的驗收案例（「24.1234, 120.5678」「120.5678 24.1234」擋下），數字是 1234／5678 的順序，不是由任何資料導出。它的用途是測試座標偵測器（`plan.has_coordinate_pair`、GD-3、LM-6）與「不回顯」的哨兵，不是位置資料：它不進入任何路線、軌跡、快照或示範情境。這些 commit 都只在本機；`origin/main` 沒有這個字串。
+
+**裁決（CL-APP-12）。**
+1. **DM-1 的範圍。** DM-1 的「座標是 0°N、0°E 附近的虛構值」適用於**表示位置的資料**：示範後端與測試中的路線幾何、地點定義、軌跡點、快照、GPX 位元組、加油站位置。E-3 的「（DM-1）」依此讀。偵測器測試的**座標樣式哨兵**（只為了含有座標的寫法、不表示任何位置的字串）適用 E-3 的另一半：必須是虛構的、出處可以追溯，而且不得取自或接近任何私有資料。
+2. **APP-1、APP-2 不改。** 它們的哨兵是 GD-3 的範例，出處可追溯（R1 也判定可追溯）。只為了位置慣例而修改已通過 R1 的測試（APP-1 已結案）會造成審後驗證的成本，而不消除下面第 4 點的問題——同一個字串還在八個已結案的測試檔與 SPEC-PLN 的 record 中。F-1 的處置：**接受（non-blocking），不修改**。
+3. **之後的新哨兵**（APP-3、APP-4 與 SPEC-APP 之後的任何 Ticket）用 0°N、0°E 附近的值，例如 `0.1234, 0.5678`（兩個數各有 4 位小數，一個在 −90～90、另一個在 −180～180，符合 GD-3 的條件；本 DA 以 `python -I` 核對 `plan.has_coordinate_pair` 對它與反向寫法都是 `True`）。為使測試仍有意義，每個使用新哨兵的測試模組至少有一個斷言證明偵測器對它成立（R-40-APP3-5、R-40-APP4-3）。
+4. **已結案的 Run 4 測試與 GD-3：不修改，交 acceptor 在 push 前確認。** 這個字串是否恰好落在騎士的住家、工作地點或其他私人位置附近，需要私有資料才能核對（NOT VERIFIED；RB-7）。它只在 push 時才會公開，而 push 保留給 acceptor（RB-1），所以以 acceptor 問題 **Q-ACC-APP-2** 處理，不擋本 run 的任何 Ticket。acceptor 回答「需要替換」時，替換已結案的測試是新的 Lightweight work item（acceptor 的直接指示；範圍由 DA 決定：全部測試檔、`derivation-spec-pln.md` GD-3 的範例屬 record 的更正），在 push 之前完成；記為 **TI-APP-SENTINEL-1**（owner DA；Orchestrator 在任何 push 的請求中逐字轉達 Q-ACC-APP-2）。
+
+**Q-ACC-APP-2 的原文**：
+
+> 測試與 SPEC-PLN 的 GD-3 範例使用座標樣式的字串 `24.1234, 120.5678`（以及同一範圍的 `120.5678 24.1234`、`24.12345` 等）來測試座標的偵測與「不回顯」。它是 DA 自訂的虛構範例，不是由資料導出，但大約落在北緯 24.12°、東經 120.57° 附近。這個位置是否接近您的住家、工作地點或其他不希望公開的私人位置？是 → push 之前把這些字串換成 0°N、0°E 附近的值（新的 Lightweight work item，修改 Run 4 與 Run 5 的測試檔與該 record）；不是或您接受 → 維持現狀。這只影響 push；目前所有 commit 都只在本機。
+
+### 7.4 OBS-1～OBS-3
+
+- **OBS-1（間接載入）：在契約內。** DD-APP-3 的「不匯入」規範的是 `app/` 程式自己的 `import`（AST 可以核對的直接匯入）；經由允許的模組（`moto_copilot.planner.run`）在執行時間接載入 `moto_copilot.ingest`、`moto_copilot.routing.valhalla` 不是違反。執行時的不變條件是 E-9 的清單（`anthropic`、`moto_copilot.planner.llm`（正式入口側）、`mtc_demo`（正式入口側）、`ui0_*`、`experiments`）與 E-4、E-8（沒有網路、沒有建立 `ValhallaClient` 或任何 client）。SIA 核對 SAPP-AC5 時依此讀（CL-APP-11）。
+- **OBS-2（callback 在 PG-5 的 `try` 之外）：在契約內，加一條限制。** Streamlit 的 callback 在腳本執行之前呼叫，例外會以預設的 `client.showErrorDetails = "full"` 顯示。v1 只有一個 callback（`page.py:117` 的載入情境），它只讀合成的 `preset` 與選單的代號。**限制（CL-APP-13）**：`app/` 的 callback 不處理使用者的輸入（只讀合成資料與元件的 key，不建構 `PlanForm`、`PlanContext` 或前票的輸入型別，不呼叫後端）；需要處理使用者輸入的工作放在腳本本體、PG-5 與 ER-1 的範圍內。之後的工作（G-ING 的上傳、W-APP-CONF）若需要處理使用者輸入的 callback，必須在 callback 內以 `try/except Exception` 只留下一個「下一次執行顯示 TX-APP-INTERNAL」的旗標，或由該 work item 的 derivation 決定是否設定 `client.showErrorDetails`（修改 `.streamlit/config.toml` 需要在該 derivation 中允許）；記入 TI-APP-ING-1、TI-APP-CONF-1。APP-4 列出 `app/` 的全部 callback 並核對這條限制（R-40-APP4-4）。
+- **OBS-3（正式入口沒有結果時的「真實 API」標籤）：在契約內，不修改。** PG-3 依 UI_DESIGN §4「還沒有結果時，它描述下一次規劃」；一般模式的下一次規劃，資料模式就是真實 API。v1 的正式入口按「規劃」時以 TX-APP-NOT-READY 明確說明沒有設定，標籤本身不宣稱 API 已設定或已連線。W-APP-CONF 接上提供者時重新檢視（TI-APP-CONF-1 增列）。
+
+### 7.5 Deltas
+
+**#39（APP-1）、#40（APP-2）：不需要程式或測試的修改，不需要 R2。**
+
+| ID | 要求 | 位置 |
+| --- | --- | --- |
+| R-40-5 | worklog：RS-40-01、F-1、OBS-1～OBS-3 的處置引用本節（CL-APP-11～CL-APP-13）；F-1 記為「DA：接受、不修改；Q-ACC-APP-2 交 acceptor（push 前）」。record-only（orch-default §7 P7），不改變受審 subject 的 identity | `docs/governance/records/worklog/issue-40.md` |
+| R-40-APP3-4 | APP-3 | 程式與測試只經 `mtc_app.session` 的常數讀寫 session state（CL-APP-11） |
+| R-40-APP3-5 | APP-3 | 新的座標樣式哨兵用 0°N、0°E 附近的值，並在同一個測試模組斷言 `plan.has_coordinate_pair` 對它成立（CL-APP-12） |
+| R-40-APP4-2 | APP-4 | 同 R-40-APP3-4 |
+| R-40-APP4-3 | APP-4 | 同 R-40-APP3-5 |
+| R-40-APP4-4 | APP-4 | 列出 `app/` 的全部 Streamlit callback（`on_click`、`on_change`），以 AST 或程式閱讀核對 CL-APP-13（不處理使用者輸入），worklog 記錄 |
+
+### 7.6 是否改變 accepted 語義；authority
+
+- **不改變 accepted 語義**；CL-APP-11～CL-APP-13 是 SPEC-APP 內部的釐清（治理 §5.3 第 2 類）。**不改變** acceptor 已確認的文字或 G3。**不重開**已結案的 Spec：Run 4 的測試與 `derivation-spec-pln.md` 不修改；SPEC-APP 的 APP-1 不重開。
+- **需要 acceptor**：只有 Q-ACC-APP-2，而且只在 push 之前（RB-1、RB-7(3)）；不擋本 run。
+- **Escalation：沒有**（第 7.1 節）。**不觸及 FM-6。**
+
+### 7.7 執行紀錄
+
+讀過本節表頭所列的證據。執行：`git rev-parse --short HEAD`（`7678d91`）；`git status --short`（只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`）；R1 record 的 SHA-256（與派工給的 `52153c84…a1cd2` 相同）；限定在 `tests/`、`app/`、`docs/` 的搜尋；`git grep` 限定在 `origin/main` 的 `docs`、`tests`、`src`、`app`；`python -I` 只加入 `src`、只呼叫 `plan.has_coordinate_pair`。沒有讀取、列出或搜尋 `data/`，沒有對任何名為 `data` 或 `.env` 的路徑執行 `ls`、`test`、`find`、`cat` 或類似指令；沒有網路、API 或 LLM 請求（`git grep` 只讀本機的 remote-tracking ref）；沒有修改程式、測試、worklog、run record 或 FM-6 的檔案。只 stage 本 record 與 `derivation-spec-app.md`，本機 commit，不 push。
+
+Decision (RS-40-01, F-1, OBS-1～3): 鍵名是概念名稱，接受 `mtc-` 前綴；F-1 接受、不修改，DM-1 只規範表示位置的資料，新哨兵用 0°N、0°E 附近的值，`24.1234, 120.5678` 是否接近私人位置交 acceptor 在 push 前確認（Q-ACC-APP-2，TI-APP-SENTINEL-1）；OBS-1～3 在契約內，callback 不處理使用者輸入；APP-1、APP-2 不需要程式修改與 R2；不改變 accepted 語義、已確認的文字或 G3；不重開已結案的 Spec；沒有 escalation。

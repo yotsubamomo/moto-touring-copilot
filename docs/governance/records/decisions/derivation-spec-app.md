@@ -511,3 +511,11 @@ TI-APP-CONF-1、TI-APP-ING-1 增列 R-39-CONF-1；新 tracked：**TI-APP-FUELNAM
 | CL-APP-8 | §6.0 E-4；APP-2～APP-4 | Windows 上 asyncio 的 `socket.socketpair()` 模擬（行程內 127.0.0.1 的自我連線）不是網路請求：`tests/app_support.py` 以同一個模擬替換它，只連到自己剛建立的 listening socket 並核對對端，在 E-4 的範圍內；`connect` 與 `create_connection` 的拒絕不變，並有測試證明其他連線仍然失敗。APP-3、APP-4 沿用同一個 fixture |
 | CL-APP-9 | FI-1、FI-7、§4.10；APP-2 | 示範入口的日期欄位 `disabled=True`，值是目前情境 `preset` 的日期（沒有載入情境時是第一個情境的日期），下方 `st.caption` 是 TX-APP-DEMO-DATE「示範模式的合成資料只對應這一天，日期固定。」（DA）。正式入口照 FI-1 |
 | CL-APP-10 | DD-APP-1、DD-APP-2、PG-4；APP-2 | `mtc_app.page.render(backend, demo=None)`：正式入口不傳 `demo`；示範入口以 `DemoBackend.cases()` 組成示範控制傳入。頁面只依是否傳入示範控制顯示 PG-4、FI-6、FI-7、CL-APP-9 的元件，「模擬」標籤依 `backend.mode`（PG-3）；沒有依入口不同的判定 |
+
+**Clarifications（2026-11-21，續二）。** 由 Design Authority 依 Issue #40 R1 的 RS-40-01、F-1 與 OBS-1～OBS-3 寫定（治理 §5.3 第 2 類，不改變 accepted 語義）；完整的裁決、R-40-5、R-40-APP3-4～5、R-40-APP4-2～4 與 Q-ACC-APP-2 在 `decision-20261121-issue40-qda.md` 第 7 節。上文沒有改動。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-APP-11 | SS-2、PG-4、DD-APP-3、E-9；APP-2～APP-4、SIA | SS-2、PG-4 以反引號寫的是 session state 各鍵的概念名稱；字串值屬 HOW（`session.py` 的 `mtc-` 前綴與 `demo_case` 都接受）。程式與測試只經 `mtc_app.session` 的常數讀寫。DD-APP-3 的「不匯入」規範 `app/` 程式自己的直接匯入；經由允許的模組（`moto_copilot.planner.run`）間接載入 `ingest`、`routing.valhalla` 不是違反，執行時的不變條件是 E-9 的清單與 E-4、E-8 |
+| CL-APP-12 | DM-1、E-3；APP-3、APP-4 | DM-1 的 0°N、0°E 規則適用於表示位置的資料（幾何、地點、軌跡、快照、GPX、加油站位置）。偵測器測試的座標樣式哨兵只要求虛構、出處可追溯、不取自或接近私有資料；既有的 `24.1234, 120.5678`（SPEC-PLN GD-3 的範例）不修改，是否接近私人位置由 acceptor 在 push 前確認（Q-ACC-APP-2；TI-APP-SENTINEL-1）。之後的新哨兵用 0°N、0°E 附近的值（例如 `0.1234, 0.5678`），並在同一測試模組斷言 `plan.has_coordinate_pair` 對它成立 |
+| CL-APP-13 | PG-5、ER-1；APP-4、G-ING、W-APP-CONF | `app/` 的 Streamlit callback 不處理使用者輸入（只讀合成資料與元件的 key，不建構 `PlanForm`、`PlanContext` 或前票的輸入型別，不呼叫後端）。之後需要處理使用者輸入的 callback，由該 work item 的 derivation 決定 fail-closed 的做法（callback 內的 `try/except Exception` 與下一次執行的 TX-APP-INTERNAL，或 `client.showErrorDetails` 的設定）。正式入口沒有結果時依 PG-3 顯示的資料模式標籤維持不變（OBS-3），W-APP-CONF 時重新檢視 |
