@@ -1205,3 +1205,108 @@ scratchpad 的 `mutate_pln5.py` 對 `src/moto_copilot/planner/llm/` 的檔一次
 ### 17.8 NOT VERIFIED／NOT RUN
 
 同 15.9：**沒有任何真實 API 呼叫**；提示效果、位元組上界與保留量、真實私有資料上的效果都 NOT VERIFIED／NOT RUN（acceptor）。下一步是唯一一次的 Alternate Review，由 Orchestrator 派工。沒有 push。
+
+## 18. 結案
+
+本節是 dispatcher（Orchestrator）P8 續派的 record-only 追加，只追加，上文各節不改；與上文不同的地方以本節為準。審查與裁決的內容轉錄自各 record 的原文。record 的 SHA-256 由本 Executor 以 `sha256sum` 重算，commit 以 `git log` 核對，都與派工內容相同。程式與測試沒有修改。
+
+| 項目 | 內容 |
+| --- | --- |
+| R1 | `primary_reviewer`：Codex。Record `docs/governance/records/audit/issue-37-c1-r1.md`（commit `be05168`，SHA-256 `03536215ad5247aba538c2b560f6f61a0b4309e785bb490f5514950750c4f5be`）。Subject `9472512`。**Verdict：BLOCKING**：R1-37-01、R1-37-02（Medium，blocking）；RS-37-01～03 交 DA |
+| DA（RS-37-01～03、R1-37-02） | `docs/governance/records/decisions/decision-20261121-issue37-qda.md` 第 1～7 節與 `derivation-spec-pln.md` §13 的 CL-PLN-19～21（commit `e3b6a90`）。裁決：LM-4 的估計是保守上界（UTF-8 位元組數＋256，超過估計後停止）；上限的範圍是一份授權物件在一個行程中的總支出；序列化文字也受 LM-6 檢查；建構時的例外是 `api_error`。要求 R-37-1～R-37-6 |
+| Correction 1 | `dd5f1fa`（程式與測試）、`c8741cb`（worklog 第 15 節） |
+| DA（C-13） | 同一 record 第 8 節與 CL-PLN-22（commit `98c7e84`）。序列化文字只做兩個數值判斷式；「與字串相同的檢查」是 DA 的措辭錯誤。C-14～C-16 維持。要求 R-37-7、R-37-8 |
+| Correction 2 | `86fad88`（程式與測試）、`39f01cb`（worklog 第 16 節） |
+| R2 | `primary_reviewer`：Codex（fresh）。Record `docs/governance/records/audit/issue-37-c1-r2.md`（commit `d03194e`，SHA-256 `a324110fe2b6cd3231b75a16ea3c354fd3597d197b66cf94c3c7469504e8ec38`）。Subject `39f01cb`。**Verdict：BLOCKING**：<br>• R1-37-01 部分修正，仍 UNRESOLVED（§6.1）；<br>• 新 finding R2-37-01（§6.2）；<br>• R1-37-02 RESOLVED；<br>• C-17 在既有限制內 |
+| Correction 3 | `911622a`（程式與測試）、`46eca36`（worklog 第 17 節） |
+| Alternate Review | 唯一一次（治理 §4.4）。`alternate_reviewer`：Fable 5.2／`high`。Record `docs/governance/records/audit/issue-37-c1-alt.md`（commit `dd4cd77`，SHA-256 `601d60c5943a8eff5f9fc3191538e1b99011ee648f8cb18aaf04ef1e130ce478`）。Subject `46eca36`。**`VERDICT: CLOSURE`**：<br>• R1-37-01 RESOLVED（52 個公開 callable 都在錯誤邊界內）；<br>• R2-37-01 RESOLVED；<br>• 沒有回歸，範圍符合；<br>• C-17～C-20 在契約內；<br>• non-blocking 的 OBS-ALT-1～5 |
+| Executor binding | Orchestrator 核對本 Executor（agentId `a82b61a5cf5253ec0`）的全程：(`claude-opus-5-5`, `high`) 335 則，集合只有 1 個元素，**符合**（run record 事件 93）。第 2、15.1、16.1、17.1 節的計數是撰寫當時的自我觀測。本專案不宣告 diversity 關係（Bindings 第 5 節），所以不主張 model diversity |
+| C-18 | Orchestrator 確認本 Executor 的範圍讀法正確（只修改了 `planner/llm/__init__.py`，沒有修改 `planner/__init__.py`）；Alternate 第 4.5 節同判 |
+
+**本 Ticket 沒有任何真實 API 呼叫**：測試期間沒有建立真的 `anthropic.Anthropic`，沒有網路請求，沒有讀 `.env` 或任何憑證，沒有讀 `ANTHROPIC_BASE_URL` 以外的環境變數，沒有任何支出。所有 usage 與費用都是合成的，只證明程式對合成回應的處理。
+
+### 18.1 Findings 的結案
+
+| Finding | 修正（commit） | 判定 |
+| --- | --- | --- |
+| R1-37-01（Medium）：公開錯誤出口保留 caller 的例外鏈 | 第一次（`dd5f1fa`）：`_no_chain` 包住有 explicit raise 的出口。第二次（`911622a`）：`_fixed`／`_no_chain`／`_guarded` 的錯誤邊界，涵蓋生成的 constructor、沒有 raise 的函式、參數綁定錯誤、未知 keyword、自訂 accessor（第 15.2、17.2 節） | R2：部分修正，UNRESOLVED（§6.1）→ Alternate：**RESOLVED**（§4.1） |
+| R1-37-02（Medium）：建構 client 的例外回報為 `not_configured` | `dd5f1fa`：改為 `api_error`，零 usage，不重試（第 15.3 節） | R2：**RESOLVED** |
+| R2-37-01（Medium）：同一授權的在途呼叫可一起通過額度檢查 | `911622a`：送出前在鎖內預留 worst，`try/finally` 保證 release 或 settle 恰好一次（第 17.3 節） | Alternate：**RESOLVED**（§4.2） |
+
+### 18.2 Concerns 的 disposition
+
+| 項目 | Disposition（依據） | Owner |
+| --- | --- | --- |
+| C-1（字元數不是 token 的上界） | DA 2.1、CL-PLN-19：改為 UTF-8 位元組數＋256，超過估計後停止；已實作（R-37-1）。上界的假設與 256 的保留量 NOT VERIFIED | acceptor（W-PLN-LIVE 以真實 token 數核對） |
+| C-2（累計的範圍） | DA 2.2、CL-PLN-20：一份授權物件在一個行程中只有一份累計；已實作（R-37-2）。在途呼叫依 R2-37-01 納入 | acceptor（Q-ACC-37-1）；W-PLN-LIVE 的入口（R-37-LIVE-1） |
+| C-3（讀不到的費用記為 worst） | DA 2.1 第 2 點：維持現行 | — |
+| C-4（端點的讀法） | R1 第 8 節：在 LM-3 的範圍內，保留 | SIA 知悉 |
+| C-5（型別錯的請求是 TypeError） | R1：契約內；無鏈的要求由 R1-37-01 修正（第 15.2、17.2 節） | PLN-6 Executor（只傳既有型別） |
+| C-6（拒絕 lone surrogate） | R1：fail closed，保留 | SIA 知悉 |
+| C-7（數值欄位） | DA 2.3 與第 8 節（CL-PLN-21、CL-PLN-22）：序列化文字以兩個數值判斷式檢查；已實作 | G-APP（R-37-APP-1） |
+| C-8（提示的效果與凍結） | R1：真實效果明列排除 | acceptor（W-PLN-LIVE）；DA（G-E2、TI-PLN-E2-1） |
+| C-9（沒有行程描述時的 UNDERSTAND） | R1：屬 PLN-6 | PLN-6 Executor |
+| C-10（thinking block 與 SDK 的實際行為） | R1：真實 SDK／API NOT RUN | acceptor（W-PLN-LIVE）；之後的 Executor |
+| C-11（等價的 mutation） | R1：知悉 | SIA 知悉 |
+| C-12（PLN-6 的接線） | R1：待 PLN-6 與 SIA | PLN-6 Executor；SIA |
+| C-13（序列化文字的檢查範圍） | DA 第 8 節（CL-PLN-22）：解決（第 16 節） | — |
+| C-14（指數寫法） | DA 第 8 節：樣式的邊界，維持 | DA 知悉；G-APP（R-37-APP-1） |
+| C-15（lone surrogate 的位元組數） | DA 第 8 節：方向保守，維持 | W-PLN-LIVE 知悉 |
+| C-16（`ledger_for` 保留授權物件） | DA 第 8 節：CL-PLN-20 的直接結果，維持 | W-PLN-LIVE Executor |
+| C-17（引號中的路徑） | R2 第 7 節、Alternate 第 4.5 節：在既有限制內，沿用 R-33-DOC-1；程式不改 | G-APP、G-DOC（Orchestrator 轉達） |
+| C-18（範圍讀法） | Orchestrator 確認正確；Alternate 第 4.5 節：在契約內 | — |
+| C-19（鎖的原子性沒有 deterministic 測試） | Alternate 第 4.5 節：契約內，non-blocking；行為有結構性證據 | SIA reviewer 知悉（Orchestrator 轉達） |
+| C-20（外來例外換成 builtin 的父類別） | Alternate 第 4.5 節：契約內的 HOW | PLN-6 Executor：不要以 `FrozenInstanceError`、`KeyError` 等子類別攔截 `planner.llm` 的錯誤 |
+| OBS-ALT-1（不是 `Exception` 的 BaseException 不經邊界） | Alternate 第 5 節：已知邊界；擴大涵蓋屬契約語義的擴大 | Orchestrator 轉達 SIA reviewer 與 PLN-6 Executor 知悉；擴大時 required authority = DA |
+| OBS-ALT-2（物件層級的操作，例如不存在的屬性） | Alternate 第 5 節：不是新增 callable 的出口；邊界的範圍說明 | Orchestrator 轉達 SIA reviewer 知悉；擴大時 DA；最上層的例外格式屬 G-APP |
+| OBS-ALT-3（`capture_locals=True` 的 traceback） | Alternate 第 5 節：知悉 | G-APP Executor（記錄或顯示 traceback 時不開啟 locals 的擷取） |
+| OBS-ALT-4（`create` 拋出 BaseException 時只 release） | Alternate 第 5 節：Low，不是回歸 | W-PLN-LIVE Executor（接線時留意，R-37-LIVE-1）；改為以 worst 入帳由 DA 在 W-PLN-LIVE 的 derivation 決定 |
+| OBS-ALT-5（極大的 token 數使預留留在在途） | Alternate 第 5 節：Low，方向保守 | Orchestrator 轉達 SIA reviewer 知悉；留給之後獲授權修改 `budget.py` 的工作 |
+
+### 18.3 NOT VERIFIED／NOT RUN
+
+| ID | 項目 | Owner 與現況 |
+| --- | --- | --- |
+| NV-37-R1-BIND、NV-R2-37-BIND、NV-ALT-BIND | 各次 reviewer dispatch 的 binding；Executor 的全程 binding | **Orchestrator**。Executor 的全程已核對（事件 93，335 則，符合）；各 reviewer 的 dispatch 核對記在 run record |
+| NV-37-R1-PRIVATE、NV-R2-37-PRIVATE、NV-ALT-PRIVATE（以及本 worklog 的 NV-37-PRIVATE） | 真實 GPX、住家位置與私有騎乘資料上的隱私效果 | **acceptor**（RB-7）。維持 NOT VERIFIED；沒有讀取、列出或搜尋 `data/` |
+| NR-37-R1-LIVE、NR-R2-37-LIVE、NR-ALT-LIVE（以及 NR-37-LIVE） | 真實 SDK 的建構與 API、三個步驟的模型行為、拒答率、提示效果、位元組上界與 256 保留量、實際費用與帳單 | **acceptor**（W-PLN-LIVE；RB-3、RB-4）。維持 **BLOCKED／NOT RUN**；本 Ticket 沒有任何真實 API 呼叫 |
+| NR-37-R1-EXP、NR-R2-37-EXP（以及 NR-37-E2） | E1 Lite、E2、AB-1／AB-9 的實際執行 | **acceptor**。NOT RUN；沒有執行 `experiments/` 下任何腳本 |
+| NV-37-R1-INTEGRATION、NV-R2-37-INTEGRATION、NV-ALT-SCOPE | PLN-6、G-APP、G-DOC、G-SRC、G-KB、W-PLN-RREQ 的接線；SPEC-PLN 的 Spec 層級與 OC-1 的整合 | 相應的 Executor、**SIA reviewer**、DA。維持 NOT VERIFIED |
+| NV-ALT-APP | `app/` 內沒有 `SpendAuthorization` 的直接搜尋（Alternate 沒有在該路徑搜尋） | **SIA reviewer**。本 Ticket 的 `test_ac3_spln_ac4_nothing_in_src_makes_a_spend_authorization` 有掃描 `app/*.py`，但那是 Executor 的測試 |
+| NV-ALT-CONC | 多行程之間的累計（CL-PLN-20 明文不由程式保證）；沒有 GIL 的 Python build；Streamlit 實際執行緒模型下的行為 | W-PLN-LIVE、G-APP 的 Executor；**acceptor**（Q-ACC-37-1） |
+| NV-ALT-FM6 | FM-6 的 16 個檔只以 diff 的路徑清單確認沒有觸及，沒有重算凍結的 hash（R2 已做） | —（範圍內已足夠） |
+| NV-37-R1-MUT、NV-R2-37-MUTATION、NV-ALT-MUT（以及 NV-37-MUT） | 第 10、15.6、16.6、17.5 節的 mutation 沒有由 reviewer 重做 | —（self-verification evidence，不是 gate） |
+| NV-37-R1-REMOTE、NV-R2-37-REMOTE、NV-ALT-REMOTE（以及 NV-37-ISSUE） | GitHub Issue #37 的遠端現況 | **Orchestrator**；沒有連網，以 pack 原文的 SHA-256 比對 |
+| NV-37-R1-UNIVERSAL（以及 NV-37-ALL） | 所有字串、端點、例外、並行情形的全稱保證 | 不宣稱；只限各節實際測過的範圍 |
+
+### 18.4 交給之後 Ticket 的 tracked items
+
+以 decision record 與 audit record 的原文為準。
+
+| ID | 對象 | 要求（摘要） |
+| --- | --- | --- |
+| R-37-PLN6-1 | PLN-6 | 不建立 `SpendAuthorization`；`ctx.planner` 由呼叫者注入，整合測試只用 `ScriptedTransport`；`privacy_block` 依 LM-8 成為 `PlannerUnavailable`（UNDERSTAND）、`no_valid_change`（REPLAN）或 `not_generated`（EXPLAIN）（DA 第 3.2 節） |
+| R-37-APP-1 | G-APP | 出發油量的輸入元件只接受整數或一位小數（0～100），使 CL-PLN-21／22 不會誤擋（DA 第 3.2 節） |
+| R-37-LIVE-1 | W-PLN-LIVE（acceptor 授權之後） | 建立 `SpendAuthorization` 的入口在一個行程中只建立一份對應於一次授權的物件，不複製也不序列化它（Alternate 第 5 節的參考）；每次執行的估計支出記在 worklog 或 run record；跨次執行的累計由該 work item 的紀錄負責（DA 第 3.2 節） |
+| Q-ACC-37-1 | **acceptor**（Orchestrator 在之後授權支出時原樣轉達） | 上限以估計的費用在同一次程式執行中累計，不讀帳單，重新啟動後不記得先前的支出。授權時要決定：(a) 是否接受以估計值執行上限、是否在授權金額內預留差額；(b) 授權涵蓋一次執行還是多次，以及多次時跨次累計的做法（DA 第 4 節） |
+| C-17（R-33-DOC-1） | G-APP、G-DOC | 輸入保護的限制說明加上引號中的路徑的例子（`去 "/home/x" 休息`）；不得寫成能擋下所有檔名與路徑 |
+| C-20 | PLN-6 | 不要以 `FrozenInstanceError`、`KeyError` 等子類別攔截 `planner.llm` 的錯誤；以 builtin 父類別或 `StepFailure` 處理 |
+| OBS-ALT-1～5 | SIA reviewer、PLN-6、G-APP、W-PLN-LIVE（見 18.2） | 依 Alternate 第 5 節的 disposition；擴大涵蓋（OBS-ALT-1、2）或改變入帳方式（OBS-ALT-4、5）都需要 DA 或之後獲授權的工作 |
+
+### 18.5 結案
+
+- Issue #37（PLN-5）的 cycle 1 走過以下步驟：
+  1. R1 BLOCKING（R1-37-01、R1-37-02）；
+  2. DA 裁決 RS-37-01～03（CL-PLN-19～21）；
+  3. Correction 1（`dd5f1fa`、`c8741cb`）；
+  4. DA 裁決 C-13（CL-PLN-22）；
+  5. Correction 2（`86fad88`、`39f01cb`）；
+  6. R2 BLOCKING（R1-37-01 剩餘部分、R2-37-01）；
+  7. Correction 3（`911622a`、`46eca36`）；
+  8. 唯一一次 Alternate Review：**CLOSURE**。
+- 沒有未解的 blocking finding。
+- 已 route 的 design questions 都有 decision：`decision-20261121-issue37-qda.md` 第 1～8 節（`e3b6a90`、`98c7e84`）。
+- 第 18.4 節的 tracked items 是之後 Ticket 的要求，不是 #37 的完成條件。
+- Ticket closure 由 Orchestrator 依 orch-default §7 判定。
+- **最終 audit subject：`46eca36`**。程式與測試的最後一次修改是 `911622a`。之後只有 record-only 的變更：run record `ce52b7f`、Alternate record `dd4cd77`，以及本節。本節寫入前的 HEAD 是 `dd4cd77`；本節在另一個 record-only commit。
+- **沒有任何真實 API 呼叫。** 沒有 push。
