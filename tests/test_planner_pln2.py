@@ -1527,6 +1527,35 @@ def test_e9_python_isolated_a_full_interpretation_loads_no_llm():
     assert not any(n.startswith("moto_copilot.planner.llm") for n in report["all"])
 
 
+# CL-PLN-11 point 2: the request side of HTTP, LLM clients, `experiments` and the LLM part of the
+# planner; plus the packages of DD-PLN-3 that no PLN-2 module uses at import time.
+CL_PLN_11_FORBIDDEN = ("anthropic", "openai", "httpx", "requests", "urllib3", "aiohttp", "urllib.request",
+                       "http.client", "socket", "ssl", "experiments", "moto_copilot.planner.llm")
+PLN2_NOT_LOADED = ("moto_copilot.routing", "moto_copilot.routes", "moto_copilot.pace", "moto_copilot.validator",
+                   "moto_copilot.sources")
+
+
+@pytest.mark.parametrize("module", [name[:-3] for name in PLN2_FILES])
+def test_e9_cl_pln_11_each_new_module_imports_alone_in_isolation(module):
+    """CL-PLN-11 point 2, one fresh `python -I -c "import moto_copilot.planner.<module>"` per new
+    module. The package is not installed, so the child puts `src` on `sys.path` itself before the
+    import (`-I` leaves neither the script directory nor the current directory on it). The child
+    reports `sys.flags.isolated` and its `sys.modules`; no forbidden module (or submodule) may be
+    there."""
+    code = ("import json, sys\n"
+            f"sys.path.insert(0, {str(SRC_DIR)!r})\n"
+            f"import moto_copilot.planner.{module}\n"
+            "print(json.dumps({'isolated': sys.flags.isolated, 'modules': sorted(sys.modules)}))\n")
+    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True,
+                          cwd=SRC_DIR)
+    report = json.loads(done.stdout)
+    assert report["isolated"] == 1
+    loaded = report["modules"]
+    assert f"moto_copilot.planner.{module}" in loaded
+    for name in CL_PLN_11_FORBIDDEN + PLN2_NOT_LOADED:
+        assert not any(n == name or n.startswith(name + ".") for n in loaded), (module, name)
+
+
 def test_the_pln1_package_exports_are_unchanged():
     """BLOCKED-34-1: `planner/__init__.py` is not changed by PLN-2 (see the worklog)."""
     import moto_copilot.planner as pkg
