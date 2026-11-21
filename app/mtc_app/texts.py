@@ -1,0 +1,217 @@
+"""The interface texts of the page (SPEC-APP v1 section 4.10; APP-2).
+
+Four kinds of text (derivation-spec-app section 3.4 item 4):
+
+- (S) texts of `moto_copilot.plan.texts` and `moto_copilot.plan.tables` are imported where they are
+  used; none of them is copied here (E-7).
+- (C) texts the acceptor confirmed, copied word for word; each constant names its source.
+- (G3) texts of the G3 Frozen documents and the prototype, word for word.
+- (DA) texts of derivation-spec-app section 4.10 ("DA, derivation-spec-app §4.10"), word for word;
+  TX-APP-STATION follows CL-APP-4 (`NOT_APPLICABLE` is 「不適用」).
+
+The field labels at the end come from FI-1, FI-2 and the field column of UI_CR01_DELTA section 4;
+those that are words of `plan.texts.CONFLICT_FIELD_LABELS` are imported from it.
+Outcome and PlanResult texts are shown as they are and are not here.
+"""
+from __future__ import annotations
+
+from types import MappingProxyType
+
+from moto_copilot.plan.tables import MANUAL_CHECK_SUFFIX
+from moto_copilot.plan.texts import CONFLICT_FIELD_LABELS
+from moto_copilot.planner.form import FREE_TEXT_MAX_CHARS
+
+from .backend import COMPONENTS
+
+# ================================================================ (C) acceptor-confirmed texts
+
+# U-3: UI_CR01_DELTA §4, the note under the trip description field (ui0_decision_table U-3).
+TX_U3 = ("這段文字會送給語言模型。請用公路或地標描述，不要寫住家地址或座標。"
+         "系統會擋下常見的門牌與座標寫法，但無法保證擋下所有私人位置。")
+
+# U-6: UI_CR01_DELTA §3.3, the three plain explanations of the coverage summary.
+TX_U6_NO_GPX = ("還沒有歷史 GPX。沒有個人配速表時，系統無法估計抵達時間，和時間有關的規則會顯示 UNKNOWN。"
+                "上傳一個檔案就可以開始。")
+TX_U6_CATEGORY_SHORT = ("〈類別〉的路段還不夠（目前 N 段，需要 30 段）。路線含有這類路段時，"
+                        "系統無法估計抵達時間，會如實顯示 UNKNOWN。再上傳含有這類路段的行程就可以補上。")
+TX_U6_ALL_ENOUGH = "三個類別的資料都足夠估計。新的 GPX 可以隨時再加入。"
+
+# U-7: UI_CR01_DELTA §3.4 (the ruled text of ui0_decision_table U-7).
+TX_U7 = "歷史 GPX 僅供本服務建立個人配速資料，不會傳送給外部語言模型或路線服務。畫面只顯示彙總資訊。"
+
+# U-9: UI_CR01_DELTA §4, under the deadline field when the origin is the start anchor.
+TX_U9 = "出發點不是住家；回到家的時間請自行加上。"
+
+# UI_CR01_DELTA §4: the deadline field before a trip type is chosen (「期限」, the same words as the
+# (S) CONFLICT_FIELD_LABELS of plan.texts, so imported), and its note.
+TX_DEADLINE_UNSET_LABEL = CONFLICT_FIELD_LABELS["latest_arrival"]
+TX_DEADLINE_UNSET_NOTE = "來回：最晚回到出發點的時間；單向：最晚抵達終點的時間"
+
+# UI_CR01_DELTA §5: the reply button of the clarification.
+TX_CLARIFY_BUTTON = "回覆並繼續規劃"
+
+# UI_CR01_DELTA §9.
+TX_PLANNER_SUPPLEMENT = "Planner 的補充說明"
+TX_NOT_VALID = "這不是有效的建議"
+
+# UI_CR01_DELTA §6: the route source labels and the snapshot label.
+ROUTE_SOURCE_LABELS = MappingProxyType({
+    "routing": "路線引擎",
+    "target_gpx": "目標路線 GPX",
+    "trip": "示範路線",
+})
+TX_SNAPSHOT_LABEL = "資料快照"
+
+# UI_CR01_DELTA §7.1 (TX-APP-NO-ROUTE of RS-8) and the heading of the actions list.
+TX_NO_ROUTE = "沒有可用的路線，尚未規劃"
+TX_WHAT_TO_DO = "可以怎麼做"
+
+# ================================================================ (G3) texts of the G3 Frozen Baseline
+
+# UI_DESIGN §4: the status labels (text, Streamlit colour) of RS-2.
+STATUS_LABELS = MappingProxyType({
+    "FEASIBLE": ("FEASIBLE 可行", "green"),
+    "CONDITIONAL": ("CONDITIONAL 有條件可行", "yellow"),
+    "INFEASIBLE": ("INFEASIBLE 不可行", "red"),
+    "PASS": ("PASS 通過", "green"),
+    "FAIL": ("FAIL 未通過", "red"),
+    "UNKNOWN": ("UNKNOWN 無法判定", "gray"),
+})
+
+# UI_DESIGN §4: the data labels (text, Streamlit colour).
+LABEL_SIMULATED = ("模擬", "violet")
+LABEL_SNAPSHOT = ("資料快照", "blue")
+LABEL_LIVE = ("真實 API", "gray")
+
+# UI_DESIGN §5: the two tabs, Trip Result first.
+TAB_NAMES = ("Trip Result", "Validation & Replanning")
+
+# prototype/index.html (the result area without a result; the infeasible pointer).
+TX_APP_IDLE = "尚未規劃。填好上方的條件後按「規劃」。"
+TX_APP_INF_POINTER = "原因、代表候選與替代方案在「Validation & Replanning」分頁。"
+
+# UI_CR01_DELTA §3.1 and §4: the Profile block and the vocabulary block.
+TX_PROFILE_TITLE = "騎士 Profile 與歷史 GPX"
+TX_VOCABULARY_TITLE = "可用的公路與地標"
+
+# ================================================================ (DA) derivation-spec-app §4.10
+
+# PG-1 (DA, derivation-spec-app §4.4): the page title.
+TX_APP_TITLE = "Moto Touring Copilot 重機旅遊規劃顧問"
+
+# DA, derivation-spec-app §4.10.
+TX_APP_NOT_READY = "這個環境還沒有完成規劃所需的設定，這次沒有產生計畫。尚未提供：{items}。"
+TX_APP_MISSING = MappingProxyType(dict(COMPONENTS))   # BE-3's seven names, in order (backend.py)
+TX_APP_MISSING_SEPARATOR = "、"
+TX_APP_PROFILE_NOT_SET = "尚未設定個人配速表，這裡沒有涵蓋度摘要。"
+TX_APP_PROFILE_UPLOAD_PENDING = "歷史 GPX 的上傳與 Profile 的更新尚未提供；這裡的摘要來自目前的個人配速表。"
+TX_APP_VOCAB_NOT_SET = "公路與地標詞彙表尚未設定。"
+TX_APP_INTERNAL = "系統發生內部錯誤，這次沒有產生計畫。請再按一次「規劃」；仍然失敗時，請回報這個問題。"
+TX_APP_NO_PLAN = "這次沒有產生計畫，原因見上方的訊息。"
+TX_APP_OUTPUT_ERROR = ("由固定模板組成的說明沒有通過規則 5（可追溯檢查），這次不顯示計畫狀態與建議的出發時間。"
+                       "請回報這個問題；你可以再按一次「規劃」。")
+TX_APP_FIELD_SUMMARY = "請修正下列欄位後再按「規劃」："
+TX_APP_FE_DATE = "請選擇日期。"
+TX_APP_FE_DEPARTURE = "請填寫最早可出發時間。"
+TX_APP_FE_DEADLINE = "請填寫{deadline_label}。"
+TX_APP_FE_FUEL_PRECISION = "出發油量請輸入整數或一位小數（0–100%）。"
+
+# TX-APP-FE (DA, derivation-spec-app §4.10): the FM-2 codes without a FormError.message.
+# `free_text_blocked` and `free_text_has_file_name` use FormError.message (FI-5).
+TX_APP_FE = MappingProxyType({
+    "start_fuel_missing": "出發油量是必填的（0–100%）。",
+    "start_fuel_out_of_range": "出發油量要在 0 到 100% 之間。",
+    "no_route_input": "請填寫行程描述，或提供目標路線 GPX 的檔案路徑。",
+    "free_text_too_long": "行程描述最多 {n} 個字元。",
+    "target_gpx_ref_invalid": "目標路線 GPX 無法使用，請確認檔案。",
+    "turnaround_without_gpx": "折返位置的設定不正確。",
+    "turnaround_invalid": "折返位置的設定不正確。",
+    "departure_not_on_plan_date": "最早可出發時間要在所選的日期當天。",
+    "deadline_not_after_departure": "{deadline_label}要晚於最早可出發時間。",
+    "window_over_24h": "最早可出發時間到期限不能超過 24 小時。",
+    "naive_datetime": "時間的設定不正確，請重新選擇。",
+})
+FREE_TEXT_LIMIT = FREE_TEXT_MAX_CHARS   # the {n} of `free_text_too_long`
+
+TX_APP_CLARIFY_INTRO = "規劃前還需要你補充下列項目。只有這一輪；回答完後按一次「回覆並繼續規劃」。"
+TX_APP_CLARIFY_INCOMPLETE = "還有必須回答的題目沒有回答。"
+TX_APP_CLARIFY_CANCELLED = "表單已修改，先前的追問已取消；請再按一次「規劃」。"
+TX_APP_STALE = "結果已過期。{reason}下方仍是上次規劃的結果；請按「規劃」重新計算。"
+TX_APP_STALE_FIELDS = "已修改的欄位：{fields}。"
+TX_APP_STALE_SEPARATOR = "、"
+TX_APP_STEPS_RUNNING = "規劃中…"
+TX_APP_STEPS = "這次規劃依序：理解行程描述、取得路線、估計抵達時間、驗證計畫與重新規劃、組成結果。"
+TX_APP_STEPS_DONE = "規劃結束"
+TX_APP_CARD_DEPART = "最晚的可行出發時間"
+TX_APP_ROUND_ARRIVAL = "回到出發點的時間"
+TX_APP_SELF_CHECK = MANUAL_CHECK_SUFFIX   # the same words as plan.tables (S); imported, not copied
+TX_APP_NO_SOURCE = "沒有可用的來源"
+TX_APP_SNAPSHOT_AT = "快照時間：{time}"
+TX_APP_REP_METHOD = "選法：FAIL 的規則數最少；平手時取出發時間最晚的。"
+TX_APP_ALT_NOTE = "替代方案未經驗證，不會自動執行。"
+TX_APP_STATION = MappingProxyType({          # CL-APP-4: NOT_APPLICABLE is 「不適用」
+    "OPEN": "營業中",
+    "CLOSED": "未營業",
+    "UNKNOWN": "無法確認",
+    "NOT_APPLICABLE": "不適用",
+})
+TX_APP_STOP = MappingProxyType({
+    "found": "找到可用的出發時間，停止重新規劃。",
+    "max_replans": "已重新規劃 2 次，不再重新規劃。",
+    "no_valid_change": "沒有提出合法的調整，提前停止。",
+    "not_materially_different": "提出的調整和前一輪沒有實質差異，提前停止。",
+})
+TX_APP_WEATHER_NONE = "這次的結果沒有逐段的天氣資料，這裡不顯示降雨機率。"
+TX_APP_DEMO_BANNER = ("示範模式：畫面上的資料全部是合成的，Planner 的回覆是預先寫好的腳本，不是語言模型的輸出。"
+                      "結果只用來展示介面與程式的流程，不是真實行程的建議，也不是實驗結果。")
+TX_APP_DEMO_CASE = "示範情境（模擬）"
+TX_APP_DEMO_LOAD = "載入情境"
+TX_APP_DEMO_SCRIPT = ("示範模式的 Planner 依情境的腳本回覆，不會理解修改後的文字；"
+                      "修改行程描述之後，結果可能是「系統目前無法處理這段行程描述」。")
+TX_APP_DEMO_SNAPSHOT = "示範模式只使用合成的路線快照，不呼叫路線服務。"
+TX_APP_DEMO_GPX = "示範模式不讀取檔案；目標路線 GPX 由示範情境提供（合成）。"
+
+# ================================================================ field labels (FI-1, FI-2; DELTA §4)
+
+LABEL_PLANNER = "Trip Planner"                      # UI_DESIGN §5
+LABEL_TEXT = "行程描述"
+LABEL_DATE = CONFLICT_FIELD_LABELS["plan_date"]                      # (S) 「日期」
+LABEL_EARLIEST = CONFLICT_FIELD_LABELS["earliest_departure"]         # (S) 「最早可出發時間」
+LABEL_FUEL = "出發油量（%）"                          # FI-2
+LABEL_TRIP_TYPE = CONFLICT_FIELD_LABELS["trip_type"]                # (S) 「行程型態」
+LABEL_GPX = "目標路線 GPX 的檔案路徑"                  # FI-1
+LABEL_SNAPSHOT_FIELD = "Snapshot Mode"
+LABEL_PLAN_BUTTON = "規劃"
+LABEL_VOCAB_COLUMN = "名稱"                          # PF-6
+
+# PF-2 (DELTA §3.2): the three metrics and the four columns of the category table.
+LABEL_METRIC_TRIPS = "可用的行程數"
+LABEL_METRIC_SEGMENTS = "可用的路段數"
+LABEL_METRIC_KM = "累計公里"
+LABEL_COL_CATEGORY = "類別"
+LABEL_COL_SEGMENTS = "路段數"
+LABEL_COL_TRIPS = "來自幾趟"
+LABEL_COL_ENOUGH = "資料夠不夠"
+LABEL_ENOUGH = "足夠"
+LABEL_NOT_ENOUGH = "不足"
+LABEL_NONE = "—"
+
+# SS-5: the field names in TX-APP-STALE-FIELDS (the field column of UI_CR01_DELTA §4; the deadline
+# uses its current name, FI-3).
+STALE_FIELD_NAMES = MappingProxyType({
+    "free_text": "行程描述",
+    "plan_date": CONFLICT_FIELD_LABELS["plan_date"],
+    "earliest": CONFLICT_FIELD_LABELS["earliest_departure"],
+    "fuel": CONFLICT_FIELD_LABELS["start_fuel_pct"],
+    "trip_type": CONFLICT_FIELD_LABELS["trip_type"],
+    "gpx": "目標路線 GPX",
+    "snapshot": "Snapshot Mode",
+})
+
+
+def u6_category_short(category_name: str, n_segments: int, min_segments: int) -> str:
+    """PF-2: U-6's second text with 〈類別〉, N and 30 replaced (only those three places; the word
+    UNKNOWN in the same text is not touched)."""
+    text = TX_U6_CATEGORY_SHORT.replace("〈類別〉", category_name, 1)
+    text = text.replace("目前 N 段", f"目前 {n_segments} 段", 1)
+    return text.replace("需要 30 段", f"需要 {min_segments} 段", 1)
