@@ -37,6 +37,7 @@ import re
 import socket
 import subprocess
 import sys
+import traceback
 import types
 from datetime import datetime
 
@@ -1696,8 +1697,10 @@ def assert_fixed(error, kind, *, sentinel=SECRET) -> None:
     """R1-38-01, R1-38-02: the error keeps its kind, its message has no input, and nothing is
     chained (also with a caller exception pending)."""
     assert isinstance(error, kind), type(error)
+    formatted = "".join(traceback.format_exception(error))
     for piece in (sentinel, "24.1234", "/home/rider", "ride.gpx"):
         assert piece not in str(error) and piece not in repr(error.args)
+        assert piece not in formatted                                     # R2-38-01: the fifth surface
     assert error.__cause__ is None and error.__context__ is None
 
 
@@ -1855,6 +1858,120 @@ def test_r38_3_v_the_repr_of_run_clarification_shows_no_question_or_trip_text(tm
     for shown in (repr(first), repr(first.pending), str(first)):
         assert "SENTINELTEXT" not in shown and "Synthetic" not in shown and "休息" not in shown
     assert repr(first) == "Clarification(n_questions=1)"
+
+
+
+# ================================================================ #38 cycle 1, correction 2: R2-38-01, R-38-5 to R-38-7
+
+def _raising_ids():
+    yield "V-2"
+    raise ValueError(SECRET)
+
+
+@pytest.mark.parametrize("case", ["unknown keyword", "too few", "too many", "iterable raises",
+                                  "not iterable"])
+def test_r2_38_01_the_plan_result_invalid_constructor_is_behind_the_boundary(case):
+    """R2 3: the public constructor of `PlanResultInvalid`, called directly while a caller exception
+    is pending; `str`, `repr(args)`, `__cause__`, `__context__` and the formatted traceback."""
+    call, kind = {
+        "unknown keyword": (lambda: PlanResultInvalid(**{SECRET: None}), TypeError),
+        "too few": (lambda: PlanResultInvalid(), TypeError),
+        "too many": (lambda: PlanResultInvalid(SECRET, SECRET), TypeError),
+        "iterable raises": (lambda: PlanResultInvalid(_raising_ids()), ValueError),
+        "not iterable": (lambda: PlanResultInvalid(12345.6789), TypeError),
+    }[case]
+    error = _caught(call)
+    assert_fixed(error, kind)
+    assert str(error).startswith("PlanResultInvalid.__init__ failed")
+
+
+def test_r2_38_01_plan_result_invalid_keeps_only_v_ids_when_it_is_built():
+    error = PlanResultInvalid(["V-9", "V-2", "V-9", SECRET, 7])
+    assert error.violation_ids == ("V-2", "V-9") and SECRET not in str(error)
+    assert str(error) == "the plan result does not conform: V-2, V-9"
+
+
+def test_r2_38_01_plan_result_invalid_keeps_its_class_and_v_ids_through_start_plan():
+    """The normal AS-7 exit through `start_plan` (a target GPX plan goes to the result without
+    questions); `continue_plan` is covered by `test_r1_38_01_plan_result_invalid_keeps_…`."""
+    data = eng.gpx(rte.OUT + rte.GPX_BACK)
+    transport = ScriptedTransport(gpx_reply(), explain_reply("/home/rider 出發。"))
+    ctx = context(transport, resolver=GpxResolver(data))
+    error = _caught(lambda: start_plan(gpx_form(data), ctx))
+    assert type(error) is PlanResultInvalid and error.violation_ids == ("V-9",)
+    assert_fixed(error, ValueError, sentinel="/home/rider")
+
+
+def _classes_of_38():
+    """Every class that `planner.run` and `planner.assemble` define (found at run time, not listed
+    by hand; re-exported classes of other modules are not theirs, CL-PLN-24)."""
+    import inspect
+    found = []
+    for module in (RUN, A):
+        for _, cls in inspect.getmembers(module, inspect.isclass):
+            if cls.__module__ == module.__name__ and cls not in found:
+                found.append(cls)
+    return found
+
+
+def test_r2_38_01_every_class_of_38_has_every_public_and_dunder_function_behind_the_boundary():
+    classes = _classes_of_38()
+    names = {cls.__qualname__ for cls in classes}
+    assert {"PlanResultInvalid", "Template", "Rule5Gate", "FormBlocked", "PlannerUnavailable",
+            "PlanOutcome", "PendingRun", "Clarification", "PlanContext"} <= names
+    unguarded = []
+    for cls in classes:
+        for name, value in cls.__dict__.items():
+            dunder = name.startswith("__") and name.endswith("__")
+            if name.startswith("_") and not dunder:
+                continue
+            if isinstance(value, types.FunctionType) and not getattr(value, "_planner_run_boundary", False):
+                unguarded.append(f"{cls.__qualname__}.{name}")
+    assert unguarded == []
+
+
+@pytest.mark.parametrize("cls", _classes_of_38(), ids=lambda c: c.__qualname__)
+def test_r2_38_01_every_class_of_38_refuses_an_unknown_keyword_with_a_fixed_error(cls):
+    error = _caught(lambda: cls(**{SECRET: None}))
+    assert_fixed(error, TypeError)
+
+
+def test_r38_6_the_re_exported_outcome_classes_are_the_classes_of_pln2_and_pln3():
+    from moto_copilot.planner import evaluate, types as planner_types
+    assert RUN.BreakBlocked is planner_types.BreakBlocked
+    assert RUN.RefuelUnsupported is planner_types.RefuelUnsupported
+    assert RUN.PreparationFailed is evaluate.PreparationFailed
+    assert not {RUN.BreakBlocked, RUN.RefuelUnsupported, RUN.PreparationFailed} & set(_classes_of_38())
+
+
+def test_r38_6_the_re_exported_outcomes_built_by_the_product_show_no_sentinel(tmp_path):
+    """R-38-6: the three re-exported Outcomes as `start_plan` and `continue_plan` build them; their
+    `repr` (and, for `PreparationFailed`, its message) show no sentinel of the trip description or
+    of the tool inputs. The quoted trip text in the U-12 and TX-REFUEL-UNSUPPORTED messages is the
+    5.5 text by design and is checked word for word elsewhere."""
+    mark = "SENTINELRX"
+    # RefuelUnsupported
+    text = TEXT + f"在Synthetic via A加油{mark}。"
+    transport = ScriptedTransport(understand_reply(refuel_requests=[f"在Synthetic via A加油{mark}"]))
+    refuel = start_plan(form(free_text=text), context(transport, tmp_path=tmp_path / "r"))
+    assert type(refuel) is RUN.RefuelUnsupported and mark not in repr(refuel)
+    # BreakBlocked
+    reply = understand_reply(break_requests=[{"place": "SYN-VIA-A", "direction": None, "duration_min": 20,
+                                              "source_text": BREAK_QUOTE + mark}])
+    transport = ScriptedTransport(reply)
+    ctx = context(transport, tmp_path=tmp_path / "b")
+    first = start_plan(form(free_text=TEXT.replace("20 分鐘", "20 分鐘" + mark)), ctx)
+    blocked = continue_plan(first.pending, {}, ctx)
+    assert type(blocked) is RUN.BreakBlocked and mark not in repr(blocked)
+    # PreparationFailed, with the sentinel in a malformed station input
+    stations = StationInputs([{"station_ref": "SYN-ST-BROKEN", "name": mark + SECRET}], rte.VERSION, {},
+                             ev("EV-STATION"))
+    transport = ScriptedTransport(understand_reply())
+    ctx = context(transport, tmp_path=tmp_path / "p", stations=stations)
+    failed = continue_plan(start_plan(form(), ctx).pending, {0: "回程"}, ctx)
+    assert type(failed) is RUN.PreparationFailed
+    for shown in (repr(failed), failed.message):
+        assert mark not in shown and "24.1234" not in shown
 
 
 # ================================================================ E-9 (CL-PLN-11): isolation

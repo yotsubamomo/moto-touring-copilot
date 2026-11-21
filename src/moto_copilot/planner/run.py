@@ -8,7 +8,16 @@ and `continue_plan(pending, answers, ctx)` return one `Outcome`:
   not called (S26). `errors` are the FM-2 codes with their fixed texts only.
 - `PlannerUnavailable(message)`: the UNDERSTAND step failed (any `StepFailure`, also
   `privacy_block`, or an output that is not valid, LM-8); TX-PLANNER-UNAVAILABLE; no PlanResult.
-- `RefuelUnsupported(messages)` (UN-7) and `BreakBlocked(messages)` (CQ-8, BR-2).
+- `RefuelUnsupported(messages)` (UN-7) and `BreakBlocked(messages)` (CQ-8, BR-2). These two and
+  `PreparationFailed` are re-exported: they are the very class objects of PLN-2
+  (`planner.types.RefuelUnsupported`, `planner.types.BreakBlocked`) and PLN-3
+  (`planner.evaluate.PreparationFailed`), not new classes (R-34-PLN6-1). The DD-CON-2 boundary of
+  their constructors belongs to the module that defines them; this module is responsible for the
+  classes and functions it defines itself (CL-PLN-24). Building one of the three directly with an
+  unknown keyword or a wrong number of arguments gives Python's own argument-binding error, which
+  names the keyword and keeps the caller's exception: a recorded limit (hardening is TI-PLN-ERR-1).
+  The caller never builds an `Outcome` object itself; it recognises the ones this module returns
+  with `isinstance` and reads their fields.
 - `Clarification(request, pending)`: the one round of questions (CQ-1 to CQ-7). This is
   `planner.run.Clarification` (CL-PLN-23), not PLN-2's `planner.types.Clarification`: `request` is
   the ClarificationRequest (a new copy at each read; it passed `plan.validate_plan_response`) and

@@ -55,8 +55,9 @@ The error boundary (DD-CON-2, DD-PLN-5; R1-38-01, R1-38-02 of #38), shared with 
   ValueError or AttributeError (or `PlanResultInvalid`, which names only V-IDs) with a fixed message
   that names a function or a field and never a value;
 - `_no_chain(function)` wraps every public function, and `_guarded(cls)` every public or dunder
-  function of a public class (the constructors and the setters that refuse a change, including
-  the ones `dataclasses` generates). An own error leaves as the same object; any other `Exception`
+  function of every class this module and `planner.run` define (the constructors and the setters
+  that refuse a change, including the ones `dataclasses` generates, and the constructor of
+  `PlanResultInvalid`, R2-38-01). An own error leaves as the same object; any other `Exception`
   (a builtin error that words its input, such as `datetime.fromisoformat`, an argument-binding
   error that names an unknown keyword, an error of another module or of a caller-supplied object)
   is replaced by a new error of the same builtin kind (TypeError, ValueError, AttributeError,
@@ -218,6 +219,9 @@ def _guarded(cls):
         if isinstance(value, types.FunctionType) and not getattr(value, _BOUNDARY, False):
             setattr(cls, name, _no_chain(value))
     return cls
+
+
+_guarded(PlanResultInvalid)  # R2-38-01: its constructor and argument binding are behind the boundary
 
 
 def _call_fixed(message: str, function, *args, **kwargs):
