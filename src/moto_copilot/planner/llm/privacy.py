@@ -1,0 +1,106 @@
+"""The privacy check before anything is sent to the language model (SPEC-PLN v1 LM-6; SPEC-001
+section 2 「對語言模型的隱私」; S22; NFR2; CL-PLN-1, CL-PLN-7 to CL-PLN-9; R-29-PLN5-1,
+R-33-PLN5-1; H-2).
+
+The input JSON of each step is made only of the fields LM-9 lists (`planner.llm.steps` builds it
+and checks it against the input schema of `planner.llm.prompts`). Before it is sent,
+`outgoing_problem(payload)` walks it again:
+
+- no key may be one of `FORBIDDEN_KEYS` (compared after NFKC and `casefold`);
+- every key and every string value is checked on two views (R-33-PLN5-1, CL-PLN-8): the text
+  after NFKC, and the same text without the characters of the categories GD-7 removes
+  (`Cf`, `Co`, `Cn`, `Mn`, `Mc`, `Me`, `Sm`, `Sc`, `Sk`, `So`; the one function
+  `planner.guard._without_hidden`, so there is one list of categories). On either view the text
+  must not have a coordinate pair (`plan.has_coordinate_pair`, GD-3), a number with 5 or more
+  decimal places within 180 (`planner.guard.has_high_precision_decimal`), `.gpx`
+  (`plan.has_gpx_name`) or a piece, split at white space, that starts like a path
+  (`plan.starts_like_path`: a drive letter and a backslash, a slash or a backslash). These are the
+  same functions the form check and V-9 use; nothing here is a second copy of them (R-29-PLN5-1);
+- only `dict` (with `str` keys), `list`, `tuple`, `str`, `int`, finite `float`, `bool` and `None`
+  may appear; anything else is refused.
+
+When the check finds anything, the step is `privacy_block` and nothing is sent. The trip
+description has already passed the form check (SPEC-001 7.12); this check also covers the
+vocabulary and tool names, which did not.
+
+Limits (SPEC-001 7.12 item 5). This is pattern matching. A location given by a place name or a
+description is not caught. File names and paths are recognized in their ASCII writing only
+(CL-PLN-9): a file name or a path written with a letter that NFKC composes with a combining mark
+(for example `ride.g` + U+0301 + `px`, or `C` + U+0301 + `:\\...`) or with look-alike letters of
+another writing system is not caught. Neither this module nor the product claims that what passes
+holds no private location. Numbers that are not strings (for example `start_fuel_pct`) are not
+text-checked.
+
+In memory only: no file, no log, no environment variable (DD-PLN-4). Nothing of the checked
+content is kept or reported: the result is True or False (DD-CON-2).
+"""
+from __future__ import annotations
+
+import math
+import unicodedata
+
+from ...plan import has_coordinate_pair, has_gpx_name, starts_like_path
+from ..guard import _without_hidden, has_high_precision_decimal
+
+__all__ = ["FORBIDDEN_KEYS", "outgoing_problem", "text_problem"]
+
+FORBIDDEN_KEYS = frozenset(("lat", "lon", "lng", "latitude", "longitude", "points", "shape",
+                            "polyline", "end_lat", "end_lon", "trip_ids", "tracks", "path", "file"))
+"""LM-6: the keys that may not appear anywhere in the input JSON."""
+
+_MAX_DEPTH = 32
+
+
+def _views(text: str) -> tuple[str, ...]:
+    normalized = unicodedata.normalize("NFKC", text)
+    visible = _without_hidden(normalized)
+    return (normalized,) if visible == normalized else (normalized, visible)
+
+
+def _view_problem(view: str) -> bool:
+    return (has_coordinate_pair(view)
+            or has_high_precision_decimal(view)
+            or has_gpx_name(view)
+            or any(starts_like_path(piece) for piece in view.split()))
+
+
+def text_problem(text: str) -> bool:
+    """LM-6 on one string, on both views. True when it must not be sent."""
+    if type(text) is not str:
+        raise TypeError("text_problem takes a str")  # fixed text: the value is not echoed
+    return any(_view_problem(view) for view in _views(text))
+
+
+def _key_problem(key) -> bool:
+    if type(key) is not str:
+        return True
+    return (any(view.casefold() in FORBIDDEN_KEYS for view in _views(key))
+            or text_problem(key))
+
+
+def _problem(value, depth: int) -> bool:
+    if depth > _MAX_DEPTH:
+        return True
+    kind = type(value)
+    if kind is str:
+        return text_problem(value)
+    if value is None or kind is bool or kind is int:
+        return False
+    if kind is float:
+        return not math.isfinite(value)
+    if kind is dict:
+        return any(_key_problem(k) or _problem(v, depth + 1) for k, v in value.items())
+    if kind in (list, tuple):
+        return any(_problem(v, depth + 1) for v in value)
+    return True
+
+
+def outgoing_problem(payload) -> bool:
+    """LM-6 on a whole input JSON (a dict): True when it must not be sent (`privacy_block`).
+    Never raises: anything that cannot be checked counts as a problem."""
+    if type(payload) is not dict:
+        return True
+    try:
+        return _problem(payload, 0)
+    except Exception:  # noqa: BLE001 - what cannot be checked is not sent
+        return True

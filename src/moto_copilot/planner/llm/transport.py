@@ -1,0 +1,227 @@
+"""The transport of the Planner's language model calls (SPEC-PLN v1 LM-1, LM-3 to LM-5, LM-7,
+LM-11; DD-PLN-2; PD-5; H-1).
+
+A transport has one method, `send(system, user_text)`, which returns the reply's final text (a
+`str`) or a `TransportFailure(reason)`. `planner.llm.steps.LlmPlanner` uses it; the tests use a
+scripted transport of their own and never this module's client (LM-11).
+
+`AnthropicTransport(authorization, client_factory=None)`:
+
+- LM-4: it cannot be made without a `planner.llm.budget.SpendAuthorization` (TypeError). Before each
+  call the worst case is estimated; when the total so far plus that worst case is more than the
+  cap, the result is `budget` and nothing is sent. After a call the total grows by the response's
+  `usage`. There is no retry, no loop and no fallback.
+- LM-3: before the client is made, and before each call, `ANTHROPIC_BASE_URL` is read. When it
+  has a value whose scheme, host or port is not the one of `https://api.anthropic.com`, the
+  result is `not_configured`: no client is made and nothing is sent. The client is made with
+  `client_factory(base_url="https://api.anthropic.com", max_retries=0, timeout=120.0)`; the default
+  factory imports `anthropic` inside the function and calls `anthropic.Anthropic` with these
+  arguments, so `import moto_copilot.planner.llm` never loads the SDK (CL-PLN-11). After it is made,
+  `client.base_url` must have the scheme `https`, the host `api.anthropic.com` and no other port;
+  otherwise `not_configured` and the client is dropped. A factory that raises, or an SDK that
+  cannot be imported, is also `not_configured`.
+- Credentials are resolved by the SDK itself. This module reads no key, prints no key, passes no
+  key and does not read `.env`. `ANTHROPIC_BASE_URL` is the only environment variable this
+  module, and the whole `planner` package, reads (LM-3, DD-PLN-4).
+- LM-1: `client.messages.create` gets exactly `model="claude-sonnet-5-5"`, `max_tokens=4096`,
+  `system`, `messages=[{"role": "user", "content": user_text}]` and
+  `output_config={"effort": "medium"}`. No `thinking` (the model's default; `{"type": "disabled"}`
+  is never sent), no `tools`, no `tool_choice`, no sampling parameter, no stop sequence and no
+  server-side fallback.
+- LM-5: a response whose `model` is not `MODEL` is `model_mismatch`; then `end_turn` gives the text
+  (the `text` blocks joined), `refusal` is `refusal` (no retry, no fallback), `max_tokens` is
+  `truncated`, any other stop reason is `unexpected_stop`. Any `Exception` the client raises is
+  `api_error`; nothing of it (message, `repr`, chain) is kept. A call that raised counts as the
+  worst case in the spend total, because it may have been billed.
+- LM-7: no log, no file. `usage()` gives the totals to the caller only.
+
+Nothing in the product makes an `AnthropicTransport` with a `SpendAuthorization` in v1; real calls
+are BLOCKED until the acceptor authorizes the spending (W-PLN-LIVE). Errors are TypeError with a
+fixed message that never shows a value, and carry no chained exception (DD-CON-2).
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+from .budget import MAX_TOKENS, MODEL, SpendAuthorization, SpendLedger, UsageTotals, worst_case_usd
+
+__all__ = [
+    "API_HOST",
+    "API_URL",
+    "EFFORT",
+    "MAX_RETRIES",
+    "TIMEOUT_S",
+    "TRANSPORT_FAILURE_REASONS",
+    "AnthropicTransport",
+    "TransportFailure",
+]
+
+API_URL = "https://api.anthropic.com"
+API_HOST = "api.anthropic.com"
+EFFORT = "medium"
+MAX_RETRIES = 0
+TIMEOUT_S = 120.0
+
+TRANSPORT_FAILURE_REASONS = ("refusal", "truncated", "unexpected_stop", "api_error", "budget",
+                             "model_mismatch", "not_configured")
+"""The `StepFailure` reasons a transport can give (PD-IO); `invalid_output` and `privacy_block` are
+decided by `planner.llm.steps`."""
+
+_STOP_REASONS = {"refusal": "refusal", "max_tokens": "truncated"}
+
+
+@dataclass(frozen=True, slots=True)
+class TransportFailure:
+    """A call that gave no usable text. `reason` is one of `TRANSPORT_FAILURE_REASONS`."""
+
+    reason: str
+
+    def __post_init__(self) -> None:
+        if type(self.reason) is not str or self.reason not in TRANSPORT_FAILURE_REASONS:
+            raise ValueError("TransportFailure.reason is not one of the allowed values")
+
+
+def _sdk_client(**options):
+    """The default client factory (LM-3). The SDK is imported here, only when a client is made."""
+    import anthropic
+    return anthropic.Anthropic(**options)
+
+
+def _endpoint_allowed() -> bool:
+    """LM-3: `ANTHROPIC_BASE_URL` is not set (or empty), or it has the scheme, host and port of
+    `API_URL`. Only the yes or no is kept; the value is not."""
+    raw = os.environ.get("ANTHROPIC_BASE_URL")
+    if raw is None or raw == "":
+        return True
+    if type(raw) is not str:
+        return False
+    ok = False
+    try:
+        parts = urlsplit(raw)
+        ok = parts.scheme == "https" and parts.hostname == API_HOST and parts.port in (None, 443)
+    except Exception:  # noqa: BLE001 - a value that cannot be read is not the official endpoint
+        ok = False
+    return ok
+
+
+def _client_endpoint_ok(client) -> bool:
+    """LM-3: after the client is made, its `base_url` is the official endpoint."""
+    ok = False
+    try:
+        url = client.base_url
+        ok = (url.scheme == "https" and url.host == API_HOST and url.port in (None, 443))
+    except Exception:  # noqa: BLE001 - a client whose endpoint cannot be read is not used
+        ok = False
+    return ok is True
+
+
+def _request(system: str, user_text: str) -> dict:
+    """LM-1: the five arguments of `messages.create`, and nothing else."""
+    return {
+        "model": MODEL,
+        "max_tokens": MAX_TOKENS,
+        "system": system,
+        "messages": [{"role": "user", "content": user_text}],
+        "output_config": {"effort": EFFORT},
+    }
+
+
+def _reply_text(content) -> str:
+    """The final text: the `text` of every `text` block, joined. Thinking blocks are skipped."""
+    pieces = []
+    for block in content:
+        if getattr(block, "type", None) == "text":
+            text = getattr(block, "text", None)
+            if type(text) is not str:
+                raise TypeError("a text block without text")
+            pieces.append(text)
+    return "".join(pieces)
+
+
+class AnthropicTransport:
+    """LM-3 to LM-5 over the Anthropic SDK. See the module text."""
+
+    __slots__ = ("_factory", "_client", "_ledger")
+
+    def __init__(self, authorization: SpendAuthorization, client_factory=None) -> None:
+        if type(authorization) is not SpendAuthorization:
+            raise TypeError("AnthropicTransport needs a SpendAuthorization")
+        if client_factory is not None and not callable(client_factory):
+            raise TypeError("client_factory must be callable or None")
+        self._ledger = SpendLedger(authorization)
+        self._factory = _sdk_client if client_factory is None else client_factory
+        self._client = None
+
+    def usage(self) -> UsageTotals:
+        """LM-7: the token counts and the estimated cost so far, for the caller only."""
+        return self._ledger.totals()
+
+    def _client_or_none(self):
+        if self._client is not None:
+            return self._client if _client_endpoint_ok(self._client) else None
+        client, failed = None, False
+        try:
+            client = self._factory(base_url=API_URL, max_retries=MAX_RETRIES, timeout=TIMEOUT_S)
+        except Exception:  # noqa: BLE001 - no SDK, or no client: nothing is sent
+            failed = True
+        if failed or client is None or not _client_endpoint_ok(client):
+            return None
+        self._client = client
+        return client
+
+    def send(self, system: str, user_text: str) -> str | TransportFailure:
+        """One call, or none. Returns the reply's final text or a `TransportFailure`."""
+        if type(system) is not str or type(user_text) is not str:
+            raise TypeError("AnthropicTransport.send takes two str")
+        worst = worst_case_usd(system, user_text)
+        if not self._ledger.allows(worst):                       # LM-4
+            return TransportFailure("budget")
+        if not _endpoint_allowed():                              # LM-3, before the client
+            return TransportFailure("not_configured")
+        client = self._client_or_none()
+        if client is None:
+            return TransportFailure("not_configured")
+        response, failed = None, False
+        try:
+            response = client.messages.create(**_request(system, user_text))
+        except Exception:  # noqa: BLE001 - LM-5: api_error; nothing of the exception is kept
+            failed = True
+        if failed:
+            self._ledger.add_unknown(worst)                      # it may have been billed
+            return TransportFailure("api_error")
+        return self._reply(response, worst)
+
+    def _reply(self, response, worst: float) -> str | TransportFailure:
+        usage = None
+        try:
+            usage = response.usage
+        except Exception:  # noqa: BLE001 - an unreadable usage counts as the worst case
+            usage = None
+        self._ledger.add_usage(usage, worst)
+        fields, failed = None, False
+        try:
+            fields = (response.model, response.stop_reason)
+        except Exception:  # noqa: BLE001 - a response that cannot be read is an API error
+            failed = True
+        if failed:
+            return TransportFailure("api_error")
+        model, stop_reason = fields
+        if type(model) is not str or model != MODEL:             # LM-5
+            return TransportFailure("model_mismatch")
+        if type(stop_reason) is not str:
+            return TransportFailure("unexpected_stop")
+        if stop_reason != "end_turn":
+            return TransportFailure(_STOP_REASONS.get(stop_reason, "unexpected_stop"))
+        text, failed = None, False
+        try:
+            text = _reply_text(response.content)
+        except Exception:  # noqa: BLE001 - content that cannot be read is an API error
+            failed = True
+        if failed:
+            return TransportFailure("api_error")
+        return text
+
+    def __repr__(self) -> str:
+        return f"AnthropicTransport(calls={self._ledger.totals().calls})"

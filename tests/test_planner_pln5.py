@@ -1,0 +1,1449 @@
+"""PLN-5 (SPEC-PLN v1, section 6.5; R-29-PLN5-1, R-33-PLN5-1 with CL-PLN-8 and CL-PLN-9,
+R-32-PLN5-1, R-32-PLN5-2, R-34-PLN5-1, R-34-PLN45-1, R-36-PLN5-1, C-4/C-5/C-9/C-12 of #36,
+R-34-PLN-1, CL-PLN-10, CL-PLN-11): the Planner's language model interface (`planner.llm`; LM-1 to
+LM-11).
+
+No test calls a language model or opens a network connection (E-4): every step goes through the
+scripted transport of this file or through `AnthropicTransport` with a fake `client_factory`
+that returns a fake client; the `anthropic` module is replaced by a fake whose `Anthropic` counts
+constructions, and the count stays 0. All data is synthetic (E-3): invented public-style names,
+invented codes and times, and the synthetic route of tests/test_planner_pln3.py (positions made by
+formula near 0 deg N, 0 deg E). The results show what the program does with these scripted replies
+only; they are not results of a language model, of AB-1, AB-9 or of E2, and they say nothing about
+how well the prompts work with the real model (W-PLN-LIVE, NOT RUN).
+"""
+from __future__ import annotations
+
+import ast
+import dataclasses
+import json
+import math
+import socket
+import subprocess
+import sys
+import types
+from datetime import date
+
+import pytest
+
+import test_plan_con1 as con1
+import test_plan_con2 as con2
+import test_planner_pln2 as pln2
+import test_planner_pln3 as pln3
+import test_planner_pln4 as pln4
+from moto_copilot import plan
+from moto_copilot import planner as planner_package
+from moto_copilot.plan import DEADLINE_LABELS, TRIP_TYPE_LABELS
+from moto_copilot.planner import guard
+from moto_copilot.planner import types as T
+from moto_copilot.planner import understand as U
+from moto_copilot.planner.llm import budget as B
+from moto_copilot.planner.llm import privacy as PV
+from moto_copilot.planner.llm import prompts as PR
+from moto_copilot.planner.llm import steps as S
+from moto_copilot.planner.llm import transport as TR
+from moto_copilot.planner.llm.budget import SpendAuthorization
+from moto_copilot.planner.llm.steps import LlmPlanner, explain_payload, replan_payload, understand_payload
+from moto_copilot.planner.llm.transport import AnthropicTransport, TransportFailure
+from moto_copilot.planner.profile import PlaceOption
+from moto_copilot.planner.types import (
+    ExplainInput,
+    ExplainOutput,
+    ReplanBreak,
+    ReplanCandidate,
+    ReplanCheckpoint,
+    ReplanInput,
+    ReplanOutput,
+    ReplanRefuelStop,
+    RuleCode,
+    StepFailure,
+    UnderstandForm,
+    UnderstandInput,
+    UnderstandOutput,
+)
+
+ROOT = con1.ROOT
+SRC_DIR = con1.SRC_DIR
+LLM_DIR = SRC_DIR / "moto_copilot" / "planner" / "llm"
+LLM_FILES = ("__init__.py", "budget.py", "privacy.py", "prompts.py", "steps.py", "transport.py")
+NEW_FILES = tuple(f"src/moto_copilot/planner/llm/{f}" for f in LLM_FILES) + ("tests/test_planner_pln5.py",)
+SECRET = "SECRET-PLN5-24.1234, 120.5678 /home/rider/ride.gpx C:\\rider\\a.gpx"
+STEPS = ("understand", "replan", "explain")
+
+
+# ================================================================ E-4: no network, no LLM client
+
+class _NetworkUsed(AssertionError):
+    pass
+
+
+_ANTHROPIC_CLIENTS = []
+
+
+@pytest.fixture(autouse=True)
+def no_network_no_llm(monkeypatch):
+    """E-4: `socket.socket.connect` and `socket.create_connection` raise; `anthropic` is a fake
+    module whose `Anthropic` counts every construction, and the count must stay 0. The tests set
+    `ANTHROPIC_BASE_URL` themselves; it starts unset."""
+    def refuse(*args, **kwargs):
+        raise _NetworkUsed("network use in a PLN-5 test")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+
+    class CountingAnthropic:
+        def __init__(self, *args, **kwargs):
+            _ANTHROPIC_CLIENTS.append(1)
+
+    fake = types.ModuleType("anthropic")
+    fake.Anthropic = CountingAnthropic
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
+    _ANTHROPIC_CLIENTS.clear()
+    yield
+    assert _ANTHROPIC_CLIENTS == [], "an anthropic.Anthropic client was created"
+
+
+def test_e4_the_network_guard_is_in_effect():
+    with pytest.raises(_NetworkUsed):
+        socket.create_connection(("127.0.0.1", 9))
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        with pytest.raises(_NetworkUsed):
+            s.connect(("127.0.0.1", 9))
+    finally:
+        s.close()
+
+
+def test_e4_the_anthropic_client_counter_is_in_effect():
+    import anthropic
+    anthropic.Anthropic()
+    assert _ANTHROPIC_CLIENTS == [1]
+    _ANTHROPIC_CLIENTS.clear()
+
+
+# ================================================================ the scripted transport (LM-11)
+
+class ScriptedTransport:
+    """LM-11: gives the scripted replies in order (an Exception is raised) and records every
+    (system, user_text) it was given."""
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.sent: list[tuple[str, str]] = []
+
+    def send(self, system, user_text):
+        self.sent.append((system, user_text))
+        if not self.replies:
+            raise AssertionError("send was called more often than scripted")
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+# ---------------------------------------------------------------- fake SDK objects (no SDK)
+
+class FakeURL:
+    def __init__(self, scheme="https", host="api.anthropic.com", port=None):
+        self.scheme, self.host, self.port = scheme, host, port
+
+
+@dataclasses.dataclass
+class FakeUsage:
+    input_tokens: object = 100
+    output_tokens: object = 50
+    cache_creation_input_tokens: object = None
+    cache_read_input_tokens: object = None
+
+
+@dataclasses.dataclass
+class FakeBlock:
+    type: str
+    text: object = None
+
+
+class FakeResponse:
+    def __init__(self, text="{}", *, model="claude-sonnet-5-5", stop_reason="end_turn", usage=None,
+                 content=None):
+        self.model = model
+        self.stop_reason = stop_reason
+        self.usage = FakeUsage() if usage is None else usage
+        self.content = [FakeBlock("text", text)] if content is None else content
+
+
+class FakeMessages:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls: list[dict] = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        if not self.responses:
+            raise AssertionError("messages.create was called more often than scripted")
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+
+class FakeClient:
+    def __init__(self, responses=(), base_url=None):
+        self.messages = FakeMessages(responses)
+        self.base_url = FakeURL() if base_url is None else base_url
+
+
+class Factory:
+    """A fake `client_factory` (C-12): counts every client construction and its arguments."""
+
+    def __init__(self, *responses, client=None):
+        self.client = FakeClient(responses) if client is None else client
+        self.calls: list[dict] = []
+
+    def __call__(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.client
+
+
+def auth(cap=3.0) -> SpendAuthorization:
+    return SpendAuthorization(cap, "synthetic test authorization (no real call)")
+
+
+def anthropic_planner(*responses, cap=3.0):
+    factory = Factory(*responses)
+    transport = AnthropicTransport(auth(cap), client_factory=factory)
+    return LlmPlanner(transport), transport, factory
+
+
+# ---------------------------------------------------------------- synthetic inputs and replies
+
+VOCAB_OPTIONS = pln2.VOCAB.options  # 合成山莊, 合成湖, 合成寺, 合成公路 (with two entries)
+
+
+def understand_input(free_text=pln2.TEXT, vocabulary=VOCAB_OPTIONS, anchor=pln2.ANCHOR, **form) -> UnderstandInput:
+    values = dict(trip_type=None, plan_date="2026-11-21", earliest_departure="08:00",
+                  latest_arrival="17:00", start_fuel_pct=80.0, has_target_gpx=False)
+    values.update(form)
+    return UnderstandInput(free_text=free_text, form=UnderstandForm(**values), vocabulary=vocabulary,
+                           start_anchor=anchor)
+
+
+def replan_input(label="合成檢查點", **changes) -> ReplanInput:
+    values = dict(
+        round_index=0, trip_type="round_trip", deadline_label=DEADLINE_LABELS["round_trip"],
+        candidates=(ReplanCandidate(departure="08:00", plan_status="INFEASIBLE",
+                                    fail_rules=(RuleCode(2, "R2_BELOW_RESERVE"),),
+                                    unknown_rules=(RuleCode(4, "R4_NO_SOURCE"),), eta_safe_end="11:30"),),
+        checkpoints=(ReplanCheckpoint(checkpoint_id="RS-0a1b2c3d4e-CP01", kind="start", label="起點",
+                                      leg="outbound", distance_km="0.0"),
+                     ReplanCheckpoint(checkpoint_id="RS-0a1b2c3d4e-CP02", kind="fuel_station", label=label,
+                                      leg="outbound", distance_km="12.3"),
+                     ReplanCheckpoint(checkpoint_id="RS-0a1b2c3d4e-CP03", kind="turnaround", label="折返點",
+                                      leg="outbound", distance_km="40.0")),
+        breaks=(ReplanBreak(checkpoint_id="RS-0a1b2c3d4e-CP03", duration_min=15, purpose="rest",
+                            origin="rider_profile", changeable=True),),
+        refuel_stops=(ReplanRefuelStop(checkpoint_id="RS-0a1b2c3d4e-CP02", origin="free_text",
+                                       changeable=False),),
+        refuel_duration_min=10)
+    values.update(changes)
+    return ReplanInput(**values)
+
+
+def explain_from_plan_result(road_names=None, refuel_names=None) -> ExplainInput:
+    """LM-9 EXPLAIN input made from the parts of a synthetic PlanResult (tests/test_plan_con2.py),
+    the way AS-4 takes them: the recommended candidate, the route summary and the deadline."""
+    r = con2.plan_result()
+    c = next(x for x in r["candidates"] if x["plan_status"] == "CONDITIONAL")
+    trip_type = r["route"]["trip_type"]
+    return ExplainInput(
+        plan_status=c["plan_status"], departure=plan.fmt_time(c["departure_time"]),
+        eta_typ=plan.fmt_time(c["eta_typ_end"]), eta_safe=plan.fmt_time(c["eta_safe_end"]),
+        time_limit=plan.fmt_time(c["time_limit"]), margin_min=plan.fmt_minutes(c["time_margin_s"]),
+        distance_km=plan.fmt_km(r["route"]["distance_m"]),
+        road_names=tuple(r["route"]["road_names"]) if road_names is None else road_names,
+        refuel_names=(plan.texts.checkpoint_label(None, "fuel_station", "RS-0a1b2c3d4e-CP02"),)
+        if refuel_names is None else refuel_names,
+        unknown_rules=tuple(RuleCode(x["rule_id"], x["reason_code"]) for x in c["rule_results"]
+                            if x["result"] == "UNKNOWN"),
+        deadline_label=DEADLINE_LABELS[trip_type], trip_type_label=TRIP_TYPE_LABELS[trip_type])
+
+
+UNDERSTAND_REPLY = {
+    "trip_type": "round_trip", "origin": {"ref_id": "SA-1"},
+    "destination": {"ref_id": "LM-B", "entry_ref_id": None}, "via": [{"ref_id": "LM-A"}],
+    "route_text": None, "unresolved_names": [],
+    "break_requests": [{"place": "LM-A", "direction": "return", "duration_min": 20,
+                        "source_text": "回程在合成山莊休息 20 分鐘"}],
+    "rest_policy": "default", "conflicts": [], "refuel_requests": [],
+}
+REPLAN_REPLY = {"changes": [{"kind": "add_break", "checkpoint_id": "RS-0a1b2c3d4e-CP02", "to_duration_min": 10},
+                            {"kind": "remove_break", "checkpoint_id": "RS-0a1b2c3d4e-CP03",
+                             "to_duration_min": None}]}
+EXPLAIN_REPLY = {"text": "計畫狀態：CONDITIONAL。08:15 出發。"}
+REPLY = {"understand": UNDERSTAND_REPLY, "replan": REPLAN_REPLY, "explain": EXPLAIN_REPLY}
+
+
+def request_of(step: str):
+    return {"understand": understand_input, "replan": replan_input, "explain": explain_from_plan_result}[step]()
+
+
+def call(planner, step: str, request=None):
+    return getattr(planner, step)(request_of(step) if request is None else request)
+
+
+def reply_text(step: str, **changes) -> str:
+    data = json.loads(json.dumps(REPLY[step]))
+    data.update(changes)
+    return json.dumps(data, ensure_ascii=False)
+
+
+def sent_payloads(transport: ScriptedTransport) -> list[dict]:
+    return [json.loads(text) for _, text in transport.sent]
+
+
+# ================================================================ AC(1): LM-1, exactly five arguments
+
+LM1_KEYS = {"model", "max_tokens", "system", "messages", "output_config"}
+NOT_SENT = {"thinking", "tools", "tool_choice", "temperature", "top_p", "top_k", "stop_sequences",
+            "fallbacks", "fallback", "metadata", "service_tier", "stream", "extra_body", "extra_headers"}
+
+
+@pytest.mark.parametrize("step", STEPS)
+def test_ac1_lm1_messages_create_gets_exactly_the_five_arguments(step):
+    planner, _, factory = anthropic_planner(FakeResponse(reply_text(step)))
+    result = call(planner, step)
+    assert type(result) is {"understand": UnderstandOutput, "replan": ReplanOutput, "explain": ExplainOutput}[step]
+    (kwargs,) = factory.client.messages.calls
+    assert set(kwargs) == LM1_KEYS and not set(kwargs) & NOT_SENT
+    assert kwargs["model"] == "claude-sonnet-5-5" == B.MODEL
+    assert kwargs["max_tokens"] == 4096 and type(kwargs["max_tokens"]) is int
+    assert kwargs["system"] == {"understand": PR.UNDERSTAND_SYSTEM, "replan": PR.REPLAN_SYSTEM,
+                                "explain": PR.EXPLAIN_SYSTEM}[step]
+    assert kwargs["output_config"] == {"effort": "medium"}
+    (message,) = kwargs["messages"]
+    assert set(message) == {"role", "content"} and message["role"] == "user"
+    assert type(message["content"]) is str
+    build = {"understand": understand_payload, "replan": replan_payload, "explain": explain_payload}[step]
+    assert json.loads(message["content"]) == build(request_of(step))
+
+
+def test_ac1_lm1_no_thinking_tools_or_sampling_key_is_written_in_the_llm_code():
+    """AST: no dict key and no call keyword of the llm modules names a parameter LM-1 does not send."""
+    for filename in LLM_FILES:
+        tree = ast.parse((LLM_DIR / filename).read_text(encoding="utf-8"))
+        used = {k.value for n in ast.walk(tree) if isinstance(n, ast.Dict) for k in n.keys
+                if isinstance(k, ast.Constant) and isinstance(k.value, str)}
+        used |= {k.arg for n in ast.walk(tree) if isinstance(n, ast.Call) for k in n.keywords if k.arg}
+        assert not used & NOT_SENT, filename
+        assert "disabled" not in {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant)
+                                  and isinstance(n.value, str) and len(n.value) < 20}, filename
+
+
+# ================================================================ AC(2): LM-3, the endpoint and the client
+
+OTHER_ENDPOINTS = ("https://evil.example", "http://api.anthropic.com", "https://api.anthropic.com:8443",
+                   "https://api.anthropic.com.evil.example", "https://evil.example/https://api.anthropic.com",
+                   "https://user@evil.example", "api.anthropic.com", "not a url", "https://api.anthropic.com:x",
+                   "https://API.anthropic.com.:443", "https://127.0.0.1", "file:///tmp/x")
+
+
+@pytest.mark.parametrize("url", OTHER_ENDPOINTS)
+@pytest.mark.parametrize("step", STEPS)
+def test_ac2_lm3_another_endpoint_makes_no_client_and_is_not_configured(monkeypatch, url, step):
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", url)
+    planner, transport, factory = anthropic_planner(FakeResponse(reply_text(step)))
+    assert call(planner, step) == StepFailure(step, "not_configured")
+    assert factory.calls == [] and factory.client.messages.calls == []
+    assert transport.usage().calls == 0
+
+
+@pytest.mark.parametrize("url", (None, "", "https://api.anthropic.com", "https://api.anthropic.com/",
+                                 "https://api.anthropic.com:443", "HTTPS://API.ANTHROPIC.COM"))
+def test_ac2_lm3_the_official_endpoint_makes_the_client_with_the_fixed_arguments(monkeypatch, url):
+    if url is not None:
+        monkeypatch.setenv("ANTHROPIC_BASE_URL", url)
+    planner, _, factory = anthropic_planner(FakeResponse(reply_text("explain")))
+    assert type(call(planner, "explain")) is ExplainOutput
+    assert factory.calls == [{"base_url": "https://api.anthropic.com", "max_retries": 0, "timeout": 120.0}]
+    assert type(factory.calls[0]["timeout"]) is float and type(factory.calls[0]["max_retries"]) is int
+
+
+@pytest.mark.parametrize("base_url", [FakeURL(host="evil.example"), FakeURL(scheme="http"),
+                                      FakeURL(port=8443), object(), None])
+def test_ac2_lm3_a_client_whose_base_url_is_not_the_official_host_is_not_used(base_url):
+    client = FakeClient([FakeResponse(reply_text("explain"))])
+    client.base_url = base_url                               # object() and None cannot be read as a URL
+    factory = Factory(client=client)
+    planner = LlmPlanner(AnthropicTransport(auth(), client_factory=factory))
+    assert call(planner, "explain") == StepFailure("explain", "not_configured")
+    assert len(factory.calls) == 1 and client.messages.calls == []
+
+
+def test_ac2_lm3_a_factory_that_raises_is_not_configured_and_keeps_nothing():
+    def factory(**kwargs):
+        raise RuntimeError(SECRET)
+
+    transport = AnthropicTransport(auth(), client_factory=factory)
+    result = LlmPlanner(transport).explain(explain_from_plan_result())
+    assert result == StepFailure("explain", "not_configured")
+    assert "SECRET" not in repr(result) + repr(transport)
+    assert sys.exc_info() == (None, None, None)
+
+
+def test_ac2_lm3_the_client_is_made_once_and_the_endpoint_is_checked_before_every_call(monkeypatch):
+    planner, _, factory = anthropic_planner(FakeResponse(reply_text("explain")), FakeResponse(reply_text("explain")))
+    assert type(call(planner, "explain")) is ExplainOutput
+    assert type(call(planner, "explain")) is ExplainOutput
+    assert len(factory.calls) == 1 and len(factory.client.messages.calls) == 2
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://evil.example")
+    assert call(planner, "explain") == StepFailure("explain", "not_configured")
+    assert len(factory.calls) == 1 and len(factory.client.messages.calls) == 2
+
+
+def test_ac2_lm3_the_default_factory_imports_the_sdk_only_when_a_client_is_made(monkeypatch):
+    """The default `client_factory` imports `anthropic` inside the function (DD-PLN-2) and calls
+    `anthropic.Anthropic(base_url=..., max_retries=0, timeout=120.0)`. Here `anthropic` is a
+    recording fake module: no real SDK client is made."""
+    made = []
+
+    class RecordingAnthropic:
+        def __init__(self, **kwargs):
+            made.append(kwargs)
+            self.base_url = FakeURL()
+            self.messages = FakeMessages([FakeResponse(reply_text("explain"))])
+
+    fake = types.ModuleType("anthropic")
+    fake.Anthropic = RecordingAnthropic
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
+    transport = AnthropicTransport(auth())
+    assert made == []                                                     # nothing at construction
+    assert type(LlmPlanner(transport).explain(explain_from_plan_result())) is ExplainOutput
+    assert made == [{"base_url": "https://api.anthropic.com", "max_retries": 0, "timeout": 120.0}]
+
+
+def test_ac2_lm3_without_an_importable_sdk_the_default_factory_is_not_configured(monkeypatch):
+    monkeypatch.setitem(sys.modules, "anthropic", None)                   # `import anthropic` fails
+    transport = AnthropicTransport(auth())
+    assert LlmPlanner(transport).explain(explain_from_plan_result()) == StepFailure("explain", "not_configured")
+
+
+def _code_constants(tree) -> list[str]:
+    """String constants of a module that are not docstrings (a string expression statement in any
+    body: module, class and function docstrings and the attribute docstrings after assignments)."""
+    skip = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            for stmt in node.body:
+                if (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant)
+                        and isinstance(stmt.value.value, str)):
+                    skip.add(id(stmt.value))
+    return [n.value for n in ast.walk(tree)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in skip]
+
+
+def _environment_uses(tree) -> list[str]:
+    """Every use of `environ`, `getenv` or `putenv` in a module, as source text."""
+    uses = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr in ("environ", "getenv", "putenv", "environb"):
+            uses.append(ast.unparse(node))
+        elif isinstance(node, ast.Name) and node.id in ("environ", "getenv", "putenv"):
+            uses.append(node.id)
+    return uses
+
+
+def test_ac2_lm3_ast_only_transport_reads_the_environment_and_only_anthropic_base_url():
+    """AC(2): the program does not read `.env` (no `open`, no `dotenv`) and reads only
+    `ANTHROPIC_BASE_URL`; only `llm/transport.py` reads an environment variable (LM-3, DD-PLN-4)."""
+    for filename in LLM_FILES:
+        source = (LLM_DIR / filename).read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        names = pln2._imports(source, f"moto_copilot.planner.llm.{filename[:-3]}")
+        assert not any("dotenv" in n for n in names), filename
+        assert "open" not in {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}, filename
+        constants = _code_constants(tree)
+        assert not any(c in (".env", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN") for c in constants), filename
+        assert "ANTHROPIC_API_KEY" not in source and "api_key" not in source, filename
+        uses = _environment_uses(tree)
+        if filename == "transport.py":
+            calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                     and ast.unparse(n.func) == "os.environ.get"]
+            assert [ast.unparse(c) for c in calls] == ["os.environ.get('ANTHROPIC_BASE_URL')"]
+            assert uses == ["os.environ"]
+        else:
+            assert uses == [], filename
+
+
+def test_ac2_no_other_planner_module_reads_the_environment():
+    for path in sorted((SRC_DIR / "moto_copilot" / "planner").rglob("*.py")):
+        if path.name == "transport.py" and path.parent == LLM_DIR:
+            continue
+        assert _environment_uses(ast.parse(path.read_text(encoding="utf-8"))) == [], path.name
+
+
+# ================================================================ AC(3): LM-4, the spend guard
+
+@pytest.mark.parametrize("args", [(), (None,), (3.0,), ({"cap_usd": 3.0, "reference": "x"},), ("auth",)])
+def test_ac3_lm4_a_transport_cannot_be_made_without_a_spend_authorization(args):
+    with pytest.raises(TypeError) as info:
+        AnthropicTransport(*args)
+    assert info.value.__context__ is None and info.value.__cause__ is None
+
+
+def test_ac3_lm4_a_subclass_or_a_lookalike_of_the_authorization_is_refused():
+    class Sub(SpendAuthorization):
+        pass
+
+    with pytest.raises(TypeError):
+        AnthropicTransport(Sub(3.0, "x"))
+    with pytest.raises(TypeError):
+        AnthropicTransport(auth(), client_factory="not callable")
+
+
+@pytest.mark.parametrize("cap, error", [(0, ValueError), (-1.0, ValueError), (math.nan, TypeError),
+                                        (math.inf, TypeError), (True, TypeError), ("3", TypeError),
+                                        (None, TypeError)])
+def test_ac3_lm4_the_cap_must_be_a_finite_number_greater_than_0(cap, error):
+    with pytest.raises(error):
+        SpendAuthorization(cap, "x")
+
+
+@pytest.mark.parametrize("reference, error", [("", ValueError), ("  ", ValueError), (None, TypeError),
+                                              (3, TypeError)])
+def test_ac3_lm4_the_reference_must_not_be_blank(reference, error):
+    with pytest.raises(error):
+        SpendAuthorization(3.0, reference)
+
+
+def test_ac3_lm4_the_worst_case_is_the_characters_and_4096_output_tokens():
+    system, text = "系統" * 10, "x" * 30
+    assert B.worst_case_usd(system, text) == pytest.approx(50 / 1e6 * 2.00 + 4096 / 1e6 * 10.00)
+    assert B.PRICES == {"claude-sonnet-5-5": (2.00, 10.00)} and B.MAX_TOKENS == 4096
+
+
+@pytest.mark.parametrize("step", STEPS)
+def test_ac3_lm4_a_worst_case_over_the_cap_sends_nothing_and_is_budget(step):
+    planner, transport, factory = anthropic_planner(FakeResponse(reply_text(step)), cap=0.04)  # 4096 out > 0.04
+    assert call(planner, step) == StepFailure(step, "budget")
+    assert factory.calls == [] and factory.client.messages.calls == []
+    assert transport.usage() == B.UsageTotals(0, 0, 0, 0, 0.0)
+
+
+def test_ac3_lm4_the_total_grows_by_the_usage_with_cache_tokens_and_stops_the_next_call():
+    request = explain_from_plan_result()
+    text = json.dumps(explain_payload(request), ensure_ascii=False)
+    worst = B.worst_case_usd(PR.EXPLAIN_SYSTEM, text)
+    usage = FakeUsage(input_tokens=1000, output_tokens=2000, cache_creation_input_tokens=300,
+                      cache_read_input_tokens=200)
+    cost = (1000 + 300 + 200) / 1e6 * 2.00 + 2000 / 1e6 * 10.00
+    cap = cost + worst - 1e-9                       # the first call fits, the second does not
+    assert worst <= cap
+    planner, transport, factory = anthropic_planner(FakeResponse(reply_text("explain"), usage=usage),
+                                                    FakeResponse(reply_text("explain")), cap=cap)
+    assert type(planner.explain(request)) is ExplainOutput
+    totals = transport.usage()
+    assert (totals.calls, totals.input_tokens, totals.output_tokens, totals.unknown_cost_calls) == (1, 1500, 2000, 0)
+    assert totals.estimated_usd == pytest.approx(cost)
+    assert planner.explain(request) == StepFailure("explain", "budget")
+    assert len(factory.client.messages.calls) == 1
+    # the same cap with a small usage lets the second call through: the total is by usage
+    planner, transport, factory = anthropic_planner(
+        FakeResponse(reply_text("explain"), usage=FakeUsage(10, 10)), FakeResponse(reply_text("explain")), cap=cap)
+    assert type(planner.explain(request)) is ExplainOutput and type(planner.explain(request)) is ExplainOutput
+    assert transport.usage().calls == 2 and len(factory.client.messages.calls) == 2
+
+
+@pytest.mark.parametrize("usage", [None, FakeUsage(input_tokens=None), FakeUsage(output_tokens=-1),
+                                   FakeUsage(input_tokens=True), FakeUsage(output_tokens=1.5),
+                                   FakeUsage(cache_read_input_tokens="3"), object()])
+def test_ac3_lm4_an_unreadable_usage_counts_as_the_worst_case(usage):
+    request = explain_from_plan_result()
+    worst = B.worst_case_usd(PR.EXPLAIN_SYSTEM, json.dumps(explain_payload(request), ensure_ascii=False))
+    response = FakeResponse(reply_text("explain"))
+    response.usage = usage
+    planner, transport, _ = anthropic_planner(response)
+    assert type(planner.explain(request)) is ExplainOutput
+    totals = transport.usage()
+    assert totals.calls == 1 and totals.unknown_cost_calls == 1 and totals.estimated_usd == pytest.approx(worst)
+
+
+def test_ac3_lm4_a_call_that_raised_counts_as_the_worst_case_and_is_not_retried():
+    request = explain_from_plan_result()
+    worst = B.worst_case_usd(PR.EXPLAIN_SYSTEM, json.dumps(explain_payload(request), ensure_ascii=False))
+    planner, transport, factory = anthropic_planner(RuntimeError(SECRET))
+    assert planner.explain(request) == StepFailure("explain", "api_error")
+    assert len(factory.client.messages.calls) == 1                          # no retry
+    assert transport.usage().estimated_usd == pytest.approx(worst) and transport.usage().unknown_cost_calls == 1
+
+
+def test_ac3_spln_ac4_nothing_in_src_makes_a_spend_authorization():
+    """SPLN-AC4: no code outside its own definition builds a `SpendAuthorization` (the program
+    never makes one by itself, LM-4)."""
+    for path in sorted((SRC_DIR / "moto_copilot").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", None)
+                assert name != "SpendAuthorization", path
+    app_dir = ROOT / "app"
+    for path in sorted(app_dir.glob("*.py")) if app_dir.is_dir() else []:
+        assert "SpendAuthorization" not in path.read_text(encoding="utf-8"), path.name
+
+
+def test_ac3_lm7_the_usage_is_only_given_to_the_caller():
+    planner, transport, _ = anthropic_planner(FakeResponse(reply_text("explain")))
+    output = planner.explain(explain_from_plan_result())
+    assert [f.name for f in dataclasses.fields(output)] == ["text"]
+    assert type(transport.usage()) is B.UsageTotals
+    assert repr(transport) == "AnthropicTransport(calls=1)"
+
+
+# ================================================================ AC(4): LM-5, stop reasons and errors
+
+@pytest.mark.parametrize("stop_reason, reason", [("refusal", "refusal"), ("max_tokens", "truncated"),
+                                                 ("stop_sequence", "unexpected_stop"),
+                                                 ("tool_use", "unexpected_stop"), ("pause_turn", "unexpected_stop"),
+                                                 ("model_context_window_exceeded", "unexpected_stop"),
+                                                 (None, "unexpected_stop"), (123, "unexpected_stop"),
+                                                 (["end_turn"], "unexpected_stop")])
+@pytest.mark.parametrize("step", STEPS)
+def test_ac4_lm5_each_stop_reason_other_than_end_turn(step, stop_reason, reason):
+    planner, _, factory = anthropic_planner(FakeResponse(reply_text(step), stop_reason=stop_reason))
+    assert call(planner, step) == StepFailure(step, reason)
+    assert len(factory.client.messages.calls) == 1                          # no retry, no fallback
+
+
+@pytest.mark.parametrize("model", ["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5-x", "", None, 5])
+def test_ac4_lm5_a_response_of_another_model_is_model_mismatch(model):
+    planner, _, _ = anthropic_planner(FakeResponse(reply_text("explain"), model=model))
+    assert call(planner, "explain") == StepFailure("explain", "model_mismatch")
+
+
+def test_ac4_lm5_model_mismatch_is_reported_even_with_a_refusal_stop():
+    planner, _, _ = anthropic_planner(FakeResponse(reply_text("explain"), model="other", stop_reason="refusal"))
+    assert call(planner, "explain") == StepFailure("explain", "model_mismatch")
+
+
+@pytest.mark.parametrize("error", [RuntimeError(SECRET), ValueError(SECRET), ConnectionError(SECRET),
+                                   TimeoutError(SECRET), Exception(SECRET)])
+@pytest.mark.parametrize("step", STEPS)
+def test_ac4_lm5_a_client_exception_is_api_error_and_its_message_is_not_kept(step, error):
+    planner, transport, _ = anthropic_planner(error)
+    result = call(planner, step)
+    assert result == StepFailure(step, "api_error")
+    assert [f.name for f in dataclasses.fields(result)] == ["step", "reason"]
+    for text in (repr(result), str(result), repr(transport), repr(planner), repr(transport.usage())):
+        assert "SECRET" not in text
+    assert sys.exc_info() == (None, None, None)
+
+
+def test_ac4_lm5_a_response_that_cannot_be_read_is_api_error():
+    class Broken:
+        usage = FakeUsage()
+
+        @property
+        def model(self):
+            raise RuntimeError(SECRET)
+
+    planner, _, _ = anthropic_planner(Broken())
+    assert call(planner, "explain") == StepFailure("explain", "api_error")
+    planner, _, _ = anthropic_planner(FakeResponse(content=42))
+    assert call(planner, "explain") == StepFailure("explain", "api_error")
+    planner, _, _ = anthropic_planner(FakeResponse(content=[FakeBlock("text", 42)]))
+    assert call(planner, "explain") == StepFailure("explain", "api_error")
+
+
+def test_ac4_lm5_thinking_blocks_are_skipped_and_text_blocks_are_joined():
+    content = [FakeBlock("thinking", "考慮中 {\"text\": \"不是這個\"}"), FakeBlock("text", '{"text": "說明'),
+               FakeBlock("text", '。"}')]
+    planner, _, _ = anthropic_planner(FakeResponse(content=content))
+    assert call(planner, "explain") == ExplainOutput("說明。")
+    planner, _, _ = anthropic_planner(FakeResponse(content=[FakeBlock("thinking", "x")]))
+    assert call(planner, "explain") == StepFailure("explain", "invalid_output")
+
+
+@pytest.mark.parametrize("reason", TR.TRANSPORT_FAILURE_REASONS)
+@pytest.mark.parametrize("step", STEPS)
+def test_ac4_a_transport_failure_gives_its_reason(step, reason):
+    transport = ScriptedTransport(TransportFailure(reason))
+    assert call(LlmPlanner(transport), step) == StepFailure(step, reason)
+    assert len(transport.sent) == 1
+
+
+@pytest.mark.parametrize("reply", [None, 42, b"{}", StepFailure("explain", "refusal"), ["{}"],
+                                   RuntimeError(SECRET)])
+def test_ac4_a_transport_that_raises_or_returns_something_else_is_api_error(reply):
+    transport = ScriptedTransport(reply)
+    result = call(LlmPlanner(transport), "explain")
+    assert result == StepFailure("explain", "api_error") and "SECRET" not in repr(result)
+
+
+def test_ac4_a_transport_failure_changed_after_it_was_built_is_api_error():
+    failure = TransportFailure("refusal")
+    object.__setattr__(failure, "reason", "privacy_block")
+    assert call(LlmPlanner(ScriptedTransport(failure)), "explain") == StepFailure("explain", "api_error")
+    failure = TransportFailure("refusal")
+    object.__delattr__(failure, "reason")
+    assert call(LlmPlanner(ScriptedTransport(failure)), "explain") == StepFailure("explain", "api_error")
+    with pytest.raises(ValueError):
+        TransportFailure("invalid_output")
+
+
+# ================================================================ AC(5): LM-2, reading the reply
+
+@pytest.mark.parametrize("step", STEPS)
+def test_ac5_lm2_json_with_text_before_and_after_is_read(step):
+    text = "以下是結果：\n" + reply_text(step) + "\n以上。"
+    transport = ScriptedTransport(text)
+    result = call(LlmPlanner(transport), step)
+    assert type(result) is {"understand": UnderstandOutput, "replan": ReplanOutput, "explain": ExplainOutput}[step]
+    assert len(transport.sent) == 1
+
+
+def test_ac5_lm2_the_outputs_are_the_planner_types_with_the_reply_values():
+    u = call(LlmPlanner(ScriptedTransport(reply_text("understand"))), "understand")
+    assert type(u) is UnderstandOutput and u.trip_type == "round_trip" and u.origin == T.PlaceChoice("SA-1")
+    assert u.destination == T.DestinationChoice("LM-B", None) and u.via == (T.PlaceChoice("LM-A"),)
+    assert u.break_requests == (T.PlannerBreakRequest(place="LM-A", direction="return", duration_min=20,
+                                                      source_text="回程在合成山莊休息 20 分鐘"),)
+    r = call(LlmPlanner(ScriptedTransport(reply_text("replan"))), "replan")
+    assert r == ReplanOutput((T.ReplanChange(kind="add_break", checkpoint_id="RS-0a1b2c3d4e-CP02", to_duration_min=10),
+                              T.ReplanChange(kind="remove_break", checkpoint_id="RS-0a1b2c3d4e-CP03",
+                                             to_duration_min=None)))
+    e = call(LlmPlanner(ScriptedTransport(reply_text("explain"))), "explain")
+    assert e == ExplainOutput(EXPLAIN_REPLY["text"])
+
+
+def test_ac5_c5_an_empty_proposal_is_a_well_formed_replan_output():
+    assert call(LlmPlanner(ScriptedTransport('{"changes": []}')), "replan") == ReplanOutput(())
+
+
+BAD_REPLIES = {
+    "understand": [
+        '{"trip_type": "round_trip", "trip_type": "one_way"}',                          # repeated key
+        reply_text("understand").replace('"route_text": null', '"route_text": null, "route_text": null'),
+        reply_text("understand").replace('"duration_min": 20', '"duration_min": NaN'),
+        reply_text("understand").replace('"duration_min": 20', '"duration_min": 20.0'),
+        reply_text("understand").replace('"duration_min": 20', '"duration_min": 601'),
+        reply_text("understand").replace('"duration_min": 20', '"duration_min": true'),
+        reply_text("understand").replace('"rest_policy": "default"', '"rest_policy": "maybe"'),
+        reply_text("understand").replace('"via": [{"ref_id": "LM-A"}]', '"via": [{"ref_id": "LM-A", "lat": 1}]'),
+        reply_text("understand").replace('"conflicts": []', '"conflicts": [{"field": "target_gpx_ref", '
+                                                            '"free_text_value": "x"}]'),
+        reply_text("understand", extra=1),                                              # an extra field
+        json.dumps({k: v for k, v in UNDERSTAND_REPLY.items() if k != "refuel_requests"}),  # a missing field
+        reply_text("understand", origin="SA-1"),                                        # a wrong type
+    ],
+    "replan": [
+        '{"changes": [], "changes": []}',
+        '{"changes": [{"kind": "add_break", "checkpoint_id": "X", "to_duration_min": NaN}]}',
+        '{"changes": [{"kind": "add_break", "checkpoint_id": "X", "to_duration_min": Infinity}]}',
+        '{"changes": [{"kind": "add_break", "checkpoint_id": "X", "to_duration_min": -Infinity}]}',
+        '{"changes": [{"kind": "add_break", "checkpoint_id": "X", "to_duration_min": 1e999}]}',
+        '{"changes": [{"kind": "add_break", "checkpoint_id": "X", "to_duration_min": 30.0}]}',
+        '{"changes": [{"kind": "add_break", "checkpoint_id": "X", "to_duration_min": 0}]}',
+        '{"changes": [{"kind": "change_break_duration", "checkpoint_id": "X", "to_duration_min": 601}]}',
+        '{"changes": [{"kind": "add_break", "checkpoint_id": "X", "to_duration_min": "30"}]}',
+        '{"changes": [{"kind": "add_break", "checkpoint_id": "X", "to_duration_min": null}]}',
+        '{"changes": [{"kind": "remove_break", "checkpoint_id": "X", "to_duration_min": 30}]}',
+        '{"changes": [{"kind": "move_break", "checkpoint_id": "X", "to_duration_min": null}]}',
+        '{"changes": [{"kind": "remove_break", "checkpoint_id": "", "to_duration_min": null}]}',
+        '{"changes": [{"kind": "remove_break", "checkpoint_id": "X"}]}',
+        '{"changes": [{"kind": "remove_break", "checkpoint_id": "X", "to_duration_min": null, "note": "x"}]}',
+        '{"changes": {}}',
+        '{"changes": [], "reason": "x"}',
+        '{"changes": [{"kind": "remove_break", "checkpoint_id": "X", "to_duration_min": null,'
+        ' "kind": "add_refuel"}]}',
+    ],
+    "explain": [
+        '{"text": "a", "text": "b"}',
+        '{"text": ""}',
+        '{"text": "' + "字" * 601 + '"}',
+        '{"text": 5}',
+        '{"text": null}',
+        '{"text": "a", "extra": "b"}',
+        '{"text": "a", "n": NaN}',
+        '{}',
+        '{"text": "a"} {"text": "b"}',                                                  # first { to last }
+        "沒有 JSON",
+        "} {",
+        "",
+        "[" * 5000 + "]" * 5000,
+        '{"a": ' * 3000 + "1" + "}" * 3000,
+        '{"text": "' + "\ud800" + '"}',
+        '{"text": "\\ud800"}',
+    ],
+}
+
+
+@pytest.mark.parametrize("step, text", [(s, t) for s in STEPS for t in BAD_REPLIES[s]])
+def test_ac5_lm2_a_bad_reply_is_invalid_output_and_is_not_retried(step, text):
+    transport = ScriptedTransport(text)
+    assert call(LlmPlanner(transport), step) == StepFailure(step, "invalid_output")
+    assert len(transport.sent) == 1
+
+
+def test_ac5_lm2_an_invalid_reply_through_the_anthropic_transport_is_one_call():
+    planner, transport, factory = anthropic_planner(FakeResponse('{"text": "a", "text": "b"}'))
+    assert call(planner, "explain") == StepFailure("explain", "invalid_output")
+    assert len(factory.client.messages.calls) == 1 and transport.usage().calls == 1
+
+
+def test_r36_pln5_1_the_replan_schema_keeps_to_duration_min_1_to_600():
+    change = PR.REPLAN_OUTPUT_SCHEMA["properties"]["changes"]["items"]
+    then = change["allOf"][0]["then"]["properties"]["to_duration_min"]
+    assert then == {"type": "integer", "minimum": 1, "maximum": 600}
+    assert set(change["allOf"][0]["if"]["properties"]["kind"]["enum"]) == {"add_break", "change_break_duration"}
+    for minutes in (1, 600):
+        text = '{"changes": [{"kind": "add_break", "checkpoint_id": "X", "to_duration_min": %d}]}' % minutes
+        assert type(call(LlmPlanner(ScriptedTransport(text)), "replan")) is ReplanOutput
+
+
+def test_the_transport_reasons_are_the_step_failure_reasons_a_transport_can_give():
+    assert set(TR.TRANSPORT_FAILURE_REASONS) == set(T.STEP_FAILURE_REASONS) - {"invalid_output", "privacy_block"}
+
+
+def test_ac5_lm2_parse_reply_refuses_repeated_keys_nan_and_infinity_directly():
+    good = '{"changes": [{"kind": "add_break", "checkpoint_id": "X", "to_duration_min": 5}]}'
+    assert S.parse_reply("前 " + good + " 後", "replan") == json.loads(good)
+    for constant in ("NaN", "Infinity", "-Infinity", "1e400"):
+        assert S.parse_reply(good.replace("5}", constant + "}"), "replan") is None, constant
+    assert S.parse_reply('{"text": "a", "text": "a"}', "explain") is None
+    assert S.parse_reply(None, "explain") is None
+    # integers must be JSON integers already in the schema check (not only in the planner types)
+    assert S.parse_reply(good.replace("5}", "5.0}"), "replan") is None
+    assert S.parse_reply(good.replace("5}", "true}"), "replan") is None
+    with pytest.raises(ValueError):
+        S.parse_reply(good, "other")
+
+
+def test_ac5_lm2_the_output_schemas_are_closed_at_every_level():
+    def objects(schema):
+        if isinstance(schema, dict):
+            if schema.get("type") == "object":
+                yield schema
+            for v in schema.values():
+                yield from objects(v)
+        elif isinstance(schema, list):
+            for v in schema:
+                yield from objects(v)
+
+    for schema in (PR.UNDERSTAND_OUTPUT_SCHEMA, PR.REPLAN_OUTPUT_SCHEMA, PR.EXPLAIN_OUTPUT_SCHEMA,
+                   PR.UNDERSTAND_INPUT_SCHEMA, PR.REPLAN_INPUT_SCHEMA, PR.EXPLAIN_INPUT_SCHEMA):
+        found = list(objects(schema))
+        assert found
+        for obj in found:
+            assert obj["additionalProperties"] is False and sorted(obj["required"]) == sorted(obj["properties"])
+
+
+def test_ac5_lm2_a_changed_public_schema_does_not_change_what_is_accepted(monkeypatch):
+    monkeypatch.setitem(PR.EXPLAIN_OUTPUT_SCHEMA["properties"]["text"], "maxLength", 1)
+    assert call(LlmPlanner(ScriptedTransport('{"text": "長一點的說明。"}')), "explain") == ExplainOutput("長一點的說明。")
+
+
+# ================================================================ AC(6): LM-6, the check before sending (S22)
+
+LEAKS = ["24.1234, 120.5678", "120.5678 24.1234", "距離 120.123456 公里", "ride.gpx", "RIDE.GPX",
+         "/home/rider", "去程 /tmp/a 休息", "C:\\Users\\x", "\\\\server\\share", "ｒｉｄｅ．ｇｐｘ",
+         "２４．１２３４，１２０．５６７８"]
+HIDDEN_LEAKS = ["24.1234\u200b, 120.5678", "24.1234★, 120.5678", "120.12\u0301345", "ride.g\u200bpx",
+                "ride.g★px", "x \u200b/home/x", "x \u200bC:\\a", "x 🏍/tmp/a", "12.3\u200d4567"]
+
+
+@pytest.mark.parametrize("leak", LEAKS + HIDDEN_LEAKS)
+def test_ac6_lm6_text_problem_on_both_views(leak):
+    assert PV.text_problem(leak) is True
+    assert PV.outgoing_problem({"label": leak}) is True
+    assert PV.outgoing_problem({"x": [{"y": ["ok", leak]}]}) is True
+
+
+@pytest.mark.parametrize("leak", HIDDEN_LEAKS)
+def test_r33_pln5_1_the_hidden_leaks_are_caught_only_by_the_second_view(leak):
+    normalized = __import__("unicodedata").normalize("NFKC", leak)
+    first = (plan.has_coordinate_pair(normalized) or guard.has_high_precision_decimal(normalized)
+             or plan.has_gpx_name(normalized) or any(plan.starts_like_path(p) for p in normalized.split()))
+    assert not first
+    assert PV.text_problem(leak)
+
+
+@pytest.mark.parametrize("text", ["台 9 線", "國道 3 號", "11/28 出發", "去/回", "84.0", "12.3", "330", "00",
+                                  "08:15", "2026-11-21", "加油站（RS-0a1b2c3d4e-CP03）", "台 9 線 🏍 出發",
+                                  "合成山莊", "R4_NO_SOURCE", "120.1234", "1.2345", ""])
+def test_ac6_lm6_ordinary_text_passes(text):
+    assert PV.text_problem(text) is False
+
+
+def test_cl_pln_9_composed_accents_and_other_scripts_are_a_known_limit():
+    """CL-PLN-9: file names and paths are recognized in their ASCII writing only. These pass LM-6
+    (the known limit of SPEC-001 7.12 item 5, stated in the module text); the test records it."""
+    for text in ("ride.g\u0301px", "C\u0301:\\synthetic\\x", "ride.gрх"):   # р, х: Cyrillic
+        assert PV.text_problem(text) is False
+    doc = PV.__doc__
+    assert "CL-PLN-9" in doc and "U+0301" in doc and "another writing system" in doc
+
+
+@pytest.mark.parametrize("key", sorted(PV.FORBIDDEN_KEYS))
+def test_ac6_lm6_every_forbidden_key_is_refused_anywhere(key):
+    assert PV.outgoing_problem({key: 1}) is True
+    assert PV.outgoing_problem({"a": [{"b": {key: "x"}}]}) is True
+    assert PV.outgoing_problem({key.upper(): None}) is True
+    wide = "".join(chr(ord(ch) + 0xFEE0) if "a" <= ch <= "z" else ch for ch in key)   # full-width letters
+    assert PV.outgoing_problem({wide: None}) is True
+
+
+def test_ac6_lm6_the_forbidden_keys_are_lm6s_list():
+    assert PV.FORBIDDEN_KEYS == frozenset(pln3.FORBIDDEN_KEYS) == frozenset(
+        ("lat", "lon", "lng", "latitude", "longitude", "points", "shape", "polyline", "end_lat", "end_lon",
+         "trip_ids", "tracks", "path", "file"))
+
+
+@pytest.mark.parametrize("value", [object(), b"bytes", {1: "x"}, {"a": {1, 2}}, math.nan, math.inf,
+                                   type("S", (str,), {})("x")])
+def test_ac6_lm6_what_is_not_plain_json_is_refused(value):
+    assert PV.outgoing_problem({"a": value}) is True
+
+
+def test_ac6_lm6_only_a_dict_payload_is_checked_and_deep_nesting_is_refused():
+    assert PV.outgoing_problem(["x"]) is True and PV.outgoing_problem("x") is True
+    deep = current = {}
+    for _ in range(100):
+        current["a"] = {}
+        current = current["a"]
+    assert PV.outgoing_problem(deep) is True
+    assert PV.outgoing_problem({"a": {"b": ["c", 1, 2.5, True, None]}}) is False
+    with pytest.raises(TypeError) as info:
+        PV.text_problem(SECRET.encode())
+    assert "SECRET" not in str(info.value)
+
+
+def _understand_with_vocabulary(option: PlaceOption) -> UnderstandInput:
+    return understand_input(vocabulary=VOCAB_OPTIONS + (option,))
+
+
+LEAKY_REQUESTS = {
+    "free text coordinates": lambda: understand_input(free_text="從合成湖 24.1234, 120.5678 出發"),
+    "free text decimal": lambda: understand_input(free_text="合成湖 120.123456"),
+    "free text gpx": lambda: understand_input(free_text="照 ride.gpx 走"),
+    "free text path": lambda: understand_input(free_text="去程 /home/rider/a 休息"),
+    "free text drive": lambda: understand_input(free_text="C:\\rider\\x"),
+    "free text hidden": lambda: understand_input(free_text="合成湖 24.1234\u200b, 120.5678"),
+    "vocabulary name": lambda: _understand_with_vocabulary(PlaceOption("LM-X", "landmark", "24.1234, 120.5678")),
+    "vocabulary alias": lambda: _understand_with_vocabulary(PlaceOption("LM-X", "landmark", "合成站",
+                                                                        aliases=("/home/x",))),
+    "road entry": lambda: _understand_with_vocabulary(PlaceOption("RD-X", "road", "合成路線",
+                                                                  entries=(("RD-X-N", "a.gpx"),))),
+    "anchor name": lambda: understand_input(anchor=PlaceOption("SA-9", "start_anchor", "合成★.gpx")),
+    "checkpoint label": lambda: replan_input(label="合成站 25.0331 121.5654"),
+    "checkpoint label hidden": lambda: replan_input(label="合成站 ride.g\u200bpx"),
+    "deadline label": lambda: replan_input(deadline_label="\\\\server\\x"),
+    "road name": lambda: explain_from_plan_result(road_names=("台 9 線", "RIDE.GPX")),
+    "refuel name": lambda: explain_from_plan_result(refuel_names=("C:\\a",)),
+}
+
+
+@pytest.mark.parametrize("name", sorted(LEAKY_REQUESTS))
+def test_ac6_lm6_s22_a_leaky_input_is_privacy_block_and_nothing_is_sent(name):
+    request = LEAKY_REQUESTS[name]()
+    step = {UnderstandInput: "understand", ReplanInput: "replan", ExplainInput: "explain"}[type(request)]
+    transport = ScriptedTransport()
+    assert getattr(LlmPlanner(transport), step)(request) == StepFailure(step, "privacy_block")
+    assert transport.sent == []
+    planner, transport, factory = anthropic_planner(FakeResponse(reply_text(step)))
+    assert getattr(planner, step)(request) == StepFailure(step, "privacy_block")
+    assert factory.calls == [] and factory.client.messages.calls == [] and transport.usage().calls == 0
+
+
+@pytest.mark.parametrize("step", STEPS)
+def test_ac6_lm6_an_extra_or_forbidden_key_is_privacy_block_by_the_whitelist(monkeypatch, step):
+    """The whitelist (input schema) refuses any field LM-9 does not list, a forbidden key or not;
+    `outgoing_problem` refuses a forbidden key on its own."""
+    build = S._BUILD[step]
+    for extra in ({"note": "合成"}, {"lat": 0.5}, {"tracks": []}):
+        monkeypatch.setitem(S._BUILD, step, lambda r, extra=extra: {**build(r), **extra})
+        transport = ScriptedTransport()
+        assert call(LlmPlanner(transport), step) == StepFailure(step, "privacy_block")
+        assert transport.sent == []
+    monkeypatch.setitem(S._BUILD, step, build)
+    payload = build(request_of(step))
+    assert PV.outgoing_problem(payload) is False
+    assert PV.outgoing_problem({**payload, "lat": 0.5}) is True
+
+
+def test_ac6_lm6_an_input_changed_after_it_was_built_is_checked_again():
+    request = replan_input()
+    object.__setattr__(request.checkpoints[1], "label", "24.1234, 120.5678")
+    transport = ScriptedTransport()
+    assert LlmPlanner(transport).replan(request) == StepFailure("replan", "privacy_block")
+    request = replan_input()
+    object.__setattr__(request.checkpoints[1], "label", object())        # not a str
+    assert LlmPlanner(transport).replan(request) == StepFailure("replan", "privacy_block")
+    request = replan_input()
+    object.__delattr__(request.checkpoints[1], "label")                  # a deleted field
+    assert LlmPlanner(transport).replan(request) == StepFailure("replan", "privacy_block")
+    request = understand_input()
+    object.__setattr__(request.form, "start_fuel_pct", math.nan)          # not JSON
+    assert LlmPlanner(transport).understand(request) == StepFailure("understand", "privacy_block")
+    assert transport.sent == []
+
+
+LM6_FUNCTIONS = ("has_coordinate_pair", "has_gpx_name", "starts_like_path", "has_high_precision_decimal")
+ONLY_ONE = {"has_coordinate_pair": "24.1234, 120.5678", "has_gpx_name": "a.gpx", "starts_like_path": "/home/x",
+            "has_high_precision_decimal": "120.123456"}
+
+
+def test_r29_pln5_1_lm6_uses_the_plan_and_guard_functions_themselves():
+    """R-29-PLN5-1: the coordinate, `.gpx` and path checks are `plan.has_coordinate_pair`,
+    `plan.has_gpx_name`, `plan.starts_like_path`, and `guard.has_high_precision_decimal`."""
+    assert PV.has_coordinate_pair is plan.has_coordinate_pair
+    assert PV.has_gpx_name is plan.has_gpx_name
+    assert PV.starts_like_path is plan.starts_like_path
+    assert PV.has_high_precision_decimal is guard.has_high_precision_decimal
+    for name, sample in ONLY_ONE.items():                    # each sample is caught by one function only
+        assert [n for n in LM6_FUNCTIONS if (getattr(plan, n, None) or getattr(guard, n))(sample)] == [name]
+
+
+@pytest.mark.parametrize("name", LM6_FUNCTIONS)
+def test_r29_pln5_1_replacing_one_function_in_privacy_changes_the_result(monkeypatch, name):
+    """No second copy: with the one function replaced by `False`, the sample only it catches passes."""
+    sample = ONLY_ONE[name]
+    assert PV.text_problem(sample) is True
+    monkeypatch.setattr(PV, name, lambda text: False)
+    assert PV.text_problem(sample) is False
+
+
+def test_r29_r33_pln5_1_privacy_has_no_second_copy_of_the_checks():
+    """No regular expression, no category list and no `.gpx` literal in `privacy.py`; the second
+    view is `planner.guard._without_hidden` itself (R-33-PLN5-1, C-12 of #33), and `guard` keeps
+    it private."""
+    source = (LLM_DIR / "privacy.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    names = pln2._imports(source, "moto_copilot.planner.llm.privacy")
+    assert "re" not in names and not any(n.startswith("re.") for n in names)
+    constants = _code_constants(tree)
+    assert not {"Cf", "Co", "Cn", "Mn", "Mc", "Me", "Sm", "Sc", "Sk", "So", ".gpx", "/", "\\"} & set(constants)
+    assert PV._without_hidden is guard._without_hidden
+    assert "_without_hidden" not in guard.__all__ and "_without_hidden" not in planner_package.__all__
+    assert {"moto_copilot.planner.guard._without_hidden", "moto_copilot.planner.guard.has_high_precision_decimal",
+            "moto_copilot.plan.has_coordinate_pair", "moto_copilot.plan.has_gpx_name",
+            "moto_copilot.plan.starts_like_path"} <= set(names)
+
+
+def test_r33_pln5_1_guard_py_is_not_changed_by_this_ticket():
+    done = pln2._git("diff", "--quiet", "30ea774", "--", "src/moto_copilot/planner/guard.py",
+                     "src/moto_copilot/planner/__init__.py")
+    assert done.returncode == 0
+
+
+@pytest.mark.parametrize("step", STEPS)
+def test_s22_everything_sent_passes_lm6_and_the_whitelist(step):
+    transport = ScriptedTransport(reply_text(step))
+    call(LlmPlanner(transport), step)
+    (payload,) = sent_payloads(transport)
+    assert PV.outgoing_problem(payload) is False
+    assert S._valid(S._INPUT[step], payload)
+
+
+def test_s22_the_system_prompts_pass_lm6():
+    for prompt in (PR.UNDERSTAND_SYSTEM, PR.REPLAN_SYSTEM, PR.EXPLAIN_SYSTEM):
+        assert PV.text_problem(prompt) is False
+
+
+# ================================================================ C-9 of #36: PLN-4's ReplanInput through the real LM-6
+
+def test_c9_pln4_replan_input_passes_the_real_lm6_and_reaches_the_transport(tmp_path):
+    """The ReplanInput that `planner.replan.plan_rounds` builds (synthetic round trip of
+    tests/test_planner_pln3.py) goes through `LlmPlanner` with the real LM-6 and is sent; a valid
+    reply reaches PLN-4 as a proposal (C-4: PLN-2 types)."""
+    resolved = pln3.routing_resolved(tmp_path, "round_trip")
+    prepared = pln3.prepared_of(resolved)
+    cp = pln4.cps(prepared)
+    breaks, stops = pln4._base_arrangement(prepared)
+    reply = json.dumps({"changes": [{"kind": "add_refuel", "checkpoint_id": cp["fs_both_out"],
+                                     "to_duration_min": None}]})
+    transport = ScriptedTransport(reply, TransportFailure("refusal"))
+    result = pln4.go(prepared, LlmPlanner(transport), rule3=pln4.all_infeasible(), breaks=breaks,
+                     refuel_stops=stops)
+    assert len(transport.sent) == 2 and result.stop_reason == "no_valid_change"
+    for system, text in transport.sent:
+        assert system == PR.REPLAN_SYSTEM
+        payload = json.loads(text)
+        assert PV.outgoing_problem(payload) is False and S._valid(S._INPUT["replan"], payload)
+        _, segments, _ = prepared.records()
+        assert not any(repr(s[k]) in text for s in segments for k in ("end_lat", "end_lon") if abs(s[k]) > 1e-5)
+    records = result.round_records()
+    assert [c["kind"] for c in records[1]["changes"]] == ["add_refuel"]
+    assert records[1]["changes"][0]["checkpoint_id"] == cp["fs_both_out"]
+
+
+@pytest.mark.parametrize("reply, stop", [('{"changes": []}', "not_materially_different"),
+                                         (TransportFailure("refusal"), "no_valid_change"),
+                                         ("not json", "no_valid_change"),
+                                         (RuntimeError(SECRET), "no_valid_change")])
+def test_c4_c5_pln4_ends_as_its_ticket_says_with_the_llm_step(tmp_path, reply, stop):
+    resolved = pln3.routing_resolved(tmp_path, "round_trip")
+    prepared = pln3.prepared_of(resolved)
+    transport = ScriptedTransport(reply)
+    result = pln4.go(prepared, LlmPlanner(transport), rule3=pln4.all_infeasible())
+    assert result.stop_reason == stop and len(transport.sent) == 1
+    assert "SECRET" not in repr(result)
+
+
+# ================================================================ UNDERSTAND with PLN-2's interpret (E-8)
+
+def test_understand_output_is_read_by_pln2_interpret_and_the_clarification_passes_e8():
+    transport = ScriptedTransport(reply_text("understand", break_requests=[
+        {"place": "LM-C", "direction": None, "duration_min": None, "source_text": "在合成寺休息"}]))
+    output = LlmPlanner(transport).understand(understand_input())
+    assert type(output) is UnderstandOutput
+    result = U.interpret(output, form=pln2.form(), vocabulary=pln2.VOCAB, profile=pln2.profile(),
+                         request_id="REQ-pln5-1")
+    pln2.clar(result)                                      # E-8: plan.validate_plan_response(...) == []
+
+
+def test_understand_a_turnaround_via_code_is_invalid_output_in_interpret():
+    """CL-PLN-12: `turnaround` is not a place code, so the shape passes here and UN-1 refuses it."""
+    transport = ScriptedTransport(reply_text("understand", via=[{"ref_id": "turnaround"}]))
+    output = LlmPlanner(transport).understand(understand_input())
+    assert type(output) is UnderstandOutput
+    assert U.interpret(output, form=pln2.form(), vocabulary=pln2.VOCAB, profile=pln2.profile(),
+                       request_id="REQ-pln5-2") == StepFailure("understand", "invalid_output")
+
+
+# ================================================================ AC(7): LM-9, the input builders
+
+UNDERSTAND_KEYS = {"free_text", "form", "vocabulary", "start_anchor"}
+FORM_KEYS = {"trip_type", "plan_date", "earliest_departure", "latest_arrival", "start_fuel_pct", "has_target_gpx"}
+OPTION_KEYS = {"ref_id", "kind", "name", "aliases", "entries"}
+REPLAN_KEYS = {"round_index", "trip_type", "deadline_label", "candidates", "checkpoints", "breaks", "refuel_stops",
+               "refuel_duration_min"}
+EXPLAIN_KEYS = {"plan_status", "departure", "eta_typ", "eta_safe", "time_limit", "margin_min", "distance_km",
+                "road_names", "refuel_names", "unknown_rules", "deadline_label", "trip_type_label"}
+
+
+def test_ac7_lm9_the_understand_input_has_only_the_listed_fields():
+    payload = understand_payload(understand_input())
+    assert set(payload) == UNDERSTAND_KEYS and set(payload["form"]) == FORM_KEYS
+    assert payload["free_text"] == pln2.TEXT
+    assert [set(o) for o in payload["vocabulary"]] == [OPTION_KEYS] * 4
+    road = payload["vocabulary"][3]
+    assert road["entries"] == [{"ref_id": "RD-1-N", "name": "合成公路北口"}, {"ref_id": "RD-1-S", "name": "合成公路南口"}]
+    assert payload["vocabulary"][0]["aliases"] == ["山莊"]
+    assert payload["start_anchor"] == {"ref_id": "SA-1", "name": "合成出發錨點"}
+    assert understand_payload(understand_input(anchor=None))["start_anchor"] is None
+    assert S._valid(S._INPUT["understand"], payload)
+
+
+def test_ac7_lm9_the_replan_input_from_pln4_has_only_the_listed_fields(tmp_path):
+    """Made by PLN-4 from a synthetic round trip (the RP-7 parts of a PlanResult's rounds)."""
+    resolved = pln3.routing_resolved(tmp_path, "round_trip")
+    prepared = pln3.prepared_of(resolved)
+    breaks, stops = pln4._base_arrangement(prepared)
+    scripted = pln4.ScriptedPlanner(StepFailure("replan", "refusal"))
+    pln4.go(prepared, scripted, rule3=pln4.all_infeasible(), breaks=breaks, refuel_stops=stops)
+    (request,) = scripted.requests
+    payload = replan_payload(request)
+    assert set(payload) == REPLAN_KEYS
+    assert {frozenset(c) for c in payload["candidates"]} == {
+        frozenset({"departure", "plan_status", "fail_rules", "unknown_rules", "eta_safe_end"})}
+    assert {frozenset(r) for c in payload["candidates"] for r in c["fail_rules"] + c["unknown_rules"]} <= {
+        frozenset({"rule_id", "reason_code"})}
+    assert {frozenset(c) for c in payload["checkpoints"]} == {
+        frozenset({"checkpoint_id", "kind", "label", "leg", "distance_km"})}
+    assert {frozenset(b) for b in payload["breaks"]} == {
+        frozenset({"checkpoint_id", "duration_min", "purpose", "origin", "changeable"})}
+    assert {frozenset(s) for s in payload["refuel_stops"]} == {frozenset({"checkpoint_id", "origin", "changeable"})}
+    assert payload["checkpoints"] == [dataclasses.asdict(c) for c in request.checkpoints]
+    assert payload["breaks"] == [dataclasses.asdict(b) for b in request.breaks]
+    assert S._valid(S._INPUT["replan"], payload) and PV.outgoing_problem(payload) is False
+
+
+def test_ac7_lm9_the_explain_input_from_plan_result_parts_has_only_the_listed_fields():
+    request = explain_from_plan_result()
+    payload = explain_payload(request)
+    assert set(payload) == EXPLAIN_KEYS
+    assert payload["unknown_rules"] == [{"rule_id": 4, "reason_code": "R4_NO_SOURCE"}]
+    assert (payload["departure"], payload["eta_typ"], payload["eta_safe"], payload["time_limit"]) == (
+        "08:15", "11:00", "11:30", "17:00")
+    assert payload["distance_km"] == "84.0" and payload["deadline_label"] == "最晚回到出發點時間"
+    assert S._valid(S._INPUT["explain"], payload)
+
+
+def test_r32_pln5_2_the_explain_builder_keeps_the_cl_pln_4_lists_as_given():
+    roads = ("330", "1", "00", "84.0", "台 9 線", "合成公路")
+    fuel = (plan.texts.checkpoint_label(None, "fuel_station", "RS-0a1b2c3d4e-CP03"), "合成站")
+    assert fuel[0] == "加油站（RS-0a1b2c3d4e-CP03）"
+    transport = ScriptedTransport(reply_text("explain"))
+    LlmPlanner(transport).explain(explain_from_plan_result(road_names=roads, refuel_names=fuel))
+    (payload,) = sent_payloads(transport)
+    assert payload["road_names"] == list(roads) and payload["refuel_names"] == list(fuel)
+    empty = explain_payload(explain_from_plan_result(road_names=(), refuel_names=()))
+    assert empty["road_names"] == [] and empty["refuel_names"] == []
+
+
+@pytest.mark.parametrize("build", [understand_payload, replan_payload, explain_payload])
+def test_ac7_the_builders_take_only_their_type_and_echo_nothing(build):
+    with pytest.raises(TypeError) as info:
+        build(SECRET)
+    assert "SECRET" not in str(info.value) and info.value.__context__ is None and info.value.__cause__ is None
+
+
+def test_r34_pln45_1_the_llm_part_defines_no_second_copy_of_the_planner_types():
+    names = {"UnderstandInput", "UnderstandForm", "UnderstandOutput", "PlaceChoice", "DestinationChoice",
+             "PlannerBreakRequest", "PlannerConflict", "ReplanInput", "ReplanCandidate", "ReplanCheckpoint",
+             "ReplanBreak", "ReplanRefuelStop", "ReplanChange", "ReplanOutput", "ExplainInput", "ExplainOutput",
+             "RuleCode", "StepFailure"}
+    for filename in LLM_FILES:
+        tree = ast.parse((LLM_DIR / filename).read_text(encoding="utf-8"))
+        assert not names & {n.name for n in ast.walk(tree) if isinstance(n, ast.ClassDef)}, filename
+    for name in ("UnderstandInput", "UnderstandOutput", "ReplanInput", "ReplanOutput", "ExplainInput",
+                 "ExplainOutput", "StepFailure"):
+        assert getattr(S, name) is getattr(T, name)
+
+
+# ================================================================ AC(8): LM-10, the prompts
+
+COMMON_ELEMENTS = ("單一 Planner", "所有數字", "都由工具與主程式計算", "只使用輸入中給的代號、名稱與數值",
+                   "不自行產生地點、座標或數字", "引文必須逐字複製行程描述的原文片段", "休息長度一律以整數分鐘表示",
+                   "不猜測輸入沒有寫的資訊", "以 null 表示", "只輸出一個 JSON 物件", "符合下面所附的 JSON Schema")
+STEP_ELEMENTS = {
+    "understand": ("turnaround 只表示折返點", "地點一律以 vocabulary 或 start_anchor 的 ref_id 表示",
+                   "同一個途經點不重複列出", "1 到 600 的整數分鐘"),
+    "replan": ("outbound 包含折返點本身", "return 從折返點之後開始", "休息長度以整數分鐘表示",
+               "to_duration_min 是 1 到 600 的整數", "只改動 changeable 為 true 的休息與加油停留"),
+    "explain": ("不寫狀態以外的結論", "不得把保守估計稱為 P90 或任何百分位數", "不得把降雨機率的提醒寫成官方警特報",
+                "不得與 Google Maps 或一般導航比較準確度",
+                # R-32-PLN5-1
+                "所有數字以輸入中給的字串原樣寫出", "時間 HH:MM、分鐘、公里、百分比都照輸入的格式", "使用 ASCII 數字",
+                "不加正負號，不加千分位", "不寫輸入沒有的數字，包括序號與次數", "道路名稱只從 road_names 原樣複製",
+                "不使用零寬字元", "其他文字系統的數字",
+                # R-32-PLN5-2
+                "加油站只從 refuel_names 原樣複製（含「加油站（…）」的括號）", "不單獨寫識別碼",
+                "以數字開頭或結尾的名稱，前後要有「、」「，」「；」「：」「。」或「」（）",
+                "只有數字與標點的道路名稱，只能寫在「：」或「、」之後，「、」或「。」之前", "清單以「、」分隔",
+                "名稱後面不接單位或量詞"),
+}
+PROMPT = {"understand": PR.UNDERSTAND_SYSTEM, "replan": PR.REPLAN_SYSTEM, "explain": PR.EXPLAIN_SYSTEM}
+OUTPUT_SCHEMA = {"understand": PR.UNDERSTAND_OUTPUT_SCHEMA, "replan": PR.REPLAN_OUTPUT_SCHEMA,
+                 "explain": PR.EXPLAIN_OUTPUT_SCHEMA}
+
+
+@pytest.mark.parametrize("step", STEPS)
+def test_ac8_lm10_each_prompt_has_the_listed_elements_and_the_full_schema(step):
+    prompt = PROMPT[step]
+    assert type(prompt) is str
+    for element in COMMON_ELEMENTS + STEP_ELEMENTS[step]:
+        assert element in prompt, element
+    marker = "輸出的 JSON Schema：\n"
+    assert prompt.count(marker) == 1
+    assert json.loads(prompt.split(marker, 1)[1]) == OUTPUT_SCHEMA[step]     # the full text, at the end
+
+
+def test_ac8_lm10_the_prompts_are_traditional_chinese_constants():
+    for prompt in PROMPT.values():
+        han = sum(1 for ch in prompt if "\u4e00" <= ch <= "\u9fff")
+        assert han > 150
+        assert not set("这们说时间数据输选择") & set(prompt)          # simplified-only characters
+
+
+EXPLAIN_NEGATIVE_RULES = ("- eta_safe 是保守估計，不得把保守估計稱為 P90 或任何百分位數",
+                          "- 不得把降雨機率的提醒寫成官方警特報", "- 不得與 Google Maps 或一般導航比較準確度")
+
+
+@pytest.mark.parametrize("filename", LLM_FILES)
+def test_ac8_e7_wording(filename):
+    """E-7: a forbidden word may appear only in the three negative EXPLAIN rules LM-10 requires."""
+    source = (LLM_DIR / filename).read_text(encoding="utf-8")
+    assert con1._wording_violations(source, "\n".join(EXPLAIN_NEGATIVE_RULES)) == []
+    lowered = source.lower()
+    for phrase in ("percentile", "official warning", "more accurate", "only on your", "only on the user",
+                   "stays on", "never leaves", "只留在", "不會離開", "validated", "guarantee", "已驗證", "驗證過"):
+        assert phrase not in lowered, phrase
+    assert all(rule[2:] in PR.EXPLAIN_SYSTEM for rule in EXPLAIN_NEGATIVE_RULES)
+
+
+def test_ac8_e7_the_scanner_sees_the_explain_rules():
+    """The scanner is not blind to the prompt: without the allowed rules it reports their words."""
+    found = set(con1._wording_violations("X = " + repr(PR.EXPLAIN_SYSTEM), ""))
+    assert found == {"Google", "P90", "百分位", "分位數", "警特報"}
+    assert con1._wording_violations("X = " + repr(PR.UNDERSTAND_SYSTEM + PR.REPLAN_SYSTEM), "") == []
+
+
+# ================================================================ AC(9), E-9: isolation, no log, no file
+
+LLM_ALLOWED_PROJECT = {
+    "__init__.py": (),
+    "budget.py": (),
+    "privacy.py": ("moto_copilot.plan.has_coordinate_pair", "moto_copilot.plan.has_gpx_name",
+                   "moto_copilot.plan.starts_like_path", "moto_copilot.planner.guard._without_hidden",
+                   "moto_copilot.planner.guard.has_high_precision_decimal"),
+    "prompts.py": ("moto_copilot.plan.schema", "moto_copilot.plan.tables", "moto_copilot.planner.types"),
+    "steps.py": ("moto_copilot.planner.types", "moto_copilot.planner.llm.prompts", "moto_copilot.planner.llm.privacy",
+                 "moto_copilot.planner.llm.transport"),
+    "transport.py": ("moto_copilot.planner.llm.budget",),
+}
+LLM_ALLOWED_OTHER = {
+    "__init__.py": set(), "budget.py": {"math", "dataclasses"}, "privacy.py": {"math", "unicodedata"},
+    "prompts.py": {"json"}, "steps.py": {"copy", "json", "math", "jsonschema"},
+    "transport.py": {"os", "dataclasses", "urllib.parse", "urllib.parse.urlsplit", "anthropic"},
+}
+CL_PLN_11_FORBIDDEN = ("anthropic", "openai", "httpx", "requests", "urllib3", "aiohttp", "urllib.request",
+                       "http.client", "socket", "ssl", "experiments", "moto_copilot.routing", "moto_copilot.routes",
+                       "moto_copilot.pace", "moto_copilot.ingest")
+
+
+def _llm_violations(filename: str, names: list[str]) -> list[str]:
+    bad = []
+    for name in names:
+        top = name.split(".")[0]
+        if top == "__future__":
+            continue
+        if top == "moto_copilot":
+            if not any(name == p or name.startswith(p + ".") for p in LLM_ALLOWED_PROJECT[filename]):
+                bad.append(name)
+        elif not any(name == p or name.startswith(p + ".") for p in LLM_ALLOWED_OTHER[filename]):
+            bad.append(name)
+    return bad
+
+
+def test_e9_the_llm_import_checker_catches_what_it_must():
+    source = ("import anthropic, httpx, logging, os\nfrom ..evaluate import evaluate_round\nfrom ...routing import x\n"
+              "from .transport import AnthropicTransport\nimport json\n")
+    names = pln2._imports(source, "moto_copilot.planner.llm.prompts")
+    assert sorted(_llm_violations("prompts.py", names)) == sorted(
+        ["anthropic", "httpx", "logging", "os", "moto_copilot.planner.evaluate.evaluate_round",
+         "moto_copilot.routing.x", "moto_copilot.planner.llm.transport.AnthropicTransport"])
+
+
+@pytest.mark.parametrize("filename", LLM_FILES)
+def test_e9_ast_llm_modules_import_only_what_lm_allows_and_ac9_no_log_no_file(filename):
+    """CL-PLN-11 point 1 and AC(9): the imports of each llm module; no `open`, file write,
+    `logging` or `print`; the environment only in `transport.py` (LM-3)."""
+    source = (LLM_DIR / filename).read_text(encoding="utf-8")
+    names = pln2._imports(source, f"moto_copilot.planner.llm.{filename[:-3]}")
+    assert _llm_violations(filename, names) == [], filename
+    assert pln2._io_violations(source) == ([".environ"] if filename == "transport.py" else []), filename
+    assert not any(n.split(".")[0] in ("logging", "pathlib", "io", "shutil", "tempfile", "dotenv") for n in names)
+
+
+def test_e9_ast_anthropic_is_imported_only_inside_the_client_function():
+    """DD-PLN-2, CL-PLN-11 point 3: the one `import anthropic` is inside `transport._sdk_client`."""
+    places = []
+    for filename in LLM_FILES:
+        tree = ast.parse((LLM_DIR / filename).read_text(encoding="utf-8"))
+        for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
+            for node in ast.walk(fn):
+                if isinstance(node, ast.Import) and any(a.name.split(".")[0] == "anthropic" for a in node.names):
+                    places.append((filename, fn.name))
+        top = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))]
+        assert not any(isinstance(n, ast.Import) and any(a.name.startswith("anthropic") for a in n.names)
+                       or isinstance(n, ast.ImportFrom) and (n.module or "").startswith("anthropic") for n in top)
+    assert places == [("transport.py", "_sdk_client")]
+
+
+def test_e9_nothing_outside_planner_llm_imports_it():
+    """DD-PLN-2: no module of `src/moto_copilot` outside `planner/llm/` (and nothing in `app/`)
+    imports `moto_copilot.planner.llm`."""
+    package_root = SRC_DIR / "moto_copilot"
+    paths = [p for p in sorted(package_root.rglob("*.py")) if LLM_DIR not in p.parents]
+    assert len(paths) > 30
+    for path in paths:
+        module = ".".join(path.relative_to(SRC_DIR).with_suffix("").parts)
+        if path.name == "__init__.py":
+            module += ".__init__"
+        names = pln2._imports(path.read_text(encoding="utf-8"), module)
+        assert not any(n == "moto_copilot.planner.llm" or n.startswith("moto_copilot.planner.llm.") for n in names), path
+    app_dir = ROOT / "app"
+    for path in sorted(app_dir.glob("*.py")) if app_dir.is_dir() else []:
+        assert "planner.llm" not in path.read_text(encoding="utf-8"), path.name
+
+
+LLM_MODULES = ("moto_copilot.planner.llm", "moto_copilot.planner.llm.budget", "moto_copilot.planner.llm.privacy",
+               "moto_copilot.planner.llm.prompts", "moto_copilot.planner.llm.steps",
+               "moto_copilot.planner.llm.transport")
+
+
+@pytest.mark.parametrize("module", LLM_MODULES)
+def test_e9_python_isolated_import_of_each_llm_module_loads_no_sdk_and_no_http(module):
+    """CL-PLN-11: a fresh `python -I -c "import <module>"`. The package is not installed, so the
+    child puts `src` on `sys.path` itself (`-I` leaves neither the script directory nor the current
+    directory on it). The real `anthropic` package is installed in the environment; it must not be
+    loaded."""
+    code = ("import json, sys\n"
+            f"sys.path.insert(0, {str(SRC_DIR)!r})\n"
+            f"import {module}\n"
+            "print(json.dumps({'isolated': sys.flags.isolated, 'modules': sorted(sys.modules)}))\n")
+    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True,
+                          cwd=SRC_DIR)
+    report = json.loads(done.stdout)
+    assert report["isolated"] == 1
+    loaded = report["modules"]
+    assert module in loaded
+    for name in CL_PLN_11_FORBIDDEN:
+        assert not any(n == name or n.startswith(name + ".") for n in loaded), name
+
+
+def test_e9_the_package_import_still_does_not_load_the_llm_part():
+    """CL-PLN-10, §6.0 E-9: `import moto_copilot.planner` loads neither `anthropic` nor
+    `moto_copilot.planner.llm`."""
+    code = ("import json, sys\n"
+            f"sys.path.insert(0, {str(SRC_DIR)!r})\n"
+            "import moto_copilot.planner\n"
+            "print(json.dumps(sorted(sys.modules)))\n")
+    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True,
+                          cwd=SRC_DIR)
+    loaded = json.loads(done.stdout)
+    assert not any(n == "anthropic" or n.startswith("anthropic.") for n in loaded)
+    assert not any(n.startswith("moto_copilot.planner.llm") for n in loaded)
+
+
+def test_r34_pln_1_the_names_are_in_the_submodules_all_and_not_in_the_package():
+    import moto_copilot.planner.llm as llm_package
+    assert llm_package.__all__ == []
+    assert sorted(S.__all__) == ["LlmPlanner", "explain_payload", "parse_reply", "replan_payload", "understand_payload"]
+    assert "AnthropicTransport" in TR.__all__ and "TransportFailure" in TR.__all__
+    assert "SpendAuthorization" in B.__all__ and "outgoing_problem" in PV.__all__
+    for module in (B, PV, PR, S, TR):
+        assert all(hasattr(module, name) for name in module.__all__), module.__name__
+    assert not hasattr(planner_package, "LlmPlanner") and "llm" not in planner_package.__all__
+
+
+# ================================================================ DD-CON-2, CL-PLN-14: nothing echoed
+
+def test_dd_con_2_reprs_and_errors_show_no_value():
+    secret_auth = SpendAuthorization(3.0, SECRET)
+    assert "SECRET" not in repr(secret_auth)
+    transport = ScriptedTransport('{"text": "' + "說明" + '"}')
+    output = LlmPlanner(transport).explain(explain_from_plan_result(road_names=("SECRET-ROAD",)))
+    assert "說明" not in repr(output) and repr(LlmPlanner(transport)) == "LlmPlanner()"
+    for build, step in ((LlmPlanner(transport).understand, "understand"), (LlmPlanner(transport).replan, "replan"),
+                        (LlmPlanner(transport).explain, "explain")):
+        with pytest.raises(TypeError) as info:
+            build(SECRET)
+        assert "SECRET" not in str(info.value) and info.value.__context__ is None
+    with pytest.raises(TypeError) as info:
+        LlmPlanner(object())
+    assert info.value.__context__ is None
+    with pytest.raises(TypeError) as info:
+        AnthropicTransport(auth()).send(SECRET, 1)
+    assert "SECRET" not in str(info.value)
+
+
+def test_dd_con_2_an_invalid_reply_is_not_kept_anywhere():
+    transport = ScriptedTransport('{"text": "' + SECRET.replace("\\", "/") + '", "x": 1}')
+    planner = LlmPlanner(transport)
+    result = planner.explain(explain_from_plan_result())
+    assert result == StepFailure("explain", "invalid_output")
+    assert "SECRET" not in repr(result) + repr(planner)
+    assert [s for s in LlmPlanner.__slots__] == ["_transport"]
+
+
+# ================================================================ LF
+
+@pytest.mark.parametrize("path", NEW_FILES)
+def test_lf_line_endings(path):
+    """LF in the committed bytes (same check as tests/test_planner_pln3.py, R1-34-03)."""
+    pln3.test_lf_line_endings(path)
+
+
+def test_the_synthetic_plan_date_is_a_date():
+    assert date.fromisoformat(understand_payload(understand_input())["form"]["plan_date"]) == date(2026, 11, 21)
