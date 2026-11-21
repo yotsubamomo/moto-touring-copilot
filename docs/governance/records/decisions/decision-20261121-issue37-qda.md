@@ -89,3 +89,35 @@ RB-4 保留給 acceptor 的是**任何付費動作的授權與它的額度**。�
 只讀了「讀過的證據」列的檔案；搜尋都限定在上列路徑；沒有 `cd` 進 `docs/` 的子資料夾。沒有讀取、列出、搜尋或檢查 `data/` 或 `.env`，沒有執行任何程式或測試，沒有網路或 API 請求，沒有修改程式或測試，沒有派工任何 subagent。依派工指示不由本 DA commit。
 
 Decision (RS-37-01～03): LM-4 的估計是保守上界（UTF-8 位元組數＋256；`usage` 超過估計後停止，CL-PLN-19）；上限的範圍是一份授權物件在一個行程中的總支出，transport 共用累計（CL-PLN-20）；序列化後的整份輸入也受 LM-6 檢查，不取整（CL-PLN-21）；建構時的例外是 `api_error`；#37 依 R-37-1～R-37-6；跨行程的上限語義交 acceptor 在授權時決定（Q-ACC-37-1）；不改變 accepted 語義；沒有 escalation。
+
+## 8. 追加裁決：C-13（CL-PLN-21 的檢查範圍；2026-11-21）
+
+| 欄位 | 內容 |
+| --- | --- |
+| 來源 | `docs/governance/records/worklog/issue-37.md` 第 15 節（15.8 的 C-13～C-16），修正 commit `dd5f1fa`、worklog commit `c8741cb`（pytest `9894 passed`）；`src/moto_copilot/planner/llm/steps.py` 的 `_outgoing_text`（第 206 行）與 `privacy.py` 的 `text_problem`、`outgoing_problem`；本 record 第 2.3 節、R-37-3、CL-PLN-21 |
+| 決定者 | Design Authority（以 `gov-design-authority` 續派；binding 由派工者核對） |
+
+**問題。** 第 2.3 節的本文與 R-37-3 寫「與字串相同的檢查」「套用 `text_problem`」，括號中卻只列 `has_coordinate_pair` 與 `has_high_precision_decimal`。對序列化之後的整份 JSON 文字套用完整的 `text_problem` 時，JSON 的跳脫（`\"`、`\n`）在空白之後被 `starts_like_path` 當成路徑的開頭，含引號或換行的一般行程描述被擋成 `privacy_block`。
+
+**裁決：只做兩個數值的判斷式（CL-PLN-22，取代 CL-PLN-21 的「與字串相同的檢查」）。** 對序列化之後的整份文字，只以 `plan.has_coordinate_pair` 與 `guard.has_high_precision_decimal` 判定（兩種看法，CL-PLN-7、CL-PLN-8）；不在序列化文字上套用 `has_gpx_name`、`starts_like_path` 或 `text_problem` 的其他部分。理由：
+
+1. 第 2.3 節的目的寫明是「數值欄位也受座標樣式的檢查」（S22 的「座標樣式的數值」）；序列化只是為了讓數值以它送出的寫法受檢查。本 DA 在本文寫「與字串相同的檢查」是措辭錯誤，括號中的兩個函式才是本意。
+2. 字串的完整檢查（`.gpx`、路徑、座標、兩種看法）原本就在 `outgoing_problem` 中逐一套用到每一個字串欄位，沒有放寬；序列化文字上的路徑檢查不增加保護，只會因為 JSON 的跳脫產生誤擋，使騎士看到沒有原因的 `PlannerUnavailable`。
+3. 兩個數值判斷式在序列化文字上不受跳脫影響（它們只看數字、小數點與分隔字元）。
+
+**C-14～C-16（知悉）。** C-14：`json.dumps` 只對極小或極大的浮點數使用指數寫法，`start_fuel_pct`（0～100，R-37-APP-1 限為整數或一位小數）與其他數值欄位不會以這種寫法呈現座標；維持，記為樣式的邊界。C-15：lone surrogate 以 3 位元組計，使上界更大，方向保守；維持。C-16：`ledger_for` 在行程內保留授權物件，是 CL-PLN-20「行程內保存」的直接結果；維持。
+
+**對 #37 的要求（Executor）。**
+
+| ID | 要求 | 檔 |
+| --- | --- | --- |
+| R-37-7 | `_outgoing_text` 對序列化之後的整份文字，只以 `has_coordinate_pair` 與 `has_high_precision_decimal`（兩種看法）判定；`outgoing_problem` 的逐欄字串檢查不變；模組說明（`steps.py`、`privacy.py`）同步 | `src/moto_copilot/planner/llm/steps.py`、`src/moto_copilot/planner/llm/privacy.py` |
+| R-37-8 | 測試：行程描述含 `"`、換行、空白後接引號或反斜線（例如 `去 "合成湖" 休息`、`第一段\n第二段`）時照常送出；`start_fuel_pct = 12.345678` 仍是 `privacy_block`；字串欄位中的 `ride.gpx`、`/home/x`、座標對仍由逐欄檢查擋下（既有案例）；原本記錄誤擋的測試依本節改寫，並在 worklog 列出改動的斷言 | `tests/test_planner_pln5.py`、worklog |
+
+範圍不變（`planner/llm/`、`tests/test_planner_pln5.py`、worklog）；R2 涵蓋 R1-37-01、R1-37-02、R-37-1～R-37-8。
+
+**是否改變 accepted 語義：否。** 本節更正本 DA 自己的措辭，S22 與逐欄的字串檢查不變；不涉及任何支出（RB-4）。**Escalation：沒有**（措辭錯誤，原意由第 2.3 節的目的與括號中的函式確定；不是 E-DA/D2）。
+
+本節由本 DA 追加，上文沒有刪除；與第 2.3 節本文、R-37-3、CL-PLN-21 的「與字串相同的檢查」衝突時以本節為準。只讀了「來源」列的檔案；沒有讀取 `data/` 或 `.env`，沒有執行任何程式或測試，沒有修改程式或測試；依派工指示不由本 DA commit。
+
+Decision (C-13): 序列化文字只以 `has_coordinate_pair` 與 `has_high_precision_decimal` 檢查（CL-PLN-22），字串的完整檢查仍逐欄進行；Executor 依 R-37-7、R-37-8 修改；C-14～C-16 維持；不改變 accepted 語義；沒有 escalation。

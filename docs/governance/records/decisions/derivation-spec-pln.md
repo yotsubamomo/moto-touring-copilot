@@ -507,3 +507,9 @@ Decision: SPEC-CON v1、SPEC-VAL v1、SPEC-PLN v1 derived — 在 OC-1 boundary 
 | CL-PLN-19 | LM-4；PLN-5 | 最壞情況是保守上界：輸入 token ＝ `system` 與輸入文字的 UTF-8 位元組數＋256，輸出 ＝ `max_tokens`；`usage` 讀不到時以最壞情況累加；`usage` 的費用大於事前最壞情況時，該授權之後的呼叫一律拒絕；上界的假設與保留量 NOT VERIFIED |
 | CL-PLN-20 | LM-4；PLN-5、W-PLN-LIVE | 上限的範圍是一份 `SpendAuthorization` 物件在一個程式行程中的總支出，同一份授權建立的 transport 共用一個累計；跨行程的累計不由程式保證，由 acceptor 在授權時決定（Q-ACC-37-1） |
 | CL-PLN-21 | LM-6、S22；PLN-5、G-APP | 送出前的檢查也套用到序列化之後的整份 JSON 文字（兩種看法），數值欄位因此受座標樣式的檢查；不取整 |
+
+**Clarification（2026-11-21，續九）。** 由 Design Authority 依 Issue #37 的 C-13 寫定；完整內容在 `decision-20261121-issue37-qda.md` 第 8 節（R-37-7、R-37-8）。上文沒有改動。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-PLN-22 | CL-PLN-21、LM-6；PLN-5 | 序列化之後的整份 JSON 文字只以 `plan.has_coordinate_pair` 與 `guard.has_high_precision_decimal`（兩種看法）檢查；不在序列化文字上套用 `.gpx`、路徑或 `text_problem` 的其他部分；字串的完整檢查照舊逐欄進行。CL-PLN-21 的「與字串相同的檢查」依此讀 |
