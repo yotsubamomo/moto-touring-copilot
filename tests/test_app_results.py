@@ -1089,27 +1089,38 @@ def test_r41_1_after_the_header_every_badge_is_one_rs2_rs3_or_rs5_requires(case_
         assert not [b for b in rest if b in {f":{c}-badge[{t}]" for t, c in T.STATUS_LABELS.values()}]
 
 
-# R-41-1 (CL-APP-14 (i)): tests/test_app_page.py differs from its APP-2 version (635b077, SHA-256
-# below) only in the two authorized assertions.
+# R-41-1 (CL-APP-14 (i), CL-APP-22): tests/test_app_page.py differs from its APP-2 version (635b077,
+# SHA-256 below) only in the three authorized changes. It pins the content, not the line endings (the
+# LF check does): CRLF is read as LF first; a lone CR is kept, so it fails.
 APP2_PAGE_TEST_SHA256 = "7ffad655527add0f7e905c7e44e9056f58f1c7b1a124f52909cd87670515ba98"
 AUTHORIZED_LINES = (
     ('    assert in_tab(at, 0, "Info") == [T.TX_APP_IDLE] and in_tab(at, 1, "Info") == [T.TX_APP_IDLE]\n\n\n',
      '    assert T.TX_APP_IDLE not in in_tab(at, 0, "Info") and T.TX_APP_IDLE not in in_tab(at, 1, "Info")\n\n\n'),
     ('    assert badges(at) == [":blue-badge[資料快照]", ":violet-badge[模擬]"]\n',
      '    assert badges(at)[:2] == [":blue-badge[資料快照]", ":violet-badge[模擬]"]\n'),
+    ('    for path in APP2_FILES + [ROOT / "tests" / "app_support.py", Path(__file__)]:\n'
+     '        assert b"\\r\\n" not in path.read_bytes(), path.name\n',
+     '    """The committed bytes are LF, whatever the checkout\'s line endings (TI-APP-EOL-1)."""\n'
+     '    from app_support import assert_committed_lf\n'
+     '\n'
+     '    files = APP2_FILES + [ROOT / "tests" / "app_support.py", Path(__file__)]\n'
+     '    for path in files:\n'
+     '        assert_committed_lf(path)\n'),
 )
 
 
 def test_r41_1_the_page_test_differs_from_app2_only_in_the_two_authorized_lines():
+    import difflib
     import hashlib
-    current = (ROOT / "tests" / "test_app_page.py").read_bytes().decode("utf-8")
+    current = (ROOT / "tests" / "test_app_page.py").read_bytes().decode("utf-8").replace("\r\n", "\n")
     restored = current
     for old, new in AUTHORIZED_LINES:
         assert current.count(new) == 1 and old not in current
         restored = restored.replace(new, old, 1)
     assert hashlib.sha256(restored.encode("utf-8")).hexdigest() == APP2_PAGE_TEST_SHA256
-    changed = [i for i, (a, b) in enumerate(zip(restored.splitlines(), current.splitlines()), 1) if a != b]
-    assert changed == [1045, 1160] and len(restored.splitlines()) == len(current.splitlines())
+    matcher = difflib.SequenceMatcher(None, restored.split("\n"), current.split("\n"), autojunk=False)
+    changed = [i1 + 1 for tag, i1, _, _, _ in matcher.get_opcodes() if tag != "equal"]
+    assert changed == [1045, 1160, 1448]                     # the starting lines in the APP-2 text
 
 
 def test_r41_1_the_page_test_still_passes_in_full():
