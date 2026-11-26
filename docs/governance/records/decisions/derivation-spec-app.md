@@ -547,3 +547,9 @@ TI-APP-CONF-1、TI-APP-ING-1 增列 R-39-CONF-1；新 tracked：**TI-APP-FUELNAM
 | --- | --- | --- |
 | CL-APP-20 | SAPP-AC3、ER-1、PG-5、§8.2；W-APP-CONF、G-ING | SAPP-AC3 的「例外」是 ER-1 範圍內的例外（`backend.new_context`、`run.start_plan`、`run.continue_plan` 與結果區的呈現），由 ER-1 fail closed。`page.render` 中結果區之後的輔助程式（過期提示、欄位錯誤、表單訊息、U-9、資料模式與「模擬」標籤）的例外只在 PG-5 的範圍內：只顯示 TX-APP-INTERNAL，不清除已畫出的有效結果；這是 §8.2 的已知限制（畫面可能同時有 TX-APP-INTERNAL 與有效的結果，並可能缺少過期提示或資料模式標籤；v1 只有注入例外才能到達）。任何 work item 在結果區之後加入程式，或加入處理使用者輸入、檔案或外部資料的程式（W-APP-CONF、G-ING），必須先把該段納入 ER-1 的範圍或使 PG-5 清除結果與已畫出的結果區，並以注入例外的測試證明（TI-APP-ERR-2） |
 | CL-APP-21 | §8.2、TI-APP-SENTINEL-1、CL-APP-12 | (1) §8.2 經 §13 增列的已知、不涵蓋項目：CL-APP-18 第 1 點（示範入口的出發油量欄位顯示）、CL-APP-20（PG-5 範圍的例外）；`tests/test_app_results.py:552` 不是任何 AC 的證據（TI-APP-TEST-1）。(2) TI-APP-SENTINEL-1 的範圍是 push 時分支中含 Q-ACC-APP-2 所指字串的每一個追蹤中的檔案（測試檔、records、worklogs、`docs/handoff/` 與其他文件）；Orchestrator 在請求 push 之前以限定路徑的 `git grep -l -F` 重新產生出現位置清單，與 Q-ACC-APP-2 一起交 acceptor |
+
+**Clarification（2026-11-26，續二）。** 由 Design Authority 依 Lightweight work item TI-APP-EOL-1（PA-APP-C2）的 routing signal Q-DA-EOL-1 寫定（治理 §5.3 第 2 類，不改變 accepted 語義）；完整的裁決與 R-EOL-1～R-EOL-5 在 `docs/governance/records/decisions/decision-20261126-app-eol-qda.md`。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-APP-22 | CL-APP-14 第 (i) 點、R-41-1、PA-APP-C2；TI-APP-EOL-1 | R-41-1 釘住的是 `tests/test_app_page.py` 的內容，不是換行：讀檔後先把 CRLF 換成 LF（孤立的 CR 保留），再做既有的還原與 SHA-256 核對（`APP2_PAGE_TEST_SHA256` 不變）。CL-APP-14 第 (i) 點增加第三處授權修改：只有 `test_e8_the_new_files_use_lf` 的本體，改為以函式內的 `from app_support import assert_committed_lf` 對同一份檔案清單逐一呼叫；R-41-1 的 `AUTHORIZED_LINES` 增加這一組，並以 `difflib` 核對恰好三個改動區塊、位置是 APP-2 的第 1045、1160 行與該本體的第一行（第 1448 行）。兩個測試檔的其他行不修改 |
