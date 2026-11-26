@@ -397,3 +397,10 @@ Decision: SPEC-DOC v1 derived — lane Formal（治理 §3.6-C：四個 executio
 | CL-DOC-3 | §5.2 ST-1；DOC-1～DOC-4 | 同一句中一個「（以合成資料測試）」緊接在明確列舉的能力清單之後，範圍適用於清單中的每一項，符合 ST-1。條件：清單中的每一項都屬 ST-1 的適用範圍，同一句或緊接的句子沒有使括號的範圍變得模糊的插入語 |
 
 新 tracked：**TI-DOC-CODE-1**（程式中過時的模組說明與註解的彙整，含 `src/moto_copilot/__init__.py` 第 3 行；owner DA；不屬 SPEC-DOC，見 `decision-20261126-issue43-qda.md` 第 3 節）。
+
+**Clarifications（2026-11-26，續）。** 由 Design Authority 依 Issue #44（DOC-2）R1 的 routing signals RS44-01、RS44-02 與 C-4 寫定（治理 §5.3 第 2 類，不改變 accepted 語義）；完整的裁決與 R-44-1、R-44-ORCH-1、R-44-DOC3-1～4、R-44-DOC4-1、R-44-SIA-1 在 `docs/governance/records/decisions/decision-20261126-issue44-qda.md`。DOC-3、DOC-4 的派工 pack 必須附上對應的 R-44-\*。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-DOC-4 | DD-DOC-1、DD-DOC-4、§6.3；DOC-3、SIA | **DOC-3 的範圍增加兩處**（DD-DOC-1 對這兩處改為分配給 DOC-3）：(1) §4.2「規則 2 的油量檢查」第 1 項：在「沒有提供時 Planner 追問」之後緊接插入括號的現況註記——依 SPEC-001 4.2 與 SPEC-PLN 的 FM-2，缺出發油量時由表單的檢查擋下，不經 Planner 追問；必填、不進入規劃、不以滿油代替的前提不變——並引用來源。原句逐字保留，第 2～7 項與 PASS／FAIL／UNKNOWN 的條件不改；這是 DD-DOC-4 對第 1 項唯一允許的修改。(2) §4.3 表的 Plan 列「本專題（MVP）」欄改寫為與 Algorithm 1 一致：Planner 規劃工具呼叫（第 08 行）；候選出發時間由主程式依第 05 行以固定規則產生。§4.3 的其他列與現況說明不改。DOC-3 的 AC 增加 R-44-DOC3-1～4。其他同類的不一致不在此例外內，發現時停止並 route 至 Design Authority |
+| CL-DOC-5 | §6.2 DOC-2 AC(2)；SIA | 架構圖中與 ①～⑧ 某一模組是同一個節點的元件（`D`＝④、`K`＝⑥、`R`＝⑦、`OUT`＝⑧），可以與該模組共用一列，條件是兩個識別都出現在該列、該列寫出實作狀態與依據。這滿足 AC(2) 的「各一列」 |
