@@ -1168,8 +1168,11 @@ def test_e8_mtc_app_init_imports_no_submodule():
 
 
 def test_e8_the_new_files_use_lf():
+    """The committed bytes are LF, whatever the checkout's line endings (TI-APP-EOL-1)."""
+    from app_support import assert_committed_lf
+
     for path in NEW_APP_FILES + [ROOT / "tests" / "app_support.py", Path(__file__)]:
-        assert b"\r\n" not in path.read_bytes(), path.name
+        assert_committed_lf(path)
 
 
 # ================================================================ E-9: what an import loads

@@ -10,10 +10,14 @@
 - AppTest helpers (added by APP-2): `app_test`, `stub_test` with `STUB`, `walk`, `node_strings`,
   `page_strings` (see their section at the end).
 - The result area alone (added by APP-3): `RESULTS`, `result_test` (see its section at the end).
+- The LF check of the committed bytes (added by TI-APP-EOL-1): `assert_committed_lf` (see its
+  section at the end).
 """
 from __future__ import annotations
 
+import os
 import socket
+import subprocess
 import sys
 import types
 from datetime import datetime, timedelta, timezone
@@ -213,3 +217,66 @@ def result_test():
     from streamlit.testing.v1 import AppTest
 
     return AppTest.from_string(RESULT_SCRIPT, default_timeout=APP_TIMEOUT)
+
+
+# ================================================================ the LF check of the committed bytes (TI-APP-EOL-1)
+#
+# `assert_committed_lf(path)` checks that the bytes Git stores for `path` are LF, so that the result
+# does not depend on the line-ending setting of the checkout. With `core.autocrlf=true` (this
+# project's Windows machine) a working tree written by Git is CRLF while the blob is LF; a check of
+# the working-tree bytes alone then fails although LF is committed. The check, for a file in a Git
+# work tree:
+#
+# 1. the working tree has no CR other than in CRLF;
+# 2. what `git add` would store from the working tree is exactly those bytes with CRLF turned into
+#    LF (`git hash-object` with the checkout's filters equals `git hash-object --no-filters` of the
+#    LF bytes), so a CRLF that the checkout's settings would commit unchanged fails;
+# 3. a tracked file's index entry is `i/lf` (`git ls-files --eol`) and its staged blob
+#    (`git show :<path>`) has no CR, so a CRLF blob that is staged or committed (and not changed in
+#    the index since) fails.
+#
+# A file that is not tracked is checked by 1 and 2, which are what `git add` will take. Outside a Git
+# work tree (no `git` program, or `root` is not in a repository) there is no blob to read: the
+# working-tree bytes must have no CR at all, which is the check of the working-tree bytes these
+# tests had before, made stricter. Any other Git failure fails the check; nothing is skipped. Only
+# read-only Git commands are run (no object or index is written).
+
+
+def _git(root: Path, *args: str, stdin: bytes | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=root, input=stdin, capture_output=True)
+
+
+def _in_git_work_tree(root: Path) -> bool:
+    try:
+        out = _git(root, "rev-parse", "--is-inside-work-tree")
+    except FileNotFoundError:
+        return False
+    if out.returncode != 0:
+        assert out.returncode == 128 and b"not a git repository" in out.stderr, out.stderr
+        return False
+    assert out.stdout.strip() == b"true", out.stdout
+    return True
+
+
+def assert_committed_lf(path: Path, root: Path = ROOT) -> None:
+    """The bytes Git stores for `path` are LF (see the section text)."""
+    working = Path(path).read_bytes()
+    name = Path(path).name
+    if not _in_git_work_tree(root):
+        assert b"\r" not in working, (name, "a CR outside a Git work tree")
+        return
+    lf = working.replace(b"\r\n", b"\n")
+    assert b"\r" not in lf, (name, "a lone CR in the working tree")
+    rel = os.path.relpath(path, root).replace(os.sep, "/")
+    stored = _git(root, "hash-object", "--", rel)
+    expected = _git(root, "hash-object", "--no-filters", "--stdin", stdin=lf)
+    assert stored.returncode == 0 and expected.returncode == 0, (name, stored.stderr, expected.stderr)
+    assert stored.stdout == expected.stdout, (name, "git add would store a CR")
+    tracked = _git(root, "ls-files", "--error-unmatch", "--", rel)
+    if tracked.returncode != 0:
+        assert tracked.returncode == 1 and b"did not match" in tracked.stderr, (name, tracked.stderr)
+        return
+    eol = _git(root, "ls-files", "--eol", "--", rel)
+    assert eol.returncode == 0 and eol.stdout.split()[:1] == [b"i/lf"], (name, eol.stdout)
+    blob = _git(root, "show", f":{rel}")
+    assert blob.returncode == 0 and b"\r" not in blob.stdout, (name, "a CR in the staged blob")
