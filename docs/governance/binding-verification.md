@@ -130,3 +130,4 @@ agent-afda6265804a57b33 gov-primary-reviewer {('claude-opus-5-5', 'high'): 2}
   - `init` 事件列出的工具包含 `search_web`、`read_url_content` 與瀏覽器工具。網路只能靠 bounded pack 的禁令限制，沒有以 `--sandbox` 技術性關閉。
   - 兩個 worktree 都已移除。
 - **結論**：**qualification 未通過**。依 Bindings m5 第 3.3 節：「若 probe 證明 agy 的輸出或紀錄無法逐回合顯示實際 model，qualification 不通過」。因此 `primary_reviewer` 在 Codex 不可用時直接進入 Claude path。是否改以 session 層級的證據（`init` 事件的 model＋log 的 override 行，並把 LLM Monitor 的輔助呼叫列為已知例外）作為 O-7 的 binding 證據，或撤銷 O-7，由 acceptor 決定（Bindings m5 第 3.3 節）。
+- **m6 之後的判定**（2026-11-26）：Bindings m6 於同日由 acceptor 針對 `7abe848` 接受（原文「接受 7abe848」）。m6 採 session 層級證據：`init` 事件的 model、`--log-file` 的 model 與 override 行、單一 conversation，並把 LLM Monitor 的輔助呼叫列為已知例外。依此規則，第 19–20 列判為**符合**：兩次都只有一個 conversation，`init` 的 model 是 `gemini-4-neon-medium`，log 有 override 行而沒有其他 model 切換，LLM Monitor 各 1 次。(d) 列為已知限制。agy 的 qualification 自此**通過**；版本、呼叫形式或紀錄格式改變時須重做。
