@@ -362,3 +362,74 @@
 | 無 Ticket（DD-DOC-4：§1、§13.1～§13.5） | B | 1 | `D:51` Google |
 | 無 Ticket（DD-DOC-4：§1、§13.1～§13.5） | A | 47 | `D:1466` P90、`D:1466` P90、`D:1466` P50、`D:1466` 分位數、`D:1466` 分位數、`D:1466` 分位數、`D:1469` Google、`D:1469` Google、`D:1473` 警特報、`D:1473` 警特報、`D:1474` P90、`D:1474` Google、`D:1479` Google、`D:1486` 分位數、`D:1495` PASS、`D:1498` 警特報、`D:1498` 警特報、`D:1498` 警特報、`D:1499` 完成、`D:1500` 完成、`D:1536` 警特報、`D:1557` 警特報、`D:1560` 完成、`D:1571` 完成、`D:1593` 完成、`D:1595` 完成、`D:1603` 完成、`D:1611` 只留在、`D:1645` 完成、`D:1648` 完成、`D:1656` 分位數、`D:1663` 驗證過、`D:1664` PASS、`D:1665` Google、`D:1668` 完成、`D:1669` PASS、`D:1675` PASS、`D:1678` PASS、`D:1680` 完成、`D:1704` 已驗證、`D:1725` 警特報、`D:1764` Google、`D:1764` Google、`D:1768` Google、`D:1783` 驗證過、`D:1783` PASS、`D:1783` PASS |
 | 無 Ticket（DD-DOC-4：Change Log 既有列） | A | 10 | `D:1403` P90、`D:1403` P50、`D:1408` 完成、`D:1413` 分位數、`D:1420` 完成、`D:1420` 完成、`D:1427` PASS、`D:1427` PASS、`D:1433` 已驗證、`D:1438` 驗證過 |
+
+## 14. 結案（orch-default §7 P8；record-only 的附加，2026-11-26）
+
+本節依 Orchestrator 的 P8 派工與 `docs/governance/records/decisions/decision-20261126-issue44-qda.md` 的 R-44-1 附加。上文（第 1～13 節與附錄 A）不改寫，本節只附加。`DESIGN.md` 沒有再修改。
+
+讀過：`docs/governance/records/audit/issue-44-c1-r1.md` 全文（SHA-256 `ed3599658fd8f8d79ffa01a5f69705af92fb7f524a0d3b8dea6bc3f14737c009`，本 Executor 以 `sha256sum` 重算相同）；`decision-20261126-issue44-qda.md` 全文（commit `3617990`）；`derivation-spec-doc.md` §14 的 CL-DOC-4、CL-DOC-5；run record 第 6 節事件 14～18。
+
+### 14.1 R-44-1
+
+**(a) F44-R1-01 的更正。** 第 7 節末段（第 190 行）列出的 8 個 hunk 位置本身正確，但其後的序數敘述錯誤：「前五個在 §3」「第六個在 §4.3」「第七、八個在 §8」，再另列最後一個 Change Log。這樣數下來是 9 個，與上一句的 8 個不符。以 `git diff -U0 1e2f2ca..b52525c -- DESIGN.md` 的 `^@@` 順序，正確的歸屬是：
+
+| 序數 | hunk | 區段 | 變更表 |
+| --- | --- | --- | --- |
+| 1 | `-152 +152` | §3 | #1 |
+| 2 | `-156,0 +157,2` | §3 | #2 |
+| 3 | `-172 +174,35` | §3 | #3、#4 |
+| 4 | `-182,0 +219,41` | §3.1（新增） | #5 |
+| 5 | `-273,0 +351,9` | §4.3 | #6 |
+| 6 | `-888 +974,27` | §8 | #7、#8 |
+| 7 | `-907 +1019` | §8 | #9 |
+| 8 | `-1328,0 +1441` | §13 Change Log 表尾 | #10 |
+
+也就是第 1～4 個在 §3／§3.1、第 5 個在 §4.3、第 6～7 個在 §8、第 8 個在 Change Log（與 R1 第 3 節、第 7 節 E-5 列，以及 DA record 第 2.4 節相同）。第 190 行保留原文，以本節為準。這個更正不影響範圍的判定：8 個 hunk 都在 DOC-2 的區段內（R1 第 7 節）。
+
+**(b) Concerns 的處置**（都引用 `decision-20261126-issue44-qda.md`）：
+
+| Concern | 處置 | 依據 |
+| --- | --- | --- |
+| C-2（§4.2 規則 2 第 1 項「沒有提供時 Planner 追問」，`DESIGN.md:314`） | **要同步，由 DOC-3 做**：在該子句之後緊接加現況註記（缺出發油量由表單的檢查擋下，依 SPEC-001 4.2 與 SPEC-PLN FM-2），原句逐字保留。DOC-2 不修改；DOC-1 不需要 rework | RS44-01 的裁決（該 record 第 2.1 節）；CL-DOC-4；R-44-DOC3-1 |
+| C-3（§4.3 Plan 列「Planner 決定工具呼叫順序與候選出發時間」，`DESIGN.md:345`） | **要改寫該儲存格，由 DOC-3 做**：改為與 Algorithm 1 第 05、08 行一致（Planner 規劃工具呼叫；候選出發時間由主程式依固定規則產生）。DOC-2 新增的 §4.3 現況說明不改 | RS44-02 的裁決（該 record 第 2.2 節）；CL-DOC-4；R-44-DOC3-2 |
+| C-4（D／K／R／OUT 與 ④／⑥／⑦／⑧ 共用一列） | **在契約內，接受** | 該 record 第 2.3 節；CL-DOC-5 |
+
+### 14.2 C-1、C-5、C-6 的最終處置
+
+| Concern | 最終處置 | Owner |
+| --- | --- | --- |
+| C-1（§3.1 Mermaid 在 GitHub 上的實際顯示） | 在契約內（AF-3、SPEC-DOC §8.2 允許 NOT VERIFIED；R1 第 8 節）；R1 逐邊閱讀沒有發現語法問題。維持 **NOT VERIFIED** | Orchestrator 追蹤；acceptor 若在 GitHub 上看到顯示問題或提供顯示證據，route 至 Orchestrator |
+| C-5（第 13 項「最終輸出沒通過規則 5」只能以 monkeypatch 強制） | 在契約內，資訊（R1 第 8 節；DA record 第 2.4 節末段）。不擴張為自然發生或窮舉驗證的主張 | 無需動作；SIA 知悉 |
+| C-6（文字的章節指向，GitHub 錨點寫法 NOT VERIFIED） | 在契約內（DD-DOC-3；R1 第 8 節）；由 DOC-4 依 R-43-DOC4-3 承接 | DOC-4（#46） |
+
+### 14.3 Audit 鏈
+
+| 步驟 | 內容 | 紀錄 |
+| --- | --- | --- |
+| R1（cycle 1） | `primary_reviewer`：Codex `gpt-6.1-sol`／`high`（派工者核對 `turn_context` 符合）。**`Verdict: PASS`**，blocking finding 0；F44-R1-01（Low，non-blocking）；routing signals RS44-01、RS44-02 交 DA | `docs/governance/records/audit/issue-44-c1-r1.md`（SHA-256 `ed3599658fd8f8d79ffa01a5f69705af92fb7f524a0d3b8dea6bc3f14737c009`）；run record 第 6 節事件 17 |
+| DA determination | RS44-01、RS44-02 分配給 DOC-3（CL-DOC-4，R-44-DOC3-1～4）；C-4 接受（CL-DOC-5）；F44-R1-01 以本節處理。**DOC-2 不需要 correction，也不需要 R2** | `docs/governance/records/decisions/decision-20261126-issue44-qda.md`（commit `3617990`）；run record 第 6 節事件 18 |
+| R-44-1 | 本節（record-only，不改變受審 subject 的 identity；orch-default §7 P7） | 本 worklog |
+
+Model diversity：不主張（Bindings 第 5 節）。Executor 是 `claude-opus-5-5`／`high`，Primary 是 Codex `gpt-6.1-sol`／`high`。
+
+### 14.4 最終狀態
+
+- **受審 subject**：`b52525c4b13fed9c7a5b80f8c8a94b9acbd086fb`（branch `oc1-run6-doc`；BASE `1e2f2ca`）。之後的 commits 都是 record-only（run record、audit record、DA record 與 `derivation-spec-doc.md` §14、本 worklog）。
+- **pytest**：Executor 在 subject 的工作目錄 `10542 passed`（第 8.1 節，`10542 passed in 550.23s (0:09:10)`）；R1 兩輪也都是 `10542 passed`（audit record 第 7 節）。本次附加沒有修改程式、測試或 `DESIGN.md`，沒有重跑 pytest。
+- **沒有任何 API 或 LLM 呼叫，沒有支出，沒有網路請求**（DOC-2 的執行與本次附加都是如此）。沒有讀取、列出或搜尋 `data/`、`.env`、任何 GPX 或保留行程。
+- **狀態**：DOC-2 的 Executor 工作完成；R1 PASS；routing signals 已由 DA 裁決；不需要 correction 與 R2。DOC-2 的結案由 Orchestrator 依 orch-default §7 P1～P8 判定。這不是 SPEC-DOC 的 phase acceptance，**AB-12 不因此記為 PASS**，也不是 release authorization（push、PR、合併屬 acceptor，RB-1）。
+
+### 14.5 NOT VERIFIED／NOT RUN
+
+| 項目 | 狀態 | Required authority |
+| --- | --- | --- |
+| §3.1 Mermaid 與章節錨點在 GitHub 上的實際顯示 | NOT VERIFIED | Orchestrator 追蹤；acceptor（顯示證據）；錨點由 DOC-4 承接 |
+| 課程架構圖 ①～⑩ 的獨立視覺核對（R1 的 worktree 沒有這張未追蹤的圖） | Reviewer：NOT VERIFIED（Executor 在本機以 Read 唯讀檢視過，第 6.5 節） | acceptor（若要提供原件或授權）；DA（是否需要進一步的原件證據） |
+| 產品中的真實 Planner 呼叫（第 01、18、23 行，W-PLN-LIVE） | BLOCKED／NOT RUN | acceptor（RB-4 支出、RB-3 憑證）；之後 DA |
+| 第 08 行的工具呼叫迴圈（W-PLN-ACQ）；暮光終、加油站資料、路況事件的取得（G-SRC） | 尚未實作；NOT RUN | DA（derivation）；acceptor（憑證、支出） |
+| 規則 3 的產品判定、逐段天氣（W-VAL-R3） | BLOCKED／NOT RUN | acceptor（RB-3 氣象署授權碼、界線資料的取得指示）；之後 DA |
+| 正式的路線解析（W-PLN-RREQ）；產品中的真實路線請求；真實道路名稱 | 尚未實作；NOT RUN；NOT VERIFIED | acceptor（詞彙表內容、對外網路請求的指示）；DA |
+| 知識庫與出處（W-PLN-KB、G-KB） | 尚未實作；BLOCKED | acceptor（詞彙表內容）；DA（Spec） |
+| 真實 GPX、真實 Profile、保留行程與介面上的表現 | NOT VERIFIED／NOT RUN | acceptor（RB-7 的逐路徑授權） |
+| E1 Lite 的正式執行；E2 | NOT RUN | acceptor（OC-1 §4.2）；E2 另需 DA 的 derivation 與 acceptor 的支出授權 |
+| 本 Executor assignment 的全程 binding | 自我觀測 {(`claude-opus-5-5`, `high`)}；正式核對由派工者記錄 | Orchestrator |
