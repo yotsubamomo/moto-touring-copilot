@@ -404,3 +404,11 @@ Decision: SPEC-DOC v1 derived — lane Formal（治理 §3.6-C：四個 executio
 | --- | --- | --- |
 | CL-DOC-4 | DD-DOC-1、DD-DOC-4、§6.3；DOC-3、SIA | **DOC-3 的範圍增加兩處**（DD-DOC-1 對這兩處改為分配給 DOC-3）：(1) §4.2「規則 2 的油量檢查」第 1 項：在「沒有提供時 Planner 追問」之後緊接插入括號的現況註記——依 SPEC-001 4.2 與 SPEC-PLN 的 FM-2，缺出發油量時由表單的檢查擋下，不經 Planner 追問；必填、不進入規劃、不以滿油代替的前提不變——並引用來源。原句逐字保留，第 2～7 項與 PASS／FAIL／UNKNOWN 的條件不改；這是 DD-DOC-4 對第 1 項唯一允許的修改。(2) §4.3 表的 Plan 列「本專題（MVP）」欄改寫為與 Algorithm 1 一致：Planner 規劃工具呼叫（第 08 行）；候選出發時間由主程式依第 05 行以固定規則產生。§4.3 的其他列與現況說明不改。DOC-3 的 AC 增加 R-44-DOC3-1～4。其他同類的不一致不在此例外內，發現時停止並 route 至 Design Authority |
 | CL-DOC-5 | §6.2 DOC-2 AC(2)；SIA | 架構圖中與 ①～⑧ 某一模組是同一個節點的元件（`D`＝④、`K`＝⑥、`R`＝⑦、`OUT`＝⑧），可以與該模組共用一列，條件是兩個識別都出現在該列、該列寫出實作狀態與依據。這滿足 AC(2) 的「各一列」 |
+
+**Clarification（2026-11-27）。** 由 Design Authority 依 Issue #45（DOC-3）R1 的 routing signals RS45-01、RS45-02 寫定（治理 §5.3 第 2 類，不改變 accepted 語義）；完整的裁決與 R-45-1、R-45-ORCH-1、R-45-DOC4-1～5、R-45-SIA-1、W-TGPX-TURN 在 `docs/governance/records/decisions/decision-20261127-issue45-qda.md`。DOC-4 的派工 pack 必須附上 R-45-DOC4-\*。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-DOC-6 | DD-DOC-1、DD-DOC-4、§6.4、§9.1 的 R-32-DOC-1／R-32-DOC-2；DOC-4、SIA | **DOC-4 的範圍增加四處**（DD-DOC-1 對這四處改為分配給 DOC-4）：(1) §4.2 規則 5 列 PASS 條件的原句之後、同一個儲存格內的括號現況註記——程式以樣式比對實作這條定義，涵蓋 ASCII 數字、列出的單位與道路寫法，不檢查不加單位的中文數字與以文字寫出的數；PASS 不表示說明中的所有數字都已驗證；其他界線見 §12。(2) §4.1「折返位置以距起點的公里數輸入，先由 CLI 支援」與 (3) §5「折返位置先由 CLI 指定」之後的括號現況註記——尚未實作，沒有規劃用的 CLI，`PlanForm` 有欄位而介面 v1 傳入 `None`。(4) §9.7 第二表新增一列（目標 GPX 的折返位置輸入，尚未實作，W-TGPX-TURN）。三處原句逐字保留，§9.7 既有各列不改；DD-DOC-4 對它們只允許這些修改。DOC-4 的 AC 增加 R-45-DOC4-1～5。§9.1 中 R-32-DOC-1、R-32-DOC-2 的歸屬改為「§12：DOC-3；§4.2 的規則 5 說明：DOC-4」。其他同類的不一致不在此例外內，發現時停止並 route 至 Design Authority |
+
+新 tracked：**W-TGPX-TURN**（B2「折返位置先由 CLI 支援」的規劃入口，尚未實作；owner DA；不屬 SPEC-DOC，見 `decision-20261127-issue45-qda.md` 第 3 節）。
