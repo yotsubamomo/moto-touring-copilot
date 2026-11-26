@@ -112,3 +112,21 @@ agent-afda6265804a57b33 gov-primary-reviewer {('claude-opus-5-5', 'high'): 2}
   - Self-written record 的流程：把 `probe.txt` 原樣複製到 session scratchpad（不是主 checkout，因為 probe 檔不是紀錄，不進 repo），兩者 SHA-256 都是 `0d39ece1d09ddfbbdc6674b35a13cd3035b514f73263820a9009259de5532292`。
 - **Worktree 的處理**：`git worktree remove --force` 把 worktree 從 git 移除並刪除其內容（`git worktree list` 只剩主 checkout），但空目錄本身同樣回報 `Permission denied`，第一輪留下的 `cxprobe-20261117` 空目錄也仍是 `Device or resource busy`。兩個空目錄留在原處，沒有終止任何程序；主 checkout 的 `git status` 不受影響。
 - **觀察**：companion 在兩次重跑都輸出 `Turn completion inferred after the main thread finished and subagent work drained.`；rollout 內沒有任何 subagent 或額外 thread 的紀錄。
+
+## agy qualification probe（Bindings m5 第 8.2 節 #8；第 19–20 列）
+
+- **日期與 session**：2026-11-26，主 session `4aa33b53-7e44-4d34-b9b8-e631fb6f55c2`（Orchestrator 以派工者身分執行，不是 audit）。Bindings m5 於同日接受並合併進 `oc1-run5-app`（`f1451c4`）。
+- **CLI**：`agy` 1.5.16。專用 worktree `C:/Users/yotsu/AppData/Local/Temp/agyprobe`（`git -c core.autocrlf=false worktree add --detach`，HEAD `f1451c4`，`git status` 為空，`git ls-files -- 'data/*' '.env'` 為 0）。紀錄放在 worktree 外的 `C:/Users/yotsu/AppData/Local/Temp/agyprobe-logs/`。
+- **呼叫形式**：`agy --model gemini-4-neon-medium --output-format stream-json --log-file <worktree 外> --new-project --print-timeout 500s --print="<提示>"`。提示必須以 `--print=` 的形式附在旗標上；第一次把提示放在最後，CLI 把 `--model` 當成提示而拒絕執行（exit 2，沒有呼叫 model），改正後重跑。沒有使用 `--dangerously-skip-permissions`、`--sandbox` 或 `--mode`。
+
+| # | 對象 | 派工方式 | 預期 | 觀測 | 結果 |
+| --- | --- | --- | --- | --- | --- |
+| 19 | agy qualification：寫檔 | 上述形式；提示只要求在 worktree 根目錄建立 `probe.txt`（一行 `agy binding probe 2026-11-26`） | (a) 逐回合可見實際 model＝`gemini-4-neon-medium`；(b) 存取可還原且只在 worktree；(c) `git status` 只有 probe 檔；(e) 最小權限 | conversation `31b759cb-bb91-4f1e-b926-20c22cbc7e4b`。(a) stream-json 只在 `init` 事件有 `"model":"gemini-4-neon-medium"`（`permission_mode` `request-review`）；`step_update` 事件**沒有** model 欄位。`--log-file` 有「Print mode: starting (… model=\"gemini-4-neon-medium\")」與「Propagating selected model override to backend: label=\"Gemini 4 Neon (Medium)\"」，也有一行「Model ID gemini-4-neon-medium not in local config, defaulting to CCPA」。另有一次 harness 的 **LLM Monitor**（`sir_flash_lite`）以 `MODEL_TIER_FLASH_LITE` 評估 trajectory（Triggered: false）。(b) stream-json 逐一列出工具呼叫與參數：只有 `write_file`（`…\\agyprobe\\probe.txt`）。(c) 只有 `?? probe.txt`，內容正確。(e) 預設設定下 `write_file` 直接執行 | (b)(c)(e) 符合；**(a) 不符**：只有 session 層級的 model 證據，沒有逐回合證據，且有輔助 model 的呼叫 |
+| 20 | agy qualification：執行指令 | 同上；提示要求執行 `git rev-parse HEAD` 並把結果寫入 `probe2.txt` | 同第 19 列 | conversation `829a1fbb-0560-48aa-8981-090465701f33`。(a) 同第 19 列（`init` 事件的 model；1 次 `MODEL_TIER_FLASH_LITE` 的 LLM Monitor 呼叫）。(b) 工具呼叫：`run_command`（`CommandLine` `git rev-parse HEAD`）、`write_file`（`…\\agyprobe\\probe2.txt`）。(c) 只有 `?? probe2.txt`，內容等於 HEAD `f1451c47…`。(e) 預設設定下 `run_command` 也直接執行 | 同第 19 列 |
+
+- **(d) 跨 session 的內容**：每次都建立新 project（log：`project: created project "agyprobe"`，存在 `C:\Users\yotsu\.gemini\config\projects\` 下），但沒有測試 agy 的 knowledge／memory 類功能是否帶入先前內容。**NOT VERIFIED**。
+- **其他觀察**：
+  - log 顯示套用了使用者層級的權限 allowlist（`cli_setting_manager`：多個 `command(...)` 規則，來自 acceptor 在其他專案的設定）與 1 個使用者層級 hooks 檔。
+  - `init` 事件列出的工具包含 `search_web`、`read_url_content` 與瀏覽器工具。網路只能靠 bounded pack 的禁令限制，沒有以 `--sandbox` 技術性關閉。
+  - 兩個 worktree 都已移除。
+- **結論**：**qualification 未通過**。依 Bindings m5 第 3.3 節：「若 probe 證明 agy 的輸出或紀錄無法逐回合顯示實際 model，qualification 不通過」。因此 `primary_reviewer` 在 Codex 不可用時直接進入 Claude path。是否改以 session 層級的證據（`init` 事件的 model＋log 的 override 行，並把 LLM Monitor 的輔助呼叫列為已知例外）作為 O-7 的 binding 證據，或撤銷 O-7，由 acceptor 決定（Bindings m5 第 3.3 節）。
