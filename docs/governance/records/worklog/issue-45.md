@@ -351,3 +351,70 @@
 | 無 Ticket（Change Log 既有列） | A | 10 | `D:1430` P90、`D:1430` P50、`D:1435` 完成、`D:1440` 分位數、`D:1447` 完成、`D:1447` 完成、`D:1454` PASS、`D:1454` PASS、`D:1460` 已驗證、`D:1465` 驗證過 |
 | 無 Ticket（§13.1～§13.5） | A | 47 | `D:1494` P90、`D:1494` P90、`D:1494` P50、`D:1494` 分位數、`D:1494` 分位數、`D:1494` 分位數、`D:1497` Google、`D:1497` Google、`D:1501` 警特報、`D:1501` 警特報、`D:1502` P90、`D:1502` Google、`D:1507` Google、`D:1514` 分位數、`D:1523` PASS、`D:1526` 警特報、`D:1526` 警特報、`D:1526` 警特報、`D:1527` 完成、`D:1528` 完成、`D:1564` 警特報、`D:1585` 警特報、`D:1588` 完成、`D:1599` 完成、`D:1621` 完成、`D:1623` 完成、`D:1631` 完成、`D:1639` 只留在、`D:1673` 完成、`D:1676` 完成、`D:1684` 分位數、`D:1691` 驗證過、`D:1692` PASS、`D:1693` Google、`D:1696` 完成、`D:1697` PASS、`D:1703` PASS、`D:1706` PASS、`D:1708` 完成、`D:1732` 已驗證、`D:1753` 警特報、`D:1792` Google、`D:1792` Google、`D:1796` Google、`D:1811` 驗證過、`D:1811` PASS、`D:1811` PASS |
 | 無 Ticket（§1） | B | 1 | `D:51` Google |
+
+## 12. 結案（orch-default §7 P8；record-only 的附加，2026-11-27）
+
+本節依 Orchestrator 的 P8 派工（run record 事件 27）與 `docs/governance/records/decisions/decision-20261127-issue45-qda.md` 的 R-45-1 附加。上文（第 1～11 節與附錄 A）不改寫，本節只附加。`DESIGN.md` 沒有再修改。
+
+讀過：`docs/governance/records/audit/issue-45-c1-r1.md` 全文（SHA-256 `b97729840bf26422b1c0d362cff6e6c11eb0ac0415ba801eeabada66e07b609e`，本 Executor 以 `sha256sum` 重算相同）；`decision-20261127-issue45-qda.md` 全文（commit `dd9a2a1`）；run record 第 6 節事件 20～27。
+
+### 12.1 R-45-1
+
+- **RS45-01、RS45-02 的處置引用** `decision-20261127-issue45-qda.md`（CL-DOC-6，附加在 `derivation-spec-doc.md` §14；新 tracked item **W-TGPX-TURN**）。
+- **R-32-DOC-1、R-32-DOC-2 的 §12 部分已由 DOC-3 完成**：`DESIGN.md` 第 1397～1399 行（「規則 5 只比對樣式」「Planner 的說明常被拒絕，只顯示固定模板」「固定模板的規則 5 結果是論證，不是窮舉驗證」），R1 §5 的第 1397～1399 列核對成立。
+- **改由 DOC-4（#46）處理的部分**（CL-DOC-6；DD-DOC-1 對這四處改為分配給 DOC-4）：
+  - R-45-DOC4-1：§4.2 規則表規則 5 列（第 298 行）PASS 條件之後的現況註記，定義原文逐字保留（R-32-DOC-1、R-32-DOC-2 的「規則 5 的說明」部分）。
+  - R-45-DOC4-2：§4.1 第 280 行與 §5 第 559 行「先由 CLI 支援／指定」之後的現況註記，原句逐字保留。
+  - R-45-DOC4-3：§9.7 第二表新增一列「目標 GPX 的折返位置輸入（B2：先由 CLI 支援）」，由誰解決寫 W-TGPX-TURN。
+  - R-45-DOC4-4：DOC-4 的變更表、原句保留的逐位元證明與 Change Log 列。
+- **W-TGPX-TURN**（owner DA；改變 B2 或以真實檔案核對時 acceptor）：B2 的「折返位置先由 CLI 支援」是 acceptor 已批准、尚未實作的待完成工作，需要自己的 derivation（與 W-APP-CONF 一起或在它之後）。DOC-3 在 §12 第 1393 行寫的現況維持，不是它的實作。
+- 本節沒有修改 `DESIGN.md`；第 1～11 節與附錄 A 沒有改寫。
+
+### 12.2 Routing signals 與 concerns 的最終處置
+
+| # | 最終處置 | Owner |
+| --- | --- | --- |
+| RS45-01 | DA 裁決：只寫 §12 不足以滿足「規則 5 的說明」；§4.2 規則 5 列加現況註記，定義原文逐字保留（CL-DOC-6、R-45-DOC4-1）。這是 SPEC-DOC 分配的缺口，不是 DOC-3 的缺陷；DOC-3 不需要 correction 與 R2 | DOC-4（#46）；SIA 依 R-45-SIA-1 核對 |
+| RS45-02 | DA 裁決：§12 的註記不足；第 280、559 行各加「尚未實作」的現況註記、原句保留，§9.7 加一列（R-45-DOC4-2、R-45-DOC4-3）；B2 不變，不需要 acceptor；新 tracked W-TGPX-TURN | DOC-4（#46）；W-TGPX-TURN：DA |
+| C-1 | R1 判在契約內：「抵達時間偏樂觀」一列保留並說明紀錄沒有證明限制已不成立，符合 AC (3)，不改標題。真實結果出現時的再同步屬 W-DOC-FINAL | 無需修改；W-DOC-FINAL：DA |
+| C-2 | R1 判在契約內：AC (1) 不要求 AQ-1 的各類別數字；不新增 | 無需修改 |
+| C-3 | R1 判在契約內／資訊：章節指向是文字、沒有錨點；不要求本 Ticket 新增 | DOC-4（R-43-DOC4-3 的連結核對） |
+| C-4 | R1 判在契約內／資訊：`222911e` 之後的差異只有 Orchestrator 的 run record，來源歸屬保留 | Orchestrator；無 correction |
+| R-1 | Independent audit 已完成（第 12.3 節） | — |
+| R-2 | DOC-4 接續（含 R-43-DOC4-\*、R-44-DOC4-1、R-45-DOC4-1～5）；SPEC-DOC 的 SIA 與 DA phase acceptance 之後進行；AB-12 不因本 Ticket 記為 PASS | Orchestrator；DA |
+| R-3 | Push、PR、合併 | acceptor（RB-1） |
+
+### 12.3 Audit 鏈
+
+| 階段 | 角色與 binding | Record | 結果 |
+| --- | --- | --- | --- |
+| R1（cycle 1） | `primary_reviewer`：Codex `gpt-6.1-sol`／`high`（Bindings m7 的 2026-11-30 前順序，O-6）。Thread `01a218b1-6175-7660-bfc1-942cacfbe07c`；`turn_context` 集合 {(`gpt-6.1-sol`, `high`, `workspace-write`)}，由派工者核對符合（run record 事件 24） | `docs/governance/records/audit/issue-45-c1-r1.md`，SHA-256 `b9772984…609e` | **`Verdict: PASS`**；blocking 0、non-blocking 0；RS45-01、RS45-02 為 DA routing signals；C-1～C-4 在契約內 |
+| Routing determination（orch-default §7 P6） | Design Authority（`ae69d6aa3b9a656a6`，續派；run record 事件 26） | `docs/governance/records/decisions/decision-20261127-issue45-qda.md`（commit `dd9a2a1`）；CL-DOC-6 | RS45-01、RS45-02 的修改分配給 DOC-4；DOC-3 不需要 correction，不需要 R2 |
+
+- 本 worklog 的第 8 節是 Executor 的 self-verification，不是 audit。R1 record 由 Reviewer 自寫，本節只引用，不改寫或摘選其判定。
+- Model diversity：不主張（Bindings 第 5 節）。Executor 是 `claude-opus-5-5`，Primary 是 Codex `gpt-6.1-sol`。
+- Executor binding：派工者在事件 21 核對 agentId `ac6d595d04707e052` 全程 (`claude-opus-5-5`, `high`)，197 則，符合。本節的 record-only 附加是同一 assignment 的續派（事件 27）。
+
+### 12.4 最終狀態
+
+- **受審 subject**：`222911eaeee353a1d6bc7a33b6418c58b9c27a8c`（BASE `bd1976e`；只改 `DESIGN.md` 與新增本 worklog）。`DESIGN.md` 的 SHA-256 `e22be3e6e051d1c492394a44cc13d5f8523ea0d5f91082b8fdafa6d17feaf766`。之後只有 record-only 的 commits（orch-default §7 P7）。
+- **pytest**：`10542 passed`（Executor 修改前後各一次，第 8.1 節；R1 自行兩輪，各 `10542 passed`）。契約 CLI 四項 OK。
+- **沒有任何 API、LLM、網路或 GitHub 呼叫，沒有支出**；沒有讀取、列出或搜尋 `data/`、`.env`、GPX 或保留行程。本節的附加也一樣。
+- E1 Lite、E2 仍是 NOT RUN；`DESIGN.md` §11 沒有任何實驗結果。AB-12、SPEC-DOC 與 OC-1 都不因本 Ticket 記為 PASS。
+- DOC-3 的 Executor 工作完成；Ticket 的結案由 Orchestrator 依 orch-default §7 P1～P8 判定。
+
+### 12.5 NOT VERIFIED／NOT RUN
+
+| 項目 | 狀態 | Required authority |
+| --- | --- | --- |
+| E1 Lite 的正式執行 | NOT RUN | acceptor（正式實驗只在指示下執行；保留行程在此之前不讀取） |
+| E2 | 尚未實作；NOT RUN | DA（derive）；acceptor（API 支出授權，RB-4） |
+| C1、C2、G-REG、AQ-1 等由私有資料得到的彙總能否由原始資料重現；保留行程的實際隔離歷史 | NOT VERIFIED（本 Ticket 與 R1 只核對逐字轉錄與追蹤中的 evidence，NV45-PRIV） | acceptor（RB-7） |
+| 真實道路名稱；FP-3／FP-7 的 200 m、折返門檻、曲率分類、`ridden_share_pct` 在真實資料與真實路線上的表現 | NOT VERIFIED（NV-1、NV-RTE-1、NV-RTE-2） | acceptor（RB-7、真實路線請求的指示）；設計由 DA |
+| 產品中 Planner 提示的效果、真實 LLM 呼叫 | BLOCKED（W-PLN-LIVE）；NOT RUN | acceptor（支出授權，RB-4）；DA |
+| C3 的氣象署半部 | BLOCKED（授權碼尚未申請） | acceptor（RB-3） |
+| `OPENSSL_CONF` 對傳輸層的影響 | NOT VERIFIED | DA |
+| 其他作業系統、Python 版本、瀏覽器；GitHub 上 Markdown 錨點的實際行為 | NOT VERIFIED（只在 Windows、Python 3.11.2 執行） | DA；連結核對：DOC-4 |
+| 保留行程封存在真實檔案系統上的斷電行為 | NOT VERIFIED（C-R2-22-01） | acceptor（W-E1-RUN） |
+| R1 reviewer 全程 binding 的觀測 | 已由派工者核對（事件 24）；R1 record 自身記 NOT VERIFIED by reviewer（NV45-BIND） | Orchestrator（已完成） |
+| W-TGPX-TURN（折返位置輸入） | 尚未實作 | DA；改變 B2 或真實檔案：acceptor |
