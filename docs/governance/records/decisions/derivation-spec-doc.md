@@ -412,3 +412,11 @@ Decision: SPEC-DOC v1 derived — lane Formal（治理 §3.6-C：四個 executio
 | CL-DOC-6 | DD-DOC-1、DD-DOC-4、§6.4、§9.1 的 R-32-DOC-1／R-32-DOC-2；DOC-4、SIA | **DOC-4 的範圍增加四處**（DD-DOC-1 對這四處改為分配給 DOC-4）：(1) §4.2 規則 5 列 PASS 條件的原句之後、同一個儲存格內的括號現況註記——程式以樣式比對實作這條定義，涵蓋 ASCII 數字、列出的單位與道路寫法，不檢查不加單位的中文數字與以文字寫出的數；PASS 不表示說明中的所有數字都已驗證；其他界線見 §12。(2) §4.1「折返位置以距起點的公里數輸入，先由 CLI 支援」與 (3) §5「折返位置先由 CLI 指定」之後的括號現況註記——尚未實作，沒有規劃用的 CLI，`PlanForm` 有欄位而介面 v1 傳入 `None`。(4) §9.7 第二表新增一列（目標 GPX 的折返位置輸入，尚未實作，W-TGPX-TURN）。三處原句逐字保留，§9.7 既有各列不改；DD-DOC-4 對它們只允許這些修改。DOC-4 的 AC 增加 R-45-DOC4-1～5。§9.1 中 R-32-DOC-1、R-32-DOC-2 的歸屬改為「§12：DOC-3；§4.2 的規則 5 說明：DOC-4」。其他同類的不一致不在此例外內，發現時停止並 route 至 Design Authority |
 
 新 tracked：**W-TGPX-TURN**（B2「折返位置先由 CLI 支援」的規劃入口，尚未實作；owner DA；不屬 SPEC-DOC，見 `decision-20261127-issue45-qda.md` 第 3 節）。
+
+**Clarification（2026-11-27，續）。** 由 Design Authority 依 Issue #46（DOC-4）R1 的 routing signal RS46-01 寫定（治理 §5.3 第 2 類，不改變 accepted 語義）；完整的裁決與 R-46-1、R-46-SIA-1、NV-DOC-EXT 在 `docs/governance/records/decisions/decision-20261127-issue46-qda.md`（該 record 第 3 節的 CL-DOC-7 原文；本列是轉錄，內容不變）。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-DOC-7 | §6.4 DOC-4 AC(5)、AC(1)、§4.3、§6.0；DOC-4、SIA | AC(5) 的「每一個連結與錨點都指向追蹤中的檔案或存在的標題」只適用於 repo 內的相對連結與錨點。外部 URL（`http://`、`https://`，不含 How to Run 指令中的 `localhost`／`127.0.0.1`，後者由 HR-10 核對）以下列方式滿足 AC(5)：與 BASE 逐字相同或為 AC(1) 所要求保留者；沒有新增外部 URL；可用性記為 NOT VERIFIED。SPEC-DOC 的任何 Ticket 與 SIA 都不得為核對外部 URL 發出網路請求。之後的 work item 若要新增外部連結，須在它自己的 derivation 中定出證據要求 |
+
+新 tracked：**NV-DOC-EXT**（`README.md` 兩個外部連結的可用性與內容 NOT VERIFIED；acceptor 只供知悉，不擋任何工作；見 `decision-20261127-issue46-qda.md` 第 5 節）。
