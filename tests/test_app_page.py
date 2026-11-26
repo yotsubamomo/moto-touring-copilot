@@ -1445,8 +1445,11 @@ def test_e8_ss4_outcomes_are_recognised_only_with_isinstance():
 
 
 def test_e8_the_new_files_use_lf():
+    """The committed bytes are LF, whatever the checkout's line endings (TI-APP-EOL-1)."""
+    from app_support import assert_committed_lf
+
     for path in APP2_FILES + [ROOT / "tests" / "app_support.py", Path(__file__)]:
-        assert b"\r\n" not in path.read_bytes(), path.name
+        assert_committed_lf(path)
 
 
 def test_e8_the_entries_are_a_few_lines():

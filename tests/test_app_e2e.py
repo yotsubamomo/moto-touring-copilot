@@ -1147,7 +1147,10 @@ def test_e8_this_module_builds_no_paid_client_and_uses_the_session_constants():
     literals = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
     keys = {S.OUTCOME, S.PENDING, S.PENDING_CTX, S.SUBMITTED, S.RESULT_META, S.DEMO_CASE}
     assert not literals & keys
-    assert b"\r\n" not in THIS_FILE.read_bytes() and b"\r\n" not in (ROOT / "tests" / "app_support.py").read_bytes()
+    from app_support import assert_committed_lf  # the committed bytes are LF (TI-APP-EOL-1)
+
+    assert_committed_lf(THIS_FILE)
+    assert_committed_lf(ROOT / "tests" / "app_support.py")
 
 
 E9_SCRIPT = r"""
