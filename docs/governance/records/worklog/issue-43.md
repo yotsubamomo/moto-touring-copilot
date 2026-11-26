@@ -343,3 +343,69 @@
 | E | 6 | `D:7` PASS、`D:7` PASS、`D:944` PASS、`D:1162` PASS、`D:1193` PASS、`D:1195` PASS |
 | F | 40 | `D:3` 完成、`D:11` 完成、`D:11` 完成、`D:11` 完成、`D:84` 完成、`D:113` 完成、`D:172` 完成、`D:427` 完成、`D:707` 完成、`D:805` 完成、`D:805` 完成、`D:807` 完成、`D:810` 完成、`D:816` 完成、`D:819` 完成、`D:820` 完成、`D:915` 完成、`D:950` 完成、`D:957` 完成、`D:1007` 完成、`D:1009` 完成、`D:1011` 完成、`D:1011` 完成、`D:1012` 完成、`D:1012` 完成、`D:1014` 完成、`D:1014` 完成、`D:1016` 完成、`D:1017` 完成、`D:1018` 完成、`D:1022` 完成、`D:1092` 完成、`D:1112` 完成、`D:1116` 完成、`D:1116` 完成、`D:1116` 完成、`D:1154` 完成、`D:1160` 完成、`D:1197` 完成、`D:1328` 完成 |
 | G | 4 | `R:3` 多個 Agent、`R:20` P90、`R:20` P50、`R:20` Google |
+
+## 12. 結案（orch-default §7 P8；record-only 的附加，2026-11-26）
+
+本節依 Orchestrator 的 P8 派工與 `docs/governance/records/decisions/decision-20261126-issue43-qda.md` 的 R-43-1 附加。上文（第 1～11 節與附錄 A）不改寫；本節只附加。`DESIGN.md` 沒有再修改。
+
+### 12.1 R-43-1
+
+- **(a) F43-R1-01 的更正。** 第 3 節（第 34 行）寫「`git diff -U0 0ccae48 -- DESIGN.md` 的 60 個 hunk」，**數字錯誤**。正確的計數：`git diff -U0 0ccae48..b1249e9 -- DESIGN.md` 以 `^@@` 計數是 **54**（本 Executor 在結案時重跑確認；R1 `audit/issue-43-c1-r1.md` §2、§3 同為 54）。第 6.1 節變更表的 68 項是另一種單位（逐處的修改），不是 diff hunks。第 34 行保留原文，以本節為準。這個更正不影響範圍的判定：54 個 hunk 都在 DOC-1 的區段內（R1 §3）。
+- **(b) Concerns 的處置**（都引用 `decision-20261126-issue43-qda.md`）：
+
+| Concern | 處置 | 依據 |
+| --- | --- | --- |
+| C-1（RV-6 的 §9.3 部分） | **已滿足。** §9.3 節首把整節標為 2026-11-15 的計畫與狀態並指向 §9.7（第 1005 行），即滿足 RV-6 的 §9.3 部分；第 1036 行不改，DOC-1 的區段分配不變 | CL-DOC-1（該 record §2.1；`derivation-spec-doc.md` §14） |
+| C-2（`src/moto_copilot/__init__.py` 的過時說明） | 在契約內，不是 DOC-1 的缺陷；程式部分併入新的 tracked item **TI-DOC-CODE-1**（owner DA） | 該 record §2.3、§3 |
+| C-3（`README.md` 的 4 筆命中） | E-4 的第三類「其他 Ticket 的區段（交 DOC-n）」：如實分類、寫明未修正、交 DOC-4；不是 DOC-1 結案的條件。附錄 A 的類別 G 符合 | CL-DOC-2（該 record §2.2）；R-43-DOC4-1 |
+| C-4（§9.1 新增三列的範圍「—」） | 在契約內，**接受** | 該 record §2.3 |
+| C-5（以文字指向 §9.7） | 資訊；DOC-4 知悉 | 該 record §2.3 末段；R-43-DOC4-3 |
+| C-6（一個括號涵蓋一串模組） | 符合 ST-1，**接受** | CL-DOC-3（該 record §2.3） |
+| C-7（Issue 末行「第 4 節」） | 轉錄錯誤，不影響任何 AC。Orchestrator 依 R-43-ORCH-1 在 run record 第 6 節事件 10 記錄這項差異（#43～#46 的末行都是「第 4 節」，DA 決定在第 5 節）；已建立的 Issues 不修改 | 該 record §2.3；run record 事件 10 |
+| C-8（§9.3、§13 的歷史狀態句） | 資訊；依 CL-DOC-1 處理 | 該 record §2.3 末段 |
+
+- **(c)** RV-6 的 §9.3 部分依 CL-DOC-1 **已滿足**；第 6.2 節 RV-6 列「§9.3 的部分沒有改…（C-1）」以本節為準。
+
+### 12.2 Audit 鏈
+
+| 步驟 | 內容 | 紀錄 |
+| --- | --- | --- |
+| R1（cycle 1） | `primary_reviewer`：Codex `gpt-6.1-sol`／`high`（派工者核對 `turn_context` 符合）。**`Verdict: PASS`**，blocking finding 0；F43-R1-01（Low，non-blocking）；routing signals RS43-01、RS43-02 交 DA | `docs/governance/records/audit/issue-43-c1-r1.md`（SHA-256 `3ab562c9520eb6dee222449f5da8e606b64d853a31eff4d522c2ddfdc830aacc`，本 Executor 重算相同）；run record 第 6 節事件 9 |
+| DA determination | RS43-01、RS43-02 裁決（CL-DOC-1、CL-DOC-2）；C-2、C-4、C-6、C-7、F43-R1-01 的處置；新增 TI-DOC-CODE-1；`derivation-spec-doc.md` 附加 §14 的 CL-DOC-1～3。**DOC-1 不需要 correction，也不需要 R2** | `docs/governance/records/decisions/decision-20261126-issue43-qda.md`（commit `e47668a`）；run record 第 6 節事件 10 |
+| R-43-1 | 本節（record-only，不改變受審 subject 的 identity；orch-default §7 P7） | 本 worklog |
+
+Model diversity：不主張（Bindings 第 5 節）。Executor 是 `claude-opus-5-5`／`high`，Primary 是 Codex `gpt-6.1-sol`／`high`。
+
+### 12.3 交給之後工作的 requirements（`decision-20261126-issue43-qda.md` §4）
+
+| ID | 對象 | 要點 |
+| --- | --- | --- |
+| R-43-DOC2-1 | DOC-2（#44） | E-4 依 CL-DOC-2：§3、§4.3、§8 以外的命中歸第三類，不修改；DOC-1 區段的命中沿用 DOC-1 的分類 |
+| R-43-DOC2-2 | DOC-2（#44） | Algorithm 1 與 §3 的歷史性段落不因 CL-DOC-1 而改寫；引用 §9.3、§9.4 時以 §9.7 為現況 |
+| R-43-DOC3-1 | DOC-3（#45） | E-4 依 CL-DOC-2：§11、§12 以外的命中歸第三類，不修改 |
+| R-43-DOC3-2 | DOC-3（#45） | §12 引用 §9.3 時以 §9.7 為現況，不把日期性陳述寫成現況 |
+| R-43-DOC4-1 | DOC-4（#46） | 修正 `README.md` 第 3、20 行（附錄 A 類別 G 的四筆） |
+| R-43-DOC4-2 | DOC-4（#46） | DOC-4 的 E-4 不得有第三類的命中；仍是正面違規說法的命中停止並 route 至 Orchestrator |
+| R-43-DOC4-3 | DOC-4（#46） | 連到 `DESIGN.md` 章節的錨點只有在可核對時才用；不能核對時以章節編號的文字指向並記 NOT VERIFIED |
+| R-43-SIA-1 | SPEC-DOC 的 SIA | 依 CL-DOC-1 讀 §9.3、§9.4；依 CL-DOC-2 判 SDOC-AC5；TI-DOC-CODE-1 不記為已涵蓋 |
+
+### 12.4 最終狀態
+
+- **受審 subject**：`b1249e906872b32f145c53662b48c06dcbd8d9fd`（branch `oc1-run6-doc`；BASE `0ccae48`）。之後的 commits 都是 record-only（run record、audit record、DA record、本 worklog）。
+- **pytest**：Executor 在 subject 的工作目錄 `10542 passed`（第 8.1 節）；R1 兩輪都是 `10542 passed`（audit record §3）。本次附加沒有修改程式、測試或 `DESIGN.md`，沒有重跑 pytest。
+- **沒有任何 API 或 LLM 呼叫，沒有支出，沒有網路請求**（DOC-1 的執行與本次附加都是如此）。沒有讀取、列出或搜尋 `data/`、`.env`、任何 GPX 或保留行程。
+- **狀態**：DOC-1 的 Executor 工作完成；R1 PASS；routing signals 已由 DA 裁決；不需要 correction 與 R2。DOC-1 的結案由 Orchestrator 依 orch-default §7 P1～P8 判定。這不是 SPEC-DOC 的 phase acceptance，**AB-12 不因此記為 PASS**，也不是 release authorization（push、PR、合併屬 acceptor，RB-1）。
+
+### 12.5 NOT VERIFIED／NOT RUN
+
+| 項目 | 狀態 | Required authority |
+| --- | --- | --- |
+| 產品中的真實 Planner 呼叫（W-PLN-LIVE） | BLOCKED／NOT RUN | acceptor（RB-4 支出、RB-3 憑證）；之後 DA |
+| 規則 3 的產品判定、逐段天氣、路段對應鄉鎮、C3 的氣象署半部 | BLOCKED／NOT RUN | acceptor（RB-3 氣象署授權碼、界線資料的取得指示）；之後 DA |
+| 產品中的真實路線請求；真實道路名稱 | NOT RUN；NOT VERIFIED | acceptor（對外網路請求的指示）；DA |
+| 暮光終、加油站資料、路況事件的取得（G-SRC）；第 08 行的工具呼叫迴圈（W-PLN-ACQ） | 尚未實作；NOT RUN | DA（derivation）；acceptor（憑證、支出） |
+| 真實 GPX、檔名、住家附近位置、真實 Profile 在介面上的表現；版控外衍生資料的實際可重現性 | NOT VERIFIED | acceptor（RB-7 的逐路徑授權） |
+| E1 Lite 的正式執行；E2 | NOT RUN | acceptor（OC-1 §4.2）；E2 另需 DA 的 derivation 與 acceptor 的支出授權 |
+| 其他作業系統與 Python 版本；`DESIGN.md` 的 Mermaid 與章節錨點在 GitHub 上的顯示 | NOT VERIFIED | DA（平台驗證的 work item）；DOC-2、DOC-4 |
+| C3 的實際帳單 | NOT VERIFIED（文件只寫估計） | acceptor |
+| 本 Executor assignment 的全程 binding | 自我觀測 {(`claude-opus-5-5`, `high`)}；正式核對由派工者記錄（run record 第 6 節事件 6） | Orchestrator |
