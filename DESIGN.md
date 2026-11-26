@@ -149,10 +149,12 @@ flowchart TB
     PL -- 路線解析失敗：明確的錯誤 --> OUT
 ```
 
-**路線解析與 Profile 管理（CR-01，尚未實作）。** 兩者都是確定性程式，不含 LLM。
+**路線解析與 Profile 管理（CR-01；現況見本段末）。** 兩者都是確定性程式，不含 LLM。
 
 - 路線解析：Planner 把行程描述轉成結構化的路線請求 → 公路與地標由詞彙表對到錨點 → 路線引擎算出實際道路 → 存成路線快照 → 檢查去程與回程都不含國道 → 切段並產生沿線檢查點。也可以改由只讀幾何的目標 GPX 提供路線。路線引擎暫定為公開的 Valhalla 伺服器（機車設定、避開國道；參數是 `use_highways: 0`，每個結果另做國道檢查），屬有條件批准（CR-01 D2）：可行性由檢查 C1、C4 驗證，C1 通過；C4 未通過（公開伺服器忽略硬性排除），備案 C4b（軟性偏好）通過；路線參數已裁決為 `use_highways: 0` 加國道檢查（§13.5 P-1）。
 - Profile 管理：騎士在介面上傳歷史 GPX（可多檔，可之後再加），系統合併清單、以內容去重複、重建配速表，並顯示涵蓋度摘要。
+
+現況（2026-11-26，程式基線 `9cc4773`）：路線引擎的請求、路線快照、國道檢查與目標 GPX（`src/moto_copilot/routing/`，SPEC-R1），以及切段與沿線檢查點（`src/moto_copilot/routes/`，SPEC-RTE）已實作（以合成資料測試）；產品中的真實路線請求 NOT RUN。把 Planner 的路線請求經詞彙表轉成引擎請求的正式路線解析尚未實作（W-PLN-RREQ：依賴公路與地標詞彙表），主程式目前只經呼叫者注入的解析函式（`PlanContext.resolve_route`）取得路線。Profile 管理中，衍生路段表的重建（`python -m moto_copilot.ingest`，需要先有行程清單）、配速表的建立（`src/moto_copilot/pace/table.py`）與由配速表計算涵蓋度摘要（`app/mtc_app/backend.py` 的 `profile_summary_from`）已實作（以合成資料測試）；在介面上傳歷史 GPX、合併清單、以內容去重複與由上傳觸發的 Profile 更新尚未實作（G-ING）。各項的依據見 §9.7。
 
 Proposal 的原始架構圖（五個 Agent）保留在 [docs/figures/architecture.png](docs/figures/architecture.png) 供對照，**不代表 MVP**。
 
@@ -169,7 +171,41 @@ Proposal 的原始架構圖（五個 Agent）保留在 [docs/figures/architectur
 | ⑦ | 決策與建議 | 計畫狀態、出發時間、典型與保守抵達時間、路線摘要（主要道路名稱與里程）、加油安排、風險說明、UNKNOWN 項目 |
 | ⑧ | 輸出與互動 | Trip Result 與 Validation & Replanning 畫面；逐條規則的狀態與資料來源以獨立區塊呈現 |
 
-課程圖的 ①–⑩ 與這裡的 ①–⑧ 兩套編號的對照，在期末文件補上（尚未完成）。
+**①～⑧ 與架構圖元件的實作對照（程式基線 `9cc4773`，2026-11-26）。** 架構圖與上表是設計；本表寫出每一項在程式基線中由哪些檔案與函式實作，以及它的狀態。架構圖的 `D`、`K`、`R`、`OUT` 本身就標著 ④、⑥、⑦、⑧，所以各與該編號同列。路徑都在 `src/moto_copilot/` 之下，`app/` 開頭的除外。逐列的 `檔案:行` 依據在 G-DOC DOC-2 的 worklog（`docs/governance/records/worklog/issue-44.md`）；各模組的現況彙整在 §9.7。
+
+| 編號／架構圖元件 | 實作（檔案與函式） | 狀態 | 說明 |
+| --- | --- | --- | --- |
+| ①（`U`）使用者與情境 | 不是程式元件 | 不適用 | 使用者與問題見 §1 |
+| ②（`Q`）問題輸入 | 表單欄位 `app/mtc_app/form.py`（`compose`）；`planner/form.py`（`PlanForm`、`check_form`）；送出前的輸入保護 `planner/guard.py`（`check_free_text`） | 表單與輸入保護：已實作（以合成資料測試）。歷史 GPX 的上傳：尚未實作（G-ING：上傳、合併與去重複的 Spec） | 正式入口 `app/main.py` 在 v1 按「規劃」只列出缺少的元件，不能規劃。示範入口 `app/demo.py` 是示範（模擬）：合成資料、腳本化的 Planner，不是實際執行。輸入保護是樣式比對，限制見 §12 |
+| ③（子圖 `P`）Planner & Reasoning | 見 `PL`、`VA` 兩列；主程式 `planner/run.py`（`start_plan`、`continue_plan`） | 見 `PL`、`VA` 兩列 | 架構圖沒有畫主程式：主程式在 Planner 之外執行路線解析、候選評估與 Validator（設計原則 2），並把結果組成 PlanResult |
+| `PL` Planner | 三個 LLM 步驟的介面 `planner/types.py`（`PlannerSteps`：UNDERSTAND、REPLAN、EXPLAIN）；以 Claude 實作的 `planner/llm/steps.py`（`LlmPlanner`）與 `planner/llm/transport.py`（`AnthropicTransport`，必須有 `planner/llm/budget.py` 的 `SpendAuthorization`） | 三個步驟：已實作（以合成資料測試，LLM 只以腳本化的 transport 測試）。產品中的真實呼叫：BLOCKED（W-PLN-LIVE：沒有開發與 Demo 的 API 支出授權）。「以工具呼叫取得數字」（Algorithm 1 第 08 行）：尚未實作（W-PLN-ACQ） | v1 的 Planner 不呼叫工具：工具的輸出由呼叫者注入（`PlanContext` 的 `dusk`、`stations`、`road_events`、`rule3`），由主程式交給確定性的程式計算。這是分階段實作，不改變 Algorithm 1 的語義（`docs/governance/records/decisions/derivation-spec-pln.md` 第 3.2 節第 1 點）。沒有任何產品入口建立 `SpendAuthorization`；示範入口的回覆是預先寫好的腳本（`app/mtc_demo/scripted.py`） |
+| `VA` Validator | `validator/rules.py`（`judge_rule1`、`judge_rule4`）、`validator/rule2.py`（`judge_rule2`）、`validator/rule3.py`（`judge_rule3`，規則 3 的範圍判定）、`validator/rule5.py`（`check_traceability`）、`validator/status.py`（`plan_status`、`rank_key`、`recommend`）；由主程式呼叫：`planner/evaluate.py`（`evaluate_round`）、`planner/assemble.py`（`rule5_gate`） | 已實作（以合成資料測試）。規則 3 的產品判定：BLOCKED（W-VAL-R3：缺氣象署授權碼與真實回應、路段對應鄉鎮） | `validator/` 不匯入 `planner`。規則 3 的結果由注入的 `Rule3Input` 提供，產品沒有預設的實作（fail closed）。架構圖「候選全部 INFEASIBLE：重新規劃」的箭頭是 `planner/replan.py` 的 `plan_rounds`（Algorithm 1 第 17～20 行）；「重試用盡：不可行報告」是 `planner/assemble.py` 的 `infeasibility_report` |
+| ④（`D`）資料 | 歷史 GPX：`ingest/gpx.py`（`read_gpx`）、`ingest/segments.py`；路線快照：`routing/store.py`（`SnapshotStore`）；路線目錄：`routes/checkpoints.py`（`build_catalog`）；配速表：`pace/table.py`；詞彙表只有資料型別 `planner/profile.py`（`PlaceVocabulary`） | 歷史 GPX、快照、路線目錄、配速表的處理：已實作（以合成資料測試）。詞彙表的內容與檔案：尚未實作（G-KB）。氣象署預報與日出日沒、靜態加油站、路況情境檔的取得：尚未實作（G-SRC） | 產品中真實騎乘資料的使用與真實路線請求都是 NOT RUN（§9.7） |
+| ⑤（子圖 `T`）Analytics Engine | 見 `T0`～`T4`、`PM` 各列 | 見各列 | 架構圖的雙向箭頭 `PL <--> T`：v1 由主程式以注入的工具輸出呼叫確定性的程式；Planner 自己呼叫工具的部分（第 08 行）尚未實作（W-PLN-ACQ） |
+| `T0` 路線解析 | `routing/source.py`（`get_route`：路線引擎 `routing/valhalla.py`、採用條件與國道檢查 `routing/adoption.py`、快照 `routing/snapshot.py` 與 `routing/store.py`、目標 GPX `routing/target_gpx.py`）；切段與檢查點 `routes/`（`build_catalog`）；主程式的接線 `planner/run.py`（`_resolve` 呼叫注入的 `PlanContext.resolve_route`） | 路線工具與接線：已實作（以合成資料測試）。產品中的真實路線請求：NOT RUN。正式的路線解析（詞彙表 → 引擎請求）：尚未實作（W-PLN-RREQ） | 解析函式由呼叫者提供；它拋出例外、回傳與請求不符的路線時一律是 `routing_unavailable`。示範入口的解析函式只讀合成的快照與合成的目標 GPX，不連路線服務（`app/mtc_demo/fixtures.py` 的 `DemoResolver`） |
+| `T1` 配速與 ETA | `pace/table.py`（`build_pace_table`、`compute_eta`）；主程式經 `planner/evaluate.py`（`evaluate_round`、`guarded_eta`）呼叫，之前以 `routes/rebuild.py` 的 `check_category_scheme` 守門 | 已實作（以合成資料測試） | 保守估計 `ETA_safe` 不是百分位數（§6.1）。ETA 在真實行程上的誤差評估（E1 Lite）NOT RUN |
+| `T2` 天氣與日照 | 程式基線沒有取得預報與暮光終的程式（`sources/` 只有 `fuel.py`）；主程式以注入的 `DuskInput` 與 `Rule3Input`（`planner/types.py`）取得 | 預報與暮光終的取得：尚未實作（G-SRC）。規則 3 的產品判定：BLOCKED（W-VAL-R3） | 規則 1 的判定與規則 3 的範圍判定在 `VA` 列。示範入口注入的是合成值 |
+| `T3` 加油站與油量 | `sources/fuel.py`（`compute_fuel_plan`：油量的逐段計算）；加油站投影到路線 `routes/checkpoints.py`（`build_catalog`）；加油站清單與營業時間由注入的 `StationInputs`（`planner/types.py`）提供 | 油量計算與加油站投影：已實作（以合成資料測試）。加油站資料與營業時間的取得：尚未實作（G-SRC） | 第一次規劃的加油安排屬 W-PLN-ACQ（尚未實作）；重新規劃可以加入有營業時間資料的加油站（RP-3） |
+| `T4` 路況事件 | 程式基線沒有取得路況事件的程式；事件由注入的 `RoadEventsInput`（`planner/types.py`）提供，規則 4 由 `validator/rules.py` 的 `judge_rule4` 判定 | 路況事件的取得：尚未實作（G-SRC） | 沒有事件來源時規則 4 是 UNKNOWN，不預設為 PASS（§4.2） |
+| `PM` Profile 管理 | 衍生路段表的重建 `ingest/__main__.py`（`python -m moto_copilot.ingest`）；配速表 `pace/table.py`（`build_pace_table`、`create_pace_table`）；配速表分級改變時路線目錄的守門與重建 `routes/rebuild.py`（RI-1～RI-3）；涵蓋度摘要 `app/mtc_app/backend.py`（`profile_summary_from`） | 重建與涵蓋度摘要的計算：已實作（以合成資料測試）。介面上傳、合併、以內容去重複與由上傳觸發的 Profile 更新：尚未實作（G-ING） | 正式入口沒有 Profile（`ProductBackend.profile_summary` 是 `None`）。示範入口的涵蓋度摘要是示範（模擬）：合成資料、腳本化的 Planner，不是實際執行；摘要由合成的配速資料算出 |
+| ⑥（`K`）Domain Knowledge | `kb/` 不在程式基線中 | 尚未實作；BLOCKED（W-PLN-KB、G-KB：詞彙表的內容由專題負責人決定，知識庫的 Spec 沒有 derive） | 架構圖的 `PL <--> K` 沒有實作；說明的出處 `citations` 一律是空清單（`planner/assemble.py` 的 `rule5_gate`） |
+| ⑦（`R`）決策與建議 | `planner/assemble.py`（`compose_template`、`infeasibility_report`、`plan_result`）；`plan/`（結果的 Schema、`validate_plan_response`、固定文字 `plan/texts.py`）；推薦的候選由 `validator/status.py` 的 `recommend` 決定 | 已實作（以合成資料測試） | 計畫狀態只由 Validator 決定（結果的 `status_origin` 是 `validator`），Planner 的文字不能改變它。替代方案是固定文字，不自動執行，標為沒有驗證 |
+| ⑧（`OUT`）輸出與互動 | `app/mtc_app/page.py`（`render`、`render_outcome`）、`app/mtc_app/results.py`（`render_plan_result`）、`app/mtc_app/session.py`（`render_clarification`：追問） | 頁面：已實作（以合成資料測試）。示範入口：示範（模擬）：合成資料、腳本化的 Planner，不是實際執行。正式入口：v1 不能規劃 | 架構圖「路線解析失敗：明確的錯誤」的箭頭由主程式 `planner/run.py` 產生（`route_error`），不由 LLM 產生（設計原則 6）。以真實資料在介面上的表現 NOT VERIFIED |
+
+**課程架構圖的 ①～⑩ 與本文件 ①～⑧ 的對照。** 課程的建議架構圖（`docs/requirement/期未計劃-架構圖建議.png`，老師的教材，只在本機、不進版控）以 ①～⑩ 編號；本文件依 `docs/requirement/requirements_proposal.txt` 的 ①～⑧ 編號。下表只對照兩套編號，不表示課程圖中的每一項都在 MVP 內；範圍以 §2.3 為準。
+
+| 課程圖 | 本文件 | 說明 |
+| --- | --- | --- |
+| ① 使用者與應用情境 | ① 使用者與情境 | 本專題的使用者是騎重機旅遊的騎士（§1） |
+| ② 問題輸入與互動介面 | ② 問題輸入 | 本專題的輸入是 Streamlit 頁面上的行程描述與表單 |
+| ③ 領域資料分析代理人（3-1～3-6） | ③ Planner & Reasoning；⑦ 決策與建議 | 3-1～3-6（Understand、Plan & Reason、Data Acquisition、Analyze、Generate、Interact）的對應見 §4.3 的課程 Workflow 表；⑦ 是 3-5 Generate 的產出 |
+| ④ 代理人六大能力 | 沒有對應的模組編號 | 六大能力的對應見 §4.3 末段 |
+| ⑤ 資料來源與工具層（5-1～5-5） | ④ 資料取得；⑥ Domain Knowledge；⑤ Analytics Engine | 5-1～5-3 的資料對應 ④（§5）；5-4 知識庫對應 ⑥（§7）；5-5 分析工具對應 ⑤ 的確定性工具 |
+| ⑥ 分析引擎 | ⑤ Analytics Engine | 配速、ETA、油量與規則的計算（§4.1、§6.1） |
+| ⑦ 輸出與互動呈現 | ⑧ 輸出與互動 | ⑦ 決策與建議的內容在這裡呈現 |
+| ⑧ 領域應用範例 | 沒有對應的模組 | 本專題本身是一個領域應用（§1） |
+| ⑨ 實作難度與學習路徑（Level 1～3） | 沒有對應的模組 | 本專題的範圍對應的 Level 見 §2.4 |
+| ⑩ 課程成果與評量 | 沒有對應的模組 | 課程的評量面向，不是系統元件；本文件不對它作自評 |
 
 設計原則：
 
@@ -179,6 +215,47 @@ Proposal 的原始架構圖（五個 Agent）保留在 [docs/figures/architectur
 4. 模擬資料與真實資料分開標示（NFR5）。
 5. Validator 的三值狀態與來源證據是介面的核心資訊，以獨立區塊呈現，不藏在對話文字裡（§9.6）。
 6. 路線只由確定性的路線工具產生，LLM 不產生也不修改路線。路線引擎失敗時回報明確的錯誤，一般模式不會因此自動改用已失效的路線快照；Snapshot Mode 只讀已保存、驗證過的快照（CR-01 D2）。
+
+### 3.1 Flowchart（由 Algorithm 1 推得）
+
+下圖由 §8 的 Algorithm 1 直接推得，每個節點標出它的行號（L01～L26）。依作業規範，它呈現 Input → Processing → AI/Analytics → Decision → Output，並標出 Human Interaction（第 02 行的追問）、Loop（第 07～20 行的重新規劃，最多 2 次）與 Exception（第 04、16、25 行的明確錯誤）。不屬 Algorithm 1 的節點只有送出前的檢查：行程描述的輸入保護（§4.1 的送出前檢查）與出發油量等表單欄位的檢查（§8 說明的「出發油量是必填：沒有提供時不進入規劃」）；兩者已實作（以合成資料測試；`src/moto_copilot/planner/guard.py` 與 `planner/form.py`）。
+
+這張圖是設計。各行在程式基線 `9cc4773` 的實作狀態見 §8 的「Algorithm 1 行號與實作的對照」：例如第 08 行的工具呼叫尚未實作（W-PLN-ACQ），第 01、18、23 行的 LLM 步驟只以腳本化的 transport 測試、產品中的真實呼叫 BLOCKED。實作中另有幾種不屬 Algorithm 1 分支的結果（UNDERSTAND 失敗、行程描述指定加油、追問之後休息仍對應不到、路線目錄無法建立），寫在同一張對照表，沒有畫在圖中。Mermaid 在 GitHub 上的實際顯示 NOT VERIFIED（語法只以閱讀檢查）。
+
+```mermaid
+flowchart TB
+    IN["Input：行程描述、表單欄位、Rider Profile、詞彙表、配速表<br/>（Algorithm 1 的 Input）"] --> FC{"送出前的檢查：行程描述的輸入保護、表單欄位<br/>（不屬 Algorithm 1；§4.1、§8 說明）"}
+    FC -- 有錯誤 --> FE["回到表單，列出錯誤<br/>不呼叫 Planner"]
+    FC -- 通過 --> L01["L01 PLANNER_UNDERSTAND（LLM）<br/>路線請求、休息需求、加油策略"]
+    L01 --> L02{"L02 AMBIGUOUS(ctx) 不是空集合？"}
+    L02 -- 是 --> ASK["L02 ASK_RIDER：一輪追問<br/>Human Interaction"]
+    ASK -- 騎士回覆後 --> L03
+    L02 -- 否 --> L03["L03 RESOLVE_ROUTE（不含 LLM）<br/>路線引擎、快照、國道檢查，或目標 GPX"]
+    L03 --> L04{"L04 路線是錯誤？"}
+    L04 -- 是 --> RERR["L04 ROUTE_ERROR：明確的錯誤<br/>Exception"]
+    L04 -- 否 --> L05["L05–L06 候選出發時間（每 15 分鐘）<br/>replans ← 0、best ← ∅、V_all ← ∅"]
+    L05 --> L08["L07–L08 迴圈：PLANNER_ACQUIRE（LLM）<br/>預報、暮光終、加油站與路況"]
+    L08 --> L09["L09–L15 每個候選都評估，不分批<br/>ETA、填入計畫、規則 1–4、計畫狀態、RANK"]
+    L09 --> L16{"L16 評估失敗或中止？"}
+    L16 -- 是 --> EFAIL["L16 EVALUATION_FAILED<br/>Exception：不宣稱最晚的可行出發時間"]
+    L16 -- 否 --> L17{"L17 best 不是空的，<br/>或已重新規劃 2 次？"}
+    L17 -- 否 --> L18["L18 PLANNER_REPLAN（LLM）<br/>只調整休息與加油安排"]
+    L18 --> L19{"L19 新安排不合法，<br/>或沒有實質差異？"}
+    L19 -- 否 --> L20["L20 ctx ← next；replans ← replans + 1<br/>Loop：最多 2 次"]
+    L20 --> L08
+    L19 -- 是 --> L21{"L21 best 是空的？"}
+    L17 -- 是 --> L21
+    L21 -- 是 --> INF["L21 INFEASIBILITY_REPORT<br/>原因與替代方案，不是建議"]
+    L21 -- 否 --> L22["L22 TEMPLATE：由結構化欄位組成的固定模板"]
+    L22 --> L23["L23 PLANNER_EXPLAIN（LLM）：附出處的說明"]
+    L23 --> L24{"L24 說明通過規則 5？"}
+    L24 -- 是 --> ATT["L24 附加在模板之後"]
+    L24 -- 否 --> DROP["L24 不附加，也不重新產生"]
+    ATT --> L25{"L25 最終輸出通過規則 5？"}
+    DROP --> L25
+    L25 -- 否 --> OVE["L25 OUTPUT_VALIDATION_ERROR<br/>Exception：不顯示計畫狀態，不重新搜尋"]
+    L25 -- 是 --> L26["L26 RENDER：計畫狀態、各規則結果<br/>CONDITIONAL 列出每一條 UNKNOWN 規則"]
+```
 
 ## 4. Components
 
@@ -270,6 +347,15 @@ MVP 沒有即時路況來源，所以真實日期的規劃在規則 4 上是 UNK
 | Analyze | 配速表、ETA 與餘裕、續航計算、風險規則 |
 | Generate | Validator 檢查後產生建議；不可行時提出替代方案 |
 | Interact | Streamlit 的三個畫面（§9.6） |
+
+現況（2026-11-26，程式基線 `9cc4773`；行號是 §8 Algorithm 1 的行號，逐行的實作見 §8 的對照表，各模組見 §9.7）：
+
+- Understand：UNDERSTAND 與一輪追問（第 01、02 行，`src/moto_copilot/planner/understand.py`）已實作（以合成資料測試，LLM 只以腳本化的 transport 測試）；產品中的真實呼叫 BLOCKED（W-PLN-LIVE）。
+- Plan：候選出發時間由主程式依第 05 行以確定性的規則產生（`planner/evaluate.py`）；Planner 規劃工具呼叫的部分（第 08 行）尚未實作（W-PLN-ACQ）。
+- Acquire：路線的取得已實作（以合成資料測試），產品中的真實路線請求 NOT RUN；預報、暮光終、加油站與路況事件的取得尚未實作（G-SRC），目前由呼叫者注入。
+- Analyze：配速表、ETA 與餘裕、油量計算、規則 1、2、4、5 與規則 3 的範圍判定已實作（以合成資料測試）；規則 3 的產品判定 BLOCKED（W-VAL-R3）。
+- Generate：Validator 決定計畫狀態、推薦候選的選擇、固定模板與不可行報告已實作（以合成資料測試）；替代方案不自動執行。
+- Interact：Streamlit 頁面已實作（以合成資料測試）。示範入口 `app/demo.py` 是示範（模擬）：合成資料、腳本化的 Planner，不是實際執行；正式入口 `app/main.py` 在 v1 不能規劃。
 
 六大能力（TALK、KNOW、SENSE、ANALYZE、THINK、SHOW）的原始對應見 Proposal §4.4.2。MVP 的差異：TALK 是一個行程描述欄加一輪追問，不是多輪對話；SENSE 不含騎乘中的定位串流；ANALYZE 以配速表為主，迴歸與梯度提升樹為 Should；THINK 是單一 Planner 加獨立驗證，不是多 Agent；SHOW 不含語音，地圖為 Should。
 
@@ -885,7 +971,33 @@ Output: plan with status in {FEASIBLE, CONDITIONAL}, per-rule results and citati
 - 出發油量是必填：沒有提供時不進入規劃，也不以滿油代替。油量與續航全部由工具計算；只有在計畫明確安排加滿且加油站可用時，補油後才視為滿油（§4.2）。
 - E2 的 A2 組不執行第 10–15 行的確定性流程：LLM 依相同的候選集合與工具輸出自行評估並決策。A1 組只有 LLM，不呼叫任何工具。
 
-排序與候選搜尋的測試規格（實作時必須有的測試，目前**尚未實作**）：
+**Algorithm 1 行號與實作的對照（程式基線 `9cc4773`，2026-11-26）。** 上面的程式碼區塊是設計，沒有修改；本表寫出每一行由哪個模組與函式實作，以及它的狀態。路徑都在 `src/moto_copilot/` 之下，`app/` 開頭的除外。「分階段實作」指 Design Authority 已在紀錄中定為分階段、不改變 Algorithm 1 語義的部分（`docs/governance/records/decisions/derivation-spec-pln.md` 第 3.2 節第 1 點、第 5 節）；表中的英文代號（UN-5、EV-5、AS-5 等）是同一份紀錄第 4 節的決定。逐列的 `檔案:行` 依據在 G-DOC DOC-2 的 worklog（`docs/governance/records/worklog/issue-44.md`）。E2 的 A1、A2 組尚未實作（§9.7）。
+
+| 行 | 內容 | 實作（模組與函式） | 狀態 | 分階段實作與說明 |
+| --- | --- | --- | --- | --- |
+| Input、Output | Q、U、GZ、PT、KB；計畫、不可行報告或明確的錯誤 | Q：`planner/form.py`（`PlanForm`）；U：`planner/profile.py`（`RiderProfile`）；GZ：`planner/profile.py`（`PlaceVocabulary`）；PT：`planner/types.py`（`PaceInputs`）；輸出：PlanResult（`plan/schema.py`），`result_kind` 是 `plan`、`infeasible`、`route_error`、`evaluation_failed`、`output_validation_error` 之一 | 資料型別與結果：已實作（以合成資料測試）。KB 與詞彙表的內容：尚未實作（G-KB、W-PLN-KB）；Rider Profile 檔：尚未實作（W-APP-CONF） | 這些輸入由呼叫者放進 `PlanContext`（`planner/run.py`）；正式入口在 v1 沒有提供任何一項，所以不能規劃 |
+| 01 | PLANNER_UNDERSTAND | `planner/run.py`（`start_plan` 呼叫注入的 `PlanContext.planner.understand`）；以 Claude 實作的 `planner/llm/steps.py`（`LlmPlanner.understand`）；解讀與檢查 `planner/understand.py`（`interpret`） | 已實作（以合成資料測試，LLM 只以腳本化的 transport 測試）。產品中的真實呼叫：BLOCKED（W-PLN-LIVE） | 輸入沒有 KB（尚未實作，W-PLN-KB），只有詞彙表與出發錨點。「加油策略」：第一次規劃的加油安排屬 W-PLN-ACQ，尚未實作；行程描述指定加油時回傳 `RefuelUnsupported`，不產生計畫（UN-7）。這一步失敗時回傳 `PlannerUnavailable`，不產生計畫（LM-8） |
+| 02 | AMBIGUOUS、ASK_RIDER | `planner/understand.py`（`interpret` 組成問題，CQ-1～CQ-7；`apply_answers` 套用回覆）；`planner/run.py`（`Clarification`、`continue_plan`）；介面 `app/mtc_app/session.py`（`render_clarification`） | 已實作（以合成資料測試） | 只有一輪追問，回覆之後不再呼叫 UNDERSTAND。出發油量必填由表單檢查擋下（`planner/form.py` 的 `check_form`，`start_fuel_missing`），不經追問。追問之後休息仍對應不到時回傳 `BreakBlocked`，不產生計畫（CQ-8） |
+| 03 | RESOLVE_ROUTE | `planner/run.py`（`_resolve` 呼叫注入的 `PlanContext.resolve_route`）；路線工具 `routing/source.py`（`get_route`：路線引擎、快照、國道檢查、目標 GPX） | 接線與路線工具：已實作（以合成資料測試）。正式的路線解析（詞彙表 → 引擎請求）：尚未實作（W-PLN-RREQ，未 ready：依賴詞彙表）。產品中的真實路線請求：NOT RUN | 解析函式由呼叫者提供；它拋出例外或回傳與請求不符的路線時是 `routing_unavailable`。示範入口的解析函式只讀合成的快照與合成的目標 GPX |
+| 04 | ROUTE_ERROR | `planner/run.py`（`_route_error_outcome`）、`planner/assemble.py`（`route_error`） | 已實作（以合成資料測試） | 詞彙表以外的地名在第 01 行之後直接回報 `not_in_gazetteer`，不追問（UN-5）。路線採用之後、第 05 行之前，主程式建立路線目錄（無法建立時回傳 `PreparationFailed`，沒有 PlanResult）、把休息需求對到檢查點（`planner/breaks.py` 的 `map_rider_breaks`）並排第 0 輪的休息（`arrange_round0`），即上面說明中「虛擬碼沒有另外列出」的步驟 |
+| 05 | CANDIDATE_DEPARTURES | `planner/evaluate.py`（`candidate_departures`） | 已實作（以合成資料測試） | 從最早可出發時間起每 15 分鐘一個，只要早於期限就是候選（EV-5：仍有可能在期限前抵達的最弱條件）；保守估計超過期限的候選由規則 1 判 FAIL |
+| 06 | 初始化 | `planner/replan.py`（`plan_rounds`） | 已實作（以合成資料測試） | — |
+| 07 | loop | `planner/replan.py`（`plan_rounds` 的迴圈） | 已實作（以合成資料測試） | — |
+| 08 | PLANNER_ACQUIRE | 沒有實作 | 尚未實作（W-PLN-ACQ，未 ready，部分 BLOCKED） | 分階段實作：工具的輸出由呼叫者注入（`PlanContext` 的 `dusk`、`stations`、`road_events`、`rule3`），每一輪相同。預報、暮光終、加油站資料與路況事件的取得尚未實作（G-SRC），預報另需氣象署授權碼 |
+| 09–15 | 每個候選的評估、狀態與 RANK | `planner/evaluate.py`（`evaluate_round` 逐一呼叫 `_candidate`）：ETA `pace/table.py` 的 `compute_eta`（之前以 `routes/rebuild.py` 的 `check_category_scheme` 守門）；油量 `sources/fuel.py` 的 `compute_fuel_plan`；規則 1、4 `validator/rules.py`、規則 2 `validator/rule2.py`、規則 3 注入的 `Rule3Input`；狀態 `validator/status.py` 的 `plan_status`；best `validator/status.py` 的 `recommend`（`rank_key`） | 已實作（以合成資料測試）。規則 3 的產品判定：BLOCKED（W-VAL-R3） | 不含 LLM。best 在一輪的候選全部評估之後由 `recommend` 一次選出（INFEASIBLE 不參與；兩個候選 RANK 相同是錯誤）。V_all 是各輪的全部候選（`planner/replan.py` 的 `ReplanResult.candidates`），寫入結果的 `candidates` |
+| 16 | EVALUATION_FAILED | `planner/evaluate.py`（任何一步拋出例外就停止這一輪）、`planner/replan.py`（沒有 `stop_reason`）、`planner/run.py`（`evaluation_failed`） | 已實作（以合成資料測試） | 配速資料涵蓋比例的計算失敗、休息對不到路線目錄、不含休息的 ETA 計算失敗時，在第 0 輪的候選之前就是 `evaluation_failed`（CL-PLN-2、CL-PLN-15） |
+| 17 | 結束條件 | `planner/replan.py`（`plan_rounds`：`recommend` 有結果是 `found`；重新規劃 2 次之後是 `max_replans`）；`MAX_REPLANS = 2`（`plan/tables.py`） | 已實作（以合成資料測試） | — |
+| 18 | PLANNER_REPLAN | `planner/replan.py`（`plan_rounds` 呼叫注入的 `PlanContext.planner.replan`）；`planner/llm/steps.py`（`LlmPlanner.replan`） | 已實作（以合成資料測試，LLM 只以腳本化的 transport 測試）。產品中的真實呼叫：BLOCKED（W-PLN-LIVE） | 交給 Planner 的輸入不含座標（RP-7）；這一步失敗時重新規劃結束（`no_valid_change`） |
+| 19 | 不合法或沒有實質差異 | `planner/replan.py`（`_proposal`、`_apply` 檢查合法性，RP-3；比較前後的安排，RP-5） | 已實作（以合成資料測試） | 騎士指定的休息與加油停留不會被移除、搬移或縮短 |
+| 20 | 進入下一輪 | `planner/replan.py`（`plan_rounds` 套用新的安排，輪次加一） | 已實作（以合成資料測試） | ctx 改變的只有休息與加油安排 |
+| 21 | INFEASIBILITY_REPORT | `planner/run.py`（`infeasible`）、`planner/assemble.py`（`infeasibility_report`）；`validator/status.py`（`fail_counts`、`representative_failure`） | 已實作（以合成資料測試） | FAIL 統計與代表性失敗候選取自最後一輪的候選（AS-5）；全部輪次的候選另外保留在結果中。ALTERNATIVES 是代表性失敗候選每一條 FAIL 規則一則固定文字，不自動執行，標為沒有驗證 |
+| 22 | TEMPLATE | `planner/assemble.py`（`compose_template`） | 已實作（以合成資料測試） | — |
+| 23 | PLANNER_EXPLAIN | `planner/assemble.py`（`rule5_gate` 呼叫注入的 `PlanContext.planner.explain`）；`planner/llm/steps.py`（`LlmPlanner.explain`） | 說明的步驟：已實作（以合成資料測試，LLM 只以腳本化的 transport 測試）；產品中的真實呼叫：BLOCKED（W-PLN-LIVE）。出處：尚未實作（W-PLN-KB） | 只在模板通過規則 5 之後呼叫一次。輸入沒有 KB，說明的 `citations` 一律是空清單 |
+| 24 | 附加說明 | `planner/assemble.py`（`rule5_gate`）；`validator/rule5.py`（`check_traceability`） | 已實作（以合成資料測試） | 沒通過的文字不顯示，只記錄在內部的 `rule5_log` |
+| 25 | 最終檢查 | `planner/assemble.py`（`rule5_gate`）；`planner/run.py`（`output_validation_error`） | 已實作（以合成資料測試） | 實作先檢查模板本身；模板沒通過時不呼叫 EXPLAIN，直接是 `output_validation_error`（AS-4） |
+| 26 | RENDER | `planner/run.py`（`PlanOutcome`；結果先以 `plan/validate.py` 的 `validate_plan_response` 檢查）；介面 `app/mtc_app/results.py`（`render_plan_result`） | 結果的組成與頁面：已實作（以合成資料測試）。能走到這一行的只有示範入口，它是示範（模擬）：合成資料、腳本化的 Planner，不是實際執行。正式入口：v1 不能規劃 | `CONDITIONAL` 的 UNKNOWN 規則列在固定模板與頁面中 |
+
+排序與候選搜尋的測試規格（實作時必須有的測試）。現況（2026-11-26，程式基線 `9cc4773`）：16 項都有對應的測試，在 `tests/` 的 `test_validator_val1.py`、`test_planner_pln3.py`、`test_planner_pln4.py`、`test_integration_pln.py` 與 `test_routing_engine.py`；逐項的測試名稱在 `docs/governance/records/worklog/issue-44.md`。這些測試只用合成資料與腳本化的 Planner，證明的是程式的行為，不是真實資料、真實 API 或實驗的結果：
 
 1. 兩個候選都是 `FEASIBLE`：選出發較晚的。
 2. 較晚的候選是 `CONDITIONAL`、較早的是 `FEASIBLE`：選 `FEASIBLE` 的。
@@ -904,7 +1016,7 @@ Output: plan with status in {FEASIBLE, CONDITIONAL}, per-rule results and citati
 15. 路線引擎失敗，或回傳的路線沒有通過採用條件（回應有警告；國道檢查沒通過，包含訊號互相矛盾與無法驗證；起點、終點或中間位置（途經點、公路的進入端）的偏移超過 200 m）：回報明確的錯誤，不存成快照；一般模式不改用已失效的路線快照。不進入候選評估，LLM 的輸出不會被當成路線。
 16. 來回行程的期限：規則 1 檢查的是回到出發點（路線終點）的保守估計。抵達折返點的時間在期限內、回到出發點的保守估計超過期限時，規則 1 是 FAIL。
 
-與 Proposal §4.8 Algorithm 1 的差異：三個專責 Agent 改為工具；`BUILD_ROUTE` 由確定性的路線工具執行（第 03–04 行，CR-01 恢復），`SEGMENT_FEATURES` 簡化為依曲率的路段類別；P50／P90 改為典型與保守估計；油量檢查改為從出發油量逐段計算；LLM 的組裝移出候選迴圈，候選的數值、規則判定與排序由確定性程式執行（第 09–15 行）；驗證結果改為三值，候選依計畫狀態與出發時間排序；移除寫入騎士記憶。Proposal 的流程圖 [docs/figures/flowchart.png](docs/figures/flowchart.png) 是縮減前的版本。
+與 Proposal §4.8 Algorithm 1 的差異：三個專責 Agent 改為工具；`BUILD_ROUTE` 由確定性的路線工具執行（第 03–04 行，CR-01 恢復），`SEGMENT_FEATURES` 簡化為依曲率的路段類別；P50／P90 改為典型與保守估計；油量檢查改為從出發油量逐段計算；LLM 的組裝移出候選迴圈，候選的數值、規則判定與排序由確定性程式執行（第 09–15 行）；驗證結果改為三值，候選依計畫狀態與出發時間排序；移除寫入騎士記憶。Proposal 的流程圖 [docs/figures/flowchart.png](docs/figures/flowchart.png) 是縮減前的版本；MVP 的 Flowchart 見 §3.1。
 
 Proposal 的 Algorithm 2（配速模型更新）在 MVP 簡化為 §5 的資料處理流程加上重建配速表，不訓練分位數模型，也不計算 conformal 校正量。CR-01 恢復 Profile 更新：新上傳的 GPX 合併去重複後重建配速表（FR2）。
 
@@ -1326,6 +1438,7 @@ Future Work（本次列為 Won't 的項目）：279 趟全量與完整地形路�
 | 2026-11-15 | **Q-3 後續九項的裁決**：專題負責人裁決了 Q-3 七項之後留下的九個小規則（A、B1–B3、C1–C5）與兩件附帶的事（`docs/cr/CR-01-appendix/lead_dispositions_resolution.md` 第 9 節；CR-01 第 24 節）。本文件同步（§4.1、§5、§8、§12、§13.5）。A：目標 GPX 的 `RG-` 代號含實際採用的折返位置。B1：去回同路的 50 m／100 m／90% 是自動辨識的保守啟發式門檻，沒有以真實資料驗證過，只以合成資料測試。B2：折返位置以距起點的公里數輸入，先由 CLI 支援；介面上選填的欄位是 Should，不是第一張 Streamlit Ticket 的 Must。B3：騎士指定的合法折返位置優先於自動判定。C1：檢查點依行經的順序編號，同一個位置加油站在前；`waypoint` 不當作加油站，也不列入 FuelPlan。C2：規劃請求新增 `rest_policy`，區分整趟不安排休息與取消個別的休息需求。C3：重新規劃可以調整系統安排的加油停留，騎士指定的必須保留。C4：行程型態與休息方向在同一輪追問。C5：嚴格模式在凍結清單沒有對應的項目時停止，不回退。附帶的兩件事：超過 30 天後重複查詢路線引擎是 MVP 的已知限制；Profile 更新後既有的路線要重新分類，列為 `routes` 整合的驗收條件（RI-1 至 RI-3），不擴張第一批 Scoped Tickets。§12 更新兩項限制、新增一項。§13.5 的 Spec Blockers 表改為裁決後的狀態：SB-1、SB-2、SB-7、SB-8 與 SB-9 是 CLOSED。只修改設計文件：沒有實作，沒有修改程式與測試，沒有執行任何實驗，沒有讀取保留行程，沒有重跑審查；C3 仍是 BLOCKED／NOT RUN；SPEC-001 的凍結尚未批准，完整的 Spec Freeze 沒有宣告 |
 | 2026-11-15 | **UI-0 決策對照表的確認**：專題負責人確認 UI-0（第一張 Streamlit 的 Ticket，Mock-data Skeleton）需要的 22 項固定文字與操作流程：17 項照原文，5 項修正後批准（門牌偵測收窄並寫入驗收案例、Profile 的隱私說明、去回里程差的提示、`routing_unavailable` 的訊息、休息策略的顯示）。已同步到 SPEC-001 第 5.5、7.12 節與 `docs/ui/UI_CR01_DELTA.md`。UI-0 的畫面規格視為已確認，可以依 11/24–11/27 的安排建立 Ticket；這不代表 SB-6、SB-10 或 SPEC-001 已經關閉。只修改文件，沒有開始介面的實作 |
 | 2026-11-26 | **G-DOC DOC-1（Issue #43）：現況同步與實作對應**（SPEC-DOC v1，`docs/governance/records/decisions/derivation-spec-doc.md`）。依程式基線 `9cc4773` 與既有紀錄更新狀態陳述：檔首新增現況區塊，原本的三段標為 2026-11-15 的歷史紀錄；§2、§4.1、§4.2、§5、§6、§7 的狀態陳述（已實作的部分標「以合成資料測試」，未實作、BLOCKED、NOT RUN 的照實標示）；§5 的隱私說明改為「不進版控，也不送到第三方」；§5、§6.1 補上已實作的細節（`category_scheme` 的格式、加油站投影的 FP-2～FP-5、DD-R1-1、CL-R1-13、14、17、18、20、22、26、27）；§6.1、§6.2 記錄 E1 凍結前的 G-REG、AQ-1 與 E1 的凍結（`FM-20261120-01`）；§9.1 的位置依程式基線，技術選擇與 PD-5 改為 `claude-sonnet-5-5`，預算補上 C3 的估計花費（估計，不是帳單）；§9.2 的 `app` 列依 DD-APP-3；§9.3、§9.4 加上指向 §9.7 的說明；新增 §9.7 實作現況與未完成項目。需求、規則定義、算式、Algorithm 1、架構圖、§9.3／§9.4 的計畫與 §13.1～§13.5 沒有修改。沒有修改程式與測試，沒有執行任何實驗或 API 呼叫；E1 Lite 與 E2 仍是 NOT RUN |
+| 2026-11-26 | **G-DOC DOC-2（Issue #44）：Architecture、Flowchart、Pseudocode 與實作的對照**（SPEC-DOC v1，`docs/governance/records/decisions/derivation-spec-doc.md`）。依程式基線 `9cc4773` 寫出設計與實作的對照，架構圖與 Algorithm 1 的程式碼區塊都沒有修改。§3：「路線解析與 Profile 管理」的狀態改為現況；新增 ①～⑧ 與架構圖元件的實作對照表；以課程架構圖 ①～⑩ 與本文件 ①～⑧ 的對照表取代原本「在期末文件補上」的一句；新增 §3.1 Flowchart（由 Algorithm 1 推得，每個節點標行號；Mermaid 的實際顯示 NOT VERIFIED）。§4.3：新增課程 Workflow 各步驟的現況。§8：新增 Algorithm 1 行號與實作的對照表（第 08 行是分階段實作、尚未實作；LLM 步驟在產品中的真實呼叫 BLOCKED）；排序與候選搜尋的測試規格前的狀態句改為現況；Proposal 流程圖一句指向 §3.1。逐列的依據在 `docs/governance/records/worklog/issue-44.md` |
 
 ### 13.1 Scope Reduction 紀錄（2026-11-14）
 
