@@ -131,3 +131,17 @@ agent-afda6265804a57b33 gov-primary-reviewer {('claude-opus-5-5', 'high'): 2}
   - 兩個 worktree 都已移除。
 - **結論**：**qualification 未通過**。依 Bindings m5 第 3.3 節：「若 probe 證明 agy 的輸出或紀錄無法逐回合顯示實際 model，qualification 不通過」。因此 `primary_reviewer` 在 Codex 不可用時直接進入 Claude path。是否改以 session 層級的證據（`init` 事件的 model＋log 的 override 行，並把 LLM Monitor 的輔助呼叫列為已知例外）作為 O-7 的 binding 證據，或撤銷 O-7，由 acceptor 決定（Bindings m5 第 3.3 節）。
 - **m6 之後的判定**（2026-11-26）：Bindings m6 於同日由 acceptor 針對 `7abe848` 接受（原文「接受 7abe848」）。m6 採 session 層級證據：`init` 事件的 model、`--log-file` 的 model 與 override 行、單一 conversation，並把 LLM Monitor 的輔助呼叫列為已知例外。依此規則，第 19–20 列判為**符合**：兩次都只有一個 conversation，`init` 的 model 是 `gemini-4-neon-medium`，log 有 override 行而沒有其他 model 切換，LLM Monitor 各 1 次。(d) 列為已知限制。agy 的 qualification 自此**通過**；版本、呼叫形式或紀錄格式改變時須重做。
+
+## agy 1.5.17 的重新 probe（第 21–22 列；Bindings m6 第 3.3 節「版本改變須重做 probe」）
+
+- **起因**：2026-11-26，acceptor 指示（原文）「開一個subaget 額外測試agy 為什麼不能用. 必要時查找官方文件線上的。」調查 subagent（不擔任治理角色）回報兩件事。
+  - 本機的 `agy` 已自動更新為 **1.5.17**。`agy.exe` 修改時間是 2026-11-26 10:42。
+  - 官方文件 Headless mode（`https://antigravity.google/docs/cli/headless.md`）寫明，`--input-format stream-json` 的訊息格式是 `{"event":"user","message":{"content":"..."}}`。另外，stdin 以 pipe 傳入的純文字（`--input-format text`，且不加 `--print`）會被當作提示；同時加 `--print` 時，stdin 會被忽略，而且不報錯。
+- **重做**：主 session 以派工者身分執行。專用 worktree `C:/Users/yotsu/AppData/Local/Temp/agyprobe3`（HEAD `8a29a16`，`git status` 為空，事後移除）。兩次 probe 都要求先執行 `git rev-parse HEAD`，再把結果寫進一個 probe 檔。
+
+| # | 對象 | 派工方式 | 預期 | 觀測 | 結果 |
+| --- | --- | --- | --- | --- | --- |
+| 21 | agy 1.5.17：m6 的呼叫形式 | `--print="<提示>"`（377 字元） | m6 第 3.3 節的三項 session 層級證據；存取可還原；`git status` 只有 probe 檔 | conversation `32efa6f6-f026-4278-a863-2471afcb0f9f`：`init` 的 model 是 `gemini-4-neon-medium`，只有 1 個 conversation、1 個 `result`；log 有 3 行 `Propagating selected model override … "Gemini 4 Neon (Medium)"`，沒有其他 model 的 override；LLM Monitor（`MODEL_TIER_FLASH_LITE`）1 次；工具呼叫只有 `run_command`（`git rev-parse HEAD`）與 `write_file`（`…\\agyprobe3\\probeA.txt`）；`git status` 只有 `?? probeA.txt`，內容等於 HEAD | 符合 |
+| 22 | agy 1.5.17：長提示由 stdin 純文字交付 | `--input-format text < <38,391 bytes 的合成提示檔>`，不加 `--print` | 同第 21 列；整份提示都送達 | conversation `67c33e55-9151-4302-8913-eab6012485c6`：log `promptLength=38391`（等於檔案大小）；`init` 的 model、單一 conversation、1 個 `result`、override 行 3 行、LLM Monitor 1 次，與第 21 列相同；工具呼叫只有 `run_command` 與 `write_file`（`probeB.txt`）；`git status` 只有 `?? probeB.txt`，內容等於 HEAD | 符合 |
+
+- **結論**：依 m6 的證據規則，agy 1.5.17 的 qualification **通過**。長 pack 可以用 stdin 純文字交付；Bindings m7 起改用這個形式。stream-json 的格式查證了，但不採用：它的 `result` 會隨 turn 數增加。(d) 仍是已知限制。
