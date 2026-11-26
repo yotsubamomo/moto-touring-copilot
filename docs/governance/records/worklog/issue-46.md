@@ -341,3 +341,44 @@
   - 本 worklog 的 record-only commit：hash 由 return 記錄（本 worklog 在 commit 之內，無法自述）。
   - 兩次都只 stage 上列檔案；stage 前確認沒有 `.env`、GPX 或 `data/`；不 stage run record 與 `docs/review/ui-delta-review-20261120.zip`。
 - 本 worklog 的 E-6 掃描（commit 前）：座標樣式 0；`C:/Users`、`data/private`、`data/bmw`、`sk-ant-`、`AppData`、`Temp/` 只在第 8.7 節描述掃描詞表的一行；`.gpx` 只在 `git ls-files` 的指令與詞表描述中；使用者名稱類的命中只有公開的 GitHub 帳號（第 8.5 節的外部連結與第 8.7 節的說明）；磁碟代號的反斜線路徑 0；暫存目錄的路徑、session id 0；CR 0。
+
+## 12. 結案（orch-default §7 P8；record-only 的附加，2026-11-27）
+
+本節是附加的紀錄；第 1～11 節沒有改寫。**本次只修改本 worklog**：沒有修改 `README.md`、`DESIGN.md`、程式、測試或其他 records（`git diff --quiet 0a2118f 12cbe45 -- README.md DESIGN.md src app tests experiments` → exit 0；本 worklog 在 `4dee8e6..12cbe45` 之間沒有被修改）。沒有呼叫 GitHub、沒有網路或 API 請求。
+
+### 12.1 R1
+
+- Record：`docs/governance/records/audit/issue-46-c1-r1.md`（SHA-256 `92ecc359174626a5ae45005a9fb999019bee8c59f7cc380e83d0bd2c3ccd4465`；run record 第 6 節事件 37）。`primary_reviewer` Codex `gpt-6.1-sol`／`high`，cycle 1 R1，受審 commit `0a2118f`。**`Verdict: PASS`**，blocking 0、non-blocking 0；routing signal RS46-01 交 Design Authority。
+- 先前的嘗試（事件 31～32：Codex 因 usage limit 中止；事件 34～35：agy timeout）都沒有產生 record，不構成 audit。
+- Binding 的核對由 Orchestrator 記錄在事件 37，本 worklog 不自述。
+
+### 12.2 RS46-01 與 R-46-1
+
+- 裁決：`docs/governance/records/decisions/decision-20261127-issue46-qda.md`（commit `decb8ab`，SHA-256 `3dfb4c5150bf8cae4160bc126a3f14acb45614ad2baf854ce146d569532ab0a2`；事件 38）。**CL-DOC-7**：AC(5) 的「追蹤中的檔案或存在的標題」只適用於 repo 內的連結與錨點；外部 URL 以「與 BASE 逐字相同或為 AC(1) 所要求保留、沒有新增外部 URL」滿足 AC(5)，可用性記為 NOT VERIFIED，任何 Ticket 與 SIA 都不為此發出網路請求。CL-DOC-7 已附加在 `derivation-spec-doc.md` §14（commit `12cbe45`）。
+- 新 tracked：**NV-DOC-EXT**（README 中 YouTube 與 `aiot-classwork` 兩個外部連結的可用性與內容 NOT VERIFIED；acceptor 只供知悉，可在 push 或發布時自行確認，不擋任何工作）。
+- #46 不需要 correction，也不需要 R2；R1 PASS 與 P6 的判定不變。
+- **R-46-1**：本節即是 R-46-1 要求的附加。第 8.5 節對兩個外部連結的處理（與 BASE 逐字相同、沒有新增外部 URL、可用性 NOT VERIFIED）符合 CL-DOC-7。
+
+### 12.3 Concerns 的最終處置
+
+| # | 事項 | 處置 |
+| --- | --- | --- |
+| C-1 | 「已驗證的步驟」一詞（E-4 的類別 H） | R1 判在契約內：AC(2) 明文要求該標題，ST-8 的對象是產品、實驗與啟發式門檻；類別 H 是可追溯的說明，不是未分類或正面的違規命中。不需要改名，**結束** |
+| C-2 | Smoke 的 `--self-test` NOT RUN | R1 判在契約內（HR-8 是可選且附條件；派工不允許執行 `experiments/` 的腳本）；Orchestrator 知悉，沒有要求另跑。§10 維持 NOT RUN，**結束** |
+| C-3 | 外部連結 NOT VERIFIED | **由 CL-DOC-7 解決**（RS46-01，`decision-20261127-issue46-qda.md`）。外部連結的可用性轉為 NV-DOC-EXT（acceptor 知悉） |
+| C-4 | pip 的套件來自本機快取 | R1 判在契約內：新的 `.venv` 與 pip 的全域快取不同，沒有要求清除快取。**結束** |
+| C-5 | 實作與 worklog 分兩個 commit | R1 判在契約內（orch-default §7 P7；受審文件在 `0a2118f` 之後沒有改變）。**結束** |
+| C-6 | Mermaid、錨點與頁面的實際顯示 | R1 判在契約內，NOT VERIFIED 的範圍保留（SPEC-DOC §8.2；R1 的 NV46-RENDER）。**結束**，NOT VERIFIED 不變 |
+| C-7 | 工作期間 run record 有他人的未暫存修改 | R1 判在契約內，Orchestrator 資訊；本 Ticket 的 commits 只含 `README.md`、`DESIGN.md` 與本 worklog。**結束** |
+
+### 12.4 最終狀態
+
+- Work item DOC-4：Executor 的工作、self-verification、R1（PASS）與 RS46-01 的裁決都已完成；本附加之後的結案判定由 Orchestrator 依 orch-default §7 P1～P8 進行。
+- 受審 subject 仍是 `0a2118f`；本附加是 record-only（orch-default §7 P7）。
+- 不是 SPEC-DOC 的 SIA、phase acceptance、任何 AB 的 PASS、OC-1 completion 或 release authorization。AB-12、AB-1 不因本 Ticket 記為 PASS。
+
+### 12.5 NOT VERIFIED／NOT RUN 與 remaining work
+
+- NOT VERIFIED：外部連結（NV-DOC-EXT）；其他作業系統與 Python 版本；GitHub 上 Mermaid 與錨點的顯示；瀏覽器中的頁面；伺服器的封包層外送監測。
+- NOT RUN：Smoke 的 `--self-test`；`ingest` 的真實 GPX；E1 Lite 的正式執行；E2；C3 的真實 API 測試；產品中的真實 Planner 與真實路線請求。
+- Remaining：SPEC-DOC 的 Spec Integration Audit（Orchestrator；SIA 依 R-46-SIA-1 讀 CL-DOC-7）與之後的 DA phase acceptance；Q-ACC-DOC-1（acceptor）；push、PR、合併與 README 公開的時機（acceptor，RB-1）。
