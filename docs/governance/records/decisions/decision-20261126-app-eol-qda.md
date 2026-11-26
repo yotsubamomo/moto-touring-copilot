@@ -83,3 +83,46 @@ CL-APP-22，內容如第 2.2 節。
 讀過「讀過的證據」欄所列的檔案與段落。執行：`git branch --show-current`（`app-test-eol-fix`）；`git rev-parse --short HEAD`（`12a89b1`）；`git status --short`（只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`）；`git log --oneline -4`；`git diff --stat b61646d..HEAD -- tests`；`git show 635b077:tests/test_app_page.py` 的第 1446～1450 行；限定在 `tests/`、`docs/` 的搜尋與閱讀。沒有執行 pytest；沒有讀取、列出或搜尋 `data/`，沒有對任何名為 `data` 或 `.env` 的路徑執行 `ls`、`test`、`find`、`cat` 或類似指令，沒有讀 `.env`、GPX、保留行程或憑證，沒有執行 `experiments/` 下任何腳本；沒有網路、API 或 LLM 請求；沒有修改程式、測試、worklog、run record 或 FM-6 的檔案；沒有派工任何 subagent。只 stage 本 record 與 `derivation-spec-app.md`，在 `app-test-eol-fix` 作本機 commit（SA-1），不 push。
 
 Decision (Q-DA-EOL-1): 採 (a)＋(b)——R-41-1 先把 CRLF 正規化再核對 APP-2 的內容並接受第三組授權區塊（以 `difflib` 核對恰好三個改動區塊）；`tests/test_app_page.py` 只改 `test_e8_the_new_files_use_lf` 的本體為 `assert_committed_lf`；其他行不改；需要 mutation M5～M8 與三次全套（含全新的 `core.autocrlf=true` worktree，以主 checkout 的 `.venv`、不連網）；`<synthetic>` 本 DA 沒有異議、由派工者判定；不改變 accepted 語義、已確認的文字或 G3；不重開已結案的 Ticket；不需要 acceptor；沒有 escalation。
+
+## 7. 追加裁決（2026-11-26）：CL-APP-22 的實作、D-13，與 PA-APP-C2、PA-APP-C1 的確認（R-EOL-5）
+
+| 欄位 | 內容 |
+| --- | --- |
+| 派工來源 | TI-APP-EOL-1 的派工者，Executor 依 CL-APP-22 完成第二階段之後；branch `app-test-eol-fix`，HEAD `c1f38eb`，subject `c578557`（`c578557fe676202574117b6dc91707700cdfeec9`） |
+| 讀過的證據 | `docs/governance/records/worklog/20261126-app-test-eol.md` 第 10 節全文（10.1 派工者對 `<synthetic>` 與網路的決定、10.2 的 D-13～D-15、10.3 的 M5～M8、10.4 的三次全套、10.5、10.6）；`git diff b61646d..HEAD -- tests/test_app_page.py tests/test_app_results.py tests/test_app_backend.py`；`git show c578557:tests/test_app_page.py` 第 1447～1454 行；`git diff --name-only b61646d..c578557`（只有 `tests/` 的五個檔、本 record、`derivation-spec-app.md`、本 worklog 與 `docs/handoff/HANDOFF-2026-11-26.md`；沒有 `app/`、`src/`、`.gitattributes`）；`git ls-files --eol` 對 `tests/test_app_page.py`、`tests/test_app_results.py`（`i/lf`） |
+| **結論** | **D-13 可以接受**，符合 CL-APP-22，不需要修改；D-14、D-15 也在 CL-APP-22 之內。**PA-APP-C2 已滿足**（subject `c578557`）。**PA-APP-C1 解除**，條件是受記錄的 commit 含 `c578557` 的測試內容（第 7.3 節）。沒有新的 requirement；TI-APP-EOL-1 的 DA 部分結束 |
+
+### 7.1 D-13、D-14、D-15
+
+CL-APP-22 同時要求 (i) `tests/test_app_page.py` 只改 `test_e8_the_new_files_use_lf` 的本體、對**同一份檔案清單**逐一呼叫 `assert_committed_lf`，以及 (ii) R-41-1 以 `difflib` 核對**恰好三個**改動區塊、起始於 APP-2 的第 1045、1160、1448 行。若保留 APP-2 的 `for path in APP2_FILES + [...]:` 那一行，`SequenceMatcher` 會把它配成 `equal`，第三處修改分成兩個區塊（1448 的 insert 與 1449 的 replace），與 (ii) 牴觸；這是本 DA 在 CL-APP-22 的寫法造成的張力，不是 Executor 的偏離。D-13 以 `files = …` 與 `for path in files:` 改寫，使第三處成為單一的 `replace`（APP-2 1448～1449 → 1448～1453），同時保持 (i)：本 DA 核對 `c578557` 的新本體，檔案清單是 `APP2_FILES + [ROOT / "tests" / "app_support.py", Path(__file__)]`，與 APP-2 逐字相同，每一個檔都呼叫 `assert_committed_lf`；`def` 那一行與該檔其他行沒有改動（`git diff` 只有這一個 hunk）。**接受，不需要修改。**
+
+- **D-14**（以 `split("\n")` 切行）：與「只把 CRLF 正規化、孤立的 CR 保留」一致；接受。
+- **D-15**（本體加一行 docstring）：與另外三個檢查同一形式（`git diff` 中 backend、results 的檢查也是這一行），屬函式本體，已逐字寫入第三組授權區塊；接受。
+
+### 7.2 PA-APP-C2：已滿足
+
+PA-APP-C2 的兩個要求（`decision-20261126-spec-app-phase-acceptance.md` §4.3）逐項依 worklog 的證據核對：
+
+1. **「讓四個 APP 測試的 LF 檢查不受 checkout 換行設定的影響」**：四個檢查（`tests/test_app_backend.py`、`tests/test_app_page.py`、`tests/test_app_results.py`、`tests/test_app_e2e.py`）都改為 `assert_committed_lf`，核對 Git 會儲存的位元組；R-41-1 先正規化 CRLF 再釘住內容（CL-APP-22）。**沒有弱化**：M1～M3、M7 證明 staged／committed 的 CRLF blob、`git add` 會原樣儲存的 CRLF 與 checkout 之外的 CR 都使檢查失敗；M5a′、M5b、M5c、M5d′ 證明授權以外的內容修改（含在 CRLF 工作目錄中）使 R-41-1 失敗；M6b 證明 `core.autocrlf=false` 下的 CRLF 工作目錄使 page 的檢查失敗；M8 證明孤立的 CR 使兩者都失敗。M5a、M5d 是無效的 mutation（collection error），Executor 如實記錄並以 M5a′、M5d′ 代替，判定依後者。
+2. **「在 `core.autocrlf=true` 的 checkout 證明全套通過」**：全新的 `git -c core.autocrlf=true worktree add` checkout（五個 APP 測試檔 `i/lf w/crlf`；追蹤中的檔案 457／519 是 `w/crlf`，`.py` 145／145），以主 checkout 的 `.venv`、程式從該 worktree 匯入，`10542 passed`；主 checkout（e2e 仍是 `w/crlf`）`10542 passed`；`core.autocrlf=false` 的 worktree `10542 passed`。三次都沒有網路、沒有 `pip install`；PA-APP-C2 四個檢查以外沒有任何測試在 CRLF checkout 中失敗，所以第 2.3 節的「停止並 route」沒有發生。
+
+**PA-APP-C2 已滿足**，subject 是 `c578557`。這只對含 `c578557` 這些測試內容的 commit 成立：`app-test-eol-fix` 併入要 release 的分支之後，該分支的 `tests/` 這五個檔必須與 `c578557` 相同（blob 相同），否則這項確認不適用於那個 commit。併入 `oc1-run5-app` 的本機操作由 Orchestrator 依 SA-1 進行；合併進 `main` 屬 acceptor（RB-1）。
+
+**`<synthetic>` 與網路**：派工者在 worklog 10.1 已判定 `<synthetic>` 不是改變點（引用 Run 3 的先例），並判定第一階段的 `pip install` 在原派工內容的範圍內（明文允許 worktree venv 的 `pip install`）；第二階段沒有網路活動。本 DA 沒有異議，判定屬派工者。
+
+### 7.3 PA-APP-C1：解除
+
+PA-APP-C1 要求 SPEC-APP 的 pytest gate 只以位元等於 HEAD 的 checkout（換行也相同）記錄，原因是四個 LF 檢查讀工作目錄的位元組。這個原因已由 PA-APP-C2 消除。**解除**：自含 `c578557` 這些測試內容的 commit 起，全套 pytest 的 gate 紀錄可以在任何 checkout 中取得，不論 `core.autocrlf` 的設定。仍適用的一般條件：紀錄要寫明受測的 commit；受測的工作目錄除了換行之外與該 commit 相同（`git status` 沒有追蹤檔的修改）。尚未含 `c578557` 的 commit（例如 `oc1-run5-app` 在併入之前）仍依 PA-APP-C1 記錄。
+
+**其他已知範圍**：證據只在 Windows、Python 3.11.2 上取得（既有的 NV-PY）；之後新增的測試若要檢查換行，使用 `tests/app_support.py` 的 `assert_committed_lf`，不直接讀工作目錄的位元組（這是給之後的 work item 的提醒，不是新的條件；SPEC-APP 之外的 Spec 的測試不在本 record 的判定內）。
+
+### 7.4 是否改變 accepted 語義；authority
+
+- **不改變 accepted 語義**；本節確認既有條件的滿足與解除，沒有新的 clarification、requirement 或條件。**不改變** acceptor 已確認的文字或 G3；**不重開**已結案的 Ticket 或 SPEC-APP 的 phase acceptance（PA-APP-C1、C2 是它的條件，本節依它們自己的文字判定）。
+- **不需要 acceptor**（release gate 本身仍屬 acceptor，RB-1）；**Escalation：沒有**；**不觸及 FM-6**。
+
+### 7.5 執行紀錄
+
+讀過本節表頭所列的證據。執行：`git branch --show-current`（`app-test-eol-fix`）；`git rev-parse --short HEAD`（`c1f38eb`）；`git status --short`（只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`）；`git log --oneline -5`；上列的 `git diff`、`git show`、`git ls-files --eol`；限定在 `tests/`、`docs/` 的閱讀。沒有執行 pytest；沒有讀取、列出或搜尋 `data/`，沒有對任何名為 `data` 或 `.env` 的路徑執行 `ls`、`test`、`find`、`cat` 或類似指令；沒有網路、API 或 LLM 請求；沒有修改程式、測試、worklog 或 FM-6 的檔案。只 stage 本 record，在 `app-test-eol-fix` 作本機 commit，不 push。
+
+Decision (R-EOL-5): D-13～D-15 符合 CL-APP-22，不需要修改；PA-APP-C2 已滿足（subject `c578557`；四個 LF 檢查與 R-41-1 不受換行影響且沒有弱化；全新的 `core.autocrlf=true` checkout、主 checkout、LF worktree 都是 `10542 passed`）；PA-APP-C1 對含 `c578557` 測試內容的 commit 解除；不改變 accepted 語義；不需要 acceptor；沒有 escalation。
