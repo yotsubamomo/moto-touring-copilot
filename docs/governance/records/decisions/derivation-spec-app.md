@@ -533,3 +533,10 @@ TI-APP-CONF-1、TI-APP-ING-1 增列 R-39-CONF-1；新 tracked：**TI-APP-FUELNAM
 | ID | 對象 | Clarification |
 | --- | --- | --- |
 | CL-APP-17 | CL-APP-14 第 (ii) 點、R-41-APP4-1、RS-11；APP-3、APP-4、SIA | 「頁首之後的 badge 只有 RS-2、RS-3、RS-5 的標籤」只指 `st.badge` 元素（APP-2 `badges(at)` 的範圍）。`st.table`／`st.dataframe` 儲存格中的 badge 指令另由 RS-11 規範：只在來源證據的「來源類型」欄，值只有 RS-11 的類型標籤（示範入口一律「模擬」，結果中的類型寫成旁邊的文字） |
+
+**Clarifications（2026-11-26）。** 由 Design Authority 依 Issue #42（APP-4）R1 的 RS-42-01、RS-42-02 寫定（治理 §5.3 第 2 類，不改變 accepted 語義）；完整的裁決、R-42-1、R-42-CONF-1、R-42-DOC-1、R-42-SIA-1 在 `docs/governance/records/decisions/decision-20261126-issue42-qda.md`。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-APP-18 | FI-2、PG-4、SS-5、§8.2；W-APP-CONF、G-DOC、SIA | 瀏覽器中 (a) 前端以範圍拒絕的出發油量（例如 `100.1`）仍顯示在欄位中，規劃沿用上一次套用的值，載入情境後亦然，SS-5 不提示；(b) 兩位小數顯示為一位、FI-2 的錯誤出現在顯示一位小數的欄位旁。FI-2 成立，「採用的條件」顯示實際使用的值。**SPEC-APP v1 接受為示範入口的已知限制**（列入 §8.2；正式入口 v1 不能規劃），本 run 不修改 `app/`。**正式入口能規劃之前，W-APP-CONF 必須消除 (a)、(b)**：規劃使用的出發油量等於按「規劃」時欄位顯示的值，否則不規劃；優先採用不偏離 G3 元件對照（`st.number_input`）的做法，需要換元件時交 acceptor；以瀏覽器的紀錄證明（R-42-CONF-1）。G-DOC 在 `DESIGN.md` §12 寫明這項限制 |
+| CL-APP-19 | CL-APP-13、CL-APP-6；APP-4、SIA | CL-APP-13 的「`app/` 的 Streamlit callback」只指 SPEC-APP 的檔案（`app/main.py`、`app/demo.py`、`app/mtc_app/`、`app/mtc_demo/`）。`app/ui0_*.py` 的 callback 屬已結案的 SPEC-UI0（CL-APP-6），不受 CL-APP-13 約束，不需要處置 |
