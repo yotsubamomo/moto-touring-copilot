@@ -4,8 +4,8 @@
 | --- | --- |
 | Work item | **TI-APP-EOL-1**，即 `decision-20261126-spec-app-phase-acceptance.md` §4.3 的條件 **PA-APP-C2** |
 | Lane | Lightweight（Bindings 第 4 節「已結案工作之後的單點修正」；以 acceptor 的直接指示作為 Outcome Contract） |
-| 狀態 | **回報 `BLOCKED`（部分）**。三個檢查（backend、results、e2e）已完成並驗證；`tests/test_app_page.py:1449` 的檢查 BLOCKED，required authority = **Design Authority**（第 4 節 D-11、第 8 節 Q-DA-EOL-1）。完成的部分：完成且依 policy 未要求 independent audit |
-| Subject | branch `app-test-eol-fix`（自 `oc1-run5-app` 的 `b61646d` 建立）；變更 commits `91e3534ad24791ce50939ed85c4c0d32cfb2f51b`（`91e3534`）與 `8cb4a4e972b0fba8d382d030b0a28d6984fe1448`（`8cb4a4e`）。受驗 subject 是 **`8cb4a4e`**。派工者之後另有 commit `3af535b`（只改 `docs/handoff/HANDOFF-2026-11-26.md`，不涉及 `app/`、`tests/`、`src/`）。本 worklog 在另外的 record-only commit |
+| 狀態 | **回報 `DONE`**（第 10 節）。第一階段回報 `BLOCKED`（部分）：`tests/test_app_page.py:1449` 的檢查受 R-41-1 牽制（D-11、Q-DA-EOL-1）。DA 以 `decision-20261126-app-eol-qda.md`（CL-APP-22）裁決後，第二階段完成四個檢查與 R-41-1 的修改，三次全套（全新的 `core.autocrlf=true` worktree、主 checkout、LF worktree）都是 `10542 passed`。完成且依 policy 未要求 independent audit。PA-APP-C2 是否滿足由 DA 依本 worklog 確認（R-EOL-5） |
+| Subject | branch `app-test-eol-fix`（自 `oc1-run5-app` 的 `b61646d` 建立）；變更 commits `91e3534ad24791ce50939ed85c4c0d32cfb2f51b`（`91e3534`）與 `8cb4a4e972b0fba8d382d030b0a28d6984fe1448`（`8cb4a4e`）。第一階段受驗的 subject 是 `8cb4a4e`。派工者之後另有 commit `3af535b`（只改 `docs/handoff/HANDOFF-2026-11-26.md`，不涉及 `app/`、`tests/`、`src/`）；DA 的 record-only commit `8712690`。第二階段的變更 commit **`c578557fe676202574117b6dc91707700cdfeec9`**（`c578557`），**是最終受驗的 subject**（第 10 節）。本 worklog 在另外的 record-only commit |
 | 日期 | 2026-11-26 |
 
 ## 1. Contract reference
@@ -132,3 +132,71 @@ Evidence 的原始輸出在 Executor 的 scratchpad（`C:/Users/yotsu/AppData/Lo
 - agentId `af6e1d09ebc805d77`：`~/.claude/projects/D--nchu-2026-AIoT-git-repository-moto-touring-copilot/4aa33b53-7e44-4d34-b9b8-e631fb6f55c2/subagents/agent-af6e1d09ebc805d77.{meta.json,jsonl}`；`meta.json` 的 `agentType` 是 `gov-executor`，`description`「Executor: Lightweight TI-APP-EOL-1」，`model`／`pickedEffortModel` 是 `claude-opus-5-5`。
 - 結案前（本 worklog commit 之前）的觀測：(`claude-opus-5-5`, `high`) 106 則；另有 1 則 `model` 為 `<synthetic>`、effort 為空的 assistant 項目，時間上對應派工者所說的網路中斷與 API error，是 harness 產生的錯誤訊息，不是模型輸出。所以模型輸出的集合只有一個元素。是否把該項視為改變點，由派工者依第 3.6 節判定。**這是自我觀測，不是派工者的核對**；之後的訊息不在這個計數內。
 - 沒有 escalation、沒有替代；沒有使用 bounded assignments。
+
+## 10. 第二階段：依 DA 裁決實作（`decision-20261126-app-eol-qda.md`，CL-APP-22）
+
+同一 work item、同一 worklog identity、同一 Executor context（agentId `af6e1d09ebc805d77`）；起點是 branch `app-test-eol-fix` 的 `8712690`（DA record-only commit）。
+
+### 10.1 Contract reference 與派工者的決定
+
+- **Q-DA-EOL-1** 由 `docs/governance/records/decisions/decision-20261126-app-eol-qda.md` 裁決：採 (a)＋(b)，R-EOL-1～R-EOL-5；`derivation-spec-app.md` §13 追加 CL-APP-22。第 8 節的 Q-DA-EOL-1 因此**結案**。
+- **C-1** 由同一 record §2.3 處置：需要一次全新的 `core.autocrlf=true` checkout 的全套，以主 checkout 的 `.venv` 執行，不 `pip install`、不連網（R-EOL-4）。已執行，結果見 10.4，C-1 **結案**。
+- **派工者的決定一：`<synthetic>`**（派工者原文的轉述，判定屬派工者，Bindings 第 3.6 節）：transcript 中唯一的 `<synthetic>` 項目是 harness 在網路中斷時產生的 API error 訊息，與 Run 3 事件 61、64、67 的先例相同；派工者判定它**不是改變點**，本 Executor 的 binding 仍是 (`claude-opus-5-5`, `high`)。DA record §2.4 對此沒有異議。
+- **派工者的決定二：網路**（同上）：第一階段在 `eolgate` worktree venv 的 `pip install` 在派工範圍內——原派工內容明文允許「no network beyond `pip install` in the worktree venv」，與 Run 3～5 的 review worktree 做法相同，只連到套件索引下載三個固定版本的套件。第二階段的 R-EOL-4 三次全套都沒有任何網路活動。（DA record §2.5 的觀察由派工者以此記錄。）
+
+### 10.2 實作（commit `c578557`）
+
+- **R-EOL-1**：`tests/test_app_page.py` 只改 `test_e8_the_new_files_use_lf` 的本體（APP-2 的第 1448～1449 行，兩行改為六行）；`def` 行與其他每一行不變。新本體：docstring 一行、函式內的 `from app_support import assert_committed_lf`、空行、`files = APP2_FILES + [ROOT / "tests" / "app_support.py", Path(__file__)]`、`for path in files:`、`assert_committed_lf(path)`。檔案清單與 APP-2 相同。
+- **R-EOL-2**：`tests/test_app_results.py` 只改 R-41-1 的區塊：註解改為三處授權修改並說明換行的分工；`AUTHORIZED_LINES` 加入第三組（舊：APP-2 的兩行；新：上述本體，逐字；套用腳本在寫入後以 `exec` 取出 `AUTHORIZED_LINES[2]` 並斷言它等於 page 實際寫入的新舊兩段）；函式內讀檔後 `.replace("\r\n", "\n")`（孤立 CR 保留）；保留「每個新區塊恰好一次、舊區塊不存在」與 SHA-256（`APP2_PAGE_TEST_SHA256` 不變）兩項核對；`changed == [1045, 1160]` 與行數相同的核對換成 `difflib.SequenceMatcher(None, restored.split("\n"), current.split("\n"), autojunk=False)`，非 `equal` 的 opcode 的 APP-2 起始行必須恰好是 `[1045, 1160, 1448]`。函式名稱不改（record §2.2 允許）。
+- `tests/app_support.py` 與 backend、results、e2e 三個已轉換的 LF 檢查沒有改動。
+- `git diff --stat b61646d..HEAD -- tests`：`tests/app_support.py` +67；`tests/test_app_backend.py` 5（+4／−1）；`tests/test_app_e2e.py` 5（+4／−1）；`tests/test_app_page.py` 8（+6／−2）；`tests/test_app_results.py` 26（+20／−6）；共 101 insertions、10 deletions。
+
+| # | 決定 | 依據 |
+| --- | --- | --- |
+| D-13 | 新本體以 `files = …` 再 `for path in files:`，不沿用 APP-2 的 `for path in APP2_FILES + [...]:` 原行。 | 若保留那一行，`SequenceMatcher` 會把它配成 `equal`，第三處修改就變成兩個非 `equal` 區塊（1448 的 insert 與 1449 的 replace），與 R-EOL-2 的「恰好三個、起始於 1448」矛盾。改成兩行後，第三處是單一的 `replace`（APP-2 1448～1449 → 目前 1448～1453），檔案清單與呼叫方式不變（R-EOL-1「同一份檔案清單、逐一呼叫」）。核對：`git show 635b077:tests/test_app_page.py` 與目前檔案的非 `equal` opcode 是 `replace 1045`、`replace 1160`、`replace 1448-1449→1448-1453`。 |
+| D-14 | R-41-1 以 `split("\n")` 切行，不用 `splitlines()`。 | `splitlines()` 會把孤立的 CR 也當成換行；以 `\n` 切行，孤立 CR 留在行內，與正規化「只換 CRLF」一致。孤立 CR 本來就會先使 SHA-256 不符（M8）。 |
+| D-15 | 本體加 docstring 一行，與另外三個已轉換的檢查同一形式。 | record §2.2 第 1 點「與另外三個檢查同一形式」；它是函式本體的一部分，已逐字寫入第三組授權區塊。 |
+
+### 10.3 Mutation M5～M8（R-EOL-3）
+
+在 LF worktree `C:/Users/yotsu/AppData/Local/Temp/eollf`（`c578557`，`core.autocrlf=false` 建立）執行，主 checkout 的 `.venv`；只跑 page 的 LF 檢查與 R-41-1；每次 mutation 後以 `git show HEAD:` 還原（每次都確認 `i/lf w/lf`）。M7 以 index 複本與 scratch object 目錄進行（同 M2），project repository 的 objects 與 index 都沒有被寫入：兩個 CRLF blob（`0144ebb…`、`2d9ca12…`）以 `git cat-file -e` 核對都不在 project repository；scratch 目錄已刪除；結束時 worktree 的 `git status --porcelain -- app tests` 為空。腳本與輸出：scratchpad 的 `mutation_m5_m8.sh`、`m5.out`、`m5-redo.out`。
+
+| Case | 預期 | 結果 |
+| --- | --- | --- |
+| 對照（未修改） | 2 passed | `2 passed` |
+| M5a 授權區塊以外改一個字元（第一次：第 10 行 `annotations` → `annotationz`） | R-41-1 失敗 | **無效的 mutation**：該行是 `from __future__ import …`，改字使模組無法 import，pytest 以 collection error 中止，R-41-1 沒有執行。改用 M5a′ |
+| M5a′ 授權區塊以外改一個字元（第 3 行 module docstring：`Headless` → `Headlesz`） | R-41-1 失敗 | `1 failed, 1 passed`（R-41-1 失敗，LF 檢查通過） |
+| M5b 授權區塊以外加一行（第 20 行之後 `# added`） | R-41-1 失敗 | `1 failed, 1 passed`（R-41-1 失敗） |
+| M5c 第三組授權區塊被改（檔案清單多一個檔） | R-41-1 失敗 | `1 failed, 1 passed`（R-41-1 失敗） |
+| M5d 同 M5a 的無效 mutation，加 CRLF | — | 同 M5a，collection error，改用 M5d′ |
+| M5d′ CRLF 工作目錄（`i/lf w/crlf`）加上 M5a′ 的一字元修改 | R-41-1 失敗（正規化之後仍抓到） | `1 failed, 1 passed`（R-41-1 失敗） |
+| M6a page 檔工作目錄 CRLF（`i/lf w/crlf`），有效 `core.autocrlf=true` | 兩者都通過 | `2 passed` |
+| M6b 同上，有效 `core.autocrlf=false`（環境變數 `GIT_CONFIG_*`） | page 的 LF 檢查失敗，R-41-1 通過 | `1 failed, 1 passed`（`test_e8_the_new_files_use_lf` 失敗） |
+| M7 staged CRLF blob：`tests/test_app_page.py`（`i/crlf w/lf`） | page 的 LF 檢查失敗，R-41-1 通過 | `1 failed, 1 passed` |
+| M7 staged CRLF blob：`tests/app_support.py`（`i/crlf w/lf`） | page 的 LF 檢查失敗，R-41-1 通過 | `1 failed, 1 passed` |
+| M8 孤立的 CR（第 3 行 docstring 中；CR 1、CRLF 0） | 兩者都失敗 | `2 failed` |
+
+「committed」的 CRLF blob 由 M1-A1～A4 在 scratch repository 實際 commit 驗證（第 5.1 節）；M7 的 staged blob 就是下一次 commit 會取的內容。
+
+### 10.4 三次全套（R-EOL-4）
+
+三次都以主 checkout 的 `D:\nchu\2026\AIoT\git_repository\moto-touring-copilot\.venv\Scripts\python.exe -m pytest -q`，subject `c578557fe676202574117b6dc91707700cdfeec9`；沒有建立新的 venv、沒有 `pip install`、沒有網路。主 `.venv` 沒有安裝本專案（`pip show moto-copilot`：not found），程式由 `pyproject.toml` 的 `pythonpath = ["src"]` 與 `tests/app_support.py` 的 `app/` 路徑從各自的 checkout 匯入。
+
+| # | Checkout | `--eol` 與匯入位置 | 結果 |
+| --- | --- | --- | --- |
+| 1 | **全新的 `core.autocrlf=true` worktree**：`git -c core.autocrlf=true worktree add --detach C:/Users/yotsu/AppData/Local/Temp/eolcrlf c578557`；`PYTEST_DEBUG_TEMPROOT=C:/Users/yotsu/AppData/Local/Temp/eolcrlf/.pytest-tmp` | 執行前（2026-11-26T15:30:00+08:00）：`tests/app_support.py`、`test_app_backend.py`、`test_app_e2e.py`、`test_app_page.py`、`test_app_results.py` 全部 **`i/lf w/crlf`**；追蹤中的檔案 457／519 是 `w/crlf`（`.py` 145／145）。以觀察用的 pytest plugin（scratchpad `probe/eolprobe.py`，只在 session 結束時印出 `__file__`）跑一個測試：`moto_copilot` → `C:\Users\yotsu\AppData\Local\Temp\eolcrlf\src\moto_copilot\__init__.py`；`mtc_app` → `…\eolcrlf\app\mtc_app\__init__.py`；`mtc_demo` → `…\eolcrlf\app\mtc_demo\__init__.py`；`app_support` → `…\eolcrlf\tests\app_support.py`；rootdir `C:\Users\yotsu\AppData\Local\Temp\eolcrlf`。執行後 `git status --porcelain -- app tests src` 為空 | **`10542 passed in 548.96s (0:09:08)`**。沒有任何失敗，所以 R-EOL-4 的「四個以外的測試失敗則停止」沒有發生 |
+| 2 | **主 checkout**（`core.autocrlf=true`） | 執行前（2026-11-26T15:39:56+08:00）：`tests/test_app_e2e.py` **`i/lf w/crlf`**，其他四個 `i/lf w/lf`；`git status --short` 只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`；執行後 e2e 仍是 `i/lf w/crlf` | **`10542 passed in 537.26s (0:08:57)`** |
+| 3 | **LF worktree**：`git -c core.autocrlf=false worktree add --detach C:/Users/yotsu/AppData/Local/Temp/eollf c578557`；`PYTEST_DEBUG_TEMPROOT=C:/Users/yotsu/AppData/Local/Temp/eollf/.pytest-tmp` | 執行前（2026-11-26T15:49:22+08:00）：五個檔都是 `i/lf w/lf`；追蹤中的檔案 0／519 是 `w/crlf`；匯入位置都在 `C:\Users\yotsu\AppData\Local\Temp\eollf\`（同上的 probe） | **`10542 passed in 563.63s (0:09:23)`** |
+
+兩個 worktree 都已以 `git worktree remove --force` 移除（`git worktree list` 不再有 `eolcrlf`、`eollf`、`eolgate`；目錄已不存在）。原始輸出：scratchpad 的 `crlf-pre.txt`、`crlf-pytest.txt`、`main2-pre.txt`、`main2-pytest.txt`、`lf2-pre.txt`、`lf2-pytest.txt`。
+
+### 10.5 Audit status、API 與剩餘事項
+
+- **完成且依 policy 未要求 independent audit**（Bindings 第 5 節；DA record §5 也不要求）。這不是 audit PASS；第 5、10 節是 Executor 的 self-verification。
+- **沒有任何 API 或 LLM 呼叫**；沒有付費動作。第二階段沒有任何網路活動。沒有讀取、列出或搜尋 `data/`、`.env`、GPX 或 holdout；沒有執行 `experiments/` 腳本；搜尋與閱讀都在 `tests/`、`docs/` 內。
+- 第 8 節的狀態更新：Q-DA-EOL-1 結案（10.1）；C-1 結案（10.4 第 1 列）；C-2 不變（記錄）；C-3：PA-APP-C1 是否解除、PA-APP-C2 是否滿足，由 **DA** 依本 worklog 確認（R-EOL-5），release gate 屬 **acceptor**（RB-1）。
+- 新的 concern：無。
+
+### 10.6 Binding（自我觀測，第二階段結束、本 worklog commit 之前）
+
+agentId `af6e1d09ebc805d77`：(`claude-opus-5-5`, `high`) 168 則；`<synthetic>`（effort 空）1 則，即 10.1 派工者已判定不是改變點的那一則；沒有新的 `<synthetic>` 或其他 model。這是自我觀測；派工者在採用 return 前依 Bindings 第 3.6 節全程核對。
