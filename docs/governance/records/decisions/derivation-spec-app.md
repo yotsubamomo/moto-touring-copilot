@@ -540,3 +540,10 @@ TI-APP-CONF-1、TI-APP-ING-1 增列 R-39-CONF-1；新 tracked：**TI-APP-FUELNAM
 | --- | --- | --- |
 | CL-APP-18 | FI-2、PG-4、SS-5、§8.2；W-APP-CONF、G-DOC、SIA | 瀏覽器中 (a) 前端以範圍拒絕的出發油量（例如 `100.1`）仍顯示在欄位中，規劃沿用上一次套用的值，載入情境後亦然，SS-5 不提示；(b) 兩位小數顯示為一位、FI-2 的錯誤出現在顯示一位小數的欄位旁。FI-2 成立，「採用的條件」顯示實際使用的值。**SPEC-APP v1 接受為示範入口的已知限制**（列入 §8.2；正式入口 v1 不能規劃），本 run 不修改 `app/`。**正式入口能規劃之前，W-APP-CONF 必須消除 (a)、(b)**：規劃使用的出發油量等於按「規劃」時欄位顯示的值，否則不規劃；優先採用不偏離 G3 元件對照（`st.number_input`）的做法，需要換元件時交 acceptor；以瀏覽器的紀錄證明（R-42-CONF-1）。G-DOC 在 `DESIGN.md` §12 寫明這項限制 |
 | CL-APP-19 | CL-APP-13、CL-APP-6；APP-4、SIA | CL-APP-13 的「`app/` 的 Streamlit callback」只指 SPEC-APP 的檔案（`app/main.py`、`app/demo.py`、`app/mtc_app/`、`app/mtc_demo/`）。`app/ui0_*.py` 的 callback 屬已結案的 SPEC-UI0（CL-APP-6），不受 CL-APP-13 約束，不需要處置 |
+
+**Clarifications（2026-11-26，續）。** 由 Design Authority 依 SPEC-APP Spec Integration Audit 的 RS-SIA-01、OBS-2 與 F-1 寫定（治理 §5.3 第 2 類，不改變 accepted 語義）；完整的裁決與 R-SIA-1～R-SIA-3、TI-APP-ERR-2 在 `docs/governance/records/decisions/decision-20261126-spec-app-sia-qda.md`。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-APP-20 | SAPP-AC3、ER-1、PG-5、§8.2；W-APP-CONF、G-ING | SAPP-AC3 的「例外」是 ER-1 範圍內的例外（`backend.new_context`、`run.start_plan`、`run.continue_plan` 與結果區的呈現），由 ER-1 fail closed。`page.render` 中結果區之後的輔助程式（過期提示、欄位錯誤、表單訊息、U-9、資料模式與「模擬」標籤）的例外只在 PG-5 的範圍內：只顯示 TX-APP-INTERNAL，不清除已畫出的有效結果；這是 §8.2 的已知限制（畫面可能同時有 TX-APP-INTERNAL 與有效的結果，並可能缺少過期提示或資料模式標籤；v1 只有注入例外才能到達）。任何 work item 在結果區之後加入程式，或加入處理使用者輸入、檔案或外部資料的程式（W-APP-CONF、G-ING），必須先把該段納入 ER-1 的範圍或使 PG-5 清除結果與已畫出的結果區，並以注入例外的測試證明（TI-APP-ERR-2） |
+| CL-APP-21 | §8.2、TI-APP-SENTINEL-1、CL-APP-12 | (1) §8.2 經 §13 增列的已知、不涵蓋項目：CL-APP-18 第 1 點（示範入口的出發油量欄位顯示）、CL-APP-20（PG-5 範圍的例外）；`tests/test_app_results.py:552` 不是任何 AC 的證據（TI-APP-TEST-1）。(2) TI-APP-SENTINEL-1 的範圍是 push 時分支中含 Q-ACC-APP-2 所指字串的每一個追蹤中的檔案（測試檔、records、worklogs、`docs/handoff/` 與其他文件）；Orchestrator 在請求 push 之前以限定路徑的 `git grep -l -F` 重新產生出現位置清單，與 Q-ACC-APP-2 一起交 acceptor |
