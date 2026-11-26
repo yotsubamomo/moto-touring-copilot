@@ -385,3 +385,15 @@ README 的「目前狀態」一節以 3～6 行摘要：示範入口能做什麼
 沒有讀取、列出或搜尋 `data/`（含 `data/private/`），沒有對任何名為 `data` 或 `.env` 的路徑執行 `ls`、`test`、`find`、`cat` 或類似指令，沒有讀 `.env`、任何 GPX、保留行程或憑證，沒有執行 `experiments/` 下任何腳本；沒有呼叫 GitHub，沒有網路、API 或 LLM 請求，沒有任何支出；沒有修改 `README.md`、`DESIGN.md`、程式、測試、`docs/spec/`、run record 或既有 records；沒有派工任何 subagent。只 stage 本 record 並在 topic branch 作本機 commit（SA-1），不 push。
 
 Decision: SPEC-DOC v1 derived — lane Formal（治理 §3.6-C：四個 execution units 與依賴）；在 OC-1 boundary 內；不改變 accepted 語義，不改動需求、設計、acceptor 已確認的文字、G3、FM-6、程式或測試；DOC-1～DOC-4 implementation-ready（Issue 建立後），文件只寫依 code baseline `9cc4773` 與紀錄的實際狀態，示範入口標示模擬、正式入口不能規劃、真實 API／真實資料／E1 Lite／E2 為 NOT RUN 或 BLOCKED；How to Run 在全新環境實際跑過；AB-12 不因本 Spec 記為 PASS；Q-ACC-DOC-1 交 acceptor（不擋執行）；SPEC-001 的同步與程式中的說明延後；沒有 escalation。
+
+## 14. Clarifications（2026-11-26）
+
+以下是 SPEC-DOC v1 的 clarifications（治理 §5.3 第 2 類，不改變 accepted 語義），由 Design Authority 依 Issue #43（DOC-1）R1 的 routing signals RS43-01、RS43-02 與 Executor 的 C-6 寫定；完整的裁決與 R-43-1、R-43-ORCH-1、R-43-DOC2-1～2、R-43-DOC3-1～2、R-43-DOC4-1～3、R-43-SIA-1、TI-DOC-CODE-1 在 `docs/governance/records/decisions/decision-20261126-issue43-qda.md`。DOC-2～DOC-4 的派工 pack 必須附上對應的 R-43-\*。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-DOC-1 | DD-DOC-1、DD-DOC-4、§9.2 的 RV-6；DOC-1、DOC-2、DOC-3、SIA | DD-DOC-1 分配給 DOC-1 的「§9.3、§9.4 節首的指向說明」，連同該說明把整節標為某一日期的計畫與狀態，即滿足 §9.2 歸給 DOC-1 的 tracked items 中點名 §9.3、§9.4 的部分（RV-6 的 §9.3 部分）。§9.3、§9.4 內的日期性狀態句（例如「驗證程式仍依 v0.2 檢查」）不改；節首的標示存在且未被刪改時，SIA 與之後的 audit 不得把它們當作現況陳述。現況以 §9.7 為準 |
+| CL-DOC-2 | §6.0 E-4、SDOC-AC5；DOC-1～DOC-4、SIA | E-4 的分類增加第三類「其他 Ticket 的區段（交 DOC-n）」：命中位在執行中的 Ticket 沒有被分配的區段時，該 Ticket 不得修改它，只記錄位置、詞與負責的 Ticket，並寫明「未修正」；它是已分類的命中，不是「已修正」。「不得有未分類的命中」對每一張 Ticket 都適用；兩份文件全文沒有正面的違規說法，只在最終 subject 上要求（DOC-4 的 E-4 與 SDOC-AC5）。DOC-4 的 E-4 不得有第三類的命中 |
+| CL-DOC-3 | §5.2 ST-1；DOC-1～DOC-4 | 同一句中一個「（以合成資料測試）」緊接在明確列舉的能力清單之後，範圍適用於清單中的每一項，符合 ST-1。條件：清單中的每一項都屬 ST-1 的適用範圍，同一句或緊接的句子沒有使括號的範圍變得模糊的插入語 |
+
+新 tracked：**TI-DOC-CODE-1**（程式中過時的模組說明與註解的彙整，含 `src/moto_copilot/__init__.py` 第 3 行；owner DA；不屬 SPEC-DOC，見 `decision-20261126-issue43-qda.md` 第 3 節）。
