@@ -110,3 +110,19 @@ Decision: W-PLN-LIVE — W-PLN-LIVE-1 以兩個 Lightweight work items（PREP：
 | CL-LIVE-2 | 第 3 節範圍 (2)「遇到追問時以案例預設的回覆（沒有時記錄為追問並結束該案例）」 | **預設回覆的來源與套用（C-2）在契約內**：`DemoCase` 沒有預設回覆；取自 SPEC-APP 已接受的 DM-4 (3)、(4)、(13) 的回覆（示範的端到端測試所用），以選項的文字比對（與 CQ-8 以選項字串作答相同）。真實模型提出的問題不同、對不到預設回覆時，該案例記為「追問、未作答」並結束——這正是第 (2) 項括號中的處理。條件：回覆只取自上述已追蹤的 DM-4 文字，不另外編寫；報告逐案例記錄是否套用了預設回覆以及套用了哪一項 |
 
 兩項都不需要修正；PREP 可以進入 audit。
+
+## 12. 第一次 W-PLN-LIVE-1 執行的兩個差異（2026-11-28）
+
+由 Design Authority 依第 4 節「發現提示需要修改時，route 至 DA」與 run record 事件 122 寫定。證據：報告 `experiments/pln_live/results/live-20261128-01.json`（commit `ebd83df`）、worklog `docs/governance/records/worklog/20261128-pln-live-run.md`；本 DA 另讀 `app/mtc_demo/cases.py`、`app/mtc_demo/fixtures.py`、`src/moto_copilot/planner/understand.py` 第 395～416 行、`planner/run.py` 第 594～597 行、`planner/llm/prompts.py` 第 196～226 行。上文沒有改動。
+
+| # | 事實 |
+| --- | --- |
+| F-L1 | 報告：`one-round-several-questions` 與 `refuel-unsupported` 都只有一次 UNDERSTAND 呼叫、回覆 `ok`、沒有追問，結果是 `route_error`。報告依設計不含回覆的文字，原因 **NOT VERIFIED** |
+| F-L2 | `understand.interpret` 的順序：先 UN-5——`unresolved_names` 不是空的（或沒有目的地）就回傳 `RouteNotResolved`，主程式的結果是 `route_error`（`not_in_gazetteer`，沒有追問）；之後才是 UN-7（`refuel_requests` → `RefuelUnsupported`）與 CQ-1～CQ-7 的追問 |
+| F-L3 | 兩個案例的行程描述都含一個**不在示範詞彙表**的名稱：「示範湖畔」（休息的地點）、「示範加油站乙」（加油站，不是詞彙表的地標）。腳本化的示範假設模型不把它們列為 `unresolved_names` |
+| F-L4 | 示範的 resolver 只對預先建立快照的請求（起點、目的地、途經點、行程型態的組合）回傳路線，其他都是 `routing_unavailable`（也是 `route_error`） |
+| F-L5 | UNDERSTAND 的提示已寫明「不猜測輸入沒有寫的資訊；沒有寫明的欄位以 null 表示」「trip_type……沒有寫明時是 null」 |
+
+**裁決。** (a) **兩者都不是必須在 12/5 之前修正的提示缺陷，在契約內。** 依 F-L2、F-L3，最可能的原因是模型把詞彙表以外的名稱列為 `unresolved_names`——這是提示要求的讀法之一，產品依 UN-5 回報地點不在清單內；另一種可能是模型填了行程描述沒有寫的起點或行程型態，而示範沒有對應的快照（F-L4）。兩種情形的結果都是**沒有計畫**（fail closed），不會產生錯誤的計畫狀態；提示已有不猜測的規則（F-L5），單一次、原因未查明的觀察不足以支持在凍結前修改 A3 的提示（修改本身有退步的風險，而且 12/5 之後不得再改，CL-E2-16）。差異的內容是使用者看到的回應種類（地點不在清單內，而不是追問），不是安全或正確性的缺陷。(b) **不需要查明原因才能凍結。** 若之後要查明，最小的 work item 是 **TI-PLN-LIVE-DIAG**（可選，owner DA）：讓 `live_check.py` 另以不含座標的欄位記錄 UNDERSTAND 輸出的結構（`unresolved_names` 的數目、`origin`／`trip_type` 是否為 `null`、`refuel_requests` 的數目），對這兩個案例各執行一次；需要一次程式修正與 audit，以及 acceptor 對「只重跑這兩個案例」的確認（D-1 的確認範圍是 17 個案例各一次），估計約 US$0.02，最壞情況約 US$0.15，在剩餘的子額度 US$2.79 之內。它的結果不能用來修改已凍結的提示。(c) **SPEC-E2 的 SIA 可以開始**，前提是 `derivation-spec-e2.md` CL-E2-24 的 E2-9 先結案（它改 `experiments/e2/runner.py`；SIA 的 subject 必須包含它）。`planner/llm/prompts.py` 不變（`de316c50…c1b3`）。
+
+**對 E2 的後果**（寫在 `derivation-spec-e2.md` 的 CL-E2-24）：A3 的 UNDERSTAND 若把題目中的名稱列為 `unresolved_names`，A3 的結果是 `route_error`（`not_in_gazetteer`）；依 EA-3 現在會使整個 E2 停止。
