@@ -6,7 +6,7 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-src.md` 檔首與第 5 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 107 是本次派工；Bindings m9 的並行度 2，與 W-PLN-LIVE-PREP 並行。本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-1**（憑證傳給 header、端點的決定、例外不輸出憑證，判定 3.1 第 1～3 項）、**H-4**（失敗時明確回報、不補值，判定 3.4 第 3 項）；依 SPEC-SRC §5.1 的標示。FM-6 不觸及 |
-| 狀態 | cycle 1：實作 `e253408` 的回報是 **BLOCKED**（部分；C-0：既有的 VAL-2 測試禁止 `sources/` 有新檔）。DA 以 CL-SRC-1～CL-SRC-4（`derivation-spec-src.md` 第 11 節，commit `d8a3fb7`）裁決後，R1 之前的 targeted correction K-1（`edba973`）完成，完整 pytest **`12886 passed`**：**DONE**（第 13 節）。Independent audit 尚未進行 |
+| 狀態 | cycle 1：實作 `e253408` 的回報是 **BLOCKED**（部分；C-0）；DA 以 CL-SRC-1～CL-SRC-4（`d8a3fb7`）裁決後，R1 之前的 targeted correction K-1（`edba973`）完成，完整 pytest `12886 passed`：**DONE**（第 13 節）。R1（`audit/issue-55-c1-r1.md`，agy）**PASS**，0 blocking、0 non-blocking。**本 worklog 已結案（第 14 節）**；Ticket 的 completion 由 Orchestrator 判定 |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `bc3f165`；工作期間 Orchestrator 與 E2-7 的 Executor 在同一 checkout 加了 record-only 的 commit（`0fce1cc`、`b7d65b1`、`1f6b91a`、`2da6b4f`），實作 commit `e253408` 的 parent 是 `2da6b4f`。本 worklog 的 BASE 是 `2da6b4f`。`git status --short`：W-PLN-LIVE-PREP 的未 commit 檔（`planner/llm/transport.py`、`experiments/e2/transport.py`、`experiments/pln_live/`、`tests/test_pln_live.py`、`tests/test_llm_transport_baseexception.py`）與未追蹤的 `docs/review/ui-delta-review-20261120.zip`，都不 stage |
 | 受審 subject | 實作 commit `e253408`（第 11 節）＋ K-1 的修正 commit **`edba973`**（第 13 節）；受審的狀態是 `edba973`。本 worklog 的各次更新都在之後的 record-only commit |
 | 日期 | 2026-11-28（本機時間 `+08:00`） |
@@ -284,3 +284,68 @@
 
 - 同一 agent（`a10e5c9097a13f5b6`）續接；自我觀測（第 2 節的方式，寫本節時）：{(`claude-opus-5-5`, `high`): 131 則}，只有一個元素。沒有派工 subagent。
 - Commit（本機，不 push）：K-1 的測試修正 `edba973`（parent `169900d`，`git commit --only -- tests/test_sources_fuel_val2.py`）；本 worklog 的更新是之後的 record-only commit（hash 由 return 記錄）。沒有 stage zip 或其他檔。
+
+## 14. 結案（P8）
+
+依 Orchestrator 的 P8 要求（R1 PASS 之後；record-only）。本節只記錄已發生的結果，不改變第 1～13 節。
+
+### 14.1 Audit 的結果
+
+| 項目 | 內容 |
+| --- | --- |
+| Round | R1，cycle 1（Ticket independent audit；不是 SIA） |
+| Reviewer | `primary_reviewer`：agy，`gemini-4-neon-medium`（Bindings m8／m9 的 preferred）。session 層級的 binding 證據由派工者依 Bindings 第 3.3 節核對並記入 run record 事件 114（audit record 第 1 節、第 6 節記為待派工者核對；本 Executor 沒有核對它） |
+| 紀錄 | `docs/governance/records/audit/issue-55-c1-r1.md`，commit `f3d14f9`，SHA-256 `85fafdbaec640ee6b5919d3f3ac97649f4ba975534dd02d1a1d5f2df0f045306`（`git show f3d14f9:<path> \| sha256sum`） |
+| Verdict | **PASS** |
+| Findings | blocking 0、non-blocking 0、routing signals 0 |
+| H-1、H-4 | audit record 第 5 節：兩者都通過 |
+| Audit 的 NOT VERIFIED | 完整 pytest（Reviewer 只執行 `test_sources_cwa.py` 與 `test_sources_fuel_val2.py`，`451 passed`；完整套件由派工者在 `935452f` 執行並記入 run record）；agy 的 session binding（派工者）；氣象署是否接受 header、嚴格 JSON、沒有 User-Agent，以及回應是否回顯授權碼（W-SRC-PROBE、SRC-2）；Issue #55 的遠端內文（Orchestrator） |
+
+本 Executor 沒有寫、改或篩選 audit record；上表依它的原文轉記。
+
+### 14.2 最終的受審 subject
+
+**`edba973`**＝實作 commit `e253408`（`src/moto_copilot/sources/cwa.py`、`tests/test_sources_cwa.py`）＋ K-1 的修正 `edba973`（`tests/test_sources_fuel_val2.py` 第 1385 行，依 CL-SRC-1）。之後的 `7dee5b3`、`b5909d6` 與本節的 commit 只改本 worklog（record-only，Bindings 第 7 節）。Reviewer 在 detached HEAD `935452f` 審查；`edba973`..`935452f` 之間沒有 SRC-1 的程式或測試變更。
+
+| 檔 | SHA-256（`git show edba973:<path> \| sha256sum`，LF） |
+| --- | --- |
+| `src/moto_copilot/sources/cwa.py` | `b7a4628d036f06af052248cc4693b1393e9d822e2f7840c1dffeedeb2cc9f57f`（等於 `e253408`） |
+| `tests/test_sources_cwa.py` | `ddb2daa58cf571d016f58dc9ef574d4b965e3c52f98a1298b07c21e77d093afe`（等於 `e253408`） |
+| `tests/test_sources_fuel_val2.py` | `a861987bb65f9faf4c3787d0d588860a79d5b7e6c244707cc4aa10897348bf65` |
+
+### 14.3 Concerns 的最後狀態
+
+| # | 最後狀態 | 依據 |
+| --- | --- | --- |
+| C-0 | **已解決**：K-1 依 CL-SRC-1 (2) 修改該斷言；完整 pytest `12886 passed`；R1 確認只改了那一行 | CL-SRC-1；R1 第 2.2 節 (7) |
+| C-1 | **在契約內**；轉為 v2 的 tracked item TI-55-1 | CL-SRC-2 |
+| C-2 | **在契約內**（20,000,000 位元組） | R1 第 3 節 |
+| C-3 | **在契約內**（每一次 socket 操作 30 秒） | R1 第 3 節 |
+| C-4 | **由探測核對**；轉為 tracked item TI-55-2 | CL-SRC-3 |
+| C-5 | **在契約內**（opener 的例外是 `network`） | R1 第 3 節 |
+| C-6 | **SRC-2 的義務**；轉為 tracked item TI-55-3 | CL-SRC-4 |
+| C-7 | **資訊**：Issue #55 的遠端內文沒有讀回；R1 也記為 NOT VERIFIED，required authority = Orchestrator | R1 第 6 節 |
+| C-8 | **資訊**：兩次完整 pytest 都由 harness 在 180 秒後轉到背景，結果以完成通知與輸出檔取得 | 第 8.4、13.3 節 |
+| C-9 | **在契約內**（資訊；H1-15 行為等價，H4-18 已重跑） | R1 第 3 節 |
+| C-10 | **在契約內**（資訊；刻意的回歸防護） | R1 第 3 節 |
+
+### 14.4 交接的 tracked items
+
+| ID | 內容 | 對象 | 依據 |
+| --- | --- | --- | --- |
+| TI-55-1 | v2 的解析（SRC-4 預報、SRC-5 暮光終）必須把 `CwaResponse` 中頂層 `success` 不是 `"true"` 的回應當成失敗，回報對應的 UNKNOWN（NFR4），不得當成資料。SRC-2 的探測工具在摘要中只記這個值，並停止之後的請求 | v2 的 derivation、SRC-4、SRC-5；SRC-2（#56） | CL-SRC-2 |
+| TI-55-2 | W-SRC-PROBE 的第一個請求核對：氣象署是否接受 `Authorization` header 的授權碼、回應是否通過嚴格 JSON（有沒有 BOM 或重複的鍵）、不設 User-Agent 的請求是否被接受。不被接受時停止並依第 5.4 節 route 至 DA；不得改成把授權碼放在 URL | W-SRC-PROBE；Design Authority | CL-SRC-3、DD-SRC-4 |
+| TI-55-3 | SRC-2 在寫出每一個原始回應之前，掃描位元組是否含授權碼（原樣與 URL 編碼後的形式）；含有時不寫出、不送之後的請求，以固定訊息 `key_echoed` 停止；SRC-2 的 AC(1) 以回顯假授權碼的合成回應證明 | SRC-2（#56） | CL-SRC-4 |
+
+另：`sources/` 新增模組時，由新增它的 Ticket 把它加入 `test_sources_fuel_val2.py` 的允許集合（CL-SRC-1 (2)）；SRC-3 的 `road_events.py` 已在集合內。`sources/` 屬 E2 的 EF-6，依 DD-SRC-2 在第二階段進入 E2 的凍結清單。
+
+### 14.5 仍然 BLOCKED 或 NOT RUN 的事（不屬本 Ticket）
+
+- 對氣象署的任何真實請求：NOT RUN（W-SRC-PROBE，依賴 SRC-2 的 audit closure）。
+- 回應的解析與快照（SRC-4～SRC-6）：v2 尚未 derive。
+- AB-5 的 PASS：需要 W-VAL-R3、W-CON-WX（SPEC-SRC 第 7 節）。
+
+### 14.6 Binding 與紀錄
+
+- 同一 agent（`a10e5c9097a13f5b6`）續接，只修改本 worklog；自我觀測（寫本節時）{(`claude-opus-5-5`, `high`): 138 則}，只有一個元素；沒有派工 subagent，沒有網路，沒有讀 `.env` 或 `data/`。
+- 本節的 commit 以 `git commit --only -- docs/governance/records/worklog/issue-55.md`；hash 由 return 記錄。
