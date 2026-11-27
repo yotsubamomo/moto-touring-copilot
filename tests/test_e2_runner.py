@@ -921,17 +921,66 @@ def test_ac3_no_route_engine_is_called(shared_run):
 
 # ================================================================ AC(4), AC(13): RN-5 and CL-E2-13
 
-def test_ac4_another_catalog_version_stops_and_is_not_an_a3_answer(formal_world, tmp_path):
-    """The scripted UNDERSTAND names other places: A3's RT-1 name, and so its catalog, differs."""
-    log, transports = scripts(a3={("Q01", "understand"): understand_reply("one_way", "LM-03", "LM-04")})
+OTHER_PLACES = understand_reply("one_way", "LM-03", "LM-04")
+"""A scripted UNDERSTAND that names other vocabulary places for route A: A3's RT-1 name, and so its
+`catalog_version`, differ from the frozen catalog; the content (segments, checkpoints) does not."""
+
+
+def test_ac4_cl_e2_23_a_different_route_name_with_the_same_content_keeps_the_answer(formal_world, tmp_path):
+    log, transports = scripts(a3={("Q01", "understand"): OTHER_PLACES})
     run_dir = new_dir(tmp_path)
     result = R.run(**run_args(formal_world, run_dir, transports))
-    assert result.stop == {"reason": "frozen_defect", "detail": "a3_catalog_version", "question_id": "Q01",
-                           "group": "A3", "file": "stop-Q01-A3.json", "sha256": result.stop["sha256"]}
+    assert result.stop is None and result.n_completed == 12
     files = records(run_dir)
-    assert set(files) == {"Q01-A1.json", "Q01-A2.json", "stop-Q01-A3.json", "run.json"}
-    assert "answer" not in files["stop-Q01-A3.json"]           # not recorded as an A3 result
-    assert files["run.json"]["completed_question_ids"] == []
+    record = files["Q01-A3.json"]
+    assert record["route_name_differs"] is True and record["answer"]["outcome"] == "plan"
+    assert oracle.ea1_violations(record["answer"]) == []
+    plan_result = record["trace"]["outcome"]["plan_result"]
+    manifest = e2m.read_manifest(formal_world.manifest).manifest
+    frozen = next(c["catalog_version"] for c in manifest["route_catalogs"] if c["route_id"] == formal_world.routes["A"])
+    assert frozen not in next(e["coverage"] for e in plan_result["evidence"] if e["evidence_id"] == "EV-ETA")
+    assert files["run.json"]["route_name_differs_answers"] == 1
+    assert all(r["route_name_differs"] is False for n, r in files.items() if n not in ("run.json", "Q01-A3.json"))
+
+
+def test_ac4_cl_e2_23_a_different_route_name_and_different_content_stops(verified):
+    """A3 names other places and its catalog also has a waypoint the frozen one has not."""
+    log, transports = scripts(a3={("Q01", "understand"): OTHER_PLACES})
+    with pytest.raises(R._Stop) as error:
+        a3(verified, "Q01", transports.a3, waypoints={"outbound": [{"name": "合成途經點", "lat": 0.0,
+                                                                  "lon": round(at(2500, 0)[1], 6)}]})
+    assert error.value.detail == "a3_catalog_version"
+    assert R.metrics_stop_reason(error.value.detail) == "frozen_defect"
+
+
+@pytest.mark.parametrize("break_name", ["route_request", "ev_route"])
+def test_ac4_cl_e2_23_a_route_name_that_cannot_be_read_stops(verified, break_name):
+    log, transports = scripts(a3={("Q01", "understand"): OTHER_PLACES})
+    done = a3(verified, "Q01", transports.a3)
+    assert done.route_name_differs is True
+    result = copy.deepcopy(plan_result_of(done))
+    if break_name == "route_request":
+        result["adopted_conditions"]["route_request"]["origin"] = None
+    else:
+        row = next(e for e in result["evidence"] if e["evidence_id"] == "EV-ROUTE")
+        row["coverage"] = "另一個名稱；單向"
+    route = R.load_routes(verified.manifest, v_snapshots(verified))[result["route"]["route_id"]]
+    bundle = bundle_of(verified, "DB-01")
+    with pytest.raises(R._Stop) as error:
+        R.project_a3("Q01", PR.PlanOutcome(PR._KEY, result), route_id=route.route_id,
+                     catalog_version=route.catalog_version, understand_failure=None,
+                     rebuild=R.frozen_rebuild(route, verified.pace_header["category_scheme"], bundle))
+    assert error.value.detail == "a3_route_name"
+
+
+def test_ac4_cl_e2_23_the_rebuild_is_the_freeze_scripts_on_the_frozen_inputs(verified):
+    route = R.load_routes(verified.manifest, v_snapshots(verified))[next(iter(
+        c["route_id"] for c in verified.manifest["route_catalogs"]))]
+    bundle = bundle_of(verified, "DB-01" if route.route.trip_type == "one_way" else "DB-05")
+    rebuild = R.frozen_rebuild(route, verified.manifest["research_pace"]["category_scheme"], bundle)
+    frozen_name = next(c["route"]["name"] for c in verified.files.catalogs if c["route"]["route_id"] == route.route_id)
+    assert rebuild(frozen_name) == route.catalog_version          # the frozen name gives the frozen version
+    assert rebuild("合成的另一個名稱") not in (None, route.catalog_version)
 
 
 def test_ac13_resolve_route_gives_empty_waypoint_lists_and_the_frozen_catalog_version(formal_world, shared_run):
@@ -1196,16 +1245,55 @@ def test_ac12_output_validation_error_and_preparation_failed_are_their_no_answer
                  "evaluation_failure")
 
 
-@pytest.mark.parametrize("outcome, detail", [
+@pytest.mark.parametrize("outcome, product", [
     (lambda: PR.RefuelUnsupported(("合成訊息",)), "a3_refuel_unsupported"),
     (lambda: PR.BreakBlocked(("合成訊息",)), "a3_break_blocked"),
-    (lambda: object(), "a3_result"),
 ])
-def test_ac12_outcomes_without_an_ea2_kind_stop(outcome, detail):
+def test_ac7_ac12_cl_e2_21_refuel_unsupported_and_break_blocked_are_invalid_output(outcome, product):
+    notes: dict = {}
+    answer = R.project_a3("Q01", outcome(), route_id="RS-0123456789", catalog_version="cat-0123456789",
+                          understand_failure=None, notes=notes)
+    assert_empty(answer, "no_answer", "invalid_output")
+    assert notes == {"product_outcome": product}
+
+
+def test_ac12_an_outcome_the_projection_cannot_read_stops():
     with pytest.raises(R._Stop) as error:
-        R.project_a3("Q01", outcome(), route_id="RS-0123456789", catalog_version="cat-0123456789",
+        R.project_a3("Q01", object(), route_id="RS-0123456789", catalog_version="cat-0123456789",
                      understand_failure=None)
-    assert error.value.detail == detail
+    assert error.value.detail == "a3_result"
+
+
+def test_ac7_cl_e2_21_a_refuel_reading_does_not_stop_the_run(formal_world, tmp_path):
+    """A3's UNDERSTAND reads a refuel place out of Q02 (UN-7): RefuelUnsupported from the product."""
+    log, transports = scripts(a3={("Q02", "understand"): understand_reply("one_way", refuel_requests=["這段路線"])})
+    run_dir = new_dir(tmp_path)
+    result = R.run(**run_args(formal_world, run_dir, transports))
+    assert result.stop is None and result.n_completed == 12
+    record = records(run_dir)["Q02-A3.json"]
+    assert record["trace"]["outcome"]["kind"] == "RefuelUnsupported"
+    assert record["product_outcome"] == "a3_refuel_unsupported"
+    assert_empty(record["answer"], "no_answer", "invalid_output")
+    assert records(run_dir)["Q03-A3.json"]["product_outcome"] is None
+
+
+def test_ac7_cl_e2_21_a_break_blocked_outcome_does_not_stop_the_run(formal_world, tmp_path, monkeypatch):
+    """BreakBlocked cannot come out of planner.run with E2's inputs (no waypoints: a rider break at a
+    via is an evaluation failure, BR-1; CQ-8 needs an answer the Runner never gives), so the
+    product's outcome for Q02 is stood in for here; everything after it is the Runner's."""
+    real = R.planner_run.start_plan
+
+    def start(form, ctx):
+        outcome = real(form, ctx)
+        return PR.BreakBlocked(("合成訊息",)) if "Q02" in form.free_text else outcome
+    monkeypatch.setattr(R.planner_run, "start_plan", start)
+    log, transports = scripts()
+    run_dir = new_dir(tmp_path)
+    result = R.run(**run_args(formal_world, run_dir, transports))
+    assert result.stop is None and result.n_completed == 12
+    record = records(run_dir)["Q02-A3.json"]
+    assert record["product_outcome"] == "a3_break_blocked" and record["trace"]["outcome"]["kind"] == "BreakBlocked"
+    assert_empty(record["answer"], "no_answer", "invalid_output")
 
 
 def test_ac7_a_form_blocked_question_is_a_frozen_defect(verified):
@@ -1765,8 +1853,8 @@ def test_c9_the_fixture_vocabulary_builds_a_place_vocabulary():
 def test_c3_every_stop_reason_maps_to_metrics_stop_reasons():
     for reason in G.STOP_REASONS:
         assert R.metrics_stop_reason(reason) in metrics.STOP_REASONS
-    for detail in ("a3_catalog_version", "a3_route_error", "a3_form_blocked", "a3_refuel_unsupported",
-                   "a3_break_blocked", "a3_error", "a3_result", "answer_shape", "rule3_provider", "privacy_block"):
+    for detail in ("a3_catalog_version", "a3_route_name", "a3_route_error", "a3_form_blocked",
+                   "a3_error", "a3_result", "answer_shape", "rule3_provider", "privacy_block"):
         assert R.metrics_stop_reason(detail) == "frozen_defect"
     assert set(R.STEP_STOP_REASONS) == set(G.STOP_REASONS)
 

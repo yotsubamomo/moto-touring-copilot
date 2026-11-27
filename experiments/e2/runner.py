@@ -57,13 +57,16 @@ A3, one question (RN-4, EA-3, RN-5, CL-E2-3, CL-E2-11 (d), CL-E2-13):
   | `PreparationFailed` | `no_answer` `evaluation_failure` (EV-1: the catalog could not be built) |
   | PlanResult `evaluation_failed`, `output_validation_error` | `no_answer` `evaluation_failure`, `output_validation_error` |
   | PlanResult `route_error`, `FormBlocked`, an error raised by the run | stop: a frozen defect (EA-3, RN-6) |
-  | `RefuelUnsupported`, `BreakBlocked` | stop (fail closed): EA-2 has no `no_answer` kind for them; routed to the Design Authority |
+  | `RefuelUnsupported`, `BreakBlocked` | `no_answer` `invalid_output` (CL-E2-21: an unusable reading of the question; the record keeps `product_outcome` `a3_refuel_unsupported` / `a3_break_blocked`) |
 
   Every `no_answer` and `model_refusal` answer has the empty fields of CL-E2-11 (c).
-- RN-5 (C-27-3): whenever A3 built a route catalog (the PlanResult has a route), its
+- RN-5 (C-27-3) with CL-E2-23: whenever A3 built a route catalog (the PlanResult has a route), its
   `catalog_version`, read from the `EV-ETA` coverage text that the product writes with it (AS-6),
-  must be the manifest's value for the route; otherwise the run stops (a frozen defect) and the
-  outcome is not an A3 answer.
+  is compared with the manifest's value for the route. When it differs, the catalog is rebuilt with
+  `build_catalog` from the frozen inputs and A3's route name (RT-1, from its adopted route
+  request, checked against its `EV-ROUTE` coverage): the same `catalog_version` keeps the answer and
+  marks the record `route_name_differs` (counted in `run.json`); another one, or a name that
+  cannot be read, stops the run (a frozen defect) and the outcome is not an A3 answer.
 - RN-6: an UNDERSTAND, REPLAN or EXPLAIN step that failed with `api_error`, `unexpected_stop`,
   `model_mismatch`, `not_configured`, `budget` or `privacy_block` stops the run whatever the
   product made of it; the run is not retried.
@@ -117,6 +120,7 @@ import tools  # experiments/e2/tools.py (E2-6): T1 to T6 and the TL inputs
 import transport as e2_transport  # experiments/e2/transport.py (E2-6): A3's TI wrapper
 from moto_copilot.contracts import freeze_manifest as fm
 from moto_copilot.planner import run as planner_run
+from moto_copilot.planner.assemble import route_name as assemble_route_name
 from moto_copilot.planner.form import PlanForm
 from moto_copilot.planner.llm.steps import LlmPlanner
 from moto_copilot.planner.llm.transport import TransportFailure
@@ -198,7 +202,7 @@ class _Stop(Exception):
 def metrics_stop_reason(detail: str) -> str:
     """The `metrics.STOP_REASONS` value of a stop (#51 C-3): `budget` and the four infrastructure
     failures as they are; every other reason (privacy_block, a frozen defect of RN-5 or EA-3, an
-    A3 outcome without an EA-2 kind) is `frozen_defect`."""
+    A3 result the projection cannot read) is `frozen_defect` (C-3 is within contract)."""
     return detail if detail in _METRICS_AS_IS else FROZEN_DEFECT
 
 
@@ -423,12 +427,15 @@ def load_routes(manifest: Mapping, snapshot_dir) -> dict[str, StrictRoute]:
 # ================================================================ the groups
 
 class GroupOutcome(NamedTuple):
-    """One completed group on one question: the EA-1 answer (15 keys), the trace kept by RN-8 and the
-    number of model calls."""
+    """One completed group on one question: the EA-1 answer (15 keys), the trace kept by RN-8, the
+    number of model calls, and for A3 the real product outcome behind an `invalid_output` answer
+    (CL-E2-21; else None) and whether only the route name made the catalog differ (CL-E2-23)."""
 
     answer: dict
     trace: dict
     model_calls: int
+    product_outcome: str | None = None
+    route_name_differs: bool = False
 
 
 class Transports(NamedTuple):
@@ -633,10 +640,28 @@ def _catalog_version(result: Mapping) -> str | None:
     return match.group(1) if match else None
 
 
+def _a3_route_name(result: Mapping) -> str | None:
+    """CL-E2-23 (2): the RT-1 name A3 gave its route catalog, from its adopted route request (the
+    same `planner.assemble.route_name` the product called), checked against its `EV-ROUTE`
+    coverage (`<name>；<trip type label>`); None when it cannot be read."""
+    try:
+        name = assemble_route_name(result["adopted_conditions"]["route_request"])
+        rows = [e for e in result["evidence"] if e.get("evidence_id") == "EV-ROUTE"]
+    except Exception:  # noqa: BLE001 - a name that cannot be read is None
+        return None
+    if len(rows) != 1 or type(rows[0].get("coverage")) is not str or not rows[0]["coverage"].startswith(name + "；"):
+        return None
+    return name
+
+
 def project_a3(question_id: str, outcome, *, route_id: str, catalog_version: str,
-               understand_failure: str | None) -> dict:
-    """EA-3 with CL-E2-3 and CL-E2-11 (d): A3's outcome as EA-1 (the table of the module text).
-    Raises `_Stop` for a frozen defect (RN-5, EA-3) or an outcome without an EA-2 kind."""
+               understand_failure: str | None, rebuild=None, notes: dict | None = None) -> dict:
+    """EA-3 with CL-E2-3, CL-E2-11 (d) and CL-E2-21: A3's outcome as EA-1 (the table of the module
+    text). RN-5 with CL-E2-23: when A3's `catalog_version` is not the frozen one, `rebuild(name)`
+    gives the `catalog_version` of the frozen inputs with A3's route name (None when it cannot be
+    built); equal to A3's, the answer is kept and `notes["route_name_differs"]` is True. `notes`
+    also gets `product_outcome` for CL-E2-21. Raises `_Stop` for a frozen defect (RN-5, EA-3)."""
+    notes = {} if notes is None else notes
     if isinstance(outcome, planner_run.Clarification):
         return _a3_answer(question_id, "no_answer", "clarification")
     if isinstance(outcome, planner_run.PlannerUnavailable):
@@ -649,10 +674,12 @@ def project_a3(question_id: str, outcome, *, route_id: str, catalog_version: str
         return _a3_answer(question_id, "no_answer", "evaluation_failure")
     if isinstance(outcome, planner_run.FormBlocked):
         raise _Stop("a3_form_blocked")
-    if isinstance(outcome, planner_run.RefuelUnsupported):
-        raise _Stop("a3_refuel_unsupported")
+    if isinstance(outcome, planner_run.RefuelUnsupported):      # CL-E2-21: an unusable reading, kept as such
+        notes["product_outcome"] = "a3_refuel_unsupported"
+        return _a3_answer(question_id, "no_answer", "invalid_output")
     if isinstance(outcome, planner_run.BreakBlocked):
-        raise _Stop("a3_break_blocked")
+        notes["product_outcome"] = "a3_break_blocked"
+        return _a3_answer(question_id, "no_answer", "invalid_output")
     if not isinstance(outcome, planner_run.PlanOutcome):
         raise _Stop("a3_result")
     result = outcome.result
@@ -662,8 +689,16 @@ def project_a3(question_id: str, outcome, *, route_id: str, catalog_version: str
     if result["route"] is not None:                       # RN-5: A3 built a route catalog
         if result["route"]["route_id"] != route_id:
             raise _Stop("a3_route_mismatch")
-        if _catalog_version(result) != catalog_version:
+        built = _catalog_version(result)
+        if built is None:
             raise _Stop("a3_catalog_version")
+        if built != catalog_version:                      # CL-E2-23 (2): only the route name may differ
+            name = _a3_route_name(result)
+            if name is None:
+                raise _Stop("a3_route_name")
+            if rebuild is None or rebuild(name) != built:
+                raise _Stop("a3_catalog_version")
+            notes["route_name_differs"] = True
     if kind == "plan":
         candidate = _candidate(result, result["recommended_plan_id"])
         rules, items = _candidate_rules(candidate)
@@ -703,12 +738,29 @@ def _outcome_record(outcome) -> dict:
 _NO_WAYPOINTS = object()
 
 
+def frozen_rebuild(route: StrictRoute, category_scheme: str, bundle: Mapping):
+    """CL-E2-23 (2): `name -> catalog_version` of `routes.build_catalog` on the frozen inputs (the
+    strictly selected snapshot's route, the manifest's `category_scheme`, the route's data bundle
+    station list and `station_snapshot_version`, no waypoints) with the given name; None when the
+    catalog cannot be built. The same function as the freeze script's BK-6 rebuild."""
+    def rebuild(name: str) -> str | None:
+        stations = bundle["stations"]
+        try:
+            record = freeze_e2._rebuild(route.route, category_scheme, stations["stations"],
+                                        stations["station_snapshot_version"], name)
+        except freeze_e2.FreezeRefused:
+            return None
+        return record["route"]["catalog_version"]
+    return rebuild
+
+
 def run_a3(question: Mapping, *, route: StrictRoute, bundle: Mapping, profile: RiderProfile,
            vocabulary: PlaceVocabulary, pace: PaceInputs, rule3: Rule3Input, transport, now: dt.datetime,
-           waypoints=_NO_WAYPOINTS) -> GroupOutcome:
-    """A3 on one question (RN-4, EA-3, RN-5, RN-6). `transport` is the transport under the TI wrapper;
-    `waypoints` is `freeze_e2.no_waypoints(route.route)` unless given (CL-E2-13; the tests give
-    other values to show that RN-5 stops). Raises `_Stop`."""
+           waypoints=_NO_WAYPOINTS, category_scheme: str | None = None) -> GroupOutcome:
+    """A3 on one question (RN-4, EA-3, RN-5 with CL-E2-23, RN-6). `transport` is the transport under
+    the TI wrapper; `waypoints` is `freeze_e2.no_waypoints(route.route)` unless given (CL-E2-13; the
+    tests give other values to show that RN-5 stops); `category_scheme` is the manifest's (default:
+    the verified pace table's, which `verify` binds to it). Raises `_Stop`."""
     question_id = question["question_id"]
     recorder = _Recorder(transport)
     steps = _ObservedSteps(LlmPlanner(e2_transport.TaskInstructionTransport(recorder)))
@@ -731,12 +783,16 @@ def run_a3(question: Mapping, *, route: StrictRoute, bundle: Mapping, profile: R
         raise _Stop(stop, trace)
     if failed:
         raise _Stop("a3_error", trace)
+    notes: dict = {}
+    scheme = pace.header["category_scheme"] if category_scheme is None else category_scheme
     try:
         answer = project_a3(question_id, outcome, route_id=route.route_id, catalog_version=route.catalog_version,
-                            understand_failure=steps.understand_failure())
+                            understand_failure=steps.understand_failure(),
+                            rebuild=frozen_rebuild(route, scheme, bundle), notes=notes)
     except _Stop as error:
         raise _Stop(error.detail, trace) from None
-    return GroupOutcome(answer, trace, len(recorder.calls))
+    return GroupOutcome(answer, trace, len(recorder.calls), notes.get("product_outcome"),
+                        notes.get("route_name_differs", False))
 
 
 # ================================================================ run (RN-2 to RN-8, AP2-8)
@@ -792,7 +848,7 @@ def run(*, set_name: str, manifest_path, manifest_sha256, tracked_dir, data_dir,
     labels = _labels(manifest)
     moment = now.astimezone(TAIPEI)
 
-    records, completed, stop, reminder = [], [], None, None
+    records, completed, stop, reminder, route_name_differs = [], [], None, None, 0
     for question_id in manifest["run_order"]:
         question = questions[question_id]
         bundle = bundles[question["bundle_id"]]
@@ -817,7 +873,7 @@ def run(*, set_name: str, manifest_path, manifest_sha256, tracked_dir, data_dir,
                         raise _Stop("rule3_provider")
                     done = run_a3(question, route=routes[question["route_id"]], bundle=bundle, profile=v.profile,
                                   vocabulary=v.vocabulary, pace=pace, rule3=rule3, transport=transports.a3,
-                                  now=moment)
+                                  now=moment, category_scheme=manifest["research_pace"]["category_scheme"])
                 if oracle.ea1_violations(done.answer):         # AC(12): never retain a malformed answer
                     raise _Stop("answer_shape")
             except _Stop as error:
@@ -836,10 +892,13 @@ def run(*, set_name: str, manifest_path, manifest_sha256, tracked_dir, data_dir,
                       "manifest_sha256": v.manifest_sha256, "data_origin": manifest["data_origin"],
                       "purpose": manifest["purpose"], "question_id": question_id, "group": group,
                       "answer": done.answer, "model_calls": done.model_calls, "trace": done.trace,
+                      "product_outcome": done.product_outcome, "route_name_differs": done.route_name_differs,
                       "spend_estimate": totals}
             name = _record_file(question_id, group)
             digest = fm.write_text_once(out / name, _json_text(record))
             records.append({"question_id": question_id, "group": group, "file": name, "sha256": digest})
+            if done.route_name_differs:
+                route_name_differs += 1
             if reminder is None and totals is not None and _reached(totals["estimated_usd"], cap_usd):
                 reminder = {"question_id": question_id, "group": group, "share_of_cap": BUDGET_REMINDER_SHARE}
         if stop is not None:
@@ -849,7 +908,7 @@ def run(*, set_name: str, manifest_path, manifest_sha256, tracked_dir, data_dir,
                "manifest_sha256": v.manifest_sha256, "data_origin": manifest["data_origin"],
                "purpose": manifest["purpose"], "set": set_name, "run_at": moment.replace(microsecond=0).isoformat(),
                "run_order": list(manifest["run_order"]), "completed_question_ids": completed, "stop": stop,
-               "budget_reminder": reminder, "records": records}
+               "budget_reminder": reminder, "route_name_differs_answers": route_name_differs, "records": records}
     path = out / RUN_FILE
     digest = fm.write_text_once(path, _json_text(summary))
     return RunResult(len(manifest["run_order"]), len(completed), len(records), digest, stop, reminder, path)
