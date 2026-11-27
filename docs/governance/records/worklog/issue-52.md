@@ -6,7 +6,7 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-e2.md` 第 3 節；OC-1 第七個 Formal run） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 63 是本次派工；Bindings m9 的並行度 2，與 E2-5（#51）並行。本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-1**（新增付費 API 的呼叫點、端點、額度控制，判定 3.1 第 2、4 項）、**H-2**（送給語言模型的內容與工具輸出，判定 3.2 第 3 項）、**H-3**（E2 的提示與設定，判定 3.3 第 2 項） |
-| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（第 10 節；沒有 BLOCKED 的部分）。R1（`audit/issue-52-c1-r1.md`，agy）PASS，0 blocking。**cycle 2（CL-E2-19、CL-E2-20 的 correction）：DONE**（第 13 節） |
+| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（第 10 節）。R1（`audit/issue-52-c1-r1.md`，agy）PASS，0 blocking。cycle 2（CL-E2-19、CL-E2-20 的 correction）：**DONE**（第 13 節）。R2（`audit/issue-52-c2-r2.md`，agy）PASS，0 blocking、0 新的 non-blocking。**本 worklog 已結案（第 14 節）**；Ticket 的 completion 由 Orchestrator 判定 |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `169cf9c`；工作期間 Orchestrator 與 E2-5 的 Executor 在同一 checkout 加了 commit（`7e96ab7` 的 CL-E2-16、E2-5 的 `e1e13f8` 等），實作 commit `cf9b48e` 的 parent 是 `888654e`。本 worklog 的 BASE 是 `888654e`。`git status --short`：未追蹤的 `docs/review/ui-delta-review-20261120.zip`（不 stage） |
 | 受審 subject | cycle 1：實作 commit `cf9b48e`（第 11 節）；**cycle 2：correction commit `ffbb3d8`**（第 13 節）。本 worklog 的各次更新都在之後的 record-only commit |
 | 日期 | 2026-11-27；cycle 2 跨到 2026-11-28（本機時間 `+08:00`） |
@@ -365,3 +365,75 @@ TI-FRZ-1 的回答：不觸及。本 Ticket 在 `experiments/e2/` 新增四個 `
 | R1-52-01 | **延後**（派工指示，本次不處理）：T3 民用暮光終的捨去缺少次分鐘的測試案例；實作沒有改變 |
 | C-10 | `prompts.py` 在 12/5 第一階段凍結；本次修正後的 SHA-256 是 `d0224234…5c7c`，之後位元不得改變 |
 | C-2～C-9、C-11 | 不變（第 10 節） |
+
+## 14. 結案（P8）
+
+依 Orchestrator 的 P8 指示（HEAD `e925c76`）寫入；record-only，只修改本 worklog。
+
+### 14.1 Audit 的結果
+
+| 回合 | 紀錄 | Reviewer | Subject | 結果 |
+| --- | --- | --- | --- | --- |
+| R1（cycle 1） | `docs/governance/records/audit/issue-52-c1-r1.md`（`git show e925c76:<path> \| sha256sum` → `dcdd9a81ec38eef4e56998ce87ba7abf9b97920024c4084b7a80bdd4f6a562da`） | agy `gemini-4-neon-medium`（`primary_reviewer`） | `cf9b48e` | **PASS**，0 blocking；routing signal RS-52-01（C-1）、Low R1-52-01（T3 民用暮光終次分鐘捨去的測試缺口）、Low R1-52-02（`A2_SYSTEM` 列舉資料種類） |
+| R2（cycle 2，closure review） | `docs/governance/records/audit/issue-52-c2-r2.md`（commit `e925c76`；SHA-256 `27ab88ef16fcc5c4623bce923523dd2afc883f7b59be40028e1f42c1059c6749`） | agy `gemini-4-neon-medium`（`primary_reviewer`；worktree `ag52r2`，detached HEAD `7ffcaf3`） | **`ffbb3d8`** | **PASS**：RS-52-01（CL-E2-19）、R1-52-02（CL-E2-20）、AC(1)、AC(11) 已解決；0 blocking、0 新的 non-blocking；R1-52-01 維持延後；指定測試 `tests/test_e2_groups.py` 兩次 `133 passed`；Reviewer 自己的突變 10 個全部 KILLED。Reviewer 沒有執行完整 pytest；派工者在全新 worktree（`7ffcaf3`）的完整執行結果由 Orchestrator 記入 run record |
+
+- **最後的 audit subject：`ffbb3d8`**。`ffbb3d8` 之後到 `e925c76`，`experiments/`、`src/`、`tests/` 沒有變更（`git diff --quiet ffbb3d8 e925c76 -- experiments src tests`），之後的 commit 都是 record-only。
+- Executor 自己在主 checkout 對 `ffbb3d8` 的完整 pytest：`12528 passed`（第 13.4 節）。
+- Binding：R2 的 agy binding 由派工者核對並記入 run record（R2 紀錄 §1 (b) 不自行宣稱 model diversity）；本 Executor 不代寫、不改寫 Reviewer 的紀錄。
+
+### 14.2 Design Authority 的紀錄
+
+- CL-E2-11（`decision-20261127-issue50-rs-qda.md`）：E2-6 AC(10)。
+- CL-E2-16（SPEC-E2 第 14 節，`7e96ab7`）：E2-6 AC(11)。
+- CL-E2-19、CL-E2-20（SPEC-E2 第 14 節，`e2c4e2f`）：RS-52-01 與 R1-52-02 的裁決，cycle 2 的修正依據。
+
+### 14.3 實作的歷程
+
+| Commit | 內容 |
+| --- | --- |
+| `cf9b48e` | cycle 1：四個模組與 `tests/test_e2_groups.py`（R1 的 subject） |
+| `0fbcbf5` | cycle 1 的 worklog（record-only） |
+| `ffbb3d8` | cycle 2：`prompts.py` 的 TI 加上「符號：」段（8 段）、`A2_SYSTEM` 改一句；測試的更新（R2 的 subject，最後的 audit subject） |
+| `12402d7` | cycle 2 的 worklog（record-only） |
+| 本 commit | 結案段（record-only） |
+
+### 14.4 Concerns 的最後狀態
+
+| # | 事項 | 最後狀態 |
+| --- | --- | --- |
+| C-1 | TI 的段落邊界 | **已解決**：DA 以 CL-E2-19 寫定 8 段，cycle 2（`ffbb3d8`）加上「符號：」段；R2 確認 RS-52-01 已解決 |
+| C-2 | schema 不符是 `invalid_output` | **在契約內**（R1：與產品 LM-2 一致）；不變 |
+| C-3 | `privacy_block` 是停止的原因，RN-6 的清單沒有列它 | **在契約內，交接 E2-7**（R1）：Runner 處理 `GroupStop` 時必須包含 `privacy_block`（第 14.5 節） |
+| C-4 | 重用產品 transport 的兩個底線函式 | **在契約內**（R1）；不變 |
+| C-5 | 最壞情況的保留是否涵蓋 API 為工具定義加上的輸入 | **NOT VERIFIED**，required authority = acceptor（R1）：Pilot（W-E2-PILOT）時核對；實際花費超過預估時帳本停止 |
+| C-6 | 工具與提示沒有以真實模型試過 | **NOT VERIFIED**，required authority = acceptor（R1）：§6.6 的排除項目，Pilot BLOCKED |
+| C-7 | §6.0 的字面與 AC(7)、AC(8) 的 `SpendAuthorization` | **在契約內**（R1）；不變 |
+| C-8 | Issue #52 的內文沒有讀回 | **在契約內**（R1：派工 pack 的內文雜湊與 run record 一致）；不變 |
+| C-9 | 之前回覆的 assistant content 不再做隱私檢查 | **在契約內**（R1）；不變 |
+| C-10 | `prompts.py` 屬第一階段凍結 | **仍有效**（第 14.6 節） |
+| C-11 | 給 E2-7 的介面 | **交接 E2-7**（第 14.5 節） |
+| R1-52-01 | T3 民用暮光終次分鐘捨去沒有測試案例 | **延後**（Orchestrator 的指示；R2 確認維持延後）；`tools.py` 自 `cf9b48e` 起沒有修改，實作的捨去行為（`_floor_minute`）不變 |
+| R1-52-02 | `A2_SYSTEM` 列舉資料種類 | **已解決**：CL-E2-20，`ffbb3d8`；R2 確認 |
+
+### 14.5 交接給 E2-7 的 tracked items
+
+- **C-3（`privacy_block`）**：`groups.GroupStop.reason` 可以是 `privacy_block`（送出前的隱私檢查不通過，什麼都沒有送出）。Runner 依 RN-6 把它當成停止：該題不完成、不重試、不記為任何一組的答案，停止的原因如實寫出。
+- **C-11（介面）**：
+  - `run_a1`、`run_a2` 回傳 `GroupResult(answer, trace, model_calls)`；`answer` 是 13 鍵，Runner 以 `groups.complete_answer(answer, group)` 加上 `group`、`status_origin` 成為 EA-1 的 15 鍵（E2-7 AC(12) 以 `oracle.ea1_violations` 核對）。
+  - A2 的工具：以 `tools.tl_inputs(bundle)` 把凍結資料檔轉成 TL-1～TL-3，與題目、凍結路線目錄、Profile、研究用配速表一起建立 `tools.Toolbox`；A3 的 `PlanContext` 可以用同一個轉換。
+  - `GroupStop` 的原因是 `STOP_REASONS`（`api_error`、`unexpected_stop`、`model_mismatch`、`not_configured`、`budget`、`privacy_block`），全部依 RN-6 停止。
+  - `GroupResult.trace` 是 RN-8 留存的內容（每次呼叫的請求、回應、工具呼叫與輸出；不含金鑰、header 或環境變數）；帳本的花費估計由 transport 的 `usage()` 取得。
+  - `SpendAuthorization` 依 RN-7 只由 `--cap-usd` 與 `--authorization-ref` 建立；三組的 transport 以 `transport.a1_transport`、`a2_transport`、`a3_transport` 用同一個授權物件建立，共用一個帳本。
+
+### 14.6 第一階段凍結（CL-E2-15 (2)、CL-E2-16 (2)）
+
+`experiments/e2/prompts.py` 必須維持 `ffbb3d8` 的位元內容，SHA-256 **`d0224234602246a5f924b2d163d33f1fc4aeb25493898e381a3085d5cc5f5c7c`**（`git show e925c76:experiments/e2/prompts.py | sha256sum` 相同），直到 12/5 的第一階段凍結，之後也不得改變（D-9 項目也不例外；T7、T8 只以 `tools.py` 的工具定義加入）。
+
+### 14.7 仍然 BLOCKED 或 NOT RUN 的事（不屬本 Ticket）
+
+T7、T8 與 A3 的規則 3／天氣提供者（D-9 項目）；E2-7 的 Runner 與端到端整合；Pilot（W-E2-PILOT）與正式 E2（W-E2-RUN）：NOT RUN。本 Ticket 沒有任何 API 呼叫與支出，沒有任何 E2 的結果。
+
+### 14.8 Binding 與紀錄
+
+- Executor：agentId `a8dda8baf88c91470`（`gov-executor`，續派），寫本段時自我觀測 {(`claude-opus-5-5`, `high`): 189 則}。沒有派工 bounded assignment 或其他 subagent；沒有 escalation 或替代。
+- 本段只修改本 worklog；沒有修改 audit record、run record、程式或其他檔案；以 `git commit --only` 只 commit 本檔；沒有 stage `docs/review/ui-delta-review-20261120.zip`；不 push。
