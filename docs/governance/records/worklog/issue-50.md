@@ -2,13 +2,13 @@
 
 | 欄位 | 內容 |
 | --- | --- |
-| Work item | E2-4（GitHub Issue #50），SPEC-E2 v1 的第四張 Ticket，cycle 1 |
+| Work item | E2-4（GitHub Issue #50），SPEC-E2 v1 的第四張 Ticket，cycle 1；R1 之前的 targeted correction 見第 13 節 |
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-e2.md` 第 3 節；OC-1 第七個 Formal run） |
-| Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 34 是本次派工；本 Executor 沒有修改、沒有 stage 這份 run record） |
+| Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 34 是本次派工，事件 37～38 是 R1 之前的修正派工；本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-3**（E2 的 Oracle，判定 3.3 第 2 項；策略的陳述與獨立性的宣稱，判定 3.3 第 4 項） |
-| 狀態 | **DONE_WITH_CONCERNS**（實作、測試與 self-verification 完成；concerns 見第 10 節，其中 C-3、C-4 是需要 Design Authority 確認的讀法，本 Executor 以字面且 fail-closed 的讀法實作，沒有阻擋其他部分） |
+| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（concerns 見第 10 節；C-3、C-4 交 Design Authority）。R1 之前的修正（第 13 節，依 CL-E2-9、CL-E2-10）：**DONE_WITH_CONCERNS**（K-1～K-3 完成；C-3、C-4 已由 DA 裁決並關閉，C-1、C-2、C-5～C-8 照舊交 Reviewer；R1 尚未進行） |
 | 起點 | branch `oc1-run7-e2`，HEAD `d7eaa23`（本 worklog 的 BASE）。`git status --short`：只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`（不 stage） |
-| 受審 subject | **`b8fb07b`**（`experiments/e2/oracle.py`、`tests/test_e2_oracle.py`、`tests/fixtures/e2/oracle-confirmation-v1.json`）。本 worklog 在之後的 record-only commit（orch-default §7 P7） |
+| 受審 subject | cycle 1 的實作 `b8fb07b`；**R1 的 subject 是修正後的 `9b292d9`**（同三個檔，第 13 節）。本 worklog 的各次更新都在之後的 record-only commit（orch-default §7 P7） |
 | 日期 | 2026-11-27（本機時間 `+08:00`） |
 
 ## 1. Contract reference
@@ -308,3 +308,76 @@ TI-FRZ-1 的回答：不觸及。本 Ticket 在 `experiments/e2/` 新增 `oracle
 - 沒有從任何文字抽取數字（CL-E2-2）；沒有實作時間相依的 Oracle、真實行程題的事實或國道的人工核對；沒有實作指標、比率、報告、凍結腳本或 E2 凍結清單；沒有把任何檔案放進 `experiments/e2/bank/` 或 `experiments/e2/freeze/`。E2 仍是 NOT RUN，W-E2-\* 仍 BLOCKED。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：第 7 節的選擇中需要 authority 的讀法列在第 10 節（C-3、C-4 交 Design Authority）。
+
+## 13. Correction before R1（K-1～K-3，CL-E2-9、CL-E2-10）
+
+### 13.1 依據與範圍
+
+- 派工：Orchestrator 的修正訊息（run record 事件 37～38；起點 HEAD `74d601a`）。契約：`docs/governance/records/decisions/decision-20261127-issue50-qda.md`（commit `20f29bd`，SHA-256 `49eba2198a569073ddc232c864535c7fcb345522dc257d53004bd7d443e7d6bf`，全文已讀）與 `derivation-spec-e2.md` 第 14 節新增的 CL-E2-9、CL-E2-10（`20f29bd` 的 SHA-256 `1617d46617b018656c741b92533b384ef10db495e1bddceb543c49a1a4e7da73`）。
+- DA 的裁決沒有需要再猜的地方：C-3 → CL-E2-9（D-50-5 的 `station_hours`、`forecast` 讀法在契約內，不改；另加 `OR5-DUSK-FAIL`）；C-4 → CL-E2-10（(i) 每個鄉鎮各自一種分類；(ii) OR-4 只依方案 A，方案 B 不是時間不變時敏感度列未納入）。
+- 只修改 `experiments/e2/oracle.py`、`tests/test_e2_oracle.py`、`tests/fixtures/e2/oracle-confirmation-v1.json` 與本 worklog；`bank.py`、它的測試與既有 fixture 沒有修改。
+- 角色與 binding：同第 2 節的 agentId `a6c51bd08055195e3`（續派）。自我觀測：修正 commit 之後，該 agent 的 `.jsonl` 中 assistant 訊息的 (model, effort) 集合仍是 {(`claude-opus-5-5`, `high`)}，165 則（含 cycle 1）。沒有派工任何 subagent，沒有 escalation 或替代。
+
+### 13.2 修正
+
+| # | 修正（`oracle.py`） | 依據 |
+| --- | --- | --- |
+| K-1 | `time_invariance_violations(table, trip_type, earliest, latest, scheme="A")`：對範圍內每個路段所列的**每一個鄉鎮**各自核對，鄉鎮在 W 內（重疊的時段與沒有被涵蓋的部分）超過一種分類（`null` 算一種）就報出 `rule3_table.segments[i].towns[j] …`；同一路段的不同鄉鎮可以不同；`towns: null` 接受；部分對應失敗的路段以所列鄉鎮判定。範圍是參數：OR-4／OR-5 用方案 A（預設），K-2 用方案 B。D-50-6 改為本條 | CL-E2-10 (i)、(iii) |
+| K-2 | `sensitivity`：來回題以 K-1 的規則核對方案 B 的範圍，不成立時該列 `included = False`、`not_included_reason = "scheme_b_time_variant"`（常數 `SENSITIVITY_NOT_INCLUDED`），`rule3_b`、`status_b` 是 `null`；方案 A 的值與題目在題庫中的位置不變。成立時 `included = True`、`not_included_reason = null`。`sensitivity_rows` 保留未納入的列，供 E2-5 另列題數 | CL-E2-10 (ii) |
+| K-3 | 新的狀態代碼 `OR5-DUSK-FAIL`（加入 `STATE_CODES`，位於 `OR5-RULE1-REST` 之後）：凍結資料檔沒有暮光終而 Oracle 的規則 1 是 FAIL 時報出；取決於休息時照舊只報 `OR5-RULE1-REST`（規則 1 不是 FAIL）；標準答案的規則 1 另與 Oracle 不同時，`OR5-RULE1` 與它一起報出。`freeze_violations` 因此不是空的，凍結停止 | CL-E2-9 (2)、(3) |
+
+`oracle_rules` 的 `missing_items` 判定沒有改（CL-E2-9 (1)：D-50-5 在契約內），只在說明中補上 CL-E2-9 的引用。
+
+### 13.3 測試與確認案例（AC 表的更新）
+
+`tests/test_e2_oracle.py`：143 個測試函式，collect 為 **252 個測試**（cycle 1 是 130／239），單獨執行 `252 passed`。fixture 增加 OC51～OC53（共 53 個案例）；OC01～OC50 與修正前的物件完全相同（以 Python 比較 `before == after[:50]` → `True`）。新案例的 `expected` 同樣是產生腳本中的手寫常值，旁註人工驗算，腳本不匯入、不執行 Oracle：
+
+| 案例 | kind | 輸入（人工驗算） | `expected` |
+| --- | --- | --- | --- |
+| OC51 | `time_invariance` | 單向，範圍（最後 20%）的路段 3 有 `SYN-T1`（06:00–18:00 PoP 20，W 內只有「低」）與 `SYN-T2`（PoP 50，只有「中」）：每個鄉鎮各一種 | `{"time_invariant": true}` |
+| OC52 | `time_invariance` | 路段 3 有 `SYN-T1`（只有「低」）與 `SYN-T3`（`pop: null`，只有 `null`） | `{"time_invariant": true}` |
+| OC53 | `expected_status` | 沒有暮光終、期限 09:45：預設休息 08:00 + 7200 s = 10:00 > 09:45，沒有休息 08:00 + 6600 s = 09:50 > 09:45 → Oracle 的規則 1 FAIL；標準答案 FAIL／`INFEASIBLE`、`missing_items = ["dusk"]`（規則 2 50% 不用加油 PASS，規則 3 PoP 20 PASS）→ 唯一的不一致是 `OR5-DUSK-FAIL` | `{"violations": ["OR5-DUSK-FAIL"]}` |
+
+修正後 `confirmation_violations` → `[]`、`run_confirmation` → `[]`、`confirmation_coverage_gaps` → `[]`（53 個案例）。
+
+AC 表（第 5 節）中受影響的列，修正後如下（其他列不變，仍為 PASS）：
+
+| AC | 內容（依 CL-E2-9、CL-E2-10） | 測試 | 判定 |
+| --- | --- | --- | --- |
+| (1) | OR-8 的全部確認案例通過（53 個） | `test_ac1_every_confirmation_case_agrees_with_its_hand_verified_expected_value`；`test_ac1_the_cases_cover_what_or8_asks_for` | PASS |
+| (1) CL-E2-10 (iii) | `time_invariance` 案例至少一例是兩個鄉鎮各自固定、預期接受 | **新** `test_ac1_the_cases_include_two_towns_each_fixed_expected_accepted`（OC51） | PASS |
+| (1) CL-E2-9 (3) | `expected_status` 案例至少一例 `OR5-DUSK-FAIL` | **新** `test_ac1_the_cases_include_a_dusk_fail_case`（OC53） | PASS |
+| (2) CL-E2-10 (ii) | 方案 B 的範圍不是時間不變的來回題，敏感度列未納入；方案 A 的結果與題目的接受不受影響 | **新** `test_ac2_or6_a_round_trip_whose_scheme_b_scope_is_time_variant_is_not_included`（全長 42 km、折返點在 40 km 之後，方案 B 另讀路段 3，該鄉鎮在 W 內先低後中；`expected_state_violations` 是 `[]`，列為 `included: false`）；**新** `test_ac2_or6_the_not_included_row_is_kept_for_counting`；修改 `test_or6_scheme_a_and_b_for_a_round_trip`（多 `included`、`not_included_reason` 兩鍵）、`test_or6_one_way_is_not_a_row_and_the_bank_rows_follow_the_question_order`（E2-2 bank 的五列都是 `included: true`） | PASS |
+| (3) | 一個路段的**任一鄉鎮**在窗內有兩種 PoP 分類（含 `null`）時拒絕 | 修改 `test_ac3_two_pop_classes_in_the_window_are_refused`、`test_ac3_round_trip_scope_is_scheme_a`（訊息帶 `towns[j]`）；**新** `test_ac3_any_one_town_of_a_segment_with_two_classes_is_refused`（另一鄉鎮固定時，該鄉鎮兩種分類、有分類又有沒有涵蓋、`null` 與非 `null` 都拒絕） | PASS |
+| (3) | 同一路段兩個鄉鎮各自固定為不同分類時接受 | **改寫** `test_ac3_two_towns_of_one_segment_with_two_classes_are_refused_literal_reading` → `test_ac3_two_towns_of_one_segment_each_fixed_at_a_different_class_are_accepted`（低＋中、低＋高） | PASS |
+| (3) | 一個鄉鎮固定、另一個都缺時接受；`towns: null` 接受；部分對應失敗以所列鄉鎮判定 | **新** `test_ac3_one_town_fixed_and_another_all_null_are_accepted`（`pop: null` 與從未涵蓋 W）；`test_ac3_all_null_is_accepted`（不變）；**新** `test_ac3_a_partly_unmapped_segment_is_judged_on_its_listed_towns` | PASS |
+| (3) K-1 | 範圍是參數 | **新** `test_ac3_the_scope_is_a_parameter`（方案 A 只有路段 4、方案 B 是路段 3、4；只有方案 B 報出） | PASS |
+| (6) CL-E2-9 (2) | 暮光終缺漏而規則 1 FAIL 被報出；UNKNOWN 不報出；取決於休息只報 `OR5-RULE1-REST`；暮光終已知的 FAIL 不是 `OR5-DUSK-FAIL`；凍結停止 | **新** `test_ac6_a_missing_dusk_with_rule1_fail_is_reported`（含標準答案寫 UNKNOWN 時 `["OR5-RULE1", "OR5-DUSK-FAIL"]`）、`test_ac6_a_missing_dusk_with_rule1_unknown_is_not_reported`、`test_ac6_a_missing_dusk_with_a_rest_dependent_rule1_reports_the_rest_code_only`、`test_ac6_a_known_dusk_with_rule1_fail_is_not_a_dusk_fail`、`test_ac6_dusk_fail_stops_the_freeze_check` | PASS |
+
+`test_ac3_the_frozen_e2_2_bank_is_time_invariant`、`test_ac6_the_e2_2_bank_has_consistent_expected_states` 在修正後照常通過：E2-2 bank 不受 CL-E2-9、CL-E2-10 影響（與 DA record F-10 一致）。
+
+### 13.4 Self-verification
+
+- **突變**（`oracle.py` 原地修改、`pytest -x tests/test_e2_oracle.py`、還原；還原後 SHA-256 `7d88dbe6…3c3a` 與修正 commit 相同）。新的 10 個全部被抓到：N01 每個鄉鎮改回整個路段合併、N02 範圍參數被忽略（一律方案 A）、N03 每個鄉鎮容許兩種分類、N04 敏感度列一律納入、N05 敏感度以方案 A 核對、N06 未納入的列仍給 `rule3_b`、N07 不報 `OR5-DUSK-FAIL`、N08 暮光終已知也報、N09 規則 1 UNKNOWN 也報、N10 `OR5-DUSK-FAIL` 不在 `STATE_CODES`。cycle 1 的 35 個突變在修正後重跑：34 個仍被抓到；M10（舊的「整個路段 `len(classes) > 1`」）因該程式已被取代而無法套用，由 N03 取代。
+- **匯入閉包不變**：`oracle.py` 的匯入沒有改；AC(8)、AC(9) 的測試（`-k "ac8 or ac9"`，7 個）通過：閉包仍是 {`oracle`, `bank`}，新的 `-I` 直譯器只載入 `moto_copilot.contracts.*`，沒有 `anthropic`；只讀傳入的 10 個凍結檔，沒有寫入。
+- **FM-6**（`9b292d9` 的工作目錄）：`code_fingerprint` 的 16 個檔與 `FM-20261120-01.json` 完全相同；`E1-AP-v1` 的規則 T 雜湊等於清單；`FM-20261120-01.json` 的規則 T 雜湊 `5fe7160ca460a2ff58b1ac3eee4e8e7ebe3d27b4bc39e7c1dc7f93c9947b829c`；`manifest_violations` 是 `[]`。
+- **私有資料閘門**：`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → **0**。
+- **範圍**：`git diff --name-only 74d601a 9b292d9` 只有三個允許的檔；`git diff --quiet 74d601a 9b292d9 -- src app experiments/e1_lite experiments/freeze experiments/e2/ANALYSIS_PLAN.md experiments/e2/bank.py tests/test_e2_bank.py pyproject.toml .gitignore DESIGN.md README.md docs CLAUDE.md AGENTS.md .claude` 加上既有的 13 個 fixture → exit 0。commit 中是 LF。
+- **完整 pytest**：主 checkout、既有的 `.venv`，工作目錄與 `9b292d9` 相同；`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`，2026-11-27 12:24:51 開始、12:34:55 結束：**`11563 passed in 601.81s (0:10:01)`**，pytest 的 exit 0；輸出中沒有 failed、error、skipped 或 xfailed（`grep -cE "xfail|skipped|failed|error"` → 0）。11563 ＝ 11550（cycle 1）＋ 13（新增的測試；修改的測試數不變）。沒有新增 xfail／skip，其他既有測試沒有修改（E-5）
+- 合成資料、沒有網路、沒有 LLM／API／GitHub、沒有讀 `data/` 或 `.env`、沒有執行 `experiments/` 的既有腳本，同第 8.7 節。E-7 用語：新增的文字沒有 P90、百分位、警特報或「已驗證」；原因代碼不宣稱與出發時間無關（CL-E2-10 (i) 的限制寫在 `time_invariance_violations` 的說明中）。
+
+### 13.5 Concerns 的現況
+
+| # | 現況 |
+| --- | --- |
+| C-1 | 未變（交 Reviewer；E2-3 以 `manifest.py` 建立 `FileRef`） |
+| C-2 | 未變（EA-1 的形狀，交 DA／E2-6） |
+| C-3 | **關閉**：CL-E2-9 (1) 確認 D-50-5 在契約內；另依 CL-E2-9 (2) 實作 `OR5-DUSK-FAIL`（K-3） |
+| C-4 | **關閉**：CL-E2-10 (i) 每個鄉鎮各一種（K-1，D-50-6 由本條取代）；(ii) 方案 B 不是時間不變時敏感度列未納入（K-2） |
+| C-5 | 未變（`FEASIBLE` 在 v1 不可能是預期狀態） |
+| C-6 | 未變（使用 `bank.py` 的底線函式）；本次修正沒有新增依賴 |
+| C-7 | 未變（Issue #50 沒有讀回） |
+| C-8 | 未變（OF-5 的兩個細節） |
+| 新 | **E2-5 的資訊**：`sensitivity` 的列多了 `included` 與 `not_included_reason` 兩個鍵；依 CL-E2-10 (ii) 與 E2-5 AC(6)，兩個數與分母只計 `included` 的列，未納入的題數與原因另列。這不是本 Ticket 的 concern，只供 E2-5 的 Executor 知悉 |
+
+Audit：R1 尚未進行，subject 是 `9b292d9`；本節是 self-verification，不是 audit。Commit：`9b292d9`（修正：程式、測試、fixture）；本節所在的 worklog 更新是之後的 record-only commit，hash 由 return 記錄。兩次都只 stage 上列檔案，沒有 stage `docs/review/ui-delta-review-20261120.zip`。
