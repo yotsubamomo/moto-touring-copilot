@@ -244,3 +244,45 @@ TI-FRZ-1 的回答：不觸及。`experiments/e2/` 下沒有 `.py`，所以 EF-6
 - **範圍**：`git diff --name-only 442c420 2eb0caf` → `docs/governance/records/worklog/issue-47.md`、`experiments/e2/ANALYSIS_PLAN.md`、`tests/test_e2_analysis_plan.py`，都在 §6.0 允許的位置。
 - **pytest**：第 8.3 節，`10664 passed`。
 - **沒有做的事**：沒有修改計畫或既有測試；沒有網路、GitHub、API 或 LLM；沒有存取 `data/` 或 `.env`；沒有執行 `experiments/` 的腳本；沒有派工 subagent；沒有 push。C-2、C-3、C-5、C-6 依指示留給 Reviewer。
+
+## 14. 結案（orch-default §7 P8；record-only 的附加，2026-11-27）
+
+本節是附加的紀錄；第 1～13 節沒有改寫。**本次只修改本 worklog**：沒有修改計畫、測試、run record、audit record、decision records 或其他檔案（`git diff --quiet 2eb0caf d7c0ac2 -- experiments tests src app DESIGN.md README.md` → exit 0；本 worklog 在 `a944bd5..d7c0ac2` 之間沒有被修改）。沒有呼叫 GitHub，沒有網路、API 或 LLM 請求。派工來源：run record 事件 16（HEAD `d7c0ac2`）。
+
+### 14.1 R1
+
+- Record：`docs/governance/records/audit/issue-47-c1-r1.md`（SHA-256 `d9f2a5ee1f77053ee1135b36f8d1e9ff14c23a81dacee2bb57361f6dcc4cd9f2`；run record 事件 14 派工、事件 15 完成）。`primary_reviewer` Codex `gpt-6.1-sol`／`high`，cycle 1 R1。實質受審的 commits 是 `59c1eee`（計畫）與 `2eb0caf`（測試）。**`Verdict: PASS`**，blocking 0；Low／non-blocking 2（R1-47-01、R1-47-02）。沒有需要 Design Authority 裁決的 routing signal。
+- Binding 的核對由 Orchestrator 記錄在事件 15，本 worklog 不自述。
+
+### 14.2 Findings 與 disposition
+
+| Finding | 內容 | Disposition | Owner |
+| --- | --- | --- | --- |
+| **R1-47-01**（Low；對應 F-47-1，Reviewer 獨立確認） | 計畫 §7 的 G2-2、G2-5、G2-6 三個狀態格與 SPEC-E2 §4.4 不同（「—」→「本檔」；省略「A-4 的」；省略「（SPEC-R1 NV-1）」），不在計畫 §0 的編輯清單內；不改變任何條件、BLOCKED 原因或 authority | **本 cycle 保留計畫現狀**；本 worklog 的「逐字」主張依下段限定。之後有已授權的計畫編修時，還原這三格的來源文字，或使 §0 的編輯清單與實際轉寫一致，並同步調整測試的封閉替換清單 `G2_STATUS_SUBSTITUTIONS` | Design Authority（依 AP2-10 決定版本處理），之後 Executor（獲派後執行） |
+| **R1-47-02**（Low） | 部分測試只檢查 token，不能支持完整語義一致的推論。Reviewer 重現三個漏洞：刪去 OR-5 的規則 2 整句、把 GR-3 的「同一段任務說明 TI」改成不同的 TI、同一行同時有否定與肯定的 P90 宣稱，三者都沒有使測試失敗 | 本 cycle 以 Reviewer 的人工對照補足，**測試不在本次修改**；之後已授權的測試維護時，補上 OR-5 規則 2 與 GR-3 整句的來源比較，以及同一行相反宣稱的突變案例 | Executor，由 Orchestrator 在合法的後續範圍派工 |
+
+**「逐字」主張的限定（R1-47-01）。** 本 worklog 中關於計畫 §7 狀態欄「逐字」的陳述，一律排除 G2-2、G2-5、G2-6 三格（另有 G2-12 依 D-47-3 的私有路徑替換）。具體是：第 6 節對照表「第 7 節 凍結條件」一列的「『條件』『能否』『狀態』三欄逐字」，以及第 8.6 節 H-3 第一點的「第 7 節的狀態欄逐字取自 SPEC-E2 §4.4」，都讀作「『條件』與『能否』兩欄逐字；『狀態』欄除 G2-2、G2-5、G2-6（R1-47-01）與 G2-12（D-47-3）之外逐字」。第 5 節 AC 表的 §4.4 列已寫明這四處封閉替換。`test_freeze_conditions_g2_1_to_g2_18_match_spec_section_4_4` 通過，只表示偏離恰為這四處，不表示狀態欄全部逐字。同理，第 5 節與第 13 節對測試涵蓋的描述，依 R1-47-02 只表示所列的檢查存在並通過，不表示測試能捕捉所有語義上的改動。
+
+### 14.3 Concerns 與 finding 的最終處置
+
+| # | 事項 | 處置 |
+| --- | --- | --- |
+| C-1 | 沒有 repo 內的測試 | **已解決**：Orchestrator 確認是派工錯誤（run record 事件 12），`2eb0caf` 加入 `tests/test_e2_analysis_plan.py`（122 個測試）；R1 依實際程式與執行結果判定已解決。**結束** |
+| C-2 | OR-5 的規則 1 依 CL-E2-4 轉寫 | R1 判在契約內（§6.1 要求轉寫 OR-5，§14 明定以 clarification 為準）。**結束** |
+| C-3 | §4.4 的狀態是 SPEC 寫定時的狀態 | R1 判在契約內（計畫第 7 節已界定為歷史狀態、之後查 run record；§6.1 沒有要求計畫成為即時 tracker）。G2-2 的額外編輯併入 R1-47-01。**結束** |
+| C-4 | Issue #47 的內文沒有讀回 | **由 R1 離線核對**：Reviewer 以重建的內文算出的雜湊與 run record 第 4 節所記相同（R1 record 第 3、5 節；沒有讀取 GitHub）。**結束** |
+| C-5 | 第 5、6、8 節的重述句 | R1 判在契約內（都可追溯 SPEC-E2 或其引用的 `DESIGN.md` §6.3）。**結束** |
+| C-6 | 以 heredoc 寫入交付檔 | R1 判在契約內（契約不指定寫檔工具；內容、UTF-8、LF 與雜湊正確）。**結束** |
+| F-47-1 | §7 三個狀態格不在 §0 的編輯清單內 | **轉為 R1-47-01**（Low／non-blocking，第 14.2 節）：本 cycle 保留，之後的版本處理歸 Design Authority（AP2-10） |
+
+### 14.4 最終狀態
+
+- Work item E2-1：Executor 的工作、self-verification、correction（第 13 節）與 R1（PASS）都已完成；本附加之後的結案判定由 Orchestrator 依 orch-default §7 P1～P8 進行。
+- 受審 subject 仍是 `59c1eee`（計畫）＋`2eb0caf`（測試）；本附加是 record-only（orch-default §7 P7）。
+- 不是 SPEC-E2 的 SIA、phase acceptance、任何 AB 的 PASS、OC-1 completion 或 release authorization。AB-11 的 E2 部分不因本 Ticket 記為 PASS（SPEC-E2 第 7 節）。
+- Binding（自我觀測，不是派工者的正式核對）：agentId `a0e489c9f7ac6039c` 在本附加之前的 (model, effort) 集合仍是 {(`claude-opus-5-5`, `high`)}，135 則。
+
+### 14.5 NOT RUN 與 remaining work
+
+- NOT RUN：E2 的 Pilot 與正式執行；題庫、標準答案與 E2 凍結清單都不存在；W-E2-\* 與 B-E2-\* 仍 BLOCKED。
+- Remaining：R1-47-01 的版本處理（Design Authority，AP2-10）；R1-47-02 的測試強化（Executor，由 Orchestrator 派工）；E2-2～E2-7、SPEC-E2 的 SIA 與 phase acceptance（Orchestrator）；AQ-E2-1～AQ-E2-3（acceptor）；push、PR、合併（acceptor，RB-1）。
