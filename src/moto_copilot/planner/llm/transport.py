@@ -40,7 +40,10 @@ scripted transport of their own and never this module's client (LM-11).
   (the `text` blocks joined), `refusal` is `refusal` (no retry, no fallback), `max_tokens` is
   `truncated`, any other stop reason is `unexpected_stop`. Any `Exception` the client raises is
   `api_error`; nothing of it (message, `repr`, chain) is kept. A call that raised counts as the
-  worst case in the spend total, because it may have been billed.
+  worst case in the spend total, because it may have been billed. When the client raises a
+  `BaseException` that is not an `Exception` (`KeyboardInterrupt`, `SystemExit`, ...), the call
+  is settled as the worst case in the same way and that exception is then raised again unchanged
+  (OBS-ALT-4, `decision-20261128-w-pln-live` section 3 item (1)).
 - LM-7: no log, no file. `usage()` gives the totals to the caller only.
 
 Nothing in the product makes an `AnthropicTransport` with a `SpendAuthorization` in v1; real calls
@@ -211,11 +214,16 @@ class AnthropicTransport:
             client = self._client_or_failure()
             if type(client) is TransportFailure:
                 return client                                    # nothing was sent: released
-            response, failed = None, False
+            response, failed, returned = None, False, False
             try:
                 response = client.messages.create(**_request(system, user_text))
+                returned = True
             except Exception:  # noqa: BLE001 - LM-5: api_error; nothing of the exception is kept
                 failed = True
+            finally:
+                if not returned and not failed:  # OBS-ALT-4: a BaseException, not an Exception
+                    ended = True                 # (KeyboardInterrupt, ...): it leaves unchanged
+                    self._ledger.settle_unknown(worst)           # it may have been billed
             if failed:
                 ended = True
                 self._ledger.settle_unknown(worst)               # it may have been billed

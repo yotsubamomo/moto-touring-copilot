@@ -30,7 +30,10 @@ never make a real client.
   - LM-5: a reply whose `model` is not `MODEL` is `model_mismatch`; `end_turn` gives the final
     text; `tool_use` gives the tool calls; `refusal` is `refusal`; `max_tokens` is `truncated`;
     any other stop reason is `unexpected_stop`; an exception of the client, or content that
-    cannot be read, is `api_error`, and nothing of the exception is kept.
+    cannot be read, is `api_error`, and nothing of the exception is kept. A `BaseException` of
+    the client that is not an `Exception` (`KeyboardInterrupt`, ...) is settled as the worst case
+    like the product transport does and then raised again unchanged (OBS-ALT-4,
+    `decision-20261128-w-pln-live` section 3 item (1)).
   The assistant content of the reply is given back as plain dicts (`text`, `tool_use`, `thinking`
   with its signature, `redacted_thinking`) so the caller can send it back unchanged on the next
   call; another block type is `api_error`.
@@ -215,11 +218,16 @@ class ToolTransport:
             client = self._client_or_failure()
             if type(client) is TransportFailure:
                 return client
-            response, failed = None, False
+            response, failed, returned = None, False, False
             try:
                 response = client.messages.create(**tool_request(system, messages, tools))
+                returned = True
             except Exception:  # noqa: BLE001 - api_error; nothing of the exception is kept
                 failed = True
+            finally:
+                if not returned and not failed:  # OBS-ALT-4: a BaseException, not an Exception
+                    ended = True                 # (KeyboardInterrupt, ...): it leaves unchanged
+                    self._ledger.settle_unknown(worst)           # it may have been billed
             if failed:
                 ended = True
                 self._ledger.settle_unknown(worst)
