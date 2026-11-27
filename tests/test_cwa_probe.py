@@ -1,0 +1,1091 @@
+"""SPEC-SRC v1 SRC-2 (Issue #56): the CWA structure probe, experiments/cwa_probe/probe.py (§4.3,
+§5.2 AC(1) to AC(6); CL-SRC-2, CL-SRC-3, CL-SRC-4; H-1, H-3).
+
+No test sends a network request: every run gives the probe a stand-in `opener` (`Opener`), which
+SRC-1's `CwaClient` calls instead of its HTTPS transport, and an autouse fixture makes every socket
+call fail. Every run uses a synthetic repository root under `tmp_path` (its own `.env` with fake
+values, its own `experiments/cwa_probe/results/`), a synthetic environment mapping and a raw
+directory under `tmp_path`, so the real `.env` is never read: a guard makes reading any file
+outside `tmp_path` fail during a run. The key is the synthetic `FAKE_KEY`; it holds "/", "+" and
+"=" so that its URL-encoded forms differ from it. Reply bodies are synthetic JSON shaped like an
+open data reply; the place names are public administrative names (南投縣 and its townships), the
+codes, coordinates, values and dates (2031) are made up, and none of it is CWA data.
+
+The checks are functions `check_*(module, tmp_path, monkeypatch)`; the AC tests run them on the
+probe, and the mutation tests at the end run them on changed copies of the probe written to
+`tmp_path` (H-1 and H-3 mutation evidence).
+"""
+from __future__ import annotations
+
+import ast
+import importlib.util
+import io
+import json
+import pathlib
+import socket
+import sys
+from pathlib import Path
+from urllib.parse import quote
+
+import pytest
+
+from moto_copilot.contracts.freeze_manifest import rule_b_sha256
+from moto_copilot.sources import cwa
+
+ROOT = Path(__file__).resolve().parents[1]
+PROBE_FILE = ROOT / "experiments" / "cwa_probe" / "probe.py"
+FAKE_KEY = "CWA-SYNTH-PROBE/FAKE+KEY=0001"  # synthetic; never a real key
+KEY_NAME = "CWA_API_KEY"
+OTHER_NAME = "SYNTH_OTHER_SECRET"
+OTHER_VALUE = "fake-other-variable-value-never-to-be-used"
+SUMMARY_REL = "experiments/cwa_probe/results/probe-20311231.json"
+F3H, F12H, SUN = "F-D0047-089", "F-D0047-091", "A-B0062-001"
+COUNTY = "南投縣"  # a public county name
+TOWNS = ("埔里鎮", "魚池鄉", "仁愛鄉", "竹山鎮", "水里鄉", "信義鄉", "國姓鄉")  # public township names
+SENTINEL = "VALUE-SENTINEL"  # every forecast value of the synthetic replies holds it
+REQUESTS3 = (f"{F3H};locationName={COUNTY}", f"{F12H};locationName={COUNTY}", f"{SUN};locationName={COUNTY}")
+
+
+def _load(path: Path, name: str):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+P = _load(PROBE_FILE, "cwa_probe_under_test")
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("network access attempted")
+
+    monkeypatch.setattr(socket, "socket", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+    monkeypatch.setattr(socket, "getaddrinfo", refuse)
+
+
+# ================================================================ synthetic replies
+
+def _iso(hour: int) -> str:
+    day, hour = divmod(hour, 24)
+    return f"2031-01-{1 + day:02d}T{hour:02d}:00:00+08:00"
+
+
+ABSENT = object()
+
+
+def forecast(*, towns=TOWNS, step=3, count=4, success="true", data_time=True) -> dict:
+    """A synthetic forecast reply shaped like an open data reply (made-up codes and values)."""
+    locations = []
+    for number, town in enumerate(towns):
+        elements = [{"ElementName": "天氣現象", "Time": [
+            {"StartTime": _iso(i * step), "EndTime": _iso((i + 1) * step),
+             "ElementValue": [{"Weather": f"{SENTINEL}-W{i}", "WeatherCode": "99"}]} for i in range(count)]}]
+        if data_time:
+            elements.append({"ElementName": "溫度", "Time": [
+                {"DataTime": _iso(i * step), "ElementValue": [{"Temperature": f"{SENTINEL}-T{i}"}]}
+                for i in range(count)]})
+        locations.append({"LocationName": town, "Geocode": f"SYN{number:04d}", "Latitude": "1.25",
+                          "Longitude": "2.5", "WeatherElement": elements})
+    reply = {"result": {"resource_id": "synthetic", "fields": [{"id": "x", "type": "String"}]},
+             "records": {"Locations": [{"DatasetDescription": "synthetic", "LocationsName": COUNTY,
+                                        "Dataid": "SYN", "Location": locations}]}}
+    if success is not ABSENT:
+        reply = {"success": success, **reply}
+    return reply
+
+
+def sun_reply(dates=("2031-01-03", "2031-01-01", "2031-01-02")) -> dict:
+    return {"success": "true", "records": {"locations": {"location": [{"CountyName": COUNTY, "time": [
+        {"Date": day, "SunRiseTime": "06:40", "SunSetTime": "17:20", "BeginCivilTwilightTime": "06:15",
+         "EndCivilTwilightTime": "17:45"} for day in dates]}]}}}
+
+
+def body(reply) -> bytes:
+    return json.dumps(reply, ensure_ascii=False).encode("utf-8")
+
+
+OK3 = (body(forecast(step=3)), body(forecast(step=12, count=2)), body(sun_reply()))
+
+
+# ================================================================ stand-ins
+
+class Reply:
+    def __init__(self, status: int, data: bytes):
+        self.status = status
+        self._stream = io.BytesIO(data)
+        self.closed = False
+
+    def read(self, amount: int) -> bytes:
+        return self._stream.read(amount)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class Opener:
+    """SRC-1's `opener` stand-in: records each call and answers from a script of bytes (a 200),
+    `(status, bytes)` or an exception."""
+
+    def __init__(self, script, before=None):
+        self.script = list(script)
+        self.calls: list[tuple[str, dict, float]] = []
+        self.before = before
+
+    def __call__(self, url, headers, timeout):
+        self.calls.append((url, dict(headers), timeout))
+        if self.before is not None:
+            self.before(len(self.calls))
+        item = self.script[len(self.calls) - 1]
+        if isinstance(item, BaseException):
+            raise item
+        status, data = (200, item) if isinstance(item, bytes) else item
+        return Reply(status, data)
+
+
+class RecordingEnviron(dict):
+    """An environment mapping that records every name asked for and any listing of it."""
+
+    def __init__(self, values=()):
+        super().__init__(values)
+        self.asked: list[str] = []
+        self.listed = False
+
+    def get(self, name, default=None):
+        self.asked.append(name)
+        return super().get(name, default)
+
+    def __getitem__(self, name):
+        self.asked.append(name)
+        return super().__getitem__(name)
+
+    def __contains__(self, name):
+        self.asked.append(name)
+        return super().__contains__(name)
+
+    def __iter__(self):
+        self.listed = True
+        return super().__iter__()
+
+    def keys(self):
+        self.listed = True
+        return super().keys()
+
+    def items(self):
+        self.listed = True
+        return super().items()
+
+    def values(self):
+        self.listed = True
+        return super().values()
+
+    def copy(self):
+        self.listed = True
+        return super().copy()
+
+
+class Outcome:
+    def __init__(self, world, code, out, err, opener):
+        self.code, self.out, self.err, self.opener = code, out, err, opener
+        self.reads = list(world.reads)
+        path = world.root / SUMMARY_REL
+        self.summary_text = path.read_text(encoding="utf-8") if path.exists() else None
+        self.summary = json.loads(self.summary_text) if self.summary_text is not None else None
+        self.raw = {p.name: p.read_bytes() for p in sorted(world.raw.iterdir())}
+
+    @property
+    def sent(self) -> int:
+        return len(self.opener.calls)
+
+
+class World:
+    """A synthetic repository root, raw directory and environment under `tmp_path`."""
+
+    def __init__(self, tmp_path: Path, module, monkeypatch):
+        self.tmp = tmp_path
+        self.module = module
+        self.monkeypatch = monkeypatch
+        self.root = tmp_path / "repo"
+        (self.root / "experiments" / "cwa_probe").mkdir(parents=True)
+        self.raw = tmp_path / "raw"
+        self.raw.mkdir()
+        self.reads: list[Path] = []
+
+    def dotenv(self, text: str) -> None:
+        (self.root / ".env").write_text(text, encoding="utf-8")
+
+    def argv(self, requests=REQUESTS3, *, name=KEY_NAME, raw=None, summary=SUMMARY_REL) -> list[str]:
+        argv = [] if name is None else ["--key-env-name", name]
+        for request in requests:
+            argv += ["--request", request]
+        if raw is not False:
+            argv += ["--raw-dir", str(self.raw if raw is None else raw)]
+        if summary is not None:
+            argv += ["--summary-out", summary]
+        return argv
+
+    def _guard_reads(self, patch):
+        world = self
+        tmp = str(self.tmp.resolve()).lower()
+
+        def guarded(original):
+            def read(path, *args, **kwargs):
+                resolved = Path(path).resolve()
+                if not str(resolved).lower().startswith(tmp):
+                    raise AssertionError("a file outside tmp_path was read")
+                world.reads.append(resolved)
+                return original(path, *args, **kwargs)
+            return read
+
+        for name in ("read_bytes", "read_text"):
+            patch.setattr(pathlib.Path, name, guarded(getattr(pathlib.Path, name)))
+        real_open = open
+
+        def module_open(file, mode="r", *args, **kwargs):
+            if "r" in mode or "+" in mode:
+                return guarded(real_open)(file, mode, *args, **kwargs)
+            return real_open(file, mode, *args, **kwargs)
+        patch.setattr(self.module, "open", module_open, raising=False)
+
+    def run(self, script=OK3, *, argv=None, environ=None, opener=None, **argv_options) -> Outcome:
+        opener = Opener(script) if opener is None else opener
+        environ = RecordingEnviron({KEY_NAME: FAKE_KEY}) if environ is None else environ
+        out, err = io.StringIO(), io.StringIO()
+        self.reads = []
+        with self.monkeypatch.context() as patch:
+            self._guard_reads(patch)
+            code = self.module.run(self.argv(**argv_options) if argv is None else argv, repo_root=self.root,
+                                   environ=environ, opener=opener, stdout=out, stderr=err)
+        return Outcome(self, code, out.getvalue(), err.getvalue(), opener)
+
+
+def _lower_hex(text: str) -> str:
+    out, i = [], 0
+    while i < len(text):
+        if text[i] == "%" and i + 3 <= len(text):
+            out.append(text[i:i + 3].lower())
+            i += 3
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
+def key_variants(key: str = FAKE_KEY) -> dict[str, str]:
+    """The key's forms a reply could echo. `quote_plus` equals `quote` for a key SRC-1 accepts (no
+    space), so it adds no form of its own."""
+    return {"as is": key, "quote": quote(key, safe=""), "quote keeping /": quote(key),
+            "quote lower hex": _lower_hex(quote(key, safe="")), "quote keeping / lower hex": _lower_hex(quote(key)),
+            "json \\/": key.replace("/", "\\/")}
+
+
+def assert_no_key_anywhere(outcome: Outcome) -> None:
+    """AC(1): the key, in each of its forms, is in neither output, nor the summary, nor a raw file
+    name, nor a raw file's content (CL-SRC-4)."""
+    places = {"stdout": outcome.out, "stderr": outcome.err, "summary": outcome.summary_text or "",
+              "raw names": " ".join(outcome.raw)}
+    for label, text in places.items():
+        for form, value in key_variants().items():
+            assert value not in text, f"the key ({form}) is in {label}"
+    for name, data in outcome.raw.items():
+        for form, value in key_variants().items():
+            assert value.encode() not in data, f"the key ({form}) is in the raw file {name}"
+
+
+# ================================================================ checks: AC(1) the key
+
+def check_environment_value_is_used_and_dotenv_is_not_read(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+    world.dotenv(f"{KEY_NAME}=fake-dotenv-value-not-to-be-used\n")
+    environ = RecordingEnviron({KEY_NAME: FAKE_KEY, OTHER_NAME: OTHER_VALUE})
+    outcome = world.run(environ=environ)
+    assert outcome.code == 0 and outcome.sent == 3
+    assert [call[1] for call in outcome.opener.calls] == [{"Authorization": FAKE_KEY}] * 3
+    assert outcome.reads == [], "the .env was read although the environment has the key"
+    assert environ.asked == [KEY_NAME] and not environ.listed
+    assert_no_key_anywhere(outcome)
+
+
+def check_dotenv_is_read_for_the_one_variable_only(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+    world.dotenv(f"# synthetic\n{OTHER_NAME}={OTHER_VALUE}\nCWA_API_KEY_OTHER=x-{OTHER_VALUE}\n"
+                 f"  {KEY_NAME} = \"{FAKE_KEY}\"  \nANTHROPIC_API_KEY=sk-ant-{OTHER_VALUE}\n")
+    environ = RecordingEnviron({OTHER_NAME: OTHER_VALUE, "CWA_API_KEY_OTHER": OTHER_VALUE})
+    outcome = world.run(environ=environ)
+    assert outcome.code == 0 and outcome.sent == 3
+    assert [call[1] for call in outcome.opener.calls] == [{"Authorization": FAKE_KEY}] * 3
+    assert outcome.reads == [(world.root / ".env").resolve()]
+    assert environ.asked == [KEY_NAME] and not environ.listed
+    for text in (outcome.out, outcome.err, outcome.summary_text):
+        assert OTHER_VALUE not in text
+    assert_no_key_anywhere(outcome)
+
+
+def check_an_empty_environment_value_falls_back_to_dotenv(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+    world.dotenv(f"{KEY_NAME}='{FAKE_KEY}'\n")
+    outcome = world.run(environ=RecordingEnviron({KEY_NAME: ""}))
+    assert outcome.code == 0
+    assert outcome.opener.calls[0][1] == {"Authorization": FAKE_KEY}
+
+
+def check_other_variables_never_make_a_key(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+    world.dotenv(f"{OTHER_NAME}={OTHER_VALUE}\nCWA_API_KEY_OTHER={OTHER_VALUE}\n{KEY_NAME}=\n")
+    environ = RecordingEnviron({OTHER_NAME: OTHER_VALUE, "cwa_api_key": OTHER_VALUE})
+    outcome = world.run(environ=environ)
+    assert outcome.code == 2 and outcome.sent == 0
+    assert outcome.err.startswith("refused: no value for --key-env-name")
+    assert outcome.summary is None and outcome.raw == {}
+    assert OTHER_VALUE not in outcome.out + outcome.err
+
+
+def check_no_dotenv_and_no_environment_is_refused(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+    outcome = world.run(environ=RecordingEnviron())
+    assert outcome.code == 2 and outcome.sent == 0 and outcome.summary is None
+
+
+def check_the_key_is_never_shown(module, tmp_path, monkeypatch):
+    """Every path of a run: all replies, each failure, CL-SRC-2, CL-SRC-4 and the refusals."""
+    scripts = [OK3, ((401, b"{}"),), ((500, b"{}"),), (TimeoutError("synthetic"),), (OSError(FAKE_KEY),),
+               (b"\xef\xbb\xbf{}",), (body(forecast(success="false")),),
+               (body({"echo": FAKE_KEY}),), (body({"echo": quote(FAKE_KEY, safe="")}),)]
+    for number, script in enumerate(scripts):
+        world = World(tmp_path / f"s{number}", module, monkeypatch)
+        outcome = world.run(script)
+        if script is OK3:
+            assert outcome.code == 0 and outcome.summary is not None and len(outcome.raw) == 3
+        assert_no_key_anywhere(outcome)
+    for number, argv_options in enumerate([{"requests": ()}, {"raw": False}, {"summary": None},
+                                           {"requests": (f"{F3H};locationName={FAKE_KEY}",)},
+                                           {"name": "ANTHROPIC_API_KEY"}]):
+        world = World(tmp_path / f"r{number}", module, monkeypatch)
+        outcome = world.run(**argv_options)
+        assert outcome.code == 2 and outcome.sent == 0
+        assert_no_key_anywhere(outcome)
+
+
+def check_a_reply_echoing_the_key_is_not_written_and_stops(module, tmp_path, monkeypatch):
+    """CL-SRC-4: each form of the key in the first reply, in a value and in a key name."""
+    for number, (form, value) in enumerate(key_variants().items()):
+        for where, raw in (("value", ('{"success": "true", "note": "x' + value + 'y"}').encode()),
+                           ("key name", ('{"success": "true", "' + value + '": 1}').encode())):
+            world = World(tmp_path / f"e{number}{where[0]}", module, monkeypatch)
+            outcome = world.run((raw,) + OK3[1:])
+            assert outcome.code == 1, (form, where)
+            assert outcome.sent == 1, f"a request was sent after key_echoed ({form}, {where})"
+            assert outcome.raw == {}, f"the reply that echoes the key was written ({form}, {where})"
+            assert outcome.err == "key_echoed\n"
+            entry = outcome.summary["replies"][0]
+            assert set(entry) == {"request", "status"} and entry["status"] == "key_echoed"
+            assert outcome.summary["stopped"]["reason"] == "key_echoed"
+            assert_no_key_anywhere(outcome)
+
+
+def check_a_unicode_escaped_echo_is_found(module, tmp_path, monkeypatch):
+    """The key spelled with JSON \\u escapes is found in the decoded strings."""
+    world = World(tmp_path, module, monkeypatch)
+    escaped = "".join(f"\\u{ord(char):04x}" for char in FAKE_KEY)
+    outcome = world.run((('{"success": "true", "note": "' + escaped + '"}').encode(),) + OK3[1:])
+    assert outcome.code == 1 and outcome.sent == 1 and outcome.raw == {}
+    assert outcome.err == "key_echoed\n"
+
+
+def check_a_later_echo_keeps_the_earlier_replies(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+    outcome = world.run((OK3[0], body({"success": "true", "k": FAKE_KEY}), OK3[2]))
+    assert outcome.code == 1 and outcome.sent == 2
+    assert list(outcome.raw) == [f"01-{F3H}.json"] and outcome.raw[f"01-{F3H}.json"] == OK3[0]
+    assert [entry["status"] for entry in outcome.summary["replies"]] == ["ok", "key_echoed"]
+
+
+def check_a_request_holding_the_key_is_refused(module, tmp_path, monkeypatch):
+    for number, request in enumerate([f"{F3H};locationName={FAKE_KEY}", f"{F3H};elementName=a{quote(FAKE_KEY, safe='')}"]):
+        world = World(tmp_path / f"q{number}", module, monkeypatch)
+        outcome = world.run(requests=(request,))
+        assert outcome.code == 2 and outcome.sent == 0
+        assert "holds the key" in outcome.err
+
+
+def check_the_key_env_name_is_checked(module, tmp_path, monkeypatch):
+    for number, name in enumerate(["ANTHROPIC_API_KEY", "anthropic_api_key", "Anthropic_Base", "", "1ABC",
+                                   "CWA-API-KEY", "CWA API KEY", "CWA_API_KEY\n", "X" * 129]):
+        world = World(tmp_path / f"n{number}", module, monkeypatch)
+        environ = RecordingEnviron({name: FAKE_KEY, KEY_NAME: FAKE_KEY})
+        outcome = world.run(environ=environ, name=name)
+        assert outcome.code == 2 and outcome.sent == 0, repr(name)
+        assert environ.asked == [] and outcome.reads == []
+        assert "--key-env-name" in outcome.err
+    world = World(tmp_path / "missing", module, monkeypatch)
+    outcome = world.run(name=None)
+    assert outcome.code == 2 and outcome.sent == 0
+
+
+def check_a_key_refused_by_src1_is_refused_before_sending(module, tmp_path, monkeypatch):
+    for number, key in enumerate(["has space", "tab\tkey", "非ASCII", "x" * 513]):
+        world = World(tmp_path / f"k{number}", module, monkeypatch)
+        outcome = world.run(environ=RecordingEnviron({KEY_NAME: key}))
+        assert outcome.code == 2 and outcome.sent == 0
+        assert outcome.err.startswith("refused: the key is not 1 to 512 visible ASCII characters")
+        assert key not in outcome.err + outcome.out
+
+
+def check_refusals_do_not_read_the_key(module, tmp_path, monkeypatch):
+    """A refusal of --request, --raw-dir or --summary-out comes before the key is looked up."""
+    cases = [{"requests": ("bad",)}, {"requests": (F3H,) * 7}, {"raw": False}, {"summary": "x.json"}]
+    for number, argv_options in enumerate(cases):
+        world = World(tmp_path / f"c{number}", module, monkeypatch)
+        world.dotenv(f"{KEY_NAME}={FAKE_KEY}\n")
+        environ = RecordingEnviron({KEY_NAME: FAKE_KEY})
+        outcome = world.run(environ=environ, **argv_options)
+        assert outcome.code == 2 and outcome.sent == 0
+        assert environ.asked == [] and outcome.reads == [], argv_options
+
+
+# ================================================================ checks: AC(2) the requests
+
+BAD_REQUESTS = [
+    "", "f-d0047-089", "F-D0047-08", "F-D0047-0890", " F-D0047-089", "F-D0047-089 ", "F-D0047-089;",
+    "F-D0047-089;locationName", "F-D0047-089;locationName=", f"F-D0047-089;locationName={COUNTY},",
+    f"F-D0047-089;locationName=,{COUNTY}", f"F-D0047-089;locationName={COUNTY},,埔里鎮",
+    "F-D0047-089;elementName=溫度;locationName=南投縣", "F-D0047-089;locationName=a;locationName=b",
+    "F-D0047-089;elementName=a;elementName=b", "F-D0047-089;foo=bar", "F-D0047-089;LocationName=南投縣",
+    "F-D0047-089;locationName=南投縣;elementName=溫度;", "F-D0047-089;locationName=南投縣;x=1",
+    "F-D0047-089;locationName=a\x00b", "F-D0047-089;locationName=a\nb", "F-D0047-089;elementName=a\u200bb",
+    "F-D0047-089;elementName=a\x7fb", "F-D0047-089;locationName=a\ufeff", "Ｆ-D0047-089",
+]
+
+
+def check_bad_requests_are_refused_before_sending(module, tmp_path, monkeypatch):
+    for number, request in enumerate(BAD_REQUESTS):
+        world = World(tmp_path / f"b{number}", module, monkeypatch)
+        outcome = world.run(requests=(request, REQUESTS3[0]))
+        assert outcome.code == 2 and outcome.sent == 0, repr(request)
+        assert outcome.err.startswith("refused: ") and outcome.summary is None
+        if request.strip():
+            assert request not in outcome.err
+
+
+def check_more_than_six_requests_are_refused(module, tmp_path, monkeypatch):
+    world = World(tmp_path / "seven", module, monkeypatch)
+    outcome = world.run(requests=(REQUESTS3[0],) * 7)
+    assert outcome.code == 2 and outcome.sent == 0 and "more than 6" in outcome.err
+    world = World(tmp_path / "none", module, monkeypatch)
+    outcome = world.run(requests=())
+    assert outcome.code == 2 and outcome.sent == 0
+    world = World(tmp_path / "six", module, monkeypatch)
+    outcome = world.run((OK3[0],) * 6, requests=(REQUESTS3[0],) * 6)
+    assert outcome.code == 0 and outcome.sent == 6
+    assert sorted(outcome.raw) == [f"{n:02d}-{F3H}.json" for n in range(1, 7)]
+
+
+def check_good_requests_are_sent_as_given(module, tmp_path, monkeypatch):
+    requests = (F3H, f"{F12H};locationName={COUNTY},埔里鎮", f"{SUN};elementName=a b,c=d",
+                f"{F3H};locationName={COUNTY};elementName=溫度,天氣現象")
+    world = World(tmp_path, module, monkeypatch)
+    outcome = world.run((OK3[0],) * 4, requests=requests)
+    assert outcome.code == 0
+    expected = [cwa._request_url(F3H), cwa._request_url(F12H, (COUNTY, "埔里鎮")),
+                cwa._request_url(SUN, (), ("a b", "c=d")),
+                cwa._request_url(F3H, (COUNTY,), ("溫度", "天氣現象"))]
+    assert [call[0] for call in outcome.opener.calls] == expected
+    assert [entry["request"] for entry in outcome.summary["replies"]] == [
+        {"index": 1, "dataset_id": F3H, "locationName": [], "elementName": []},
+        {"index": 2, "dataset_id": F12H, "locationName": [COUNTY, "埔里鎮"], "elementName": []},
+        {"index": 3, "dataset_id": SUN, "locationName": [], "elementName": ["a b", "c=d"]},
+        {"index": 4, "dataset_id": F3H, "locationName": [COUNTY], "elementName": ["溫度", "天氣現象"]}]
+
+
+# ================================================================ checks: AC(3) stop at the first failure
+
+FAILURES = {
+    "unauthorized 401": ((401, b'{"x": 1}'), "unauthorized"),
+    "unauthorized 403": ((403, b"{}"), "unauthorized"),
+    "not_found": ((404, b"{}"), "not_found"),
+    "http_error 500": ((500, b"{}"), "http_error"),
+    "http_error 429": ((429, b"{}"), "http_error"),
+    "redirected": ((302, b""), "redirected"),
+    "timeout": (TimeoutError("synthetic"), "timeout"),
+    "network": (ConnectionResetError("synthetic"), "network"),
+    "not_json BOM": (b'\xef\xbb\xbf{"success": "true"}', "not_json"),
+    "not_json duplicate": (b'{"a": 1, "a": 2}', "not_json"),
+    "not_json text": (b"<html></html>", "not_json"),
+}
+
+
+def check_each_failure_stops_the_run(module, tmp_path, monkeypatch):
+    for number, (label, (item, reason)) in enumerate(FAILURES.items()):
+        for at in (1, 2):
+            world = World(tmp_path / f"f{number}{at}", module, monkeypatch)
+            script = list(OK3)
+            script[at - 1] = item
+            outcome = world.run(tuple(script))
+            assert outcome.code == 1, label
+            assert outcome.sent == at, f"a request was sent after {label}"
+            entries = outcome.summary["replies"]
+            assert [entry["status"] for entry in entries] == ["ok"] * (at - 1) + [reason]
+            assert set(entries[-1]) == {"request", "status"}
+            assert outcome.summary["stopped"] == {"request": at, "reason": reason, "note": module.STOP_NOTES[reason]}
+            assert outcome.summary["requests_sent"] == at and outcome.summary["requests_planned"] == 3
+            assert len(outcome.raw) == at - 1
+            assert f"stopped: request {at} of 3: {reason}" in outcome.err
+            assert "route to the Design Authority" in outcome.err
+
+
+def check_a_too_large_reply_stops_the_run(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+    outcome = world.run((b" " * (cwa.MAX_RESPONSE_BYTES + 1),) + OK3[1:])
+    assert outcome.code == 1 and outcome.sent == 1
+    assert outcome.summary["stopped"]["reason"] == "too_large"
+
+
+SUCCESS_VALUES = [("false", "false"), (False, False), (True, True), ("TRUE", "TRUE"), (" true", " true"),
+                  (None, None), (0, 0), (1.5, 1.5), ({"a": 1}, {"type": "object"}), ([1], {"type": "array"}),
+                  ("x" * 65, {"type": "string"}), ("a\nb", {"type": "string"})]
+
+
+def check_success_not_true_is_recorded_and_stops(module, tmp_path, monkeypatch):
+    """CL-SRC-2: only the value is recorded; the request counts as failed; the reply is written."""
+    for number, (value, recorded) in enumerate(SUCCESS_VALUES):
+        for at in (1, 2):
+            world = World(tmp_path / f"v{number}{at}", module, monkeypatch)
+            script = list(OK3)
+            script[at - 1] = body(forecast(success=value))
+            outcome = world.run(tuple(script))
+            assert outcome.code == 1 and outcome.sent == at, repr(value)
+            entry = outcome.summary["replies"][-1]
+            assert entry == {"request": entry["request"], "status": "success_not_true", "success": recorded}
+            assert outcome.summary["stopped"]["reason"] == "success_not_true"
+            assert len(outcome.raw) == at
+            assert SENTINEL not in outcome.summary_text
+
+
+def check_success_true_or_absent_is_a_reply(module, tmp_path, monkeypatch):
+    for number, success in enumerate(("true", ABSENT)):
+        world = World(tmp_path / f"t{number}", module, monkeypatch)
+        outcome = world.run((body(forecast(success=success)),) + OK3[1:])
+        assert outcome.code == 0 and outcome.sent == 3
+        assert outcome.summary["replies"][0]["status"] == "ok"
+    world = World(tmp_path / "array", module, monkeypatch)
+    outcome = world.run((b'[{"success": "false"}]',) + OK3[1:])
+    assert outcome.code == 0, "only a top-level object's success counts (CL-SRC-2)"
+
+
+def check_a_raw_file_that_exists_stops_the_run(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+
+    def plant(call_number):
+        if call_number == 2:
+            (world.raw / f"02-{F12H}.json").write_bytes(b"planted")
+
+    outcome = world.run(opener=Opener(OK3, before=plant))
+    assert outcome.code == 1 and outcome.sent == 2
+    assert outcome.raw[f"02-{F12H}.json"] == b"planted", "an existing raw file was overwritten"
+    assert outcome.summary["stopped"]["reason"] == "raw_not_written"
+
+
+def check_a_summary_defect_stops_the_run(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError(f"synthetic defect {FAKE_KEY}")
+
+    monkeypatch.setattr(module, "summarize_reply", broken)
+    outcome = world.run()
+    assert outcome.code == 1 and outcome.sent == 1
+    assert outcome.summary["replies"][0] == {"request": outcome.summary["replies"][0]["request"],
+                                            "status": "summary_error"}
+    assert_no_key_anywhere(outcome)
+
+
+def check_cl_src_3_rejections_say_route_to_da_and_never_url(module, tmp_path, monkeypatch):
+    for reason in ("unauthorized", "not_json", "http_error", "success_not_true"):
+        note = module.STOP_NOTES[reason]
+        assert "Design Authority" in note and "不得把授權碼改放在 URL" in note and "之後的請求沒有送出" in note
+    assert set(module.STOP_NOTES) == set(cwa.FAILURE_REASONS) | {"success_not_true", "key_echoed",
+                                                                  "raw_not_written", "summary_error"}
+
+
+# ================================================================ checks: AC(4) the places
+
+def check_raw_dir_is_outside_the_repository_existing_and_empty(module, tmp_path, monkeypatch):
+    world = World(tmp_path / "w", module, monkeypatch)
+    inside = world.root / "experiments"
+    (world.root / "empty_inside").mkdir()
+    afile = tmp_path / "w" / "a_file"
+    afile.write_bytes(b"x")
+    full = tmp_path / "w" / "full"
+    full.mkdir()
+    (full / "x").write_bytes(b"x")
+    cases = {"inside": inside, "empty inside": world.root / "empty_inside", "the root": world.root,
+             "the real repository": module.REPO_ROOT / "src", "missing": tmp_path / "w" / "missing",
+             "a file": afile, "not empty": full}
+    for label, raw in cases.items():
+        environ = RecordingEnviron({KEY_NAME: FAKE_KEY})
+        outcome = world.run(raw=raw, environ=environ)
+        assert outcome.code == 2 and outcome.sent == 0, label
+        assert "--raw-dir" in outcome.err and environ.asked == []
+        assert outcome.summary is None
+    outcome = world.run(raw=module.REPO_ROOT / "src")
+    assert "inside the repository" in outcome.err
+    assert (full / "x").read_bytes() == b"x"
+
+
+def check_summary_out_is_a_new_json_file_in_results(module, tmp_path, monkeypatch):
+    world = World(tmp_path / "w", module, monkeypatch)
+    results = world.root / "experiments" / "cwa_probe" / "results"
+    results.mkdir()
+    (results / "old.json").write_text("{}", encoding="utf-8")
+    bad = ["experiments/cwa_probe/x.json", "experiments/cwa_probe/results/sub/x.json",
+           "experiments/cwa_probe/results/x.txt", "experiments/cwa_probe/results/x", "x.json",
+           "experiments/cwa_probe/results/../x.json", "experiments/cwa_probe/results/old.json",
+           str(tmp_path / "w" / "outside.json"), str(module.REPO_ROOT / SUMMARY_REL), ""]
+    for text in bad:
+        environ = RecordingEnviron({KEY_NAME: FAKE_KEY})
+        outcome = world.run(summary=text, environ=environ)
+        assert outcome.code == 2 and outcome.sent == 0, text
+        assert "--summary-out" in outcome.err and environ.asked == []
+    assert (results / "old.json").read_text(encoding="utf-8") == "{}"
+    outcome = world.run(summary=str(results / "new.json"))
+    assert outcome.code == 0 and (results / "new.json").is_file()
+
+
+def check_the_results_directory_is_made_when_missing(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+    assert not (world.root / "experiments" / "cwa_probe" / "results").exists()
+    outcome = world.run()
+    assert outcome.code == 0 and outcome.summary is not None
+
+
+# ================================================================ checks: AC(5) the summary
+
+TOP_KEYS = {"title", "statement", "requests_planned", "requests_sent", "stopped", "replies"}
+REPLY_KEYS = {"request", "status", "size_bytes", "sha256", "key_tree", "locations", "elements", "sun"}
+
+
+def check_the_summary_has_exactly_the_fields(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+    outcome = world.run()
+    summary = outcome.summary
+    assert outcome.code == 0 and outcome.err == ""
+    assert set(summary) == TOP_KEYS
+    assert summary["requests_planned"] == summary["requests_sent"] == 3 and summary["stopped"] is None
+    for number, (entry, raw) in enumerate(zip(summary["replies"], OK3), 1):
+        assert set(entry) == REPLY_KEYS and entry["status"] == "ok"
+        assert set(entry["request"]) == {"index", "dataset_id", "locationName", "elementName"}
+        assert entry["size_bytes"] == len(raw) and entry["sha256"] == rule_b_sha256(raw)
+        assert set(entry["locations"]) == {"count", "first"}
+        for location in entry["locations"]["first"]:
+            assert set(location) == {"name", "code"}
+        for element in entry["elements"]:
+            assert set(element) == {"name", "periods", "earliest_start", "latest_end"}
+            for period in element["periods"]:
+                assert set(period) == {"seconds", "count"}
+    assert outcome.out == outcome.summary_text
+    assert outcome.raw == {f"01-{F3H}.json": OK3[0], f"02-{F12H}.json": OK3[1], f"03-{SUN}.json": OK3[2]}
+
+
+def check_the_summary_values(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+    summary = world.run().summary
+    three, twelve, sun = summary["replies"]
+    assert three["locations"] == {"count": 7, "first": [{"name": town, "code": f"SYN{n:04d}"}
+                                                         for n, town in enumerate(TOWNS[:5])]}
+    assert three["elements"] == [
+        {"name": "天氣現象", "periods": [{"seconds": 10800, "count": 28}],
+         "earliest_start": "2031-01-01T00:00:00+08:00", "latest_end": "2031-01-01T12:00:00+08:00"},
+        {"name": "溫度", "periods": [], "earliest_start": None, "latest_end": None}]
+    assert twelve["elements"][0] == {"name": "天氣現象", "periods": [{"seconds": 43200, "count": 14}],
+                                     "earliest_start": "2031-01-01T00:00:00+08:00",
+                                     "latest_end": "2031-01-02T00:00:00+08:00"}
+    assert three["sun"] is None and twelve["sun"] is None
+    assert sun["locations"] == {"count": 1, "first": [{"name": COUNTY, "code": None}]}
+    assert sun["elements"] == []
+    assert sun["sun"] == {"fields": ["Date", "SunRiseTime", "SunSetTime", "BeginCivilTwilightTime",
+                                     "EndCivilTwilightTime"],
+                          "date_first": "2031-01-01", "date_last": "2031-01-03"}
+    assert three["key_tree"]["records"]["Locations"][0]["Location"][0]["WeatherElement"][0] == {
+        "ElementName": "string", "Time": [{"StartTime": "string", "EndTime": "string",
+                                           "ElementValue": [{"Weather": "string", "WeatherCode": "string"}]}]}
+    assert three["key_tree"]["success"] == "string"
+    assert three["key_tree"]["result"]["fields"] == [{"id": "string", "type": "string"}]
+
+
+def check_at_most_five_locations_are_named(module, tmp_path, monkeypatch):
+    for count in (0, 1, 5, 6, 7):
+        world = World(tmp_path / f"l{count}", module, monkeypatch)
+        towns = TOWNS[:count]
+        entry = world.run((body(forecast(towns=towns)),) + OK3[1:]).summary["replies"][0]
+        assert entry["locations"]["count"] == count
+        assert [location["name"] for location in entry["locations"]["first"]] == list(towns[:5])
+
+
+def check_period_distribution_and_mixed_times(module, tmp_path, monkeypatch):
+    reply = {"records": {"location": [{"locationName": "埔里鎮", "geocode": 1234, "weatherElement": [
+        {"elementName": "PoP", "time": [
+            {"startTime": "2031-01-01 06:00:00", "endTime": "2031-01-01 18:00:00", "parameter": {"v": SENTINEL}},
+            {"startTime": "2031-01-01 18:00:00", "endTime": "2031-01-02 06:00:00"},
+            {"startTime": "2031-01-02 06:00:00", "endTime": "2031-01-02 09:00:00"},
+            {"startTime": "not a time", "endTime": "2031-01-02 09:00:00"}]},
+        {"elementName": "Mixed", "time": [
+            {"startTime": "2031-01-01T00:00:00+08:00", "endTime": "2031-01-01T03:00:00+08:00"},
+            {"startTime": "2031-01-01 03:00:00", "endTime": "2031-01-01T06:00:00+08:00"}]}]}]}}
+    world = World(tmp_path, module, monkeypatch)
+    entry = world.run((body(reply),) + OK3[1:]).summary["replies"][0]
+    assert entry["locations"] == {"count": 1, "first": [{"name": "埔里鎮", "code": "1234"}]}
+    assert entry["elements"] == [
+        {"name": "PoP", "periods": [{"seconds": 10800, "count": 1}, {"seconds": 43200, "count": 2},
+                                    {"seconds": None, "count": 1}],
+         "earliest_start": "2031-01-01 06:00:00", "latest_end": "2031-01-02 09:00:00"},
+        {"name": "Mixed", "periods": [{"seconds": 10800, "count": 1}, {"seconds": None, "count": 1}],
+         "earliest_start": None, "latest_end": "2031-01-01T06:00:00+08:00"}]
+
+
+def check_no_url_header_key_or_values_in_the_summary(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+    outcome = world.run()
+    for text in (outcome.summary_text, outcome.out):
+        for forbidden in ("https://", "http://", cwa.CWA_HOST, "datastore", "format=JSON", "Authorization",
+                          "header", SENTINEL, "06:40", "17:20", "1.25", "2.5", "SYN\"", "synthetic"):
+            assert forbidden not in text, forbidden
+    assert_no_key_anywhere(outcome)
+
+
+def check_long_or_odd_texts_are_not_kept(module, tmp_path, monkeypatch):
+    long_name = "長" * 65
+    reply = {"success": "true", "records": {"location": [
+        {"locationName": long_name, "geocode": {"nested": SENTINEL}},
+        {"locationName": "a\tb", "geocode": "x" * 65}],
+        "weatherElement": [{"elementName": long_name, "time": []}], long_name: 1}}
+    world = World(tmp_path, module, monkeypatch)
+    entry = world.run((body(reply),) + OK3[1:]).summary["replies"][0]
+    assert entry["locations"] == {"count": 2, "first": [{"name": None, "code": None}, {"name": None, "code": None}]}
+    assert entry["elements"] == [{"name": None, "periods": [], "earliest_start": None, "latest_end": None}]
+    assert "<omitted key 2>" in entry["key_tree"]["records"]
+    assert long_name not in json.dumps(entry, ensure_ascii=False)
+
+
+def check_h3_statement_wording(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+    summary = world.run().summary
+    assert summary["title"] == module.TITLE and summary["statement"] == module.STATEMENT
+    for phrase in ("技術檢查", "不是天氣預報", "不含任何預報數值", "不是官方警特報", "不是對產品或資料的驗證",
+                   "不是 E1 Lite 或 E2 的結果", "降雨機率 ≥70% 的規則不是官方警特報"):
+        assert phrase in module.STATEMENT, phrase
+    assert "技術檢查" in module.TITLE
+    text = world.root.joinpath(SUMMARY_REL).read_text(encoding="utf-8")
+    for claim in ("P90", "百分位", "驗證通過", "已驗證", "PASS", "準確", "警報發布", "official warning issued",
+                  "E2 結果", "E1 Lite 結果"):
+        assert claim not in text, claim
+
+
+def check_stdout_survives_a_console_without_cjk(module, tmp_path, monkeypatch):
+    class AsciiConsole(io.StringIO):
+        def write(self, text):
+            text.encode("ascii")
+            return super().write(text)
+
+    world = World(tmp_path, module, monkeypatch)
+    console = AsciiConsole()
+    with monkeypatch.context() as patch:
+        world._guard_reads(patch)
+        code = module.run(world.argv(), repo_root=world.root, environ=RecordingEnviron({KEY_NAME: FAKE_KEY}),
+                          opener=Opener(OK3), stdout=console, stderr=io.StringIO())
+    assert code == 0 and "\\u5357" in console.getvalue()
+    assert "南投縣" in world.root.joinpath(SUMMARY_REL).read_text(encoding="utf-8")
+
+
+# ================================================================ checks: AC(6) no network, SRC-1 only
+
+def check_every_request_goes_through_src1_and_the_stand_in(module, tmp_path, monkeypatch):
+    world = World(tmp_path, module, monkeypatch)
+    outcome = world.run()
+    assert outcome.sent == 3
+    for url, headers, timeout in outcome.opener.calls:
+        assert url.startswith(cwa.ENDPOINT) and FAKE_KEY not in url
+        assert headers == {"Authorization": FAKE_KEY} and timeout == cwa.TIMEOUT_S
+
+
+def check_without_an_opener_the_client_uses_src1s_transport(module, tmp_path, monkeypatch):
+    stand_in = Opener(OK3)
+    monkeypatch.setattr(cwa, "_https_get", stand_in)
+    world = World(tmp_path, module, monkeypatch)
+    out, err = io.StringIO(), io.StringIO()
+    with monkeypatch.context() as patch:
+        world._guard_reads(patch)
+        code = module.run(world.argv(), repo_root=world.root, environ=RecordingEnviron({KEY_NAME: FAKE_KEY}),
+                          stdout=out, stderr=err)
+    assert code == 0 and len(stand_in.calls) == 3
+
+
+ALLOWED_IMPORTS = {"__future__", "argparse", "json", "os", "re", "sys", "unicodedata", "collections",
+                   "collections.abc", "datetime", "pathlib", "urllib.parse", "moto_copilot.contracts.freeze_manifest",
+                   "moto_copilot.sources.cwa"}
+
+
+def check_the_probe_imports_no_network_module(module, tmp_path, monkeypatch):
+    tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
+    imported = set()
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            imported.add(node.module)
+        elif isinstance(node, ast.Name):
+            names.add(node.id)
+        elif isinstance(node, ast.Attribute):
+            names.add(node.attr)
+    assert imported <= ALLOWED_IMPORTS, imported - ALLOWED_IMPORTS
+    for forbidden in ("socket", "urlopen", "HTTPSConnection", "HTTPConnection", "ssl", "_https_get",
+                      "print", "logging", "putenv", "setdefault"):
+        assert forbidden not in names, forbidden
+    assert "CwaClient" in names
+
+
+# ================================================================ the AC tests
+
+AC_CHECKS = {
+    "ac1 environment value used, .env not read": check_environment_value_is_used_and_dotenv_is_not_read,
+    "ac1 .env read for the one variable only": check_dotenv_is_read_for_the_one_variable_only,
+    "ac1 empty environment value falls back": check_an_empty_environment_value_falls_back_to_dotenv,
+    "ac1 other variables never make a key": check_other_variables_never_make_a_key,
+    "ac1 no key refused": check_no_dotenv_and_no_environment_is_refused,
+    "ac1 key never shown": check_the_key_is_never_shown,
+    "ac1 cl-src-4 echo not written, stops": check_a_reply_echoing_the_key_is_not_written_and_stops,
+    "ac1 cl-src-4 unicode escaped echo": check_a_unicode_escaped_echo_is_found,
+    "ac1 cl-src-4 later echo keeps earlier": check_a_later_echo_keeps_the_earlier_replies,
+    "ac1 request holding the key refused": check_a_request_holding_the_key_is_refused,
+    "ac1 key env name checked": check_the_key_env_name_is_checked,
+    "ac1 key refused by SRC-1": check_a_key_refused_by_src1_is_refused_before_sending,
+    "ac1 refusals do not read the key": check_refusals_do_not_read_the_key,
+    "ac2 bad requests refused": check_bad_requests_are_refused_before_sending,
+    "ac2 more than six refused": check_more_than_six_requests_are_refused,
+    "ac2 good requests sent as given": check_good_requests_are_sent_as_given,
+    "ac3 each failure stops": check_each_failure_stops_the_run,
+    "ac3 too large stops": check_a_too_large_reply_stops_the_run,
+    "ac3 cl-src-2 success not true": check_success_not_true_is_recorded_and_stops,
+    "ac3 cl-src-2 success true or absent": check_success_true_or_absent_is_a_reply,
+    "ac3 existing raw file stops": check_a_raw_file_that_exists_stops_the_run,
+    "ac3 summary defect stops": check_a_summary_defect_stops_the_run,
+    "ac3 cl-src-3 notes": check_cl_src_3_rejections_say_route_to_da_and_never_url,
+    "ac4 raw dir": check_raw_dir_is_outside_the_repository_existing_and_empty,
+    "ac4 summary out": check_summary_out_is_a_new_json_file_in_results,
+    "ac4 results directory made": check_the_results_directory_is_made_when_missing,
+    "ac5 exact fields": check_the_summary_has_exactly_the_fields,
+    "ac5 values": check_the_summary_values,
+    "ac5 at most five locations": check_at_most_five_locations_are_named,
+    "ac5 periods and mixed times": check_period_distribution_and_mixed_times,
+    "ac5 no url header key values": check_no_url_header_key_or_values_in_the_summary,
+    "ac5 long or odd texts": check_long_or_odd_texts_are_not_kept,
+    "ac5 h3 wording": check_h3_statement_wording,
+    "ac5 ascii console": check_stdout_survives_a_console_without_cjk,
+    "ac6 every request through SRC-1": check_every_request_goes_through_src1_and_the_stand_in,
+    "ac6 default transport is SRC-1's": check_without_an_opener_the_client_uses_src1s_transport,
+    "ac6 no network module": check_the_probe_imports_no_network_module,
+}
+
+
+@pytest.mark.parametrize("label", list(AC_CHECKS))
+def test_ac(label, tmp_path, monkeypatch):
+    AC_CHECKS[label](P, tmp_path, monkeypatch)
+
+
+def test_ac6_the_network_guard_is_in_effect():
+    with pytest.raises(AssertionError):
+        socket.create_connection((cwa.CWA_HOST, 443))
+    with pytest.raises(AssertionError):
+        socket.getaddrinfo(cwa.CWA_HOST, 443)
+
+
+def test_ac6_the_read_guard_refuses_files_outside_tmp_path(tmp_path, monkeypatch):
+    world = World(tmp_path, P, monkeypatch)
+    with monkeypatch.context() as patch:
+        world._guard_reads(patch)
+        with pytest.raises(AssertionError):
+            PROBE_FILE.read_bytes()
+
+
+def test_key_variants_differ_from_the_key():
+    variants = key_variants()
+    assert len(set(variants.values())) == len(variants)
+    assert set(variants.values()) <= set(P.key_forms(FAKE_KEY))
+
+
+def test_main_is_the_command_line_entry():
+    tree = ast.parse(PROBE_FILE.read_text(encoding="utf-8"))
+    main = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "main")
+    call = main.body[0].value
+    assert isinstance(call, ast.Call) and call.func.id == "run" and call.keywords == []
+
+
+# ================================================================ mutation evidence (H-1, H-3)
+
+MUTANTS = {
+    # H-1: the key
+    "H1 any .env variable used": (
+        "        if sep and variable.strip() == name:\n", "        if sep:\n",
+        check_dotenv_is_read_for_the_one_variable_only),
+    ".env read although the environment has the key": (
+        "    value = environ.get(name)\n    if value:\n        return value\n",
+        "    value = environ.get(name)\n", check_environment_value_is_used_and_dotenv_is_not_read),
+    "H1 the environment listed": (
+        "    value = environ.get(name)\n", "    value = dict(environ).get(name)\n",
+        check_environment_value_is_used_and_dotenv_is_not_read),
+    "H1 a case-insensitive name": (
+        "    value = environ.get(name)\n",
+        "    value = next((v for k, v in environ.items() if k.upper() == name.upper()), None)\n",
+        check_other_variables_never_make_a_key),
+    "H1 the key printed": (
+        "        del key\n", "        _print(key + \"\\n\", err)\n        del key\n", check_the_key_is_never_shown),
+    "H1 the key written into the summary": (
+        '            "stopped": stopped, "replies": replies}\n',
+        '            "stopped": stopped, "replies": replies, "k": forms[0]}\n', check_the_key_is_never_shown),
+    "H1 the key in the raw file name": (
+        'raw_dir / f"{index:02d}-{request.dataset_id}.json"',
+        'raw_dir / f"{index:02d}-{request.dataset_id}-{forms[0]}.json"', check_the_key_is_never_shown),
+    "H1 no scan before writing (CL-SRC-4)": (
+        "        elif _holds_key(result.raw, forms, data):\n", "        elif False:\n",
+        check_a_reply_echoing_the_key_is_not_written_and_stops),
+    "H1 the key only as is (no URL-encoded forms)": (
+        "    return tuple(sorted(forms))\n", "    return (key,)\n",
+        check_a_reply_echoing_the_key_is_not_written_and_stops),
+    "H1 no lower-case hex forms": (
+        "            forms.add(_HEX.sub(lambda match: match.group(0).lower(), encoded))\n", "",
+        check_a_reply_echoing_the_key_is_not_written_and_stops),
+    "H1 decoded strings not scanned": (
+        "    return any(form in text for text in _strings(data) for form in forms)\n", "    return False\n",
+        check_a_unicode_escaped_echo_is_found),
+    "H1 the run goes on after key_echoed": (
+        '        if entry["status"] != "ok":\n', '        if entry["status"] not in ("ok", "key_echoed"):\n',
+        check_a_reply_echoing_the_key_is_not_written_and_stops),
+    "H1 a request holding the key sent": (
+        '            raise Refused("key_in_request",', '            if False: raise Refused("key_in_request",',
+        check_a_request_holding_the_key_is_refused),
+    "H1 an Anthropic name accepted": (
+        '    if text.upper().startswith("ANTHROPIC"):\n', '    if False:\n', check_the_key_env_name_is_checked),
+    "H1 the key looked up before the checks": (
+        "        requests = check_requests(args.request)\n",
+        "        load_key(str(args.key_env_name), repo_root, environ)\n        requests = check_requests(args.request)\n",
+        check_refusals_do_not_read_the_key),
+    "H1 a transport of its own": (
+        "            client = CwaClient(key, opener=opener)\n",
+        "            client = CwaClient(key, opener=opener or (lambda *a: None))\n",
+        check_without_an_opener_the_client_uses_src1s_transport),
+    # H-1: requests sent and stopping
+    "H1 seven requests allowed": ("MAX_REQUESTS = 6\n", "MAX_REQUESTS = 7\n", check_more_than_six_requests_are_refused),
+    "H1 a failure does not stop": (
+        '        if entry["status"] != "ok":\n', '        if entry["status"] not in ("ok",) + cwa_reasons():\n',
+        check_each_failure_stops_the_run),
+    "H1 success not true does not stop (CL-SRC-2)": (
+        '                if success_present and data["success"] != "true":\n',
+        '                if success_present and data["success"] not in ("true", "false", False):\n',
+        check_success_not_true_is_recorded_and_stops),
+    "H1 the success value not recorded (CL-SRC-2)": (
+        '                    entry["success"] = _success_value(data["success"])\n', "",
+        check_success_not_true_is_recorded_and_stops),
+    "H1 an order of names not checked": (
+        '            allowed = ("locationName", "elementName") if not found else ("elementName",)\n',
+        '            allowed = ("locationName", "elementName")\n', check_bad_requests_are_refused_before_sending),
+    "H1 control characters allowed": (
+        '        if name == "" or _has_control(name):\n', '        if name == "":\n',
+        check_bad_requests_are_refused_before_sending),
+    # H-1: the places
+    "H1 a raw dir inside the repository": (
+        "    if _inside_or_equal(path, Path(repo_root)) or _inside_or_equal(path, REPO_ROOT):\n", "    if False:\n",
+        check_raw_dir_is_outside_the_repository_existing_and_empty),
+    "H1 only the given root checked": (
+        "    if _inside_or_equal(path, Path(repo_root)) or _inside_or_equal(path, REPO_ROOT):\n",
+        "    if _inside_or_equal(path, Path(repo_root)):\n", check_raw_dir_is_outside_the_repository_existing_and_empty),
+    "H1 a raw dir not empty": (
+        "        if next(entries, None) is not None:\n", "        if False:\n",
+        check_raw_dir_is_outside_the_repository_existing_and_empty),
+    "H1 a raw file overwritten": ('"xb") as handle:', '"wb") as handle:', check_a_raw_file_that_exists_stops_the_run),
+    "H1 summary out anywhere": (
+        "    if os.path.normcase(str(path.parent)) != os.path.normcase(str(results)) or path.suffix != \".json\":\n",
+        "    if path.suffix != \".json\":\n", check_summary_out_is_a_new_json_file_in_results),
+    "H1 an existing summary accepted": (
+        "    if path.exists() or path.is_symlink():\n", "    if False:\n", check_summary_out_is_a_new_json_file_in_results),
+    # H-3: the summary's statements and content
+    "H3 the statement claims a forecast": (
+        "不是天氣預報，不含任何預報數值，", "是天氣預報，", check_h3_statement_wording),
+    "H3 the warning sentence dropped": (
+        "；降雨機率 ≥70% 的規則不是官方警特報。", "。", check_h3_statement_wording),
+    "H3 a validation claim": (
+        "也不是對產品或資料的驗證，", "並已驗證通過，", check_h3_statement_wording),
+    "H3 forecast values kept": (
+        '    if isinstance(value, list):\n        if depth >= MAX_DEPTH:\n            return "<too deep>"\n'
+        '        return [_key_tree(value[0], depth + 1)] if value else []\n    return _type_name(value)\n',
+        '    if isinstance(value, list):\n        if depth >= MAX_DEPTH:\n            return "<too deep>"\n'
+        '        return [_key_tree(value[0], depth + 1)] if value else []\n    return value\n',
+        check_no_url_header_key_or_values_in_the_summary),
+    "H3 more than five locations named": (
+        "MAX_LOCATIONS_SHOWN = 5 ", "MAX_LOCATIONS_SHOWN = 7 ", check_at_most_five_locations_are_named),
+    "H3 the request URL in the summary": (
+        '        entry: dict = {"request": request.as_summary(index)}\n',
+        '        entry: dict = {"request": {**request.as_summary(index), "url": cwa_url(request)}}\n',
+        check_no_url_header_key_or_values_in_the_summary),
+    "H3 a failure recorded as ok": (
+        "            entry[\"status\"] = result.reason\n", "            entry[\"status\"] = \"ok\"\n",
+        check_each_failure_stops_the_run),
+    "H3 a status other than ok called ok in the exit code": (
+        "    return 0 if stopped is None else 1\n", "    return 0\n", check_each_failure_stops_the_run),
+    "H3 the period lengths wrong": (
+        "                seconds = int((finish - begin).total_seconds())\n",
+        "                seconds = int((finish - begin).total_seconds()) // 60\n", check_the_summary_values),
+    "H3 the earliest start is the first": (
+        '"earliest_start": _extreme(slot["starts"], min)', '"earliest_start": _extreme(slot["starts"][-1:], min)',
+        check_period_distribution_and_mixed_times),
+    "H3 the sun dates unordered": (
+        '"date_first": _extreme(days, min)', '"date_first": days[0][1]', check_the_summary_values),
+}
+
+_HELPERS = ("\nfrom moto_copilot.sources.cwa import FAILURE_REASONS as _FR, _request_url as _RU\n"
+            "def cwa_reasons():\n    return tuple(_FR)\n"
+            "def cwa_url(request):\n    return _RU(request.dataset_id, request.location_names, request.element_names)\n")
+
+
+def _mutant(tmp_path: Path, label: str, old: str, new: str):
+    source = PROBE_FILE.read_text(encoding="utf-8")
+    assert source.count(old) == 1, f"the mutation point is not unique: {label}"
+    target = tmp_path / "mutant" / "probe_mutant.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(source.replace(old, new) + _HELPERS, encoding="utf-8")
+    module = _load(target, f"cwa_probe_mutant_{abs(hash(label))}")
+    module.REPO_ROOT = P.REPO_ROOT  # the mutant's copy lives under tmp_path; keep the repository's root
+    return module
+
+
+def _fails(check, module, tmp_path, monkeypatch) -> bool:
+    with monkeypatch.context() as patch:
+        try:
+            check(module, tmp_path, patch)
+        except (AssertionError, pytest.fail.Exception):
+            return True
+        except Exception:  # noqa: BLE001 - a mutant that makes the check raise is caught too
+            return True
+    return False
+
+
+@pytest.mark.parametrize("label", list(MUTANTS))
+def test_mutation_each_mutant_is_caught(label, tmp_path, monkeypatch):
+    old, new, check = MUTANTS[label]
+    module = _mutant(tmp_path, label, old, new)
+    try:
+        assert _fails(check, module, tmp_path / "m", monkeypatch), label
+    finally:
+        sys.modules.pop(module.__name__, None)
+
+
+def test_mutation_an_unchanged_copy_passes_every_check(tmp_path, monkeypatch):
+    """The harness itself: an unchanged copy (with the same helpers and root) passes every check."""
+    module = _mutant(tmp_path, "copy", "def main(", "def main(")
+    try:
+        for index, check in enumerate(AC_CHECKS.values()):
+            assert not _fails(check, module, tmp_path / f"c{index}", monkeypatch), check.__name__
+    finally:
+        sys.modules.pop(module.__name__, None)
