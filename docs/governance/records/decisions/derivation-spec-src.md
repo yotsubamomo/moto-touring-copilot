@@ -170,3 +170,16 @@
 讀過：`DESIGN.md` §4.1、§4.2、§5；`decision-20261127-acceptor-authorizations.md`；`derivation-spec-rte.md` 的 FP-1 與 TI-RTE-SRC-1；`derivation-spec-val.md` 的 FU-6；`derivation-spec-pln.md` 的 TL-1～TL-5；各 phase acceptance 中 G-SRC 的 tracked items（限定在 `docs/governance/records/decisions/` 的搜尋）；`docs/cr/CR-01-appendix/research.md` 中 dataset 6065 的一列；`docs/spec/SPEC-001-plan-schema.md` 的 Evidence 列；`src/moto_copilot/sources/` 的追蹤清單；Bindings m9 第 6 節；run record 事件 66。沒有讀 `data/` 或 `.env`，沒有網路、API 或 LLM 呼叫，沒有執行 `experiments/` 的腳本。
 
 Decision: SPEC-SRC v1 derived — Formal；SRC-1（氣象署 client，授權碼只在 header）、SRC-2（結構探測工具）、SRC-3（路況事件，沒有來源時 UNKNOWN）implementation-ready；W-SRC-PROBE（網路只到氣象署，最多 6 個請求）與 W-SRC-STATIONS（待問題 2）是 Lightweight；SRC-4～SRC-6 待 v2；全部在約 12/9 的第二階段之前；兩題交 acceptor；沒有 escalation。
+
+## 11. Clarifications（2026-11-28）
+
+由 Design Authority 依 Issue #55（SRC-1）Executor 的 C-0、C-1、C-4、C-6（`docs/governance/records/worklog/issue-55.md` 第 10 節，commit `7dee5b3`；受審 subject `e253408`）在 R1 之前寫定（治理 §5.3 第 2 類，不改變 accepted 語義）。上文沒有改動；與本節衝突時以本節為準。派工 pack：#55 的修正附 CL-SRC-1；SRC-2（#56）附 CL-SRC-2、CL-SRC-4；SRC-3（#57）附 CL-SRC-1；v2 的 derivation 附 CL-SRC-2、CL-SRC-3。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-SRC-1 | DD-SRC-2、第 5.0 節「不得修改」；SPEC-VAL VAL-2 的 `tests/test_sources_fuel_val2.py::test_e9_ast_sources_package_imports_only_its_fuel_module`；SRC-1、SRC-3 | **`sources/` 的檔案集合斷言（C-0）。** (1) 該測試最後一行（第 1385 行）`{p.name for p in SOURCES_DIR.glob("*.py")} == {"__init__.py", "fuel.py"}` 記錄的是 SPEC-VAL 當時的檔案集合；DD-SRC-2 依設計在同一目錄新增模組，所以這一行與 SPEC-SRC 衝突。它可以修改：這是 SPEC-VAL 的一個 derived 測試依 SPEC-SRC 的 derived 設計所作的修訂（治理 §5.3 第 2 類），不改變 OC-1 的 accepted 語義，也不改變 DD-VAL-2 的意圖；本條就是它的紀錄，SPEC-VAL 的 phase acceptance 不重開。(2) **改法**：只改這一行，改為兩個斷言——檔案集合包含 `__init__.py` 與 `fuel.py`；檔案集合是 `{"__init__.py", "fuel.py", "cwa.py", "road_events.py"}` 的子集合（SPEC-SRC v1 列出的模組，所以 SRC-1、SRC-3 先後完成都通過）。同一測試的前四個斷言（`__init__.py` 只匯入 `fuel`、沒有 I/O）原樣保留，因此 `__init__.py` 不得匯入新模組（DD-SRC-2）。SPEC-SRC v2 新增模組時，由新增它的 Ticket 在範圍內把它加入這個允許的集合。(3) **由 #55 的修正 K-1 進行**：#55 的可修改檔增加 `tests/test_sources_fuel_val2.py`，只限這一行；不得改動該檔的其他部分。SRC-3（#57）不需要修改它。(4) 修正之後完整 pytest 必須全數通過（§5.0） |
+| CL-SRC-2 | 第 4.2 節 `CwaResponse`、第 4.3 節；SRC-1、SRC-2、v2（SRC-4、SRC-5） | **HTTP 200 而內容表示失敗（C-1）。** SRC-1 在傳輸層判定成功；氣象署在內容中表示失敗（例如頂層的 `"success"` 不是 `"true"`）時仍回傳 `CwaResponse`——**在契約內**。v2 的解析（SRC-4、SRC-5）必須把它當成失敗：回報 UNKNOWN 的對應原因（NFR4），不得當成資料。SRC-2 的探測工具：解析後若頂層有 `success` 而值不是 `"true"`，在摘要中只記這個值，並把該請求視為失敗而停止（之後的請求不送出）。SRC-2 的 AC 增加對應的合成案例 |
+| CL-SRC-3 | 第 4.2 節（嚴格 JSON、`Authorization` header、沒有 User-Agent 的設定）、DD-SRC-4、第 5.4 節；SRC-1、W-SRC-PROBE | **由 W-SRC-PROBE 核對，SRC-1 現在不改（C-4）。** 嚴格的 JSON 判定（BOM、重複的鍵是 `not_json`）、授權碼只放在 header、請求不另設 User-Agent，都是 fail closed 的選擇；氣象署是否接受是事實問題，W-SRC-PROBE 的第一個請求就會顯示。不被接受時探測停止，依第 5.4 節 route 至 DA；DA 屆時決定（例如接受開頭的 BOM，或加入不含任何個人資訊的通用 User-Agent），**不得**改成把授權碼放在 URL |
+| CL-SRC-4 | 第 4.3 節、第 5.2 節 AC(1)；SRC-2 | **原始回應中的授權碼（C-6）。** SRC-2 在寫出每一個原始回應之前，掃描回應的位元組是否含授權碼（原樣，以及 URL 編碼後的形式）；含有時不寫出該回應、不送出之後的請求，以固定訊息 `key_echoed` 停止（不印出任何值）。SRC-2 的 AC(1) 增加：原始回應檔的內容不含授權碼，以一個在合成回應中回顯假授權碼的案例證明 |
+
+**#55 的修正範圍（R1 之前）**：K-1＝CL-SRC-1 (2)，只修改 `tests/test_sources_fuel_val2.py` 第 1385 行那一個斷言與 `worklog/issue-55.md`；`src/moto_copilot/sources/cwa.py` 與 `tests/test_sources_cwa.py` 不需要修改（C-1、C-4 在契約內；C-6 屬 SRC-2）。修正之後以完整 pytest 證明全數通過。

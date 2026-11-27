@@ -99,3 +99,14 @@
 讀過：`derivation-spec-pln.md` 中 W-PLN-LIVE 的各行；`decision-20261121-issue37-qda.md` 第 36、67 行；`audit/issue-37-c1-alt.md` 第 116、173～176 行；SPEC-PLN SIA record 中 Q-ACC-37-1、R-37-LIVE-1、OBS-ALT 的各行；`planner/llm/transport.py` 檔首與第 205～222 行；`budget.py` 檔首與常數；`experiments/e2/transport.py` 的例外處理行；`app/mtc_demo/backend.py` 檔首；`experiments/llm_smoke_test/smoke_test.py` 第 674～677 行；Bindings m9 的 RB-4 列與第 6 節；run record 事件 66。執行：`git log`、`git ls-files tests`；以 `PYTHONPATH="src;app"` 匯入 `mtc_demo.cases.CASES` 計數（17）。沒有讀 `data/` 或 `.env`，沒有網路、API 或 LLM 呼叫，沒有執行 `experiments/` 的腳本。
 
 Decision: W-PLN-LIVE — W-PLN-LIVE-1 以兩個 Lightweight work items（PREP：OBS-ALT-4 的保守入帳＋`live_check.py`，audit 之後；RUN：17 個合成案例各一次）在 12/5 之前進行；子額度 US$3.00、每次程式上限 min（US$2.40，剩餘），跨次累計記於 run record；一份授權物件、不複製不序列化（R-37-LIVE-1）；網路只到 `api.anthropic.com`；W-PLN-LIVE-2 未 ready；acceptor 確認一題；沒有 escalation。
+
+## 11. Clarifications（2026-11-28）
+
+由 Design Authority 依 W-PLN-LIVE-PREP 的 C-1、C-2（`docs/governance/records/worklog/20261128-pln-live-prep.md`，commit `a417145`；實作 `c0baf9d`）在 PREP 的 audit 之前寫定（治理 §5.3 第 2 類）。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-LIVE-1 | 第 3 節範圍 (2)「`PlanContext.planner` 是 `LlmPlanner(AnthropicTransport(authorization))`」 | **透傳的記錄器（C-1）在契約內**，條件是：它對每一步只把呼叫原樣轉交給同一個 `LlmPlanner`，回傳值與例外原樣交回，只記錄每一步是成功還是 `StepFailure` 與它的原因；不改寫請求或回覆、不重試、不另外呼叫、不建立或複製 `SpendAuthorization` 或 transport；它實作 `planner.run` 要求的同一組步驟介面。依據：第 (2) 項的目的是 A3 使用產品的 Planner 與 transport，記錄器不改變送出的內容與結果，而 `PlannerUnavailable` 不帶失敗的原因，沒有其他方法取得報告所需的逐步狀態。PREP 的 audit 核對：以腳本化的 client 證明有記錄器與沒有記錄器時，送出的請求與 `start_plan` 的結果相同 |
+| CL-LIVE-2 | 第 3 節範圍 (2)「遇到追問時以案例預設的回覆（沒有時記錄為追問並結束該案例）」 | **預設回覆的來源與套用（C-2）在契約內**：`DemoCase` 沒有預設回覆；取自 SPEC-APP 已接受的 DM-4 (3)、(4)、(13) 的回覆（示範的端到端測試所用），以選項的文字比對（與 CQ-8 以選項字串作答相同）。真實模型提出的問題不同、對不到預設回覆時，該案例記為「追問、未作答」並結束——這正是第 (2) 項括號中的處理。條件：回覆只取自上述已追蹤的 DM-4 文字，不另外編寫；報告逐案例記錄是否套用了預設回覆以及套用了哪一項 |
+
+兩項都不需要修正；PREP 可以進入 audit。
