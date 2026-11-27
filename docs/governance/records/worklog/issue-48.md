@@ -2,13 +2,13 @@
 
 | 欄位 | 內容 |
 | --- | --- |
-| Work item | E2-2（GitHub Issue #48），SPEC-E2 v1 的第二張 Ticket，cycle 1 |
+| Work item | E2-2（GitHub Issue #48），SPEC-E2 v1 的第二張 Ticket，cycle 1；cycle 2 的 correction 見第 13 節 |
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-e2.md` 第 3 節；OC-1 第七個 Formal run） |
-| Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 18 是本次派工；本 Executor 沒有修改、沒有 stage 這份 run record） |
+| Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 18 是 cycle 1 的派工，事件 23～27 涵蓋 cycle 2；本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-3**（E2 的題目與標準答案的格式，判定 3.3 第 2 項）、**H-2**（題庫進版控、題目文字會送給語言模型；格式不得容納座標或私有路徑，判定 3.2 第 3、4 項） |
-| 狀態 | **DONE_WITH_CONCERNS**（實作、測試與 self-verification 完成；concerns 見第 10 節，沒有阻擋的事項）。Independent audit 尚未進行（第 9 節） |
+| 狀態 | **DONE_WITH_CONCERNS**（實作、測試與 self-verification 完成；concerns 見第 10 節，沒有阻擋的事項）。cycle 1 的 R1 是 PASS（`audit/issue-48-c1-r1.md`）；cycle 2 的修正（第 13 節）是 **DONE_WITH_CONCERNS**，R2 尚未進行 |
 | 起點 | branch `oc1-run7-e2`，HEAD `6aa4ac8`（本 worklog 的 BASE）。`git status --short`：只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`（不 stage） |
-| 受審 subject | **`99786a5`**（`experiments/e2/bank.py`、`tests/test_e2_bank.py`、`tests/fixtures/e2/` 的 14 個檔）。本 worklog 在之後的 record-only commit（orch-default §7 P7） |
+| 受審 subject | **`99786a5`**（`experiments/e2/bank.py`、`tests/test_e2_bank.py`、`tests/fixtures/e2/` 的 13 個檔）。本 worklog 在之後的 record-only commit（orch-default §7 P7）。cycle 2 的受審 subject 是 **`1e3d2c8`**（第 13 節） |
 | 日期 | 2026-11-27（本機時間 `+08:00`） |
 
 ## 1. Contract reference
@@ -40,7 +40,7 @@
 
 - `experiments/e2/bank.py`（1285 行）。
 - `tests/test_e2_bank.py`（85 個測試函式，collect 為 **614 個測試**）。
-- `tests/fixtures/e2/`：`E2-BANK-v1.json`、`E2-KEY-v1.json`、`E2-PILOT-v1.json`、`E2-PROFILE-v1.json`、`E2-VOCAB-v1.json`、`bundle-DB-01.json`～`bundle-DB-06.json`、`catalog-RS-0a1b2c3d4e.json`、`catalog-RS-5f6e7d8c9b.json`（共 14 個檔）。
+- `tests/fixtures/e2/`：`E2-BANK-v1.json`、`E2-KEY-v1.json`、`E2-PILOT-v1.json`、`E2-PROFILE-v1.json`、`E2-VOCAB-v1.json`、`bundle-DB-01.json`～`bundle-DB-06.json`、`catalog-RS-0a1b2c3d4e.json`、`catalog-RS-5f6e7d8c9b.json`（共 13 個檔）。
 
 **沒有修改**：`src/`（含 FM-6 的 16 個檔）、`app/`、`experiments/e1_lite/`、`experiments/freeze/`、`experiments/e2/ANALYSIS_PLAN.md`、`tests/test_e2_analysis_plan.py` 與其他既有測試、`pyproject.toml`、`.gitignore`、`DESIGN.md`、`README.md`、`docs/`（本 worklog 除外）、root `CLAUDE.md`、`AGENTS.md`、`.claude/`、run record、GitHub Issue。
 
@@ -165,7 +165,7 @@ TI-FRZ-1 的回答：不觸及。本 Ticket 在 `experiments/e2/` 新增 `bank.p
 
 ### 8.4 E-8：範圍
 
-- `git diff --name-only 6aa4ac8 99786a5`：`experiments/e2/bank.py`、`tests/test_e2_bank.py` 與 `tests/fixtures/e2/` 的 14 個檔，都在 §6.0「可以新增或修改」的位置（DD-E2-4 分配給 E2-2 的 `bank.py`、`tests/test_e2_*.py`、`tests/fixtures/e2/`）。本 worklog 在之後的 record-only commit。
+- `git diff --name-only 6aa4ac8 99786a5`：`experiments/e2/bank.py`、`tests/test_e2_bank.py` 與 `tests/fixtures/e2/` 的 13 個檔，都在 §6.0「可以新增或修改」的位置（DD-E2-4 分配給 E2-2 的 `bank.py`、`tests/test_e2_*.py`、`tests/fixtures/e2/`）。本 worklog 在之後的 record-only commit。
 - `git diff --quiet 6aa4ac8 99786a5 -- src app experiments/e1_lite experiments/freeze experiments/e2/ANALYSIS_PLAN.md tests/test_e2_analysis_plan.py pyproject.toml .gitignore DESIGN.md README.md docs CLAUDE.md AGENTS.md .claude` → exit 0。
 - 換行：commit 中是 LF（`git ls-files --eol`：`i/lf`）。
 
@@ -187,7 +187,7 @@ TI-FRZ-1 的回答：不觸及。本 Ticket 在 `experiments/e2/` 新增 `bank.p
 
 ### 8.7 E-3、E-4 與外部活動；私有資料
 
-- **合成資料的產生方式**：一支暫存目錄中的 Python 產生腳本（不進 git）寫出 `tests/fixtures/e2/` 的 14 個檔。內容全部虛構：路線名稱與地名（合成山線、合成湖環線、合成嶺、合成岬等）、`route_id`（`RS-0a1b2c3d4e`、`RS-5f6e7d8c9b`）、站代號（`ST-A1`、`ST-B1`）、鄉鎮代號（`SYN-T01`、`SYN-T02`）、一個日期（2026-12-10）、時刻、油量與時間值；座標是 `0.1234, 0.5678` 一類 0°N 0°E 附近的值。沒有 `trip_id`，沒有真實的軌跡、騎乘時間、預報或地名。`catalog_version` 是符合語法的虛構值，不是 `build_catalog` 的輸出（C-9）。
+- **合成資料的產生方式**：一支暫存目錄中的 Python 產生腳本（不進 git）寫出 `tests/fixtures/e2/` 的 13 個檔。內容全部虛構：路線名稱與地名（合成山線、合成湖環線、合成嶺、合成岬等）、`route_id`（`RS-0a1b2c3d4e`、`RS-5f6e7d8c9b`）、站代號（`ST-A1`、`ST-B1`）、鄉鎮代號（`SYN-T01`、`SYN-T02`）、一個日期（2026-12-10）、時刻、油量與時間值；座標是 `0.1234, 0.5678` 一類 0°N 0°E 附近的值。沒有 `trip_id`，沒有真實的軌跡、騎乘時間、預報或地名。`catalog_version` 是符合語法的虛構值，不是 `build_catalog` 的輸出（C-9）。
 - **沒有網路請求，沒有 LLM 或 API 呼叫，沒有支出**；`no_network` fixture 使任何 socket 連線失敗；匯入閉包的子程序只載入 `bank.py`。沒有呼叫 GitHub。
 - `git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → **0**（`99786a5`）。
 - 沒有讀取、列出或搜尋 `data/`、`.env`、任何 GPX 或保留行程；沒有對名為 `data` 或 `.env` 的路徑執行 `ls`、`test`、`find`、`cat`；搜尋都指定 `docs/`、`src/`、`tests/`、`experiments/` 下的明確路徑。沒有執行 `experiments/` 下的既有腳本（只匯入 `src/` 的 `moto_copilot.contracts`；測試以路徑載入本 Ticket 新增的 `bank.py`）。
@@ -221,7 +221,7 @@ TI-FRZ-1 的回答：不觸及。本 Ticket 在 `experiments/e2/` 新增 `bank.p
 - 新增（commit `99786a5`；SHA-256 是 `git show 99786a5:<path> | sha256sum`）：
   - `experiments/e2/bank.py`：`dc8882e8f328b714d3a312d0cf4decbfd868aba6fd4a05175353196b33dae733`。
   - `tests/test_e2_bank.py`：`5f00ed0e3778736e919d5d5b3a0c63fd465925658769f0fb609f56d7e775c1a7`。
-  - `tests/fixtures/e2/` 的 14 個檔（第 3 節）。
+  - `tests/fixtures/e2/` 的 13 個檔（第 3 節）。
 - 新增：本 worklog `docs/governance/records/worklog/issue-48.md`。
 - Commit（topic branch `oc1-run7-e2`，本機，SA-1；不 push）：
   - `99786a5`：實作、測試與 fixture（受審 subject）。
@@ -238,3 +238,81 @@ TI-FRZ-1 的回答：不觸及。本 Ticket 在 `experiments/e2/` 新增 `bank.p
 - 沒有實作 `planner.guard`／`outgoing_problem` 的呼叫、OR-4、OR-5 或 OR-8 的執行（§6.2 的排除）。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：第 7 節的形狀與語法選擇都列在第 10 節，交 Reviewer 或 Design Authority。
+
+## 13. Correction cycle 2（K-1～K-4；run record 事件 23～27）
+
+本節是 cycle 2 的紀錄。第 1～12 節保留 cycle 1 的內容，只更正 R1-48-01 指出的檔數（K-4）與檔首的狀態列；其他各節沒有改寫，與本節不同處以本節為準。
+
+### 13.1 指示與依據
+
+- **指示**：Orchestrator 的 cycle 2 派工（HEAD `4fd29ad`，run record 事件 23～27）：範圍恰為 K-1～K-4；不採用 R1 技術備註的 `Fraction(str(value))`（DA 裁定不在範圍）；CL-E2-6 改的是 E2-4 與 E2-3，`bank.py` 維持只檢查 `oracle_confirmation` 的容器。可以修改的檔：`experiments/e2/bank.py`、`tests/test_e2_bank.py`、`tests/fixtures/e2/`、本 worklog。
+- **R1**：`docs/governance/records/audit/issue-48-c1-r1.md`（agy `gemini-4-neon-medium`；`Verdict: PASS`，blocking 0，Low R1-48-01、R1-48-02；routing signals RS-48-01～RS-48-04）。SHA-256 `1aaf6260b2527f7cfd962dbd6cd9ec265ef99815045376ead268350310cf9c83`（`git show 4fd29ad:<path> | sha256sum`）。
+- **DA 的裁決**：`docs/governance/records/decisions/decision-20261127-issue48-qda.md`（commit `40ebf0b`；`git diff --quiet 40ebf0b 4fd29ad -- <該檔>` → exit 0），SHA-256 `6e741e86e45e675c00aab7a461f21420d4a2036690fca10b772857a8cb4b8852`；全文讀過。SPEC-E2 第 14 節追加 CL-E2-6～CL-E2-8 之後的 SHA-256 `766594a7f2fc6d1cb85f089675422eff2fefa0c14a6aee94e59a060161b595d6`。適用於 E2-2 的是 CL-E2-7 (b)（新 AC(9)）、CL-E2-8（新 AC(10)）與該 record 第 5 節的 K-1～K-4。DA record 與 CL-E2-7、CL-E2-8 的文字沒有會改變結果的歧義，所以沒有 BLOCKED。
+- **起點**：HEAD `4fd29ad`；`git diff --quiet 99786a5 4fd29ad -- experiments tests` → exit 0（cycle 1 的 subject 之後沒有其他人修改程式或測試）。
+
+### 13.2 K-1～K-4
+
+| # | 修正 | 做法 | Evidence |
+| --- | --- | --- | --- |
+| K-1 | CL-E2-7 (b)：每個 `rule3_table` 路段的必填布林 `partially_unmapped` | `RULE3_SEGMENT_KEYS` 加入這個鍵（封閉鍵集合，缺少時被拒絕）；不是布林時拒絕；`true` 而 `towns` 是 `null` 時拒絕（`null` 時必須是 `false`）；`true` 而 `town_null_reason` 不是 `null` 時拒絕；`true` 而 `towns` 是非空清單時接受（`towns` 本身的規則不變）。fixture：`E2-KEY-v1.json` 的 58 個路段與 `E2-PILOT-v1.json` 的 14 個路段都加上 `"partially_unmapped": false`（以同一種 `json.dumps(…, ensure_ascii=False, indent=2)` 改寫，只多了這個鍵）。`true` 的合格案例在測試中建立（`test_ac9_partially_unmapped_true_with_a_town_list_is_accepted`：規則 3 FAIL 題的回程一段、缺預報題的一段、Pilot 的一段），fixture 依派工維持全部 `false`。CL-E2-7 (b) 第 3～5 項（不列沒有預報地點的鄉鎮、OR-3 的讀法、門檻）屬題目的撰寫、E2-4 與 W-E2-TOWN，`bank.py` 沒有實作 | AC(9) 的測試（13.3）；突變 13.4 |
+| K-2 | CL-E2-8：Profile 的兩個預設休息欄位不得是 `null` | `profile_violations`：兩個欄位都必須是大於 0 的整數，`null` 被拒絕（訊息「not an integer greater than 0 (null is not allowed in E2, CL-E2-8)」）；docstring 寫明理由。`test_bk7_profile_default_breaks_may_be_null` 改為 `test_ac10_profile_default_breaks_must_be_integers_above_0_not_null[14]`（兩個欄位 × `null`、`0`、`-1`、`1.5`、`15.0`、`"15"`、`true`），另加 `test_ac10_profile_with_both_default_breaks_null_is_refused`、`test_ac10_profile_default_breaks_of_1_are_accepted[2]` | AC(10) 的測試；突變 13.4 |
+| K-3 | R1-48-02：單檔的 `bundle_violations` 拒絕 `source_available = true` 而 `events` 是空清單 | `_road_events_violations` 加一則「an event source needs at least one simulated event (BK-5)」；docstring 更新 | `test_ac4_an_event_source_with_no_event_is_refused_by_the_bundle_check`（DB-02 的事件清空後被拒絕；有事件的 DB-06 不受影響）；突變 13.4 |
+| K-4 | R1-48-01：fixture 的檔數 | 本 worklog 中「14 個檔」的 5 處（檔首的受審 subject、第 3 節、第 8.4、8.7、11 節）更正為「13 個檔」（5＋6＋2＝13，`git ls-files tests/fixtures/e2 \| wc -l` → 13）。沒有改寫既有 commit；Executor 對 Orchestrator 的 return 中也寫了 14，以本節為準 | `git ls-files tests/fixtures/e2` |
+
+不在範圍、沒有做：`Fraction(str(value))`；`oracle_confirmation` 的內部結構（CL-E2-6，E2-4）；鄉鎮代號的語法與 `town_record_ref` 的形狀（TI-E2-TOWN-FMT）；其他任何修改。
+
+### 13.3 AC 表（cycle 2 之後）
+
+測試檔：`tests/test_e2_bank.py`（commit `1e3d2c8`）：95 個測試函式，collect 為 **647 個測試**（614 − 1 個被改寫的測試 ＋ 34 個新的測試案例；其中 1 個是 `test_ac1_every_missing_key_is_refused` 自動多出的 `rule3 segment-partially_unmapped`），單獨執行 `647 passed`。
+
+| AC | 內容 | 測試（cycle 2 的新增或改變以粗體標示；其他同第 5 節） | 判定 |
+| --- | --- | --- | --- |
+| (1) | 合格的合成資料沒有違反；缺鍵、未知鍵、列舉之外、非 `+08:00`、`start_fuel_pct`、重複的 `question_id` | 第 5 節的各測試；`test_ac1_every_missing_key_is_refused` 增為 **[126]**（含 `partially_unmapped`）；`test_ac1_valid_synthetic_set_has_no_violation` 以加了新鍵的 fixture 通過 | PASS |
+| (2) | `real_trip` 被拒絕 | 同第 5 節 | PASS |
+| (3) | `N_total`、`N_weather_sim`、預期 `INFEASIBLE`、來回的必備題、`counts` | 同第 5 節 | PASS |
+| (4) | BK-5：沒有情境卻有事件來源、`weather`、`origin`、加油題的營業時間；**有事件來源而沒有事件（單檔）** | 第 5 節的各測試；**`test_ac4_an_event_source_with_no_event_is_refused_by_the_bundle_check`**（K-3） | PASS |
+| (5) | `missing_items` 含 `road_events` | 同第 5 節 | PASS |
+| (6) | `parse_strict_json` | 同第 5 節 | PASS |
+| (7) | 匯入只有標準函式庫與 `moto_copilot.contracts` | 同第 5 節（匯入集合沒有改變，仍恰為 10 個名稱；子程序的閉包測試通過） | PASS |
+| (8) | `hand_values`（CL-E2-4） | 同第 5 節 | PASS |
+| **(9)** | CL-E2-7 (b)：缺 `partially_unmapped`、它不是布林、`towns` 是 `null` 而它是 `true`、它是 `true` 而 `town_null_reason` 不是 `null` 時各被拒絕；`towns` 是非空清單而它是 `true` 時接受；fixture 的每一個路段都有這個鍵 | **`test_ac9_a_segment_without_partially_unmapped_is_refused`**（標準答案與 Pilot）、`test_ac1_every_missing_key_is_refused[rule3 segment-partially_unmapped]`；**`test_ac9_partially_unmapped_that_is_not_a_boolean_is_refused[7]`**（`null`、`0`、`1`、`"true"`、`"false"`、`[]`、`{}`）；**`test_ac9_partially_unmapped_true_with_null_towns_is_refused[2]`**；**`test_ac9_partially_unmapped_true_with_a_town_null_reason_is_refused[2]`**；**`test_ac9_partially_unmapped_true_with_a_town_list_is_accepted`**；**`test_ac9_partially_unmapped_false_with_null_towns_is_accepted`**；**`test_ac9_every_fixture_segment_has_partially_unmapped`** | PASS |
+| **(10)** | CL-E2-8：Profile 的兩個預設休息欄位任一是 `null`、不是整數或不大於 0 時被拒絕 | **`test_ac10_profile_default_breaks_must_be_integers_above_0_not_null[14]`**；**`test_ac10_profile_with_both_default_breaks_null_is_refused`**；**`test_ac10_profile_default_breaks_of_1_are_accepted[2]`**（邊界：1 接受）；`test_bk7_profile_fields` 的兩個預設休息案例仍通過 | PASS |
+| E-1 | pytest 全數通過；不新增 xfail／skip | 13.4 | 見 13.4 |
+| E-5 | 其他 Spec 的既有測試沒有修改 | 只修改了 E2-2 自己的 `tests/test_e2_bank.py`（CL-E2-8 指示改寫其中一個測試） | 符合 |
+| E-8 | 範圍 | 13.4 | 符合 |
+| FM-6 | 不觸及 | 13.4 | 符合 |
+
+### 13.4 Verification（self-verification；不是 independent audit）
+
+- **新測試**：`tests/test_e2_bank.py` 單獨執行 `647 passed`。
+- **突變**（新檢查）：把 `bank.py` 複製到暫存目錄，逐一在原地改掉一項後執行 `tests/test_e2_bank.py`，之後以位元相同的原檔還原（`cmp` 確認）。7 個突變全部被抓到：`RULE3_SEGMENT_KEYS` 去掉 `partially_unmapped`（162 failed）；不檢查布林（7 failed）；不檢查「`true` 而 `towns` 是 `null`」（2 failed）；不檢查「`true` 而 `town_null_reason` 不是 `null`」（2 failed）；預設休息恢復允許 `null`（3 failed）；預設休息只檢查整數、不檢查大於 0（5 failed）；不檢查空的事件清單（1 failed）。
+- **匯入閉包**：`bank.py` 的匯入沒有改變（`test_ac7_module_imports_only_the_standard_library_and_moto_copilot_contracts` 的集合仍恰為 10 個名稱；`test_ac7_import_closure_has_no_product_module_or_anthropic` 通過）。
+- **FM-6**：在 `1e3d2c8` 的工作目錄以 `contracts.freeze_manifest` 核對：`code_fingerprint` 的 16 個檔與 `FM-20261120-01.json` 的 `code.files` 完全相同；`E1-AP-v1` 的規則 T 雜湊等於清單的值；`FM-20261120-01.json` 的規則 T 雜湊 `5fe7160ca460a2ff58b1ac3eee4e8e7ebe3d27b4bc39e7c1dc7f93c9947b829c`；`manifest_violations` 是 `[]`。
+- **私有資料閘門**：`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → **0**（`1e3d2c8`）。
+- **範圍（E-8）**：`git diff --name-only 4fd29ad 1e3d2c8` → `experiments/e2/bank.py`、`tests/fixtures/e2/E2-KEY-v1.json`、`tests/fixtures/e2/E2-PILOT-v1.json`、`tests/test_e2_bank.py`；`git diff --quiet 4fd29ad 1e3d2c8 -- src app experiments/e1_lite experiments/freeze experiments/e2/ANALYSIS_PLAN.md tests/test_e2_analysis_plan.py pyproject.toml .gitignore DESIGN.md README.md docs CLAUDE.md AGENTS.md .claude` → exit 0。commit 中是 LF。
+- **E-1：主 checkout 的完整 pytest**：在 `1e3d2c8` 的工作目錄（程式、測試與 fixture 與 commit 相同，本 worklog 的修改尚未 commit）以 `.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider` 執行，2026-11-27 11:16:25 開始、11:25:52 結束：**`11311 passed in 564.20s (0:09:24)`**，exit 0；沒有 failed、error、skipped 或 xfailed（`grep -cE "xfail|skipped|failed|error"` → 0）。11311 ＝ 11278（cycle 1）＋ 33（本 cycle 淨增的測試：647 − 614）。
+- **H-2、H-3**：新鍵是布林，不能容納座標或路徑；新的訊息只寫欄位路徑與規則，不重複值（`test_h2_no_message_echoes_a_value` 仍通過）；fixture 只多了 `false` 值，沒有新的座標、地名或日期。沒有任何 E2 的結果；E2 仍是 NOT RUN。
+- **外部活動**：沒有網路、API、LLM 或 GitHub 呼叫；沒有讀取、列出或搜尋 `data/`、`.env`、GPX；沒有執行 `experiments/` 的既有腳本；沒有派工任何 subagent。
+
+### 13.5 C-1～C-9 的現況
+
+| # | 現況 |
+| --- | --- |
+| C-1 | **已由 CL-E2-6 處置**：案例的內部結構與封閉鍵集合由 E2-4 的 `oracle.py` 定義並以 `confirmation_violations` 核對；`bank.py` 維持只檢查容器（本 cycle 沒有修改）。**對 E2-2 結束** |
+| C-2 | **已由 CL-E2-7 處置**：(a) 現有形狀足以作為 OR-3／OR-4 的輸入，讀法由 DA 寫定（超出涵蓋區間以時段不涵蓋窗表示，與 D-48-4 相同）；(b) 部分對應失敗以新的 `partially_unmapped` 表示（K-1）。**結束** |
+| C-3 | **轉為 TI-E2-TOWN-FMT**（owner DA，W-E2-TOWN 的 derivation 時）；v1 的語法與形狀不變。對 E2-2 **結束** |
+| C-4 | R1 沒有 finding，DA 沒有改變（`hand_values` 四個值都要求正整數秒）。**維持**，交 R2 知悉 |
+| C-5 | R1 沒有 finding（時間窗的核對依 RN-4 與 FM-2）。**維持** |
+| C-6 | **已由 CL-E2-8 處置**（K-2）：預設休息不得是 `null`；值仍由 acceptor 提供（B-E2-11）。**結束** |
+| C-7 | 資訊（`route_id` 在 `route_snapshots` 的核對屬 E2-3）。**維持** |
+| C-8 | **已由 R1 離線核對**：Reviewer 重建 Issue #48 內文的雜湊與派工所記相同（R1 record）。**結束** |
+| C-9 | 資訊（fixture 的路線目錄不是 `build_catalog` 的輸出；E2-3 的重建比較需要另外的合成目錄）。**維持** |
+
+### 13.6 Binding、commit 與剩餘工作
+
+- Binding（自我觀測，不是派工者的正式核對）：agentId `a35e72ce94bbb7b61`，cycle 2 的 worklog commit 之前 (model, effort) 集合是 {(`claude-opus-5-5`, `high`)}，167 則。
+- Commit（topic branch `oc1-run7-e2`，本機，SA-1；不 push）：
+  - `1e3d2c8`：K-1～K-3 的程式、測試與 fixture（cycle 2 的受審 subject）。SHA-256（`git show 1e3d2c8:<path> | sha256sum`）：`experiments/e2/bank.py` `8fd7605a9bc1d76e5eaa9ddb710762c66bf883dafcad20a3c3d30dde0ef8871f`；`tests/test_e2_bank.py` `a12a14b72ade44d3410b10a99734913462d9e8f3f1b78f55293c44824fd4a663`。
+  - 本 worklog 的更新（record-only，K-4 與本節）：hash 由 return 記錄。
+  - 只 stage 上列檔案；沒有 stage `docs/review/ui-delta-review-20261120.zip`、run record 或任何 `.env`、GPX、`data/` 的檔案。
+- 剩餘：R2（K-1～K-4 與沒有退步，Orchestrator 派工）；之後 E2-4 依 CL-E2-6、CL-E2-7 開始；push、PR、合併屬 acceptor（RB-1）。
