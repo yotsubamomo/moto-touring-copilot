@@ -191,3 +191,44 @@ Remaining work（不屬本 Ticket）：W-E2-BANK 的 CL-E2-24 (1) 條件；W-E2-
 - 沒有修改或讀取 GitHub Issue #58；沒有修改 run record 或 decision records。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：需要 authority 的事項列在第 10 節。
+
+## 13. 結案（P8）
+
+依 Orchestrator 的 P8 指示寫入；record-only，只修改本 worklog。
+
+### 13.1 Audit 的結果
+
+| 項目 | 內容 |
+| --- | --- |
+| Record | `docs/governance/records/audit/issue-58-c1-r1.md`（commit `cf5fb17`；`git show cf5fb17:<path> \| sha256sum` → `37822ca60d3d6fc8672de71381a1b0ef0394f952b93f8e130d03348944545263`） |
+| Reviewer | `primary_reviewer`：agy `gemini-4-neon-medium`；fresh context，worktree `ag58r1`；派工是 run record 事件 130；binding 由派工者核對並記入 run record（record 的 NV-1）。本 Executor 不代寫、不改寫 Reviewer 的紀錄 |
+| Subject | detached HEAD `544b148`；BASE `905bd75`；受審 commits `ee0e70c`（實作與測試）、`3bcc7b6`（worklog）。**最後的 audit subject：`ee0e70c`**（`ee0e70c` 到 `544b148` 之間 `src/`、`tests/`、`experiments/` 沒有變更；之後到 `cf5fb17` 的變更只有其他 Ticket（SRC-2）的 `experiments/cwa_probe/probe.py`、`tests/test_cwa_probe.py` 與紀錄，`experiments/e2/` 與 `tests/test_e2_runner.py` 沒有變更） |
+| Verdict | **PASS**：0 blocking、0 non-blocking |
+| Reviewer 的檢查 | AC (i)～(iii) 與排除項逐條 PASS；目標測試 `tests/test_e2_runner.py` 兩輪各 `159 passed`；獨立突變 7/7 KILLED；兩個 `prompts.py`、FM-6、匯入閉包、私有資料閘門都相符 |
+| 完整套件 | Reviewer 沒有執行（record 的 NV-2）；派工者在 `cf5fb17` 的完整執行由派工者記入 run record（寫本段時進行中，本 worklog 不記它的結果）；本 Executor 在主 checkout 對 `ee0e70c` 的程式與測試的完整執行是 `13151 passed`（第 8.3 節） |
+| NOT VERIFIED | NV-3：真實的私有資料、真實路線快照、真實預報與真實 Anthropic API 的行為（W-E2-PILOT、W-E2-RUN BLOCKED），required authority = **acceptor**（RB-3、RB-4、RB-7、OC-1 §4.2）；NV-1、NV-2 屬派工者 |
+
+### 13.2 Concerns 的最後狀態
+
+| # | 事項 | 最後狀態 |
+| --- | --- | --- |
+| C-1 | D-58-2：除了代碼，另要求 UN-5 的讀法 | **在契約內**（R1：與 `planner/understand.py` 的 UN-5 條件一致；可到達的輸入上與只看代碼相同，不可到達的情形 fail closed）；不需要 route 至 DA。結束 |
+| C-2 | 提示檔的 SHA-256 釘在 `test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes` | **在契約內**（R1：資訊項）；**tracked**（13.3） |
+| C-3 | 沒有讀回 Issue #58 的內文 | **在契約內**（R1：內文雜湊與 run record 一致）。結束 |
+
+### 13.3 交給之後 work items 的 tracked items
+
+| 項目 | 內容 | 歸屬 |
+| --- | --- | --- |
+| CL-E2-24 (1) | 題庫的條件：每題 `text` 與 `route_text` 中出現的每一個地點與道路名稱，都必須是該題詞彙檔（BK-7）的名稱或別名；凍結腳本另以人工核對記錄於題庫紀錄。本 Ticket 的「不停止」以這個條件成立為前提 | **W-E2-BANK** |
+| C-2 | `tests/test_e2_runner.py::test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes` 釘住 `experiments/e2/prompts.py`（`d0224234…5c7c`）與 `src/moto_copilot/planner/llm/prompts.py`（`de316c50…c1b3`）的 rule T SHA-256。若 DA 在 12/5 的第一階段凍結之前核准修改任一提示，該 work item 必須同時更新這個測試（CL-E2-16 (2)：12/5 之後不得改變） | 核准提示修改的 work item（DA 的 decision record） |
+| W-E2-RUN | worklog 依留存紀錄的 `product_outcome` 另列 `a3_not_in_gazetteer` 的次數（與 CL-E2-21 的兩種結果相同） | W-E2-RUN |
+
+### 13.4 仍然 BLOCKED 或 NOT RUN 的事（不屬本 Ticket）
+
+W-E2-PILOT、W-E2-RUN：**NOT RUN（BLOCKED）**，需要 acceptor 的授權與執行指示；本 Ticket 沒有任何 API 呼叫、支出或 E2 的結果。SPEC-E2 的 SIA 與 phase acceptance：由 Orchestrator 依 run 推進（CL-E2-24 (3)：E2-9 須在 SIA 之前結案）。Push、PR、合併：acceptor（RB-1）。
+
+### 13.5 Binding 與紀錄
+
+- 本段由同一位 Executor（agentId `a34be6df5654aa7d1`，`gov-executor`）以續派寫成；binding 的正式核對由派工者進行。
+- 只以 `git commit --only -- docs/governance/records/worklog/issue-58.md` commit 本 worklog；沒有 stage zip、SRC-3 修正中的 `src/moto_copilot/sources/road_events.py`、`tests/test_sources_road_events.py` 或其他檔；沒有網路、GitHub、API 或 LLM 呼叫；沒有讀取 `data/` 或 `.env`。
