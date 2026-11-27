@@ -2,13 +2,13 @@
 
 | 欄位 | 內容 |
 | --- | --- |
-| Work item | E2-4（GitHub Issue #50），SPEC-E2 v1 的第四張 Ticket，cycle 1；R1 之前的 targeted correction 見第 13 節 |
+| Work item | E2-4（GitHub Issue #50），SPEC-E2 v1 的第四張 Ticket，cycle 1；R1 之前的 targeted correction 見第 13 節；R1 之後的 correction cycle 2 見第 14 節 |
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-e2.md` 第 3 節；OC-1 第七個 Formal run） |
-| Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 34 是本次派工，事件 37～38 是 R1 之前的修正派工；本 Executor 沒有修改、沒有 stage 這份 run record） |
+| Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 34 是本次派工，事件 37～38 是 R1 之前的修正派工，事件 41～44 是 cycle 2 的背景與派工；本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-3**（E2 的 Oracle，判定 3.3 第 2 項；策略的陳述與獨立性的宣稱，判定 3.3 第 4 項） |
-| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（concerns 見第 10 節；C-3、C-4 交 Design Authority）。R1 之前的修正（第 13 節，依 CL-E2-9、CL-E2-10）：**DONE_WITH_CONCERNS**（K-1～K-3 完成；C-3、C-4 已由 DA 裁決並關閉，C-1、C-2、C-5～C-8 照舊交 Reviewer；R1 尚未進行） |
+| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（concerns 見第 10 節；C-3、C-4 交 Design Authority）。R1 之前的修正（第 13 節，依 CL-E2-9、CL-E2-10）：**DONE_WITH_CONCERNS**（K-1～K-3 完成；C-3、C-4 已由 DA 裁決並關閉，C-1、C-2、C-5～C-8 照舊交 Reviewer）。R1（`audit/issue-50-c1-r1.md`）PASS，0 blocking。cycle 2（第 14 節，依 CL-E2-11 與 R1-50-01）：**DONE**（K-1、K-2 完成；R2 尚未進行） |
 | 起點 | branch `oc1-run7-e2`，HEAD `d7eaa23`（本 worklog 的 BASE）。`git status --short`：只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`（不 stage） |
-| 受審 subject | cycle 1 的實作 `b8fb07b`；**R1 的 subject 是修正後的 `9b292d9`**（同三個檔，第 13 節）。本 worklog 的各次更新都在之後的 record-only commit（orch-default §7 P7） |
+| 受審 subject | cycle 1 的實作 `b8fb07b`；R1 的 subject 是修正後的 `9b292d9`（第 13 節）；**R2 的 subject 是 cycle 2 的 `edfbffa`**（同三個檔，第 14 節）。本 worklog 的各次更新都在之後的 record-only commit（orch-default §7 P7） |
 | 日期 | 2026-11-27（本機時間 `+08:00`） |
 
 ## 1. Contract reference
@@ -381,3 +381,66 @@ AC 表（第 5 節）中受影響的列，修正後如下（其他列不變，�
 | 新 | **E2-5 的資訊**：`sensitivity` 的列多了 `included` 與 `not_included_reason` 兩個鍵；依 CL-E2-10 (ii) 與 E2-5 AC(6)，兩個數與分母只計 `included` 的列，未納入的題數與原因另列。這不是本 Ticket 的 concern，只供 E2-5 的 Executor 知悉 |
 
 Audit：R1 尚未進行，subject 是 `9b292d9`；本節是 self-verification，不是 audit。Commit：`9b292d9`（修正：程式、測試、fixture）；本節所在的 worklog 更新是之後的 record-only commit，hash 由 return 記錄。兩次都只 stage 上列檔案，沒有 stage `docs/review/ui-delta-review-20261120.zip`。
+
+## 14. Correction cycle 2（R1 之後；K-1、K-2，CL-E2-11、R1-50-01）
+
+### 14.1 依據與範圍
+
+- R1：`docs/governance/records/audit/issue-50-c1-r1.md`（agy `gemini-4-neon-medium`；Verdict PASS，0 blocking；Low **R1-50-01**；routing signal **RS-50-01**）。`9625b9d` 的 SHA-256 `191fbecd309cd97c53293219c0ab4e622c1ae8106c08b5a2ea135f6fbc0b7a2a`。
+- DA：`docs/governance/records/decisions/decision-20261127-issue50-rs-qda.md`（commit `49047c3`，SHA-256 `1a7b0af4dfeb0eec2aacb380ec7366448195f13bab7f872454a5a7c1f6d7e5a4`，全文已讀）與 `derivation-spec-e2.md` 第 14 節的 **CL-E2-11**（`9625b9d` 的 SHA-256 `a4273283d573036b60d50ca9cb3e88a175a67b7db7a6e2cf3b9c4a1b8d73734f`）。派工：Orchestrator 的 cycle 2 訊息（run record 事件 41～44；起點 HEAD `9625b9d`）。
+- CL-E2-11 (a)（`no_answer_kind` 是兩種非計畫結果共用的子類欄位）與 (b)（`rule_results` 恆為四鍵物件，不得是 `null`）照現行實作寫定，不改；(c) 要求 `oracle.py` 拒絕不符者（K-1）；(d)（A3 不可行報告的投影）屬 E2-7，本次不做。R1-50-01 併入同一次修正（K-2）。DA 的文字沒有需要再猜的地方。
+- 只修改 `experiments/e2/oracle.py`、`tests/test_e2_oracle.py`、`tests/fixtures/e2/oracle-confirmation-v1.json`（只改 OC29 一處）與本 worklog；`bank.py`、它的測試與既有的 13 個 fixture 沒有修改。
+- 角色與 binding：同第 2 節的 agentId `a6c51bd08055195e3`（續派）。自我觀測：cycle 2 的修正 commit 之後，assistant 訊息的 (model, effort) 集合仍是 {(`claude-opus-5-5`, `high`)}，198 則（含之前各段）。沒有派工任何 subagent，沒有 escalation 或替代。
+
+### 14.2 修正
+
+| # | 修正（`oracle.py`） | 依據 |
+| --- | --- | --- |
+| K-1 | `ea1_violations`：`outcome = no_answer`，或 `outcome = refusal` 而 `no_answer_kind = model_refusal` 時，呼叫新的 `_empty_answer_violations`：`EMPTY_NULL_FIELDS`（`plan_status`、`departure_at`、`arrival_end_typ_at`、`arrival_end_safe_at`、`civil_dusk_at`、`explanation`）任一不是 `null`、`EMPTY_LIST_FIELDS`（`refuel_checkpoint_ids`、`refuel_station_names`、`unknown_items`）任一不是空清單、`rule_results` 四個值任一不是 `null`，各報出一則「`answer.<欄位> is not empty for a no_answer or model_refusal answer (CL-E2-11 (c))`」（只寫欄位，不寫值）。`no_answer_kind = null` 的 `refusal` 不受影響。因為 `fact_violations`、`number_consistency`、`question_unknown_handling` 與 `judge` 都先經過 `ea1_violations`，這種答案一律以 `OracleInputError` 拒絕，不會被判定。(a)、(b) 的既有檢查不變 | CL-E2-11 (a)～(c)；新 AC(12) |
+| K-2 | `confirmation_coverage_gaps` 另報兩種缺口：沒有任何 `expected_status` 案例的預期代碼含 `OR5-DUSK-FAIL`（CL-E2-9 (3)）；沒有任何 `time_invariance` 案例同時符合「`expected.time_invariant` 是 `true`」與「方案 A 範圍內有一個路段，它的兩個鄉鎮在窗內各自只有一種、不是 `null`、而且彼此不同的分類」（新的 `_has_two_fixed_towns`，描述案例的輸入，不是預期值） | R1-50-01；CL-E2-9 (3)、CL-E2-10 (iii) |
+
+K-2 的「不是 `null`」：CL-E2-10 (iii) 要的是「兩個鄉鎮各自固定為不同分類」（OC51：低與中）；OC52（一個固定為低、另一個都是 `null`）在 CL-E2-10 (i) 下也是時間不變，但不算這種案例。這只決定涵蓋檢查要求哪一種案例，不改變任何判定（見 C-9）。
+
+### 14.3 測試與 fixture（AC 表的更新）
+
+`tests/test_e2_oracle.py`：156 個測試函式，collect 為 **310 個測試**（第 13 節是 143／252），單獨執行 `310 passed`。
+
+fixture：只有 **OC29**（`oracle_fact`，`no_answer`）的答案的 `explanation` 由一段合成文字改為 `null`，使它符合 CL-E2-11 (c)；這是手改產生腳本中的那一行，`expected`（`{"violations": null}`：`no_answer` 不判定事實）沒有改。其他 52 個案例與修正前的物件完全相同（Python 比較，只有 OC29 不同）。修正後 53 個案例：`confirmation_violations` → `[]`、`run_confirmation` → `[]`、`confirmation_coverage_gaps` → `[]`。
+
+既有測試的調整：測試檔的 `NO_ANSWER` 常數的 `explanation` 改為 `null`，新增 `MODEL_REFUSAL`（所有欄位都是 `null`／空）。原本把違反值放進 `no_answer` 再要求「不判定」或「`not_plan`」的兩個測試，依 CL-E2-11 (c) 改寫：這種答案現在不合格（拋出錯誤），所以違反值只放在 `no_answer_kind = null` 的 `refusal` 上，`no_answer` 與 `model_refusal` 另證明會被拒絕；`nc_judgement` 對任何非 `plan` 的 `outcome` 仍不論值都是 `not_plan`（R-NC-4-3 不變）。
+
+| AC | 內容 | 測試 | 判定 |
+| --- | --- | --- | --- |
+| **(12)** (c) | `no_answer` 與 `model_refusal` 的每一個欄位不空時各被拒絕 | **新** `test_ac12_each_non_empty_field_is_refused[20]`（2 種答案 × `plan_status`、四個時刻、`explanation`（空字串與文字）、兩個加油清單、`unknown_items`）；**新** `test_ac12_each_rule_result_value_is_refused[24]`（2 × 四條規則 × PASS／FAIL／UNKNOWN） | PASS |
+| **(12)** (c) | 全部為 `null`／空時接受；`no_answer_kind = null` 的 `refusal` 不受影響 | **新** `test_ac12_the_empty_answers_are_accepted`（含六種 `no_answer` 子類）；**新** `test_ac12_a_declared_refusal_is_not_held_to_the_empty_rule` | PASS |
+| **(12)** (a)、(b) | 現行的子類與 `rule_results` 檢查 | **新** `test_ac12_the_a_b_rules_of_cl_e2_11_are_kept`（`no_answer` 缺子類、`no_answer` 用 `model_refusal`、`model_refusal` 換成 `no_answer` 的子類、`plan` 帶子類、`rule_results` 是 `null`、少一鍵、多一鍵，各被拒絕）；既有 `test_ea1_classification_of_refusal_and_no_answer`（改用 `MODEL_REFUSAL`） | PASS |
+| **(12)** 補充 | 訊息不重複值；`judge` 拒絕；fixture 的答案都符合 | **新** `test_ac12_messages_carry_no_value`；**新** `test_ac12_judge_refuses_a_no_answer_with_content`；**新** `test_ac12_the_fixture_answers_follow_cl_e2_11` | PASS |
+| (1) R1-50-01 | `confirmation_coverage_gaps` 涵蓋 CL-E2-4、CL-E2-9 (3)、CL-E2-10 (iii) 所要求的案例種類；缺任一種時報出 | **新** `test_ac1_coverage_gap_when_the_dusk_fail_case_is_missing`；**新** `test_ac1_coverage_gap_when_the_two_fixed_towns_case_is_missing`；**新** `test_ac1_the_two_fixed_towns_case_needs_two_non_null_different_classes_and_acceptance`（兩個鄉鎮同一分類、只有一個鄉鎮、預期為拒絕時都仍有缺口；只有 OC52 不足）；既有 `test_ac1_the_cases_cover_what_or8_asks_for`（53 個案例沒有缺口） | PASS |
+| (4) | `refusal`／`no_answer` 不判定事實（不變） | 改寫 `test_ac4_refusal_and_no_answer_are_not_judged[3]`（加 `MODEL_REFUSAL`）；**新** `test_ac4_a_declared_refusal_with_violating_fields_is_not_judged`；**新** `test_ac4_a_no_answer_or_model_refusal_with_content_is_an_error_not_a_judgement[2]` | PASS |
+| (10) R-NC-4-3 | `refusal`、`no_answer` 是 `not_plan` | 改寫 `test_ac10_refusal_and_no_answer_are_not_plan_whatever_the_fields[3]`（三種非計畫答案；`nc_judgement` 對兩種非計畫 `outcome` 不論值都是 `not_plan`；帶暮光終的宣告式 `refusal` 是 `not_plan`） | PASS |
+
+其他 AC 的列不變，仍為 PASS。
+
+### 14.4 Self-verification
+
+- **突變**（`oracle.py` 原地修改、`pytest -x tests/test_e2_oracle.py`、還原；還原後 SHA-256 `610b08a8…9fb8` 與 `edfbffa` 相同）。新的 12 個全部被抓到：P01 不呼叫 (c) 的檢查、P02 `model_refusal` 不受 (c) 約束、P03 `no_answer` 不受 (c) 約束、P04 `explanation` 可以有值、P05 `plan_status` 可以有值、P06 `unknown_items` 可以不空、P07 不檢查 `rule_results` 的值、P08 沒有 `OR5-DUSK-FAIL` 的缺口、P09 沒有兩鄉鎮的缺口、P10 兩鄉鎮的缺口把 `null` 算成一種分類、P11 兩鄉鎮的缺口不看預期值、P12 兩鄉鎮的缺口只要一個鄉鎮。之前的突變在 cycle 2 的程式上重跑：cycle 1 的 35 個中 34 個仍被抓到（M10 已無法套用，同第 13.4 節），第 13 節的 10 個全部仍被抓到。
+- **匯入閉包不變**：`git diff 9625b9d edfbffa -- experiments/e2/oracle.py` 沒有任何 `import` 行的變更；AC(8)、AC(9) 的測試（7 個）通過。
+- **FM-6**（`edfbffa` 的工作目錄）：`code_fingerprint` 的 16 個檔與 `FM-20261120-01.json` 完全相同；`E1-AP-v1` 的規則 T 雜湊等於清單；`FM-20261120-01.json` 的規則 T 雜湊 `5fe7160ca460a2ff58b1ac3eee4e8e7ebe3d27b4bc39e7c1dc7f93c9947b829c`；`manifest_violations` 是 `[]`。
+- **私有資料閘門**：`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → **0**。
+- **範圍**：`git diff --name-only 9625b9d edfbffa` 只有三個允許的檔；`git diff --quiet` 對 `src`、`app`、`experiments/e1_lite`、`experiments/freeze`、`experiments/e2/ANALYSIS_PLAN.md`、`experiments/e2/bank.py`、`tests/test_e2_bank.py`、`pyproject.toml`、`.gitignore`、`DESIGN.md`、`README.md`、`docs`、`CLAUDE.md`、`AGENTS.md`、`.claude` 與既有的 13 個 fixture → exit 0。commit 中是 LF。
+- **完整 pytest**：主 checkout、既有的 `.venv`，工作目錄與 `edfbffa` 相同；`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`，2026-11-27 14:14:26 開始、14:24:20 結束：**`11621 passed in 592.81s (0:09:52)`**，exit 0；輸出中沒有 failed、error、skipped 或 xfailed（`grep -cE "xfail|skipped|failed|error"` → 0）。11621 ＝ 11563（第 13 節）＋ 58（cycle 2 新增的測試）。沒有新增 xfail／skip，其他既有測試沒有修改（E-5）
+- 合成資料、沒有網路、沒有 LLM／API／GitHub、沒有讀 `data/` 或 `.env`、沒有執行 `experiments/` 的既有腳本，同第 8.7 節。E-7 用語：新增的文字沒有 P90、百分位、警特報或「已驗證」。
+
+### 14.5 Findings、routing signals 與 concerns 的現況
+
+| # | 現況 |
+| --- | --- |
+| R1-50-01 | **已修正**（K-2）；closure 由 R2 判定 |
+| RS-50-01 | DA 已裁決為 CL-E2-11；(c) 已實作（K-1）；(d) 屬 E2-7（E2-7 新 AC(12)），E2-6 另有新 AC(10) |
+| C-1 | 未變；R1 判為在契約內 |
+| C-2 | **關閉**：CL-E2-11 寫定 EA-1 的形狀，(a)、(b) 與現行實作相同，(c) 已實作 |
+| C-3、C-4 | 已在第 13 節關閉 |
+| C-5、C-6、C-7、C-8 | 未變；R1 判為在契約內（C-7 的 Issue 內文雜湊已由 Reviewer 離線核對） |
+| C-9（新，資訊） | K-2 的兩鄉鎮涵蓋要求兩個**非 `null`** 的不同分類（第 14.2 節）。若 DA 認為一個固定分類加一個都是 `null` 也算，只需放寬 `_has_two_fixed_towns`；現有 fixture 在兩種讀法下都沒有缺口 |
+
+Audit：R2 尚未進行，subject 是 `edfbffa`；本節是 self-verification，不是 audit。Commit：`edfbffa`（cycle 2 的修正：程式、測試、fixture）；本節所在的 worklog 更新是之後的 record-only commit，hash 由 return 記錄。兩次都只 stage 上列檔案，沒有 stage `docs/review/ui-delta-review-20261120.zip`。
