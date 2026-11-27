@@ -22,6 +22,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -41,7 +42,6 @@ AQ_PATH = DECISIONS / "decision-20261127-e2-aq-answers-qda.md"
 ACC_PATH = DECISIONS / "decision-20261127-acceptor-authorizations.md"
 NC_PATH = DECISIONS / "decision-20261127-e2-number-consistency-qda.md"
 OBS_PATH = DECISIONS / "decision-20261127-e2-obs-nc-qda.md"
-DESIGN_PATH = ROOT / "DESIGN.md"
 
 WRITTEN_DATE = "2026-11-27"
 SPEC_COMMIT = "7e96ab7"
@@ -61,7 +61,11 @@ AQ = _read(AQ_PATH)
 ACC = _read(ACC_PATH)
 NC = _read(NC_PATH)
 OBS = _read(OBS_PATH)
-DESIGN = _read(DESIGN_PATH)
+# DESIGN.md is maintained (W-DOC-FINAL will add status notes to section 6.3); the frozen plan
+# transcribes it as it was at the cited SPEC-E2 commit, so the passages are read from that commit
+# (the same practice as tests/test_e2_groups.py with 222666a).
+DESIGN = subprocess.run(["git", "show", f"{SPEC_COMMIT}:DESIGN.md"], cwd=str(ROOT), capture_output=True,
+                        check=True).stdout.decode("utf-8").replace("\r\n", "\n")
 
 # experiments/e2/manifest.py holds the EM-4 rule that the second-stage freeze applies to
 # the plan file; it imports its sibling bank.py by name, as a script in experiments/e2/ would.
