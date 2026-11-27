@@ -2,13 +2,13 @@
 
 | 欄位 | 內容 |
 | --- | --- |
-| Work item | E2-3（GitHub Issue #49），SPEC-E2 v1 的第三張 Ticket（建議順序的第四張），cycle 1 |
+| Work item | E2-3（GitHub Issue #49），SPEC-E2 v1 的第三張 Ticket（建議順序的第四張），cycle 1；R1 之前的 targeted correction 見第 13 節 |
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-e2.md` 第 3 節；OC-1 第七個 Formal run） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 50 是本次派工；派工者在網路中斷後以 checkpoint CP-2 commit `e5d3236` 記錄狀態並續派同一派工。本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-3**（凍結清單與 SHA-256 的核對、凍結紀律，判定 3.3 第 1、2 項）、**H-2**（凍結清單與題庫進版控；決定衍生輸出寫到哪裡，判定 3.2 第 1、4 項） |
-| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（第 10 節；C-1 是一個 BLOCKED 的子項：Pilot 的凍結清單，required authority = Design Authority；C-2 是 BK-6 `waypoints=None` 的讀法，請 DA 確認） |
+| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（第 10 節；C-1 BLOCKED 交 DA，C-2 請 DA 確認）。R1 之前的修正（第 13 節，依 CL-E2-12～CL-E2-14）：**DONE_WITH_CONCERNS**（K-1、K-2 完成；C-1、C-2、C-8 已由 DA 處置；C-3～C-7、C-9～C-11 交 Reviewer 或之後的 Ticket） |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `1188ff3`；續派時 HEAD `e5d3236`（record-only 的 checkpoint，只改 run record）。本 worklog 的 BASE 是 `e5d3236`。`git status --short`：只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`（不 stage） |
-| 受審 subject | 實作 commit `f43682a`（第 11 節）；本 worklog 在之後的 record-only commit |
+| 受審 subject | cycle 1 的實作 `f43682a`（第 11 節）；**R1 的 subject 是修正後的 `3c5cc31`**（第 13 節）。本 worklog 的各次更新都在之後的 record-only commit |
 | 日期 | 2026-11-27（本機時間 `+08:00`） |
 
 ## 1. Contract reference
@@ -311,3 +311,96 @@ TI-FRZ-1 的回答：不觸及。本 Ticket 在 `experiments/e2/` 新增 `manife
 - 沒有實作 Pilot 的凍結清單（C-1）、OR-6 的輸出、Runner、指標或報告。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：需要 authority 的讀法列在第 10 節（C-1 BLOCKED 交 DA；C-2 請 DA 確認）。
+
+## 13. Correction before R1（K-1、K-2；CL-E2-12、CL-E2-14）
+
+### 13.1 依據與範圍
+
+- **指示**：Orchestrator 在 R1 之前的修正派工（HEAD `076dd6a`，run record 事件 53～54）。
+- **DA 的裁決**：`docs/governance/records/decisions/decision-20261127-issue49-qda.md`（commit `14f592c`；`git show 076dd6a:<path> | sha256sum` → `f839ce4c1e94d3d8c0e7d190e8631502a97dba819a0f69eeefc60c813307b572`），追加 SPEC-E2 第 14 節的 CL-E2-12～CL-E2-14（`derivation-spec-e2.md` 於 `076dd6a` 的 SHA-256 `d6a4ca3fe0f0fabf300c9223ed4d974406fcdf7983a964d48bfebf5f07723822`）。全文讀過。
+  - C-1 → **CL-E2-12**：Pilot 的凍結清單在 v1 的範圍內，`f43682a` 的拒絕（D-49-14）不正確 → K-1。
+  - C-2 → **CL-E2-13**：每個路段方向一個空清單在契約內（D-49-6 不改）。
+  - C-8 → **CL-E2-14**：不新增欄位；凍結時以 `oracle.sensitivity_rows` 算出並印出 AP2-6 的計數，算不出就停止 → K-2。
+- **範圍**：只有 K-1、K-2。只修改 `experiments/e2/manifest.py`、`experiments/e2/freeze_e2.py`、`tests/test_e2_manifest.py`、`tests/test_e2_freeze.py` 與本 worklog；`bank.py`、`oracle.py` 與它們的測試、fixture 沒有修改；§6.0 的禁令原樣適用。
+- **新增的 AC**：E2-3 **AC(11)**（Pilot 清單依 CL-E2-12 凍結與核對）；AC(6) 的位置拒絕另含「`pilot` 的清單一律拒絕」；E2-3 **AC(12)**（CL-E2-14）。
+
+### 13.2 修正
+
+| # | 檔 | 修正 |
+| --- | --- | --- |
+| K-1 | `manifest.py` | `bank`／`answer_key` 的檔名語法依 `purpose`：`pilot` 時兩段都必須是 `E2-PILOT-v<N>.json`，而且兩段（`file` 與 `sha256`）相等；`formal` 照舊（`E2-BANK`／`E2-KEY`）。`counts`：`pilot` 時 `n_total = 3`，BK-3 的題數限制不適用，恆等式照舊。`run_order`：`pilot` 時是 `P[0-9]`，`formal` 照舊只接受 `Q[0-9]{2}`。新增 `counts_of(questions, answers)`（`bank.counts` 的同一定義，供 Pilot 使用，不修改 `bank.py`）。`content_violations`、`verify_files`、`file_refs` 依 `purpose`：Pilot 檔以 `bank.read_pilot` 讀、以 `bank.pilot_violations`／`pilot_data_violations` 核對，`file_refs` 給 `load_frozen_pilot` 的 `pilot_file` |
+| K-1 | `freeze_e2.py` | 移除 `purpose_not_defined`。`pilot` 時 `--bank-id` 與 `--key-id` 必須是同一個 `E2-PILOT-v<N>`（讀一次，兩段共用）；以 `oracle.load_frozen_pilot` 讀檔；題目文字的 `guard`、`outgoing_problem` 與長度、BK-6 的重建、OR-4、OR-5 照常；OR-8（結構、結果、涵蓋）只對 `formal` 執行；`counts` 以 `counts_of` 從 Pilot 檔計算；`pilot` 的清單寫進 `experiments/e2/freeze/`（含子目錄，兩個 repo 根，不論 `data_origin`）時在寫出任何檔之前拒絕（`pilot_in_freeze_directory`，在合成清單的位置檢查之前） |
+| K-2 | `freeze_e2.py` | 在 `freeze_violations` 之後執行 `oracle.sensitivity_rows(frozen)`；`OracleInputError` 時在寫出任何檔之前拒絕（`sensitivity`）。新增 `sensitivity_counts(rows)`：真實與模擬兩列各自的分母（納入的列）、額外的規則 3 FAIL（方案 A FAIL、方案 B 不是 FAIL）、由可行轉為不可行（方案 B `FEASIBLE`／`CONDITIONAL`、方案 A `INFEASIBLE`），與未納入的列數（CL-E2-10 (ii)）。`FreezeResult` 多一個 `sensitivity`；標準輸出在清單的 SHA-256 之後加印 7 行計數（`formal` 與 `pilot` 都印）。清單沒有新增欄位（EM-2 不變） |
+
+**D-49-14 改為**：`purpose = pilot` 依 CL-E2-12 凍結。**新增的決定**：
+
+| ID | 決定 | 依據 |
+| --- | --- | --- |
+| D-49-18 | **Pilot 檔的 id 以 `--bank-id` 與 `--key-id` 同時給同一個 `E2-PILOT-v<N>`**（不另設參數）；兩者不同或不是 Pilot 的 id 時拒絕 | CL-E2-12 (1)：兩段指向同一個檔 |
+| D-49-19 | **`pilot` 的位置檢查先於合成清單的位置檢查**，所以合成的 Pilot 放進 `experiments/e2/freeze/` 時報 `pilot_in_freeze_directory` | CL-E2-12 (6)：不論 `data_origin` |
+| D-49-20 | **AP2-6 的兩個數只計納入的列**；「額外的規則 3 FAIL」的方案 B 是 PASS 或 UNKNOWN 都算；「由可行轉為不可行」只看兩種預期狀態，不另要求規則 3 不同 | AP2-6 的定義原文；CL-E2-10 (ii) |
+| D-49-21 | **標準輸出的順序**：前 6 行照舊（最後一行是清單的 SHA-256），之後 7 行是敏感度的計數 | EM-9（只有計數與 SHA-256）；AC(9) 不變 |
+
+### 13.3 測試（AC 表的更新）
+
+測試檔的新數字：`tests/test_e2_manifest.py` **303 個測試**（新增 15）、`tests/test_e2_freeze.py` **108 個測試**（新增 19、刪除 1：`test_ac6_a_pilot_freeze_is_refused_as_not_defined`，它證明的是已被 CL-E2-12 否定的拒絕）。既有測試的修改：`test_ac6_counts_that_do_not_agree_with_the_bank_are_refused` 的替身配合 `_counts` 的新參數；兩個 AC(9) 測試的行數由 6 改為 13（清單的 SHA-256 仍在第 6 行）。其他既有測試沒有修改，全部通過。
+
+| AC | 內容 | 測試 | 判定 |
+| --- | --- | --- | --- |
+| (11) | 合成的 3 題 Pilot 凍結成功並通過自我核對 | `test_ac11_a_synthetic_three_question_pilot_freezes_and_self_verifies`（`bank`＝`answer_key`＝Pilot 檔與它的規則 T 雜湊；`counts` 手算為 3／3／0／2／1／2；`run_order` `P1`～`P3`；`verify_manifest` 通過；`file_refs` 的 `load_frozen_pilot` 沒有 OR-4、OR-5 的違反、沒有確認案例）；格式層：`test_ac11_a_pilot_manifest_has_the_same_format_and_no_violation`；`test_ac11_content_of_a_pilot_manifest_is_checked_against_the_pilot_file`（E2-2 的 Pilot fixture，唯讀）；`test_ac11_file_refs_of_a_pilot_are_the_ones_load_frozen_pilot_takes`；`test_ac11_counts_of_is_the_definition_of_bank_counts` | PASS |
+| (11) | 2 題、4 題被拒絕 | `test_ac11_a_pilot_of_two_or_four_questions_is_refused[2]`；格式層：`test_ac11_a_pilot_has_exactly_three_questions[2]`；BK-3 的限制不適用而恆等式照舊：`test_ac11_bk3_limits_do_not_apply_to_a_pilot_but_the_identities_do` | PASS |
+| (11) | `bank` 與 `answer_key` 不相等 | `test_ac11_bank_and_answer_key_must_be_the_one_pilot_file`（另一個 Pilot 檔；正式的題庫與標準答案）；格式層：`test_ac11_bank_and_answer_key_of_a_pilot_are_one_file_and_hash`；`test_ac11_a_pilot_names_pilot_files_and_a_formal_manifest_never_does[2]` | PASS |
+| (11) | `Q` 題號 | `test_ac11_q_ids_in_a_pilot_are_refused`；格式層：`test_ac11_the_run_order_of_a_pilot_is_three_distinct_p_ids[4]`；正式清單不接受 `P`：`test_ac11_a_formal_manifest_refuses_p_ids` | PASS |
+| (11)、(6) | 寫進 `experiments/e2/freeze/` | `test_ac11_ac6_a_pilot_manifest_inside_experiments_e2_freeze_is_refused[4]`（`synthetic`／`real` × 該目錄／子目錄；目錄沒有被建立）；本 repo 的該目錄：`test_ac11_a_pilot_inside_this_repositorys_experiments_e2_freeze_is_refused` | PASS |
+| (11) | 題目文字的檢查、OR-4／OR-5 照用；OR-8 不適用 | `test_ac11_the_question_text_checks_apply_to_a_pilot`；`test_ac11_or4_and_or5_apply_to_a_pilot`；`test_ac11_or8_does_not_apply_to_a_pilot`（三個 OR-8 函式被換成會失敗的替身，Pilot 照常凍結） | PASS |
+| (11) 補充 | Pilot 的自我核對；正式的凍結不受影響 | `test_ac11_the_pilot_self_check_stops_on_a_changed_pilot_file`；`test_ac11_the_formal_freeze_is_unchanged_by_the_pilot_files` | PASS |
+| (12) | 印出的計數等於 `sensitivity_rows` 的彙總 | `test_ac12_the_sensitivity_counts_are_the_rows_of_the_frozen_set`（Q12 改成只有折返點後第一段高降雨機率：方案 A FAIL、方案 B PASS，手算真實列 4／1／1、模擬列 1／0／0、未納入 0；等於由寫出的清單重新載入後 `sensitivity_counts(sensitivity_rows(...))`；清單的鍵集合不變）；`test_ac12_the_counts_are_printed_on_standard_output`；`test_ac12_each_printed_line_carries_its_own_count`（每一行的數字都不同）；`test_ac12_sensitivity_counts_follow_ap2_6`（8 列的合成列，含未納入與方案 B 是 UNKNOWN 的列）；`test_ac12_a_pilot_prints_its_sensitivity_counts_too` | PASS |
+| (12) | 使 `sensitivity_rows` 失敗的輸入使凍結停止、沒有寫出檔案 | `test_ac12_a_failing_sensitivity_computation_stops_the_freeze_before_writing`（以替身使 `sensitivity_rows` 拋出 `OracleInputError`：它只在規則 1 取決於休息安排時拋出，而那種題目已由 OR-5 的 `OR5-RULE1-REST` 先停止，所以合格的輸入無法自然觸發） | PASS |
+
+第 5 節 AC(1)～(10) 的其他列不變，仍全部 PASS（第 13.4 節的完整 pytest）。
+
+### 13.4 Self-verification
+
+- `tests/test_e2_manifest.py` 與 `tests/test_e2_freeze.py` 一起執行：`411 passed`。
+- **突變**（新程式，`mutate2.py`，同一做法；每次斷言還原後位元相同，結束時兩檔的 SHA-256 前 16 碼 `3b652f261dd0b433`、`408187db5b6309cf` 與突變前相同）：21 個突變，**19 個被抓到**；KF12（交換兩行印出的值）第一次存活，因為合成世界的兩個數相同，新增 `test_ac12_each_printed_line_carries_its_own_count` 之後被抓到；**2 個存活且是等價的**：KF10（以 `rule3_b is not None` 取代 `included`：`oracle.sensitivity` 對未納入的列一律給 `rule3_b = None`、對納入的列一律有值）、KF13（Pilot 的 `answer_key` 再以 `read_pilot` 讀一次同一個檔：內容與雜湊相同，只多一次讀取）。
+
+| # | 突變 | 結果 | # | 突變 | 結果 |
+| --- | --- | --- | --- | --- | --- |
+| KM1 | Pilot 用正式的檔名語法 | 抓到 | KF5 | 敏感度一律以空列計算 | 抓到 |
+| KM2 | 不比較 Pilot 的兩段 | 抓到 | KF6 | 不攔 `OracleInputError` | 抓到 |
+| KM3 | 不檢查 `n_total = 3` | 抓到 | KF7 | 方案 B 只有 PASS 才算額外 FAIL | 抓到 |
+| KM4 | Pilot 接受 `Q` 題號 | 抓到 | KF8 | 轉為不可行不看方案 A | 抓到 |
+| KM5 | 內容不核對兩段是同一檔 | 抓到 | KF9 | 未納入一律 0 | 抓到 |
+| KM6 | `counts_of` 只把 FEASIBLE 算可行 | 抓到 | KF10 | 分母以 `rule3_b` 判定納入 | 等價 |
+| KM7 | Pilot 的資料核對用正式的函式 | 抓到 | KF11 | Pilot 的 `counts` 用 `bank.counts` | 抓到 |
+| KM8 | Pilot 以正式的讀取函式讀 | 抓到 | KF12 | 印出的兩行對調 | 抓到（加測試後） |
+| KF1 | 不拒絕 Pilot 進凍結目錄 | 抓到 | KF13 | Pilot 的 `answer_key` 再讀一次 | 等價 |
+| KF2 | 不要求兩個 id 相同 | 抓到 | | | |
+| KF3 | Pilot 也執行 OR-8 | 抓到 | | | |
+| KF4 | Pilot 以 `load_frozen` 讀 | 抓到 | | | |
+
+- **`manifest.py` 的匯入閉包不變**：匯入仍只有標準函式庫、`bank` 與 `moto_copilot.contracts.freeze_manifest`；AC(10) 的四個測試（AST 閉包恰為 `{manifest, bank}`、沒有 DD-E2-5(1) 的模組、沒有動態匯入、全新的 `-I` 匯入只載入 `contracts`）照常通過。
+- **FM-6**：`code_fingerprint(repo_root)` 16 個檔與 `FM-20261120-01` 完全相同；`E1-AP-v1` 的規則 T 雜湊相同；`FM-20261120-01` 的規則 T `5fe7160ca460a2ff58b1ac3eee4e8e7ebe3d27b4bc39e7c1dc7f93c9947b829c`，`manifest_violations` 是 `[]`。
+- **私有資料閘門**：`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → **0**。
+- **`experiments/e2/freeze/` 仍不存在**（autouse fixture 在每個測試之後核對）。
+- **範圍**：`git diff --name-only 076dd6a 3c5cc31` 只有上列四個檔；`git diff --quiet 076dd6a 3c5cc31 -- src app experiments/e1_lite experiments/freeze experiments/e2/ANALYSIS_PLAN.md experiments/e2/bank.py experiments/e2/oracle.py tests/test_e2_bank.py tests/test_e2_oracle.py tests/fixtures pyproject.toml .gitignore DESIGN.md README.md CLAUDE.md AGENTS.md .claude docs` → exit 0。commit 中是 LF（`i/lf`）。
+- **完整 pytest**（主 checkout、既有的 `.venv`；工作目錄的程式與測試與修正 commit `3c5cc31` 相同）：`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`，2026-11-27 約 19:05 開始、約 19:10 結束，**`12032 passed in 308.49s (0:05:08)`**，exit 0；輸出中沒有 failed、error、skipped 或 xfailed（`grep -cE "xfail|skipped|failed|error"` → 0）。12032 ＝ 11997（cycle 1）＋ 35（新增 15＋20、刪除 1 之後的淨增：288→303、88→108）。沒有新增 xfail／skip；其他 Spec 的既有測試沒有修改（E-5）。
+- 用語（E-7）與 H-2、H-3 的核對同第 8.5、8.6 節：Pilot 的輸出不是 E2 的結果（`freeze_e2.py` 的說明寫明）；Pilot 的清單不進凍結目錄（CL-E2-12 (6)）。
+
+### 13.5 Concerns 的現況
+
+| # | 現況 |
+| --- | --- |
+| C-1 | **已由 CL-E2-12 處置**（K-1 完成）。不再 BLOCKED。真實 Pilot 清單的位置與 commit 屬 W-E2-PILOT（acceptor） |
+| C-2 | **已由 CL-E2-13 處置**：D-49-6 在契約內，不改。E2-7 必須以同一個每方向空清單交給 A3（E2-7 的新 AC(13)） |
+| C-3～C-5、C-7 | 未變（交 Reviewer） |
+| C-6 | 未變（Issue #49 的內文沒有讀回） |
+| C-8 | **已由 CL-E2-14 處置**（K-2 完成）；E2-5 以 `oracle.sensitivity_rows` 重算（E2-5 的 AC(6)） |
+| C-9 | 未變（交 E2-7） |
+| C-10 | 未變（binding 觀測見第 13.6 節） |
+| C-11（新） | **AC(12) 的失敗路徑以替身證明**：合格的輸入在 `freeze_violations` 之後不會使 `sensitivity_rows` 失敗（第 13.3 節）。交 Reviewer 知悉 |
+
+### 13.6 Binding、commit
+
+- 本段工作與前段同一個 agent（`a0a5fe0eb9dce50f1`）的續派；binding 的自我觀測（修正 commit 之後、worklog commit 之前，整個 agent 的 `.jsonl`）：{(`claude-opus-5-5`, `high`): 228 則, (`<synthetic>`, `None`): 2 則}；兩則 `<synthetic>` 仍是第 2 節的兩次網路中斷，本段沒有新增。正式核對由派工者進行。沒有派工任何 bounded assignment 或其他 subagent。
+- 修正 commit：`3c5cc31`（四個檔；只 stage 它們）。SHA-256（`git show 3c5cc31:<path> | sha256sum`）：`manifest.py` `3b652f261dd0b4331ae2fb1e8bd83f8dbf0631417932f365da591e207aec58d8`；`freeze_e2.py` `408187db5b6309cf06c21612960118fadda6938e9d7c91aaa2bccd1f8a0c00ba`；`tests/test_e2_manifest.py` `b4538fa4914710e65da555219e71b87ec86b0019fe61a41a5304449b6082b916`；`tests/test_e2_freeze.py` `a46ff08591e3f3532fa47903a6c1723b83862c3d85735e03d1a4f0b5a12fd36a`。本 worklog 的更新在之後的 record-only commit；hash 由 return 記錄。沒有 stage `docs/review/ui-delta-review-20261120.zip`、run record 或任何 `.env`、GPX、`data/` 的檔案；沒有 push。
