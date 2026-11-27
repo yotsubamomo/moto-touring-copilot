@@ -311,3 +311,66 @@
 - 檔的 SHA-256（`git show e3be46e:<path> | sha256sum`，LF）：`experiments/cwa_probe/probe.py` `bc90235295f8ff9c7d64e46f6f8bb2897407fc6413c3177d9ac73e38107a4e10`（之前 `41c827f7…4a7b`）；`tests/test_cwa_probe.py` `80799c26e96f4b02d5736fdfe78d58cf442479a13a87487494ea81ab939ea89f`（之前 `5a93f72f…1183`）。
 - `git show --name-only e3be46e`：只有上述兩個檔。commit 之後 `git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → 0。
 - Binding：同一 agent（`a54fbc6e0a1ce7cc2`）續接；自我觀測（commit 之後）{(`claude-opus-5-5`, `high`): 127 則}，只有一個元素；沒有派工 subagent；沒有網路，沒有讀 `.env` 或 `data/`。
+
+## 14. 結案（P8）
+
+依 Orchestrator 的 P8 要求（R2 PASS 之後；record-only，HEAD `dbece42`）。本節只記錄已發生的結果，不改變第 1～13 節。
+
+### 14.1 Audit 的結果
+
+| Round | Reviewer | 紀錄 | Verdict | Findings |
+| --- | --- | --- | --- | --- |
+| R1，cycle 1（Ticket independent audit；不是 SIA） | `primary_reviewer`：agy，`gemini-4-neon-medium` | `docs/governance/records/audit/issue-56-c1-r1.md`，commit `621a48e`，SHA-256 `7982291d275b53b70b2763ae6013602ad5ad0ed9254dd188a0fa1b7b7039f4d0` | **BLOCKING** | **R1-56-01**（High，blocking：找不到假設鍵名時寫成 `0`／`[]`，違反 CL-SRC-9）；non-blocking 0、routing signals 0；H-1 通過，H-3 待 R1-56-01 修正後覆核 |
+| R2，cycle 2（closure review） | `primary_reviewer`：agy，`gemini-4-neon-medium` | `docs/governance/records/audit/issue-56-c2-r2.md`，commit `dbece42`，SHA-256 `f10bd66cb3428e689366fd2a1014a2dba0e6d0439addfd83df456ea7b9bc4486` | **PASS** | R1-56-01 **CLOSED**；新增 blocking 0、non-blocking 0、routing signals 0；H-1、H-3 無回歸；C-11 判為 within contract |
+
+- 兩次 audit 的 session 層級 binding 證據由派工者依 Bindings 第 3.3 節核對並記入 run record（audit record 記為待派工者核對；本 Executor 沒有核對它）。
+- R2 的 NOT VERIFIED（原文的要點）：完整 pytest（Reviewer 只執行 `tests/test_cwa_probe.py`，`88 passed`；完整套件由派工者在 `dbece42` 執行並記入 run record）；agy 的 session binding（派工者）；在 worktree 內以 repo 內的 `--basetemp` 執行（agy sandbox 的限制，Reviewer 改在逐字複本中以 repo 內 basetemp 完成，`88 passed`）；氣象署的真實回應（W-SRC-PROBE）；Issue #56 的遠端內文（Orchestrator）。
+- 本 Executor 沒有寫、改或篩選 audit record；上表依其原文轉記。
+
+### 14.2 最終的受審 subject
+
+**`e3be46e`**＝實作 commit `94693ef`（新增 `experiments/cwa_probe/probe.py`、`tests/test_cwa_probe.py`）＋ cycle 2 的修正 `e3be46e`（同兩個檔，R1-56-01 與 tmp_path 位置）。之後的 `aded49a`、`e019fac` 與本節的 commit 只改本 worklog（record-only，Bindings 第 7 節）；`git diff --quiet e3be46e dbece42 -- experiments/cwa_probe tests/test_cwa_probe.py` 成立（`e3be46e` 之後沒有 SRC-2 的程式或測試變更）。
+
+| 檔 | SHA-256（`git show e3be46e:<path> \| sha256sum`，LF） |
+| --- | --- |
+| `experiments/cwa_probe/probe.py` | `bc90235295f8ff9c7d64e46f6f8bb2897407fc6413c3177d9ac73e38107a4e10` |
+| `tests/test_cwa_probe.py` | `80799c26e96f4b02d5736fdfe78d58cf442479a13a87487494ea81ab939ea89f` |
+
+Executor 在 `e3be46e` 的工作目錄狀態上的完整 pytest：`13253 passed`（第 13.5 節）。
+
+### 14.3 Concerns 的最後狀態
+
+| # | 最後狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **在契約內**（`success` 不是 `"true"` 的回應仍寫出原始檔） | CL-SRC-7 |
+| C-2 | **在契約內**；轉為 tracked item TI-56-2 | CL-SRC-8 |
+| C-3 | **在契約內**（`.env` 讀整檔、只用那一行） | R1 第 3 節 |
+| C-4 | **在契約內**（拒絕 `ANTHROPIC*` 名稱與含授權碼的請求） | R1 第 3 節 |
+| C-5 | **在契約內**（額外的掃描形式；`quote_plus` 沒有獨立突變） | R1 第 3 節 |
+| C-6 | **已解決**：鍵名未驗證可以接受；找不到時是 `null`（R1-56-01 於 cycle 2 修正，R2 CLOSED）；轉為 tracked item TI-56-3 | CL-SRC-9；R2 第 3.1 節 |
+| C-7 | **在契約內**（AC(5) 的讀法正確） | CL-SRC-10 |
+| C-8 | **資訊**：Issue #56 的遠端內文沒有讀回；R1、R2 也記為 NOT VERIFIED，required authority = Orchestrator | R1、R2 第 5、6 節 |
+| C-9 | **在契約內**（資訊；縱深防禦抓到的兩個突變） | R1 第 3 節 |
+| C-10 | **資訊**：每次完整 pytest 都由 harness 在 180 秒後轉到背景，結果以完成通知與輸出檔取得，等待結束後才 commit | 第 8.4、13.5 節 |
+| C-11 | **在契約內**（`locations.count` 在鍵名找到時至少是 1；「找到的 0」以 0 秒時段測試） | R2 第 3.3 節 |
+
+### 14.4 交接的 tracked items（W-SRC-PROBE）
+
+| ID | 內容 | 對象 | 依據 |
+| --- | --- | --- | --- |
+| TI-56-1 | 第一個真實請求核對氣象署是否接受 `Authorization` header 的授權碼、嚴格 JSON（沒有 BOM 或重複的鍵）與沒有 User-Agent 的請求。被拒絕時（`unauthorized`、`not_json`、`http_error`、`success_not_true` 等）探測停止，摘要的 `stopped.note` 與標準錯誤寫明 route 至 DA；**不得把授權碼改放在 URL**，SRC-1 不放寬 | W-SRC-PROBE；Design Authority | CL-SRC-3、DD-SRC-4（另見 TI-55-2） |
+| TI-56-2 | **任何停止之後都不重送**（含 `summary_error`）：已送出的請求不重送，之後的請求不送出，已寫出的原始回應留在 `--raw-dir`，route 至 DA。之後只有 (a) DA 認定是摘要程式的錯誤時，以新的 work item 修正並經 audit，再以離線方式（只讀已保存的原始回應，不連網、不讀授權碼）重新產生摘要；或 (b) 需要新的請求時先經 acceptor 確認（超出 D-13）。Agents 不得自行重跑 W-SRC-PROBE | W-SRC-PROBE；Design Authority；acceptor | CL-SRC-8、D-13 |
+| TI-56-3 | **`key_tree` 是權威的輸出**：`locations`、`elements`、`sun` 是依未驗證的假設鍵名擷取的方便欄位，找不到時是 `null`（不是 0）；v2 的格式（SRC-4～SRC-6）以 `key_tree` 與原始回應為準，不以這些欄位為準 | W-SRC-PROBE 的結果解讀；v2 的 derivation | CL-SRC-9 |
+
+另：W-SRC-PROBE 依 SPEC-SRC §5.4 與 D-13、D-14 執行（`--key-env-name CWA_API_KEY`、南投縣、最多 6 個請求、每個一次、網路只到 `opendata.cwa.gov.tw`），本身另需 independent audit；CL-SRC-4 的回顯掃描在真實執行中進行（TI-55-3 已由本 Ticket 實作）。
+
+### 14.5 仍然 NOT RUN 或待決的事（不屬本 Ticket）
+
+- 對氣象署的任何真實請求：NOT RUN（W-SRC-PROBE）。
+- 回應的解析與快照（SRC-4～SRC-6）：v2 尚未 derive。
+- Ticket 的 completion：由 Orchestrator 判定（含 `dbece42` 的完整套件與 agy 的 binding 核對）。
+
+### 14.6 Binding 與紀錄
+
+- 同一 agent（`a54fbc6e0a1ce7cc2`）續接，只修改本 worklog；自我觀測（寫本節時）{(`claude-opus-5-5`, `high`): 132 則}，只有一個元素；沒有派工 subagent，沒有網路，沒有讀 `.env` 或 `data/`。
+- 本節的 commit 以 `git commit --only -- docs/governance/records/worklog/issue-56.md`；hash 由 return 記錄。
