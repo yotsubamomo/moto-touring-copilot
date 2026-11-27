@@ -3,8 +3,8 @@
 - `plan_id: E2-AP-v2`
 - 寫定日期：2026-11-27（本檔加入 commit 的日期；AP2-10）
 - **正式執行開始之後不改。** 題庫凍結之前若必須修改，只能發布新版本並由 Design Authority 以 decision record 寫明理由（AP2-10）。
-- 依據的 Spec：SPEC-E2 v1，`docs/governance/records/decisions/derivation-spec-e2.md`（commit `7e96ab7`）的第 4.4 節（凍結條件）、第 5 節（DA 決定）、第 14 節（clarifications CL-E2-2～CL-E2-16）與追加於第 14 節的第 6.8 節（Ticket E2-8）；另轉寫第 4.1 節的知識庫一列、第 6.0 節的 E-7 與第 10 節的 AQ-E2-3 原文，以及 `DESIGN.md` §6.3 中 CR-01 的三項與 Pilot 的一項。
-- 依據的 decision record：`docs/governance/records/decisions/decision-20261127-e2-aq-answers-qda.md`（CL-E2-15 與 E2-8 的定義）。acceptor 的決定 D-6、D-7、D-9 在 `docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md`。其他 clarification 的完整裁決在同一資料夾：`decision-20261127-e2-number-consistency-qda.md`（CL-E2-2）、`decision-20261127-e2-obs-nc-qda.md`（CL-E2-3～CL-E2-5）、`decision-20261127-issue48-qda.md`（CL-E2-6～CL-E2-8）、`decision-20261127-issue50-qda.md`（CL-E2-9、CL-E2-10）、`decision-20261127-issue50-rs-qda.md`（CL-E2-11）、`decision-20261127-issue49-qda.md`（CL-E2-12～CL-E2-14）；CL-E2-16 只在 SPEC-E2 第 14 節。
+- 依據的 Spec：SPEC-E2 v1，`docs/governance/records/decisions/derivation-spec-e2.md`（commit `4120a26`）的第 4.4 節（凍結條件）、第 5 節（DA 決定）、第 14 節（clarifications CL-E2-2～CL-E2-18）與追加於第 14 節的第 6.8 節（Ticket E2-8）；另轉寫第 4.1 節的知識庫一列、第 6.0 節的 E-7，以及 `DESIGN.md` §6.3 中 CR-01 的三項與 Pilot 的一項。
+- 依據的 decision record：`docs/governance/records/decisions/decision-20261127-e2-aq-answers-qda.md`（CL-E2-15 與 E2-8 的定義）。acceptor 的決定 D-6、D-7、D-9 在 `docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md`。其他 clarification 的完整裁決在同一資料夾：`decision-20261127-e2-number-consistency-qda.md`（CL-E2-2）、`decision-20261127-e2-obs-nc-qda.md`（CL-E2-3～CL-E2-5）、`decision-20261127-issue48-qda.md`（CL-E2-6～CL-E2-8）、`decision-20261127-issue50-qda.md`（CL-E2-9、CL-E2-10）、`decision-20261127-issue50-rs-qda.md`（CL-E2-11）、`decision-20261127-issue49-qda.md`（CL-E2-12～CL-E2-14）；CL-E2-16～CL-E2-18 只在 SPEC-E2 第 14 節。
 - 所屬 Outcome Contract：OC-1（`docs/governance/records/outcome-contract.md`）。Ticket：E2-8（GitHub Issue #54）。
 - 與 `E2-AP-v1` 的關係：本檔是 AP2-10 所說的新版本（CL-E2-15 (5)，本檔第 4 節 AP2-10）。`experiments/e2/ANALYSIS_PLAN.md`（`E2-AP-v1`）保留，不因本檔改變。
 - 範圍：只有 E2。E1 Lite 的分析計畫是 `experiments/e1_lite/ANALYSIS_PLAN.md`（`E1-AP-v1`），不在本檔，也不因本檔改變。
@@ -16,16 +16,16 @@
 **轉寫時只作下列處理（封閉清單）：**
 
 1. **標記與位置**：每一段原文獨立成一個清單項目，前面加上 ID 與來源；原文放在它所屬的主題之下。表格的列轉寫成清單項目時，只取內容的那一欄：SPEC-E2 第 5 節的表取「決定」欄，第 14 節的表取「Clarification」欄（不轉寫「對象」欄），acceptor 決定紀錄的表取「acceptor 的回答」欄。來源是清單項目或引用區塊時，原文是「- 」或「> 」之後的文字。
-2. **只取一項**：一個 clarification 只有一部分與某個主題有關時，以「CL-E2-<n> (<項>)」標記，原文是該項的全文，自項號起到下一個項號之前。只取一項的是 CL-E2-2、CL-E2-10、CL-E2-15、CL-E2-16；其他 clarification 都轉寫全文。
+2. **只取一項**：一個 clarification 只有一部分與某個主題有關時，以「CL-E2-<n> (<項>)」標記，原文是該項的全文，自項號起到下一個項號之前。只取一項的是 CL-E2-2、CL-E2-10、CL-E2-15、CL-E2-16、CL-E2-17；其他 clarification 都轉寫全文。
 3. **表格的欄**：SPEC-E2 第 4.4 節的表只轉寫「條件」與「本 Spec 能否以合成資料完成」兩欄（本檔第 7 節）；不轉寫「狀態／缺什麼」與「Required authority」兩欄，因為 CL-E2-15 (3) 的改讀與 acceptor 的決定已改變它們，而 `decision-20261127-e2-aq-answers-qda.md` 寫明「本條不重寫」。第 4.1 節「知識庫」一列與它的表頭照原樣轉寫成表格（本檔第 6 節）。
-4. **不轉寫的原文**：AP2-4 的原文（CL-E2-2 第 (7) 項寫明它不再適用；本檔以 CL-E2-2 第 (1)～(6) 項與 NC-1～NC-7 代替，本檔第 4 節 AP2-4）；CL-E2-2 第 (7) 項（AP2-4 原文的取代與其他 Ticket 的 AC）；CL-E2-15 第 (4) 項（AQ-E2-4 的提問與它不回覆時的預設，已由 D-9 回答，CL-E2-16 取代該預設）。
+4. **不轉寫的原文**：AP2-4 的原文（CL-E2-2 第 (7) 項寫明它不再適用；本檔以 CL-E2-2 第 (1)～(6) 項與 NC-1～NC-7 代替，本檔第 4 節 AP2-4）；CL-E2-2 第 (7) 項（AP2-4 原文的取代與其他 Ticket 的 AC）；CL-E2-15 第 (4) 項（AQ-E2-4 的提問與它不回覆時的預設，已由 D-9 回答，CL-E2-16 取代該預設）；SPEC-E2 第 10 節的 AQ-E2-3 原文（CL-E2-17 (4) 寫明以它的原文取代）。
 5. **本檔自己的文字**只有：檔首、標題、本節（含下面的表）、各節與各表之前說明來源的一句、AP2-3 與 AP2-7 之後指向其他段落的一句、AP2-9 的 RT-D1 之後與第 7 節開頭引用 acceptor 回答原文的一句、第 6 節 CR-01 三項之後與知識庫一列之後的一句、第 7 節改讀表之後的兩句。它們只指出來源與其他段落的位置，或重述所指段落的內容；不新增任何條件、數值或判定。
 
 **讀法。**
 
 - SPEC-E2 第 14 節的 clarification 與第 5 節的原文衝突時，以 clarification 為準；後寫定的 clarification 與先寫定的衝突時，以後寫定的為準（第 14 節各段的前言：「與本段衝突時以本段為準」）。CL-E2-16 的前言另寫明「它取代 CL-E2-15 (2)、(4) 對 AQ-E2-4 的 fail-closed 預設」。本檔把 clarification 放在它所修改的原文之後，不把兩者合併改寫。
 - 原文中的「第 N 節」指 SPEC-E2 的章節；沒有寫出文件名的「§6.3」「§9.1」「§9.7」等指 `DESIGN.md` 的章節。轉寫自 `decision-20261127-e2-aq-answers-qda.md` 第 2 節的文字中，「(2)」「(4)」指該 record 第 2 節的第 (2)、(4) 項（CL-E2-15 (2)、(4) 的完整內容；(4) 已由 D-9 回答，本檔不轉寫），「F-3」「F-6」指該 record 第 1 節的事實，「上段」指同一項的前一段。
-- 原文中描述現況的句子（例如 AP2-8 的「那個上限沒有核准」、第 4.1 節「知識庫」一列的「沒有」），是該段寫定時的狀態；之後的狀態以 decision records 與 run record 為準，本檔不改寫原文。
+- 原文中描述現況的句子（例如 AP2-8 的「那個上限沒有核准」、第 4.1 節「知識庫」一列的「沒有」），是該段寫定時的狀態；之後的狀態以 decision records 與 run record 為準，本檔不改寫原文。AP2-8 的「那個上限沒有核准」由緊接在 AP2-8 之後的 CL-E2-18 取代（CL-E2-18 (1)、(4)）；CL-E2-16 (5) 的第一句與它對 G2-17 的改讀由緊接在它之後的 CL-E2-17 (1)～(3) 更正。
 - 文中的 DD-E2-\*、EA-\*、BK-\*、OR-\*、OF-\*、EM-\*、GR-\*、RN-\*、AP2-\*、G2-\*、W-E2-\*、CL-E2-\* 是 SPEC-E2 的 ID；NC-\*、NC-D\* 是 CL-E2-2 的 ID；D-A3-1、VP-D1、RT-D1 是 CL-E2-3、CL-E2-5、CL-E2-15 的揭露；D-6、D-7、D-9 是 acceptor 的決定。
 
 **待決事項的現況。**
@@ -34,14 +34,14 @@
 | --- | --- | --- | --- |
 | AQ-E2-1 | 真實行程題怎麼處理 | **已決定：(A)**。acceptor 的回答原文見下（D-6） | `decision-20261127-acceptor-authorizations.md` 的 D-6；CL-E2-15 (1) |
 | AQ-E2-2 | 12/5 的 E2 凍結無法達成時的處理 | **已決定：(B)**。acceptor 的回答原文見下（D-7） | 同一 record 的 D-7；CL-E2-15 (2)、(3) |
-| AQ-E2-3 | 凍結時知識庫（G-KB）仍不存在時的處理 | **待 acceptor**。提問的原文見下 | SPEC-E2 第 10 節；CL-E2-16 (5) |
+| AQ-E2-3 | 第二階段凍結時知識庫（G-KB）與 A2 的知識庫工具還沒有完成並經審查時的處理 | **待 acceptor**，只在知識庫於第二階段之前沒有完成時才需要回答（CL-E2-17 (3)）。提問的原文見下（CL-E2-17 (4)） | CL-E2-17 (2)～(4) |
 | AQ-E2-4 | D-7 的「相關工作」是否包含 12/5 之後完成的產品程式 | **已決定：包含**。acceptor 的回答原文見下（D-9） | 同一 record 第 3 節的 D-9；CL-E2-16 |
 | Q-E2-NC | 數字一致率的分子與分母的範圍 | **已裁決：CL-E2-2** | `docs/governance/records/decisions/decision-20261127-e2-number-consistency-qda.md`；本檔第 4 節 AP2-4 |
 
 - **D-6 的回答**（`decision-20261127-acceptor-authorizations.md` 第 1 節）：「(A) 不出真實行程題 (Recommended)」
 - **D-7 的回答**（`decision-20261127-acceptor-authorizations.md` 第 1 節）：「(B) 12/5 先凍結程式 (Recommended)」：12/5 只凍結 E2 的程式、提示與設定；題庫與資料快照在相關工作完成後再凍結（約 12/9），正式 E2 壓縮到 12/10–12/12
 - **D-9 的回答**（`decision-20261127-acceptor-authorizations.md` 第 3 節）：「包含，可在 12/9 前完成 (Recommended)」：這些產品程式可以在 12/5 之後、第二階段凍結（約 12/9）之前完成；E2 的提示與設定仍在 12/5 凍結不改
-- **AQ-E2-3 的原文**（SPEC-E2 第 10 節）：凍結時若知識庫（G-KB）仍不存在，E2 的 A2 沒有知識庫工具，A3 的說明沒有出處（`DESIGN.md` §6.3 寫 A2「可呼叫工具與知識庫」）。要 (A) 在缺少知識庫的情況下凍結並在報告揭露，還是 (B) 等知識庫完成才凍結？A3 的規則 3 與天氣工具（W-VAL-R3、W-CON-WX）沒有這個選項：沒有它們 A3 不能執行（fail closed）。
+- **CL-E2-17 (4)**（SPEC-E2 第 14 節）：(4) **AQ-E2-3 的原文（轉達用，取代第 10 節的原文）**：「第二階段凍結（約 12/9）時，知識庫（G-KB）與 A2 的知識庫工具若還沒有完成並經審查，要 (A) 在沒有知識庫的情況下凍結並在報告揭露（A2 沒有知識庫工具，A3 的說明沒有出處；`DESIGN.md` §6.3 寫 A2「可呼叫工具與知識庫」），還是 (B) 等知識庫完成才進行第二階段凍結（正式 E2 的 12/10–12/12 可能延後）？規則 3 與天氣工具（W-VAL-R3、W-CON-WX）沒有這個選項：沒有它們 A3 不能執行。」
 
 ## 1. 範圍與分期（DD-E2-1～DD-E2-3）
 
@@ -155,6 +155,7 @@ NC-1～NC-7（`decision-20261127-e2-number-consistency-qda.md` 第 3.2 節）：
 ### AP2-8 執行與預算
 
 - **AP2-8**（SPEC-E2 第 5.6 節）：**執行與預算**：以題為單位，同一題的三組（A1 → A2 → A3）都跑完才進下一題；依 `run_order`。帳本的總額達授權上限的 80% 時提醒，下一次呼叫會超過上限時停止（`SpendLedger`；§9.1 的 US$24／US$30 是上限 US$30 時的同一比例，那個上限沒有核准）。因預算或 RN-6 停止時，三個 N 都只算三組都跑完的題目，並寫明原訂與實際完成的題數；完成不到 12 題時驗收標準 2 記為未達成，不事後降低標準（P-10）
+- **CL-E2-18**（SPEC-E2 第 14 節）：**AP2-8 的預算在 D-1、D-2 之後（C-2）。** (1) AP2-8 括號中「那個上限沒有核准」是 SPEC-E2 寫定時的狀態，已由 D-1 取代：整體 US$30 由 acceptor 2026-11-27 授權，涵蓋 Planner 開發與 Demo、E2 Pilot 與正式 E2；累計 US$24 提醒、US$30 停止。(2) AP2-8 的條件依 D-2 讀作：E2 的子額度由 W-E2-PILOT、W-E2-RUN 的 derivation 分配；每一次 Runner 執行，`--cap-usd`（RN-7）是該子額度的 80% 與「子額度減去 run record 中已累計的支出」兩者較小者；`SpendLedger` 在總額達 `--cap-usd` 的 80% 時提醒、下一次呼叫會超過它時停止（程式不變）；跨次的累計支出由執行的 session 記在 run record，累計達到子額度或整體 US$30 時不再執行。(3) 因預算停止時只計三組都跑完的題目、P-10 的「不事後降低標準」不變。(4) AC：E2-8 的 AC(1) 對 AP2-8 讀作「原文照錄，並轉寫本條」；計畫第 0 節「現況句是寫定時的狀態」的讀法保留，但這一處必須以本條補足，不得只靠第 0 節；E2-5～E2-7 不變（RN-7 的 `--cap-usd` 由執行時的指示提供）
 
 ### AP2-9 報告的規則
 
@@ -212,7 +213,7 @@ SPEC-E2 第 4.1 節（程式基線 `222666a` 的現況）：
 | --- | --- | --- | --- |
 | 知識庫 | **沒有**（G-KB、W-PLN-KB BLOCKED） | §9.7 | A2 沒有知識庫工具，A3 的 `citations` 是空清單（AQ-E2-3） |
 
-知識庫是 D-9 項目之一（本檔第 7 節 CL-E2-16 (1)）；凍結時知識庫不存在時的處理是 AQ-E2-3（本檔第 0 節）。
+知識庫是 D-9 項目之一（本檔第 7 節 CL-E2-16 (1)）；它在第二階段之前沒有完成時的處理依本檔第 7 節的 CL-E2-17 (2)、(3)，AQ-E2-3 的原文在本檔第 0 節（CL-E2-17 (4)）。
 
 ## 7. 兩階段的凍結（D-7、D-9；CL-E2-15 (2)、(3)，CL-E2-16 (1)～(5)）
 
@@ -229,6 +230,9 @@ acceptor 的回答原文：D-7 「(B) 12/5 先凍結程式 (Recommended)」、D-
 - **CL-E2-16 (3)**（SPEC-E2 第 14 節）：(3) **D-9 項目的條件**：每一項是有自己 derivation 的 work item，Ticket 經 independent audit 結案（必要時 SIA 與 phase acceptance）；它的 derivation 列出會修改的檔案；**不得修改 FM-6 的 16 個檔**（E1 Lite 的正式執行依 D-4 進行，讀取保留行程之後不能重新凍結 E1）；不得修改提示與設定的檔案——A2 的 T7、T8 只以 `tools.py` 的工具定義（經 API 的 `tools` 參數）加入。為此 **E2-6（實作中）新增 AC(11)**：「A1、A2 的 system 文字與 TI 不列舉個別工具的名稱或數目；工具只經 API 的 `tools` 參數提供；之後加入 T7、T8 不需要修改 `prompts.py`。測試：`prompts.py` 的文字中不出現 T1～T6 任一工具的名稱。」
 - **CL-E2-16 (4)**（SPEC-E2 第 14 節）：(4) **第二階段要核對的**（W-E2-FREEZE，在 CL-E2-15 的比較步驟中）：清單的 `code.files` 與第一階段紀錄的每一個差異，都必須對應到 (a) 錯誤修正的 decision record，或 (b) 一個 D-9 項目的 work item，而且該檔在它的 derivation 中、它的 Ticket 已經以 independent audit 結案（worklog 引用 audit record 的路徑）；提示與設定的檔案與值相同；FM-6 的 16 個檔不變；A3 需要的規則 3 與天氣提供者存在（否則 `run` 依 RN-6 拒絕，W-E2-FREEZE 不 commit）。D-9 項目的指紋只在第二階段進入凍結清單（EF-6），第一階段的紀錄不需要包含它們。任一項不成立時不 commit，route 至 DA。
 - **CL-E2-16 (5)**（SPEC-E2 第 14 節）：(5) D-9 項目在第二階段之前沒有完成時，第二階段不進行，Orchestrator 向 acceptor 回報時程；Agents 不自行調整。G2-10、G2-17（AQ-E2-3）依 D-9 改為「在第二階段之前完成」。
+- **CL-E2-17 (1)**（SPEC-E2 第 14 節）：(1) D-9 回答的是「相關工作」**可以**在 12/5 之後、第二階段之前完成（AQ-E2-4），沒有回答知識庫**沒有完成時**怎麼辦；那是 AQ-E2-3，仍是 acceptor 的問題。CL-E2-16 (5) 的「D-9 項目在第二階段之前沒有完成時，第二階段不進行」等於替 AQ-E2-3 選了 (B)，超出本 DA 的權限；本條更正：(5) 的那一句只適用於 **W-VAL-R3、W-CON-WX 與 G-SRC 的工具**（沒有它們 A3 不能執行或凍結資料無法取得，RN-6、BK-5），以及 A2 的 T7 與 A3 的規則 3／天氣提供者的接線。
+- **CL-E2-17 (2)**（SPEC-E2 第 14 節）：(2) **知識庫（G-KB）與 A2 的 T8**：D-9 允許在第二階段之前完成；第二階段時若它們沒有完成並經 independent audit 結案，第二階段在 AQ-E2-3 有回答之前不進行，Orchestrator 在第二階段之前向 acceptor 提出 AQ-E2-3（原文見下）；知識庫已完成時 AQ-E2-3 不需要提問。
+- **CL-E2-17 (5)**（SPEC-E2 第 14 節）：(5) AC：E2-8 的 AC(4) 讀作含本條；E2-5～E2-7 不變
 - **CL-E2-16 (6)**（SPEC-E2 第 14 節）：(6) **AC**：E2-6 新增 AC(11)；E2-8 依第 6.8 節（含 D-9 與本條）；E2-5、E2-7 不變；E2-1～E2-4 不重開
 
 **改讀後的凍結條件。** SPEC-E2 第 4.4 節的條件（狀態與 authority 兩欄不轉寫，本檔第 0 節第 3 項）：
@@ -267,7 +271,9 @@ acceptor 的回答原文：D-7 「(B) 12/5 先凍結程式 (Recommended)」、D-
 | G2-16 | **結束**（D-6） |
 | G2-17 | 不變：AQ-E2-3 仍待 acceptor |
 
-G2-10、G2-17 另依上面的 CL-E2-16 (5)。G2-18 沒有改讀。
+G2-10 另依上面的 CL-E2-16 (5)；G2-17 依下面的 CL-E2-17 (3)，它取代 CL-E2-16 (5) 對 G2-17 的改讀。G2-18 沒有改讀。
+
+- **CL-E2-17 (3)**（SPEC-E2 第 14 節）：(3) G2-17 讀作「AQ-E2-3 待 acceptor，只在知識庫於第二階段之前沒有完成時才需要回答」；CL-E2-16 (5) 對 G2-17 的改讀由本條取代。
 
 - **第 4.4 節的前言**（SPEC-E2 第 4.4 節）：**BLOCKED 的項目不得以合成資料、Spike、C3 或 Pilot 的數字冒充**；以合成資料產生的 E2 凍結清單不得放進 `experiments/e2/freeze/`（EM-9）。
 

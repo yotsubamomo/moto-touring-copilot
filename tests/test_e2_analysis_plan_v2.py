@@ -44,7 +44,9 @@ NC_PATH = DECISIONS / "decision-20261127-e2-number-consistency-qda.md"
 OBS_PATH = DECISIONS / "decision-20261127-e2-obs-nc-qda.md"
 
 WRITTEN_DATE = "2026-11-27"
-SPEC_COMMIT = "7e96ab7"
+# The commit of SPEC-E2 the plan cites: it holds section 6.8 and CL-E2-17, CL-E2-18 (the correction
+# before R1, run record events 78 and 79). Every source is read at this commit with git show.
+SPEC_COMMIT = "4120a26"
 # Rule T SHA-256 of `E2-AP-v1` as committed in 59c1eee (worklog issue-47 section 11 and
 # the R1 record issue-47-c1-r1 section 3). AC(6): the v1 plan stays byte-identical.
 PLAN_V1_SHA256 = "aa5f6d20152c38cb6090368359561dc6067ff90b7a1e309fee138a8109040f7a"
@@ -55,17 +57,21 @@ def _read(path: Path) -> str:
     return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
 
 
+def _at_commit(path: Path) -> str:
+    rel = path.relative_to(ROOT).as_posix()
+    out = subprocess.run(["git", "show", f"{SPEC_COMMIT}:{rel}"], cwd=str(ROOT), capture_output=True, check=True)
+    return out.stdout.decode("utf-8").replace("\r\n", "\n")
+
+
 PLAN = _read(PLAN_PATH)
-SPEC = _read(SPEC_PATH)
-AQ = _read(AQ_PATH)
-ACC = _read(ACC_PATH)
-NC = _read(NC_PATH)
-OBS = _read(OBS_PATH)
+SPEC = _at_commit(SPEC_PATH)
+AQ = _at_commit(AQ_PATH)
+ACC = _at_commit(ACC_PATH)
+NC = _at_commit(NC_PATH)
+OBS = _at_commit(OBS_PATH)
 # DESIGN.md is maintained (W-DOC-FINAL will add status notes to section 6.3); the frozen plan
-# transcribes it as it was at the cited SPEC-E2 commit, so the passages are read from that commit
-# (the same practice as tests/test_e2_groups.py with 222666a).
-DESIGN = subprocess.run(["git", "show", f"{SPEC_COMMIT}:DESIGN.md"], cwd=str(ROOT), capture_output=True,
-                        check=True).stdout.decode("utf-8").replace("\r\n", "\n")
+# transcribes it as it was at the cited SPEC-E2 commit (the practice of tests/test_e2_groups.py).
+DESIGN = _at_commit(ROOT / "DESIGN.md")
 
 # experiments/e2/manifest.py holds the EM-4 rule that the second-stage freeze applies to
 # the plan file; it imports its sibling bank.py by name, as a script in experiments/e2/ would.
@@ -158,7 +164,7 @@ EXPECTED: dict[str, tuple[str, str, str]] = {
     "D-6 的回答": (f"{ACC_SRC} 第 1 節", D6, "## 0."),
     "D-7 的回答": (f"{ACC_SRC} 第 1 節", D7, "## 0."),
     "D-9 的回答": (f"{ACC_SRC} 第 3 節", D9, "## 0."),
-    "AQ-E2-3 的原文": ("SPEC-E2 第 10 節", AQ3, "## 0."),
+    "CL-E2-17 (4)": (S14, items("CL-E2-17")["4"], "## 0."),
     "DD-E2-1": (S51, s5("DD-E2-1"), "## 1."),
     "CL-E2-2 (8)": (S14, items("CL-E2-2")["8"], "## 1."),
     "DD-E2-2": (S51, s5("DD-E2-2"), "## 1."),
@@ -181,6 +187,7 @@ EXPECTED: dict[str, tuple[str, str, str]] = {
     "OR-9": (S54, s5("OR-9"), "### OR-9 "),
     **{f"AP2-{n}": (S56, s5(f"AP2-{n}"), f"### AP2-{n} ") for n in (1, 2, 3, 5, 6, 7, 8, 9, 10)},
     "CL-E2-5": (S14, cl("CL-E2-5"), "### AP2-2 "),
+    "CL-E2-18": (S14, cl("CL-E2-18"), "### AP2-8 "),
     **{f"CL-E2-2 ({k})": (S14, items("CL-E2-2")[k], "### AP2-4 ") for k in "123456"},
     "CL-E2-10 (ii)": (S14, items("CL-E2-10")["ii"], "### AP2-6 "),
     "CL-E2-10 (iii)": (S14, items("CL-E2-10")["iii"], "### AP2-6 "),
@@ -207,6 +214,7 @@ EXPECTED: dict[str, tuple[str, str, str]] = {
     **{name: ("`decision-20261127-e2-aq-answers-qda.md` 第 2 節 (2)", text, "## 7.")
        for name, text in AQ2_BULLETS.items()},
     **{f"CL-E2-16 ({k})": (S14, items("CL-E2-16")[k], "## 7.") for k in "123456"},
+    **{f"CL-E2-17 ({k})": (S14, items("CL-E2-17")[k], "## 7.") for k in "1235"},
     "第 4.4 節的前言": ("SPEC-E2 第 4.4 節", BLOCKED_NOTE, "## 7."),
     "E-7": ("SPEC-E2 第 6.0 節", E7, "## 8."),
 }
@@ -216,6 +224,7 @@ NOT_TRANSCRIBED = {
     "AP2-4 原文": s5("AP2-4"),
     "CL-E2-2 (7)": items("CL-E2-2")["7"],
     "CL-E2-15 (4)": items("CL-E2-15")["4"],
+    "AQ-E2-3 的第 10 節原文": AQ3,  # CL-E2-17 (4) replaces it
 }
 
 
@@ -452,12 +461,13 @@ def test_spec_cited_is_the_one_with_the_e2_8_ticket_section():
     """The plan cites SPEC-E2 at the commit of the Issue #54 citation line (run record event
     68), the commit that added section 6.8; every passage is compared with the tracked SPEC-E2."""
     assert "### 6.8 E2-8 分析計畫 `E2-AP-v2`（追加於第 14 節）" in SPEC
+    assert "| CL-E2-17 | " in SPEC and "| CL-E2-18 | " in SPEC
 
 
 STATUS = {
     "AQ-E2-1": ("**已決定：(A)**", "D-6"),
     "AQ-E2-2": ("**已決定：(B)**", "D-7"),
-    "AQ-E2-3": ("**待 acceptor**。", "SPEC-E2 第 10 節"),
+    "AQ-E2-3": ("**待 acceptor**，只在知識庫於第二階段之前沒有完成時才需要回答（CL-E2-17 (3)）", "CL-E2-17 (2)～(4)"),
     "AQ-E2-4": ("**已決定：包含**", "D-9"),
     "Q-E2-NC": ("**已裁決：CL-E2-2**", "decision-20261127-e2-number-consistency-qda.md"),
 }
@@ -478,7 +488,7 @@ def test_closed_edit_list_is_stated():
                     "5. **本檔自己的文字**"):
         assert heading in section0
     assert "6. " not in section0.split("**讀法。**")[0].split("**轉寫時只作下列處理（封閉清單）：**")[1]
-    assert "只取一項的是 CL-E2-2、CL-E2-10、CL-E2-15、CL-E2-16；其他 clarification 都轉寫全文" in section0
+    assert "只取一項的是 CL-E2-2、CL-E2-10、CL-E2-15、CL-E2-16、CL-E2-17；其他 clarification 都轉寫全文" in section0
 
 
 def test_every_transcription_is_verbatim_known_and_in_its_section():
@@ -500,15 +510,16 @@ def test_passages_the_edit_list_excludes_are_not_transcribed():
     assert check_not_transcribed(PLAN) == []
 
 
-def test_split_clarifications_are_only_the_four_declared():
+def test_split_clarifications_are_only_the_five_declared():
     split = {re.match(r"(CL-E2-[0-9]+) \(", label).group(1) for label in EXPECTED
              if re.match(r"CL-E2-[0-9]+ \(", label)}
-    assert split == {"CL-E2-2", "CL-E2-10", "CL-E2-15", "CL-E2-16"}
+    assert split == {"CL-E2-2", "CL-E2-10", "CL-E2-15", "CL-E2-16", "CL-E2-17"}
 
 
-def test_every_clarification_cl_e2_2_to_cl_e2_16_is_transcribed():
-    """Section 6.8 scope: CL-E2-2 to CL-E2-16; each appears whole or by its items."""
-    for n in range(2, 17):
+def test_every_clarification_cl_e2_2_to_cl_e2_18_is_transcribed():
+    """Section 6.8 scope (CL-E2-2 to CL-E2-16) and the correction CL-E2-17, CL-E2-18; each
+    appears whole or by its items."""
+    for n in range(2, 19):
         cid = f"CL-E2-{n}"
         assert any(label == cid or label.startswith(cid + " (") for label in EXPECTED), cid
         assert any(label == cid or label.startswith(cid + " (") for label, *_ in transcriptions(PLAN)), cid
@@ -541,6 +552,9 @@ AC1_CONDITIONS = [
     ("AP2-7", "A3 的 Valid Plan Yield 嚴格高於 A2 與 A1，**而且** A3 的違規率嚴格低於 A2 與 A1 → 「支持 H2」；兩個條件之一不成立 →「不支持 H2」；H2 所用的任一指標標「證據有限」或為不適用 →「證據有限，不下結論」。比較以分數（分子／分母）精確比較。Over-refusal Rate「沒有明顯升高」只列題數，不作判定。不作統計顯著性的宣稱"),
     ("AP2-8", "帳本的總額達授權上限的 80% 時提醒，下一次呼叫會超過上限時停止"),
     ("AP2-8", "因預算或 RN-6 停止時，三個 N 都只算三組都跑完的題目，並寫明原訂與實際完成的題數；完成不到 12 題時驗收標準 2 記為未達成，不事後降低標準（P-10）"),
+    ("AP2-8", "每一次 Runner 執行，`--cap-usd`（RN-7）是該子額度的 80% 與「子額度減去 run record 中已累計的支出」兩者較小者"),
+    ("AP2-8", "跨次的累計支出由執行的 session 記在 run record，累計達到子額度或整體 US$30 時不再執行"),
+    ("AP2-8", "AP2-8 括號中「那個上限沒有核准」是 SPEC-E2 寫定時的狀態，已由 D-1 取代"),
     ("AP2-10", "在題庫凍結之前若必須修改，只能發布新版本並由 DA 以 decision record 寫明理由；正式執行開始之後不改"),
 ]
 
@@ -654,7 +668,7 @@ def test_ac3_statements_are_in_their_transcription(section, label, content):
 def test_ac3_knowledge_base_state_and_aq_e2_3():
     section6 = _section("6.")
     assert KB_HEADER in section6 and KB_ROW in section6
-    assert "知識庫是 D-9 項目之一（本檔第 7 節 CL-E2-16 (1)）" in section6
+    assert "知識庫是 D-9 項目之一（本檔第 7 節 CL-E2-16 (1)）；它在第二階段之前沒有完成時的處理依本檔第 7 節的 CL-E2-17 (2)、(3)" in section6
     assert "知識庫（G-KB）" in EXPECTED["CL-E2-16 (1)"][1]
 
 
@@ -676,7 +690,26 @@ AC4_CONTENT = [
     ("CL-E2-16 (3)", "Ticket 經 independent audit 結案"),
     ("CL-E2-16 (4)", "都必須對應到 (a) 錯誤修正的 decision record，或 (b) 一個 D-9 項目的 work item"),
     ("CL-E2-16 (5)", "D-9 項目在第二階段之前沒有完成時，第二階段不進行"),
+    ("CL-E2-17 (1)", "(5) 的那一句只適用於 **W-VAL-R3、W-CON-WX 與 G-SRC 的工具**"),
+    ("CL-E2-17 (2)", "第二階段時若它們沒有完成並經 independent audit 結案，第二階段在 AQ-E2-3 有回答之前不進行"),
+    ("CL-E2-17 (3)", "G2-17 讀作「AQ-E2-3 待 acceptor，只在知識庫於第二階段之前沒有完成時才需要回答」"),
 ]
+
+
+def _labels_in_order(plan: str) -> list[str]:
+    return [t[0] for t in transcriptions(plan)]
+
+
+def test_corrections_follow_the_passages_they_correct():
+    """CL-E2-18 directly after AP2-8; CL-E2-17 (1) directly after CL-E2-16 (5); CL-E2-17 (3)
+    after the re-reading table (G2-17); the AQ-E2-3 text is CL-E2-17 (4) in section 0."""
+    labels = _labels_in_order(PLAN)
+    assert labels[labels.index("AP2-8") + 1] == "CL-E2-18"
+    assert labels[labels.index("CL-E2-16 (5)") + 1] == "CL-E2-17 (1)"
+    section7 = _section("7.")
+    assert section7.index("| G2-17 | 不變：AQ-E2-3 仍待 acceptor |") < section7.index("- **CL-E2-17 (3)**")
+    assert "G2-17 依下面的 CL-E2-17 (3)，它取代 CL-E2-16 (5) 對 G2-17 的改讀" in section7
+    assert "- **CL-E2-17 (4)**" in _section("0.")
 
 
 @pytest.mark.parametrize(("label", "content"), AC4_CONTENT)
@@ -813,6 +846,15 @@ MUTATIONS = [
     ("nc3_61_seconds", _replace("相差**不到 60 秒**", "相差**不到 61 秒**"), check_tables),
     ("g2_row_changed", _replace("| G2-16 | **結束**（D-6） |", "| G2-16 | 不變 |"), check_tables),
     ("cl_e2_2_7_transcribed", _append(items("CL-E2-2")["7"]), check_not_transcribed),
+    # The correction before R1 (CL-E2-17, CL-E2-18).
+    ("cl_e2_18_cap", _replace("是該子額度的 80% 與", "是該子額度的 90% 與"), check_transcriptions),
+    ("cl_e2_18_deleted", lambda plan: "\n".join(l for l in plan.split("\n") if not l.startswith("- **CL-E2-18**")),
+     check_transcriptions),
+    ("cl_e2_17_scope", _replace("只適用於 **W-VAL-R3、W-CON-WX 與 G-SRC 的工具**", "適用於全部 D-9 項目"),
+     check_transcriptions),
+    ("cl_e2_17_3_in_section_0", lambda plan: plan.replace("- **CL-E2-17 (3)**", "- **CL-E2-17 (3x)**", 1),
+     check_transcriptions),
+    ("aq_e2_3_old_text", _append(AQ3), check_not_transcribed),
 ]
 
 
