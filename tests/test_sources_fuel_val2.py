@@ -1382,7 +1382,8 @@ def test_e9_ast_sources_package_imports_only_its_fuel_module():
     assert names and _fuel_violations(names, own="moto_copilot.sources.fuel") == []
     assert all(n.startswith("moto_copilot.sources.fuel.") for n in names)
     assert val1._io_violations(source) == []
-    assert {p.name for p in SOURCES_DIR.glob("*.py")} == {"__init__.py", "fuel.py"}
+    assert {"__init__.py", "fuel.py"} <= {p.name for p in SOURCES_DIR.glob("*.py")}  # SPEC-SRC CL-SRC-1 (2)
+    assert {p.name for p in SOURCES_DIR.glob("*.py")} <= {"__init__.py", "fuel.py", "cwa.py", "road_events.py"}
 
 
 @pytest.mark.parametrize("filename", ["rule2.py", "__init__.py"])
