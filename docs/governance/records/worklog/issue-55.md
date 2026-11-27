@@ -6,9 +6,9 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-src.md` 檔首與第 5 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 107 是本次派工；Bindings m9 的並行度 2，與 W-PLN-LIVE-PREP 並行。本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-1**（憑證傳給 header、端點的決定、例外不輸出憑證，判定 3.1 第 1～3 項）、**H-4**（失敗時明確回報、不補值，判定 3.4 第 3 項）；依 SPEC-SRC §5.1 的標示。FM-6 不觸及 |
-| 狀態 | cycle 1：**BLOCKED**（部分）：實作與 AC(1)～(6) 的測試完成（`169 passed`），但主 checkout 的完整 pytest 有 **1 個既有測試失敗**：SPEC-VAL VAL-2 的 `tests/test_sources_fuel_val2.py::test_e9_ast_sources_package_imports_only_its_fuel_module` 斷言 `sources/` 只有 `__init__.py` 與 `fuel.py`，與 DD-SRC-2 要求新增的 `cwa.py` 衝突。修正需要改該測試，不在本 Ticket 可修改的檔內（§5.0）。**required authority = Design Authority**（第 10 節 C-0） |
+| 狀態 | cycle 1：實作 `e253408` 的回報是 **BLOCKED**（部分；C-0：既有的 VAL-2 測試禁止 `sources/` 有新檔）。DA 以 CL-SRC-1～CL-SRC-4（`derivation-spec-src.md` 第 11 節，commit `d8a3fb7`）裁決後，R1 之前的 targeted correction K-1（`edba973`）完成，完整 pytest **`12886 passed`**：**DONE**（第 13 節）。Independent audit 尚未進行 |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `bc3f165`；工作期間 Orchestrator 與 E2-7 的 Executor 在同一 checkout 加了 record-only 的 commit（`0fce1cc`、`b7d65b1`、`1f6b91a`、`2da6b4f`），實作 commit `e253408` 的 parent 是 `2da6b4f`。本 worklog 的 BASE 是 `2da6b4f`。`git status --short`：W-PLN-LIVE-PREP 的未 commit 檔（`planner/llm/transport.py`、`experiments/e2/transport.py`、`experiments/pln_live/`、`tests/test_pln_live.py`、`tests/test_llm_transport_baseexception.py`）與未追蹤的 `docs/review/ui-delta-review-20261120.zip`，都不 stage |
-| 受審 subject | 實作 commit **`e253408`**（第 11 節）。本 worklog 在之後的 record-only commit |
+| 受審 subject | 實作 commit `e253408`（第 11 節）＋ K-1 的修正 commit **`edba973`**（第 13 節）；受審的狀態是 `edba973`。本 worklog 的各次更新都在之後的 record-only commit |
 | 日期 | 2026-11-28（本機時間 `+08:00`） |
 
 ## 1. Contract reference
@@ -244,3 +244,43 @@
 - 沒有執行 `experiments/` 下的既有腳本；沒有讀取、列出或搜尋 `data/`、`.env`、GPX 或保留行程。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：需要 authority 確認的讀法列在第 10 節。
+
+## 13. Targeted correction K-1（R1 之前，cycle 1；CL-SRC-1～CL-SRC-4）
+
+### 13.1 依據與範圍
+
+- 派工：Orchestrator，run record 事件 112（HEAD `169900d`）。契約：SPEC-SRC 第 11 節 CL-SRC-1～CL-SRC-4（commit `d8a3fb7`；`derivation-spec-src.md` 在 `d8a3fb7` 的 SHA-256 `b278a6f237538bdd18377bb0334da865d793b6f5c95da8bbf2dcfea9fdf09624`），已讀全文。
+- 範圍（CL-SRC-1 (3)）：只有 `tests/test_sources_fuel_val2.py` 第 1385 行那一個斷言，與本 worklog。`src/moto_copilot/sources/cwa.py`、`tests/test_sources_cwa.py` 沒有變更（`git diff --quiet e253408 edba973 -- src tests/test_sources_cwa.py`）。
+
+### 13.2 修正
+
+`tests/test_sources_fuel_val2.py::test_e9_ast_sources_package_imports_only_its_fuel_module` 的最後一行
+`assert {p.name for p in SOURCES_DIR.glob("*.py")} == {"__init__.py", "fuel.py"}` 改為 CL-SRC-1 (2) 的兩個斷言：
+
+- `assert {"__init__.py", "fuel.py"} <= {p.name for p in SOURCES_DIR.glob("*.py")}`（檔案集合包含兩者）
+- `assert {p.name for p in SOURCES_DIR.glob("*.py")} <= {"__init__.py", "fuel.py", "cwa.py", "road_events.py"}`（是 SPEC-SRC v1 模組的子集合）
+
+前四個斷言（`__init__.py` 只匯入 `fuel`、沒有 I/O）原樣保留；檔案的其他部分沒有變更（`git diff --numstat 169900d edba973`：`2 1 tests/test_sources_fuel_val2.py`）。檔在 `edba973` 的 SHA-256 `a861987bb65f9faf4c3787d0d588860a79d5b7e6c244707cc4aa10897348bf65`（之前 `1f801acabd36a65d8c5e9c577ed8f192634cf5e060f8b349f10d8b65ee112323`），LF。
+
+### 13.3 Self-verification
+
+- **新斷言的突變檢查**（只在 scratchpad）：`…/scratchpad/src55/k1/check_k1.py`（SHA-256 `8c054cbb0d8e293e98a48c2125518764b917d0d027ec0d105f41967362fdf081`）匯入該測試模組，把 `SOURCES_DIR` 換成 scratchpad 中的替身目錄（`__init__.py` 是真實的那份，其他是空檔），直接呼叫該測試函式。8 個案例全部符合預期：`{__init__, fuel}`、加 `cwa`、加 `road_events`、四者全部 → 通過；多一個沒有列出的模組（`other.py`、`weather.py`）→ 失敗；缺 `fuel.py`（兩種）→ 失敗。真實目錄（`__init__.py`、`cwa.py`、`fuel.py`）通過，原來的斷言在真實目錄上不成立（說明為何需要修改）。結果 `…/k1/dirs/k1-results.json`（SHA-256 `940d4b2d221ebd65e6afb948dd08d0f2b53ba4d0e5051ffccfb659a483e11a48`），不進 git。主 checkout 的 `sources/` 沒有被改動。
+- 該測試單獨執行：`1 passed`。
+- **完整 pytest**（主 checkout、既有的 `.venv`，`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`）：2026-11-28 03:29:30 開始、03:36:17 結束（+08:00），HEAD `edba973`，工作目錄只有未追蹤的 zip：**`12886 passed in 404.87s (0:06:44)`**，exit 0；輸出中沒有 failed、error、skipped、xfail（計數 0）。輸出檔 `…/scratchpad/src55/full-pytest-k1.txt`（SHA-256 `a355988d0f430ec702dbe8e4c462482790fe25b54b5a405fee48ab6192f8fc1f`）。以前景指令啟動，180 秒後 harness 轉為背景，等待其完成通知後取得結果（同 C-8）。
+- FM-6：本修正只改 `tests/`，不在 FM-6 的範圍內；第 8.2 節的結果不變。私有資料閘門：`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → 0。沒有網路、沒有讀 `.env` 或 `data/`。
+
+### 13.4 Concerns 的現況
+
+| # | 現況 |
+| --- | --- |
+| C-0 | **已解決**：CL-SRC-1 允許修改該斷言；K-1 依 (2) 修改，完整 pytest 全數通過。SRC-3 不需要再改它 |
+| C-1 | **在契約內**（CL-SRC-2）：SRC-1 在傳輸層判定成功；內容表示失敗時的處理是 v2（SRC-4、SRC-5）的義務，SRC-2 另依 CL-SRC-2 處理 |
+| C-4 | **由探測核對**（CL-SRC-3）：嚴格 JSON、header 的授權碼、不設 User-Agent 現在不改；W-SRC-PROBE 的第一個請求核對，不被接受時依第 5.4 節 route 至 DA，不得改成放在 URL |
+| C-6 | **SRC-2 的義務**（CL-SRC-4）：寫出原始回應之前掃描授權碼（原樣與 URL 編碼），含有時以 `key_echoed` 停止 |
+| C-2、C-3、C-5、C-9、C-10 | 不變，交 Reviewer |
+| C-7、C-8 | 不變（資訊） |
+
+### 13.5 Binding、commit
+
+- 同一 agent（`a10e5c9097a13f5b6`）續接；自我觀測（第 2 節的方式，寫本節時）：{(`claude-opus-5-5`, `high`): 131 則}，只有一個元素。沒有派工 subagent。
+- Commit（本機，不 push）：K-1 的測試修正 `edba973`（parent `169900d`，`git commit --only -- tests/test_sources_fuel_val2.py`）；本 worklog 的更新是之後的 record-only commit（hash 由 return 記錄）。沒有 stage zip 或其他檔。
