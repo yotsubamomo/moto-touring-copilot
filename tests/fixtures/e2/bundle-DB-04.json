@@ -1,0 +1,53 @@
+{
+  "bundle_id": "DB-04",
+  "dusk": {
+    "civil_dusk": "2026-12-10T17:30:00+08:00",
+    "unknown_class": null,
+    "evidence": {
+      "evidence_id": "EV-DUSK",
+      "source": "合成資料（測試用）",
+      "source_type": "snapshot",
+      "fetched_at": null,
+      "snapshot_at": "2026-12-10T06:00:00+08:00",
+      "built_at": null,
+      "version": null,
+      "coverage": "合成日期的民用暮光終",
+      "simulated": false
+    },
+    "origin": "real"
+  },
+  "stations": {
+    "stations": [
+      {
+        "station_ref": "ST-A1",
+        "name": "合成加油站甲",
+        "lat": 0.1234,
+        "lon": 0.5678,
+        "on_freeway": false
+      }
+    ],
+    "station_snapshot_version": "syn-stations-01",
+    "hours": {
+      "ST-A1": null
+    },
+    "evidence": {
+      "evidence_id": "EV-STATION",
+      "source": "合成資料（測試用）",
+      "source_type": "simulated",
+      "fetched_at": null,
+      "snapshot_at": null,
+      "built_at": null,
+      "version": null,
+      "coverage": "模擬移除的營業時間",
+      "simulated": true
+    },
+    "origin": "simulated"
+  },
+  "road_events": {
+    "source_available": false,
+    "events": [],
+    "evidence": null,
+    "origin": "real"
+  },
+  "weather": null
+}

@@ -1,0 +1,79 @@
+{
+  "route": {
+    "route_id": "RS-0a1b2c3d4e",
+    "name": "合成山線",
+    "n_segments": 4,
+    "total_length_m": 40000.0,
+    "source_trip_id": null,
+    "route_source": "routing",
+    "snapshot_id": "SN-0a1b2c3d4e",
+    "trip_type": "one_way",
+    "category_scheme": "curv-tercile-70-215",
+    "catalog_version": "cat-e4d3c2b1a0"
+  },
+  "route_segments": [
+    {
+      "route_id": "RS-0a1b2c3d4e",
+      "seg_index": 0,
+      "length_m": 10000.0,
+      "cum_length_m": 10000.0,
+      "seg_category": "C1",
+      "end_lat": 0.11,
+      "end_lon": 0.51
+    },
+    {
+      "route_id": "RS-0a1b2c3d4e",
+      "seg_index": 1,
+      "length_m": 12000.0,
+      "cum_length_m": 22000.0,
+      "seg_category": "C2",
+      "end_lat": 0.12,
+      "end_lon": 0.52
+    },
+    {
+      "route_id": "RS-0a1b2c3d4e",
+      "seg_index": 2,
+      "length_m": 8000.0,
+      "cum_length_m": 30000.0,
+      "seg_category": "C3",
+      "end_lat": 0.13,
+      "end_lon": 0.53
+    },
+    {
+      "route_id": "RS-0a1b2c3d4e",
+      "seg_index": 3,
+      "length_m": 10000.0,
+      "cum_length_m": 40000.0,
+      "seg_category": "C1",
+      "end_lat": 0.14,
+      "end_lon": 0.54
+    }
+  ],
+  "checkpoints": [
+    {
+      "checkpoint_id": "RS-0a1b2c3d4e-CP01",
+      "route_id": "RS-0a1b2c3d4e",
+      "kind": "start",
+      "after_seg_count": 0,
+      "name": "合成山北口",
+      "station_ref": null
+    },
+    {
+      "checkpoint_id": "RS-0a1b2c3d4e-CP02",
+      "route_id": "RS-0a1b2c3d4e",
+      "kind": "fuel_station",
+      "after_seg_count": 2,
+      "name": "合成加油站甲",
+      "station_ref": "ST-A1"
+    },
+    {
+      "checkpoint_id": "RS-0a1b2c3d4e-CP03",
+      "route_id": "RS-0a1b2c3d4e",
+      "kind": "end",
+      "after_seg_count": 4,
+      "name": "合成嶺",
+      "station_ref": null
+    }
+  ],
+  "station_snapshot_version": "syn-stations-01"
+}

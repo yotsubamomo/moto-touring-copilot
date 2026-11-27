@@ -1,0 +1,51 @@
+{
+  "vocabulary_id": "E2-VOCAB-v1",
+  "options": [
+    {
+      "ref_id": "LM-01",
+      "kind": "landmark",
+      "name": "合成山北口",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "LM-02",
+      "kind": "landmark",
+      "name": "合成嶺",
+      "aliases": [
+        "合成嶺頂"
+      ],
+      "entries": []
+    },
+    {
+      "ref_id": "LM-03",
+      "kind": "landmark",
+      "name": "合成湖",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "LM-04",
+      "kind": "landmark",
+      "name": "合成岬",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "RD-01",
+      "kind": "road",
+      "name": "合成山線",
+      "aliases": [],
+      "entries": [
+        [
+          "RD-01-N",
+          "合成山線北端"
+        ],
+        [
+          "RD-01-S",
+          "合成山線南端"
+        ]
+      ]
+    }
+  ]
+}
