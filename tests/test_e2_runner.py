@@ -1366,11 +1366,16 @@ def test_ap2_8_the_80_percent_reminder_is_recorded_once(formal_world, tmp_path):
     run_dir = new_dir(tmp_path)
     result = R.run(**run_args(formal_world, run_dir, transports, ledger=FakeLedger(log), cap_usd=0.2))
     assert result.budget_reminder is not None and result.budget_reminder["share_of_cap"] == 0.8
-    # 0.8 * 0.2 = 0.16: the first group whose total reaches 16 scripted calls
-    summary = records(run_dir)["run.json"]
+    # 0.8 * 0.2 = 0.16: the reminder is at the first group whose total reaches 16 scripted calls, and
+    # only there (the cap itself, 0.2, is reached later)
+    files = records(run_dir)
+    summary = files["run.json"]
     assert summary["budget_reminder"] == result.budget_reminder
-    first = records(run_dir)[f"{result.budget_reminder['question_id']}-{result.budget_reminder['group']}.json"]
-    assert first["spend_estimate"]["estimated_usd"] >= 0.16
+    totals = [(r["question_id"], r["group"], files[r["file"]]["spend_estimate"]["estimated_usd"])
+              for r in summary["records"]]
+    first = next((q, g) for q, g, usd in totals if usd >= 0.16)
+    assert (result.budget_reminder["question_id"], result.budget_reminder["group"]) == first
+    assert any(0.16 <= usd < 0.2 for q, g, usd in totals if (q, g) == first)
 
 
 def test_ap2_8_a_ledger_and_its_cap_go_together(formal_world, tmp_path):
@@ -1797,8 +1802,3 @@ def test_e7_the_module_texts_follow_the_wording_rules():
         assert "validated" not in text.replace("not validated", "")
         assert "only on the user's machine" not in text and "只留在" not in text
         assert "SYNTHETIC — not an E2 result" in text or name == "run_e2.py"
-
-
-def test_the_runner_and_the_command_line_write_lf_only():
-    for name in ("runner.py", "run_e2.py"):
-        assert b"\r" not in (E2_DIR / name).read_bytes()

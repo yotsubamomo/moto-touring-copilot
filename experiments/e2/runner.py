@@ -104,6 +104,7 @@ import json
 import os
 import re
 from collections.abc import Mapping
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -275,6 +276,14 @@ def _read_hashed(path: Path, sha256: Any, what: str) -> Any:
         return fm.parse_strict_json(data)
     except ValueError:
         raise RunnerRefused("invalid_file", f"the {what} is not strict UTF-8 JSON") from None
+
+
+def _reached(estimate_usd, cap_usd) -> bool:
+    """AP2-8: the estimate is at least `BUDGET_REMINDER_SHARE` of the cap, compared exactly on the
+    decimal values as written (0.16 of a 0.2 cap is 80%, whatever the binary rounding of 0.8 * 0.2)."""
+    def exact(value) -> Fraction:
+        return Fraction(repr(float(value)))
+    return exact(estimate_usd) >= exact(BUDGET_REMINDER_SHARE) * exact(cap_usd)
 
 
 def _totals(ledger) -> dict | None:
@@ -831,7 +840,7 @@ def run(*, set_name: str, manifest_path, manifest_sha256, tracked_dir, data_dir,
             name = _record_file(question_id, group)
             digest = fm.write_text_once(out / name, _json_text(record))
             records.append({"question_id": question_id, "group": group, "file": name, "sha256": digest})
-            if reminder is None and totals is not None and totals["estimated_usd"] >= BUDGET_REMINDER_SHARE * cap_usd:
+            if reminder is None and totals is not None and _reached(totals["estimated_usd"], cap_usd):
                 reminder = {"question_id": question_id, "group": group, "share_of_cap": BUDGET_REMINDER_SHARE}
         if stop is not None:
             break
