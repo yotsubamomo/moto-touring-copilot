@@ -91,7 +91,8 @@ HAND_VALUE_KEYS = ("safe_duration_s", "typ_duration_s", "safe_duration_norest_s"
 NO_REST_PAIRS = (("safe_duration_norest_s", "safe_duration_s"),
                  ("typ_duration_norest_s", "typ_duration_s"))
 RULE3_TABLE_KEYS = ("segments", "forecast")
-RULE3_SEGMENT_KEYS = ("seg_index", "cum_length_m", "after_turnaround", "towns", "town_null_reason")
+RULE3_SEGMENT_KEYS = ("seg_index", "cum_length_m", "after_turnaround", "towns", "town_null_reason",
+                      "partially_unmapped")             # CL-E2-7 (b) adds partially_unmapped
 TOWN_NULL_REASONS = ("outside_boundaries", "no_forecast_location")  # SPEC-001 7.13 item 3
 FORECAST_PERIOD_KEYS = ("start", "end", "pop")
 TOWN_RECORD_KEYS = ("file", "sha256", "manual_check")
@@ -462,6 +463,17 @@ def _rule3_table_violations(label: str, table: Any) -> list[str]:
                             out.append(f"{where}.towns has a town more than once")
                         if "town_null_reason" in seg and reason is not None:
                             out.append(f"{where}.town_null_reason is not null although towns is given")
+                # CL-E2-7 (b): a segment that is partly unmapped keeps the towns that are mapped.
+                if "partially_unmapped" in seg:
+                    partial = seg["partially_unmapped"]
+                    if type(partial) is not bool:
+                        out.append(f"{where}.partially_unmapped is not true or false")
+                    elif partial:
+                        if "towns" in seg and towns is None:
+                            out.append(f"{where}.partially_unmapped is true although towns is null (CL-E2-7)")
+                        if "town_null_reason" in seg and reason is not None:
+                            out.append(f"{where}.partially_unmapped is true although town_null_reason "
+                                       "is not null (CL-E2-7)")
     forecast = table.get("forecast")
     if "forecast" in table:
         if type(forecast) is not dict:
@@ -728,8 +740,10 @@ def pilot_violations(pilot: Any) -> list[str]:
 # --- BK-7 -------------------------------------------------------------------------------------
 def profile_violations(profile: Any) -> list[str]:
     """BK-7: the RiderProfile fields with their types (PD-PRO); `tank_capacity_l` and
-    `consumption_l_per_100km` are not null (CL-E2-3 (3)); `start_anchor` is null (E2 routes do not
-    start from the rider's start anchor); `version` is the file's id `E2-PROFILE-v<N>`."""
+    `consumption_l_per_100km` are not null (CL-E2-3 (3)); the two default break settings are
+    integers greater than 0, never null (CL-E2-8: with null, A3 asks CQ-7 and every answer is
+    `no_answer`); `start_anchor` is null (E2 routes do not start from the rider's start anchor);
+    `version` is the file's id `E2-PROFILE-v<N>`."""
     out = _keys("profile", profile, PROFILE_KEYS)
     if type(profile) is not dict:
         return out
@@ -744,8 +758,8 @@ def profile_violations(profile: Any) -> list[str]:
     if "refuel_duration_min" in p and not (_is_int(p["refuel_duration_min"]) and p["refuel_duration_min"] > 0):
         out.append("profile.refuel_duration_min is not an integer greater than 0")
     for name in ("default_break_interval_min", "default_break_duration_min"):
-        if name in p and p[name] is not None and not (_is_int(p[name]) and p[name] > 0):
-            out.append(f"profile.{name} is not null or an integer greater than 0")
+        if name in p and not (_is_int(p[name]) and p[name] > 0):
+            out.append(f"profile.{name} is not an integer greater than 0 (null is not allowed in E2, CL-E2-8)")
     if "start_anchor" in p and p["start_anchor"] is not None:
         out.append("profile.start_anchor is not null (E2 routes do not start from the start anchor)")
     return out
@@ -966,7 +980,8 @@ def _stations_violations(label: str, item: Any) -> list[str]:
 
 def _road_events_violations(label: str, item: Any) -> list[str]:
     """TL-3 with BK-5: without a source there are no events, no Evidence and nothing simulated;
-    events exist only as simulated events with a simulated Evidence."""
+    events exist only as simulated events with a simulated Evidence, and a source has at least one
+    event (BK-5: no "source, no event" simulation)."""
     out = _keys(label, item, ROAD_EVENTS_KEYS)
     if type(item) is not dict:
         return out
@@ -994,6 +1009,8 @@ def _road_events_violations(label: str, item: Any) -> list[str]:
             out.append(f"{label}: without a source the item is not simulated")
     if source is True and item.get("origin") == "real":
         out.append(f"{label}: road events exist only as simulated events (BK-5)")
+    if source is True and type(events) is list and not events:
+        out.append(f"{label}: an event source needs at least one simulated event (BK-5)")
     return out + _origin_violations(label, item, "EV-ROAD")
 
 

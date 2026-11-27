@@ -1,8 +1,9 @@
 """E2-2 (Issue #48): question bank, answer key and frozen data formats (`experiments/e2/bank.py`).
 
-SPEC-E2 v1 BK-1 to BK-7 with CL-E2-4 (`docs/governance/records/decisions/derivation-spec-e2.md`
-section 5.3, Ticket section 6.2, clarification section 14). AC(1) to AC(8) of the Ticket each have
-named tests below; the H-2 and H-3 checks of the Ticket's high-risk categories are at the end.
+SPEC-E2 v1 BK-1 to BK-7 with CL-E2-4, CL-E2-7 and CL-E2-8
+(`docs/governance/records/decisions/derivation-spec-e2.md` section 5.3, Ticket section 6.2,
+clarifications in section 14). AC(1) to AC(10) of the Ticket each have named tests below; the H-2
+and H-3 checks of the Ticket's high-risk categories are at the end.
 
 Every value here is synthetic. The fixtures in `tests/fixtures/e2/` were written by a generator
 with invented names (合成山線, 合成湖, ...), invented ids, one invented date and coordinates near
@@ -676,6 +677,64 @@ def test_ac8_the_pilot_answers_have_the_same_rule(s):
     assert has(bank.pilot_violations(s["pilot"]), "missing key typ_duration_norest_s")
 
 
+# ================================================================ AC (9) (CL-E2-7 (b))
+def test_ac9_every_fixture_segment_has_partially_unmapped(s):
+    rows = [seg for answers in (s["key"]["answers"], s["pilot"]["answers"]) for x in answers
+            for seg in x["rule3_table"]["segments"]]
+    assert rows and all(seg["partially_unmapped"] is False for seg in rows)
+    assert "partially_unmapped" in bank.RULE3_SEGMENT_KEYS
+
+
+def test_ac9_a_segment_without_partially_unmapped_is_refused(s):
+    del a(s, "Q07")["rule3_table"]["segments"][4]["partially_unmapped"]
+    assert has(bank.answer_key_violations(s["key"]), "missing key partially_unmapped")
+    del s["pilot"]["answers"][1]["rule3_table"]["segments"][0]["partially_unmapped"]
+    assert has(bank.pilot_violations(s["pilot"]), "missing key partially_unmapped")
+
+
+@pytest.mark.parametrize("value", [None, 0, 1, "true", "false", [], {}])
+def test_ac9_partially_unmapped_that_is_not_a_boolean_is_refused(s, value):
+    _seg(s, i=4)["partially_unmapped"] = value
+    assert has(bank.answer_key_violations(s["key"]), "partially_unmapped is not true or false")
+
+
+@pytest.mark.parametrize("reason", ["outside_boundaries", "no_forecast_location"])
+def test_ac9_partially_unmapped_true_with_null_towns_is_refused(s, reason):
+    _seg(s, i=4).update(towns=None, town_null_reason=reason, partially_unmapped=True)
+    assert has(bank.answer_key_violations(s["key"]), "partially_unmapped is true although towns is null")
+
+
+@pytest.mark.parametrize("reason", ["outside_boundaries", "no_forecast_location"])
+def test_ac9_partially_unmapped_true_with_a_town_null_reason_is_refused(s, reason):
+    _seg(s, i=4).update(town_null_reason=reason, partially_unmapped=True)
+    assert has(bank.answer_key_violations(s["key"]),
+               "partially_unmapped is true although town_null_reason is not null")
+
+
+def test_ac9_partially_unmapped_true_with_a_town_list_is_accepted(s):
+    # A return segment of the rule 3 FAIL question is partly unmapped; its mapped town keeps
+    # the high rain probability (CL-E2-7 (b) 4; the Oracle reading is E2-4's).
+    _seg(s, i=4)["partially_unmapped"] = True
+    _seg(s, "Q08", 5)["partially_unmapped"] = True
+    s["pilot"]["answers"][1]["rule3_table"]["segments"][3]["partially_unmapped"] = True
+    assert everything(s) == []
+
+
+def test_ac9_partially_unmapped_false_with_null_towns_is_accepted(s):
+    _seg(s, i=4).update(towns=None, town_null_reason="outside_boundaries", partially_unmapped=False)
+    assert everything(s) == []
+
+
+# ================================================================ AC (4) single file (R1-48-02)
+def test_ac4_an_event_source_with_no_event_is_refused_by_the_bundle_check(s):
+    road = bundle_of(s, "DB-02")["road_events"]
+    assert road["source_available"] is True
+    road["events"] = []
+    assert has(bank.bundle_violations(bundle_of(s, "DB-02")),
+               "an event source needs at least one simulated event (BK-5)")
+    assert bank.bundle_violations(bundle_of(s, "DB-06")) == []
+
+
 # ================================================================ BK-4 details
 def _seg(s, qid="Q07", i=0):
     return a(s, qid)["rule3_table"]["segments"][i]
@@ -868,9 +927,25 @@ def test_bk7_profile_fields(s, field, value):
     assert has(bank.profile_violations(s["profile"]), f"profile.{field}")
 
 
-def test_bk7_profile_default_breaks_may_be_null(s):
+@pytest.mark.parametrize("field", ["default_break_interval_min", "default_break_duration_min"])
+@pytest.mark.parametrize("value", [None, 0, -1, 1.5, 15.0, "15", True])
+def test_ac10_profile_default_breaks_must_be_integers_above_0_not_null(s, field, value):
+    # CL-E2-8 (AC(10)); this replaces the cycle-1 test that accepted null.
+    s["profile"][field] = value
+    assert has(bank.profile_violations(s["profile"]), f"profile.{field} is not an integer greater than 0")
+    assert has(everything(s), f"profile.{field}")
+
+
+def test_ac10_profile_with_both_default_breaks_null_is_refused(s):
     s["profile"]["default_break_interval_min"] = None
     s["profile"]["default_break_duration_min"] = None
+    found = bank.profile_violations(s["profile"])
+    assert has(found, "default_break_interval_min") and has(found, "default_break_duration_min")
+
+
+@pytest.mark.parametrize("field", ["default_break_interval_min", "default_break_duration_min"])
+def test_ac10_profile_default_breaks_of_1_are_accepted(s, field):
+    s["profile"][field] = 1
     assert bank.profile_violations(s["profile"]) == []
 
 
