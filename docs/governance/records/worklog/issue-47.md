@@ -8,7 +8,7 @@
 | 高風險類別 | **H-3**（SPEC-E2 §6.1：E2 的分析計畫，判定 3.3 第 2 項；受約束的宣稱，判定 3.3 第 4 項） |
 | 狀態 | **DONE_WITH_CONCERNS**（Executor 的工作與 self-verification 完成；concerns 見第 10 節，沒有阻擋的事項）。Independent audit 尚未進行（第 9 節） |
 | 起點 | branch `oc1-run7-e2`，HEAD `442c420`（本 worklog 的 BASE）。`git status --short`：只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`（不 stage）。`experiments/e2/` 不存在（`git ls-files experiments/e2` → 0） |
-| 受審 subject | **`59c1eee`**（`experiments/e2/ANALYSIS_PLAN.md` 的 commit）。本 worklog 在之後的 record-only commit（orch-default §7 P7） |
+| 受審 subject | **`2eb0caf`**：`59c1eee`（`experiments/e2/ANALYSIS_PLAN.md`）加上 `2eb0caf`（`tests/test_e2_analysis_plan.py`，第 13 節的 correction）。計畫在 `59c1eee` 之後沒有改變。本 worklog 在之後的 record-only commit（orch-default §7 P7） |
 | 程式基線 | `222666a`（SPEC-E2 derivation 的基線）。`git diff --quiet 442c420 59c1eee -- src app tests experiments/e1_lite experiments/freeze DESIGN.md README.md docs pyproject.toml .gitignore` → exit 0 |
 | 日期 | 2026-11-27（本機時間 `+08:00`） |
 
@@ -37,7 +37,7 @@
 ## 2. Executing role and binding reference
 
 - 角色：Executor（`gov-executor` definition），subagent，agentId `a0e489c9f7ac6039c`（`agent-a0e489c9f7ac6039c.meta.json` 的 `agentType` 是 `gov-executor`，`model` 是 `claude-opus-5-5`）。
-- 自我觀測（不是派工者的正式核對）：以 Bindings 第 3.6 節的方式讀該 agent 的 `.jsonl`，撰寫本 worklog 時（commit 前）assistant 訊息的 (model, effort) 集合是 {(`claude-opus-5-5`, `high`)}，90 則。全程核對由派工者在採用 return 之前進行。
+- 自我觀測（不是派工者的正式核對）：以 Bindings 第 3.6 節的方式讀該 agent 的 `.jsonl`，撰寫本 worklog 時（第一次 commit 前）assistant 訊息的 (model, effort) 集合是 {(`claude-opus-5-5`, `high`)}，90 則；第 13 節的 correction 期間（第二次 commit 前）仍是同一個元素，121 則。全程核對由派工者在採用 return 之前進行。
 - Bounded assignments：**沒有派工**任何 `gov-investigator` 或 `gov-bounded-worker`，也沒有其他 subagent。所有讀取、撰寫、核對與執行由本 Executor 自己完成。
 - Escalation／替代：沒有。
 
@@ -45,7 +45,9 @@
 
 **新增**：`experiments/e2/ANALYSIS_PLAN.md`（DD-E2-4 分配給 E2-1 的檔案；`experiments/e2/` 由這個檔建立）。
 
-**沒有修改**：`src/`（含 FM-6 的 16 個檔）、`app/`、`tests/`、`experiments/e1_lite/`（含 `E1-AP-v1`）、`experiments/freeze/`（含 `FM-20261120-01.json`）、`pyproject.toml`、`.gitignore`、`DESIGN.md`、`README.md`、`docs/`（本 worklog 除外）、root `CLAUDE.md`、`AGENTS.md`、`.claude/`、run record、GitHub Issue。沒有新增測試（D-47-7、C-1）。
+**新增（correction，第 13 節）**：`tests/test_e2_analysis_plan.py`（§6.0 允許的 `tests/test_e2_*.py`）。
+
+**沒有修改**：`src/`（含 FM-6 的 16 個檔）、`app/`、`tests/` 的既有檔、`experiments/e1_lite/`（含 `E1-AP-v1`）、`experiments/freeze/`（含 `FM-20261120-01.json`）、`pyproject.toml`、`.gitignore`、`DESIGN.md`、`README.md`、`docs/`（本 worklog 除外）、root `CLAUDE.md`、`AGENTS.md`、`.claude/`、run record、GitHub Issue。測試見第 13 節（D-47-7 已被取代）。
 
 **排除（§6.1）**：計畫內容的新增或修改（只轉寫；沒有發現需要 route 至 DA 的矛盾）；修改 `DESIGN.md` 或 `E1-AP-v1`。
 
@@ -59,26 +61,27 @@
 
 ## 5. AC 表（E-2）
 
-檢查名稱是暫存目錄的 `verify47.py`（不在 repo 內）中的檢查項目；第 8.1 節說明腳本與它的突變測試。本 Ticket 沒有 repo 內的測試（D-47-7、C-1）。全部 140 項 PASS（受審 subject `59c1eee` 的內容）。
+測試檔：`tests/test_e2_analysis_plan.py`（commit `2eb0caf`；以下省略檔名，`[…]` 是 parametrize 的案例數）。共 **122 個測試**，在第 8.3 節的完整 pytest 中全部 PASS。它只讀追蹤中的計畫、SPEC-E2 與兩份 QDA record，突變測試只寫 pytest 的 `tmp_path`。本表取代原先以暫存腳本 `verify47.py` 檢查名稱寫成的版本（第 13 節；C-1 已解決）。
 
-| AC | 內容（依 clarification） | 證據 | 判定 |
+| AC | 內容（依 clarification） | 測試 | 判定 |
 | --- | --- | --- | --- |
-| (1) | AP2-1～AP2-10 每一項都出現，條件與 SPEC-E2 相同：三張表、`N_weather_real` 的重新計數、5 題的證據有限、H2 的嚴格比較與三種結論、Over-refusal Rate 只列題數、敏感度分析的兩個數與兩列、80% 提醒與上限停止、只算三組都跑完的題目、P-10。AP2-4 以 CL-E2-2 為準（R-NC-1-1、R-NC-1-3） | `A1 AP2-1..10 heading once`（10）、`A1 AP2 order`；`A1 AP2-1 three tables`、`recount on N_weather_real`、`H2 main table only`；`A1 AP2-7 five`、`strict`、`three conclusions`、`fraction compare`、`over-refusal count only`、`no significance`；`A1 AP2-6 two numbers`、`two rows denominators`；`A1 AP2-8 80% and cap stop`、`complete-only and P-10`、`order A1-A2-A3`；`A1 AP2-2 metrics`、`A1 AP2-3 conditions`、`A1 AP2-5 NA`、`A1 AP2-10`；**`A1 AP2-4 NC-1..NC-7 verbatim`**（7 列的儲存格與 QDA record 第 3.2 節逐字相同）、`A1 NC rows count` | 符合 |
-| (2) | EA-2 的三類與 `no_answer` 的處理、OF-1～OF-7、OR-3 的方案 A／B、OR-5、OR-9 | `A2 EA-2 three classes`、六個子類各一項、`A2 EA-2 no_answer handling`；`A2 OF-1..OF-7`（各有一行）與 **`A2 OF-n text matches SPEC`**（7 項，與 OR-2 儲存格的文字逐字相同，只有 D-47-4 的「`DESIGN.md` §6.3」）；`A2 OR-3 schemes`、`max PoP, unmapped`；`A2 OR-5 present with CL-E2-4`；**`A2 OR-9 verbatim`**；`A2 OR-6 present` | 符合 |
-| (3) | 寫明：跨預報時段的對齊沒有驗證；沒有測到的規則 3 情形；v1 沒有真實行程題，抵達時間誤差不適用；**數字一致率依 CL-E2-2：只對照民用暮光終；說明文字中的數字、出發與抵達時間的數值不評估**（R-NC-1-3）；A2 與 A3 的整體流程差異（含 GR-3、GR-4）；**D-A3-1**（CL-E2-3）；**VP-D1**（CL-E2-5） | `A3 phrase …`（10 項，含 R-NC-1-3 的整句）；**`A3 D-A3-1 verbatim`**、**`A3 VP-D1 verbatim`**（與 obs-nc record 第 2、4 節的引號內文字逐字相同），`A3 D-A3-1 equals SPEC §14 text`、`A3 VP-D1 equals SPEC §14 text`（obs-nc record 與 SPEC-E2 §14 的兩段文字也相同）；計畫第 5、6 節 | 符合 |
-| (3) NC-D | NC-D1～NC-D6（R-NC-1-1；AP2-9） | **`A3 NC-D1..NC-D6 verbatim`**（6 列與 QDA record 第 3.3 節逐字相同） | 符合 |
-| (4) | AP2-9 的用語全部出現，正確使用 | `A4 AP2-9 …`（12 項，限定在 AP2-9 一節內）；第 8.6 節的用語掃描 | 符合 |
-| (5) | 不含 `trip_id`、座標、私有檔名或路徑 | `A5 no trip_id token`、`no coordinate-like decimals`、`no degree sign`、`no 'data/'`、`'research-0'`、`'derived-public'`、`'.gpx'`、`'.fit'`、`'e1_freeze'`、`'private'` 等 13 項、`A5 only date is written date`、`A5 no clock times`；第 8.5 節 | 符合 |
-| (6) | worklog 附對照表：計畫的每一段 ↔ SPEC-E2 的 ID（含 CL-E2-2，R-NC-1-3） | 本 worklog 第 6 節 | 完成（文件） |
-| 範圍：檔首 | `plan_id: E2-AP-v1`（恰一次）、寫定日期、「正式執行開始之後不改」、Spec 與 Outcome Contract | `H1 plan_id: exactly once`、`H2 declaration boundary`、`H3 declaration value`（CL-E1-12、CL-E1-14 的同一規則，EM-4）；`H4 written date`（寫定日期 2026-11-27 等於 `59c1eee` 的 commit 日期 `2026-11-27 09:15:20 +0800`）；`H5`、`H6` | 符合 |
-| 範圍：現況 | 列出 AQ-E2-1～AQ-E2-3 與 Q-E2-NC 的現況；Q-E2-NC 寫「已由 CL-E2-2 裁決」並引用 record（R-NC-1-2） | `H7 status row …`（4 項）、`H8 Q-E2-NC ruled by CL-E2-2 with record path`、**`H9 no undefined NC wording`**（全文沒有「未定義」） | 符合 |
-| 範圍：§4.4 | 第 4.4 節的凍結條件，只列條件與狀態，不寫 acceptor 的決定 | 計畫第 7 節：G2-1～G2-18 的「條件」「能否只以合成資料完成」「狀態」三欄，取自 SPEC-E2 §4.4；SPEC 的「Required authority」欄沒有轉寫（D-47-2） | 符合（C-3） |
-| E-1 | pytest 全數通過；不新增 xfail／skip | 第 8.3 節 | 符合 |
-| E-3、E-4 | 測試資料合成；沒有網路與 LLM 呼叫 | 本 Ticket 沒有測試資料；第 8.7 節 | 符合（不適用的部分見第 8.7 節） |
-| E-5 | 既有測試保持通過，沒有修改 | 第 8.3 節；`tests/` 沒有變更 | 符合 |
+| (1) | AP2-1～AP2-10 每一項都出現，條件與 SPEC-E2 相同：三張表、`N_weather_real` 的重新計數、5 題的證據有限、H2 的嚴格比較與三種結論、Over-refusal Rate 只列題數、敏感度分析的兩個數與兩列、80% 提醒與上限停止、只算三組都跑完的題目、P-10。AP2-4 以 CL-E2-2 為準（R-NC-1-1、R-NC-1-3） | `test_ap2_items_appear_once_each_in_spec_order`；`test_ac1_conditions_are_in_their_ap2_item[40]`（每個條件限定在所屬的 AP2 節內）；`test_ap2_4_nc_definitions_are_cl_e2_2_verbatim[7]`（NC-1～NC-7 的儲存格與 QDA record 第 3.2 節逐字相同）；`test_ap2_4_a3_is_not_applicable_per_cl_e2_3` | PASS |
+| (2) | EA-2 的三類與 `no_answer` 的處理、OF-1～OF-7、OR-3 的方案 A／B、OR-5（規則 1 依 CL-E2-4）、OR-9 | `test_ea2_classes_and_subclasses[7]`；`test_ea2_no_answer_handling`；`test_of_fact_is_spec_or2_verbatim[7]`（與 SPEC-E2 OR-2 儲存格逐字相同，只有 D-47-4 的「`DESIGN.md` §6.3」）；`test_or2_scope_notes`；`test_or3_schemes_a_and_b`；`test_or5_rule_1_follows_cl_e2_4`（也確認被取代的規則 1 原文沒有轉寫）；`test_or6_sensitivity_input`；`test_or9_is_spec_verbatim` | PASS |
+| (3) | 寫明：跨預報時段的對齊沒有驗證；沒有測到的規則 3 情形；v1 沒有真實行程題，抵達時間誤差不適用；**數字一致率依 CL-E2-2：只對照民用暮光終；說明文字中的數字、出發與抵達時間的數值不評估**（R-NC-1-3）；A2 與 A3 的整體流程差異（含 GR-3、GR-4）；**D-A3-1**（CL-E2-3）；**VP-D1**（CL-E2-5） | `test_ac3_statements_in_section_5[5]`（含 R-NC-1-3 的整句）；`test_ac3_a2_a3_flow_difference_with_cr01_gr3_gr4`；`test_ac3_d_a3_1_is_verbatim`、`test_ac3_vp_d1_is_verbatim`（與 obs-nc record 引號內的文字逐字相同，並確認該文字也等於 SPEC-E2 §14 的；VP-D1 的測試另確認 AP2-2 的位置說明） | PASS |
+| (3) NC-D | NC-D1～NC-D6（R-NC-1-1；AP2-9） | `test_ac3_nc_disclosures_are_cl_e2_2_verbatim[6]`（AP2-9 節內，與 QDA record 第 3.3 節逐字相同） | PASS |
+| (4) | AP2-9 的用語全部出現，正確使用 | `test_ac4_ap2_9_wording[13]`（限定在 AP2-9 節內）；E-7 列的測試 | PASS |
+| (5) | 不含 `trip_id`、座標、私有檔名或路徑 | `test_ac5_no_trip_id_values`；`test_ac5_no_coordinates`；`test_ac5_no_private_file_names_or_paths`；`test_ac5_only_date_is_the_written_date_and_no_times` | PASS |
+| (6) | worklog 附對照表：計畫的每一段 ↔ SPEC-E2 的 ID（含 CL-E2-2，R-NC-1-3） | 本 worklog 第 6 節 | 完成（文件，沒有測試） |
+| 範圍：檔首 | `plan_id: E2-AP-v1`（恰一次）、寫定日期、「正式執行開始之後不改」、Spec 與 Outcome Contract | `test_header_has_exactly_one_valid_plan_id_declaration`（CL-E1-12、CL-E1-14 的規則套用於 `E2-AP-v<N>`，EM-4）；`test_header_has_date_invariance_spec_outcome_contract_and_ticket`；`test_plan_is_strict_utf8_without_bom_and_ends_with_newline`。寫定日期 2026-11-27 等於 `59c1eee` 的 commit 日期 `2026-11-27 09:15:20 +0800`（手動核對，`git log`） | PASS |
+| 範圍：現況 | 列出 AQ-E2-1～AQ-E2-3 與 Q-E2-NC 的現況；Q-E2-NC 寫「已由 CL-E2-2 裁決」並引用 record（R-NC-1-2） | `test_open_questions_have_a_status_row[4]`；`test_q_e2_nc_is_ruled_by_cl_e2_2_with_record_path`；`test_no_undefined_number_consistency_wording` | PASS |
+| 範圍：§4.4 | 第 4.4 節的凍結條件，只列條件與狀態，不寫 acceptor 的決定 | `test_freeze_conditions_g2_1_to_g2_18_match_spec_section_4_4`（「條件」與「能否」兩欄逐字；「狀態」欄除封閉清單 `G2_STATUS_SUBSTITUTIONS` 的四處外逐字；不轉寫「Required authority」欄，D-47-2）；`test_freeze_conditions_carry_no_acceptor_decision` | PASS（F-47-1、C-3） |
+| 突變（self-verification） | 各檢查會抓到違反 | `test_checks_catch_planted_violations[7]`：`second_plan_id`、`trip_id`、`coordinate`、`p90_claim`、`undefined_nc`、`private_path`、`extra_date`，每一例把計畫複製到 `tmp_path`、加一行違反，對應的檢查函式回報違反（未突變時為空） | PASS |
+| E-1 | pytest 全數通過；不新增 xfail／skip | 第 8.3 節：`10664 passed`；新測試沒有 xfail／skip | PASS |
+| E-3、E-4 | 測試資料合成；沒有網路與 LLM 呼叫 | 測試只讀四份追蹤中的文件；突變的一行都是虛構的（`T123`、`23.12345` 等）；沒有網路、LLM、`data/` 或 `.env` 的存取（第 8.7 節） | PASS |
+| E-5 | 既有測試保持通過，沒有修改 | 10664 ＝ 10542（既有）＋ 122（新增）；`git diff --name-only 442c420 2eb0caf -- tests` 只有新檔 | PASS |
 | E-6 | H-3 的 self-verification | 第 8.6 節 | 符合 |
-| E-7 | 用語 | 第 8.5 節；計畫第 8 節 | 符合 |
-| E-8 | `git diff --name-only` 只有 §6.0 允許的位置 | 第 8.4 節 | 符合 |
+| E-7 | 用語 | `test_e7_restricted_terms_only_as_negations`；`test_e7_no_validated_or_local_only_claims`；`test_e7_heuristic_settings_are_marked_not_validated`；`test_e7_synthetic_numbers_are_not_e2_results`；第 8.5 節 | PASS |
+| E-8 | `git diff --name-only` 只有 §6.0 允許的位置 | 第 8.4 節、第 13 節 | 符合 |
 | FM-6 | 不觸及；`code_fingerprint` 與 `rule_t_file_sha256` 證明 FM-6、`E1-AP-v1`、`FM-20261120-01` 與清單相同 | 第 8.2 節 | 符合 |
 
 ## 6. AC(6)：計畫的每一段 ↔ SPEC-E2 的 ID
@@ -124,7 +127,7 @@
 | D-47-4 | **章節引用**：SPEC-E2 中指 `DESIGN.md` 章節的「§6.3」「§9.1」寫成「`DESIGN.md` §6.3」「`DESIGN.md` §9.1」，以免讀成本檔或 SPEC-E2 的章節；計畫第 0 節第 1 項寫明 | 編輯處理；不改變內容 |
 | D-47-5 | **AQ-E2-1～AQ-E2-3 的現況寫「待 acceptor（沒有回覆）」**，附 SPEC-E2 第 10 節寫明的影響（AQ-E2-1 不回覆時 v1 沒有真實行程題；AQ-E2-2 決定前 Agents 不調整時程）。A-12、A-13、A-14 以一句列為只供知悉，因為它們分別涉及 AP2-7 的門檻 5、AP2-4 與 VP-D1 | run record 事件 9；SPEC-E2 第 10、14 節 |
 | D-47-6 | **重述的內容**：第 5、6、8 節除了 §6.1 AC(3) 列出的項目，另重述 SPEC-E2 或 `DESIGN.md` 已寫定的句子：Oracle 比規則 2 寬（OR-2）、自由文字的路線解析不在 E2（`DESIGN.md` §6.3）、CR-01 的三項（`DESIGN.md` §6.3，AP2-9 引用）、A3 的規則 3 由注入的提供者判定（RN-4、RN-6）、`citations` 是空清單（SPEC-E2 第 4.1 節）、「證據有限」的門檻 5 與 60 秒是沒有驗證的設定（AP2-7、NC-D6）。每一句都附出處；沒有新的判定或數值 | E1-AP-v1 第 5 節的同一做法；C-5 |
-| D-47-7 | **不新增 repo 內的測試**。派工寫明 `tests/` 只在 §6.1 明文要求測試時才修改，§6.1 沒有要求；E-2 的「測試名稱」以暫存目錄的檢查腳本的檢查名稱代替，腳本不進 git | 派工的限制；見 C-1 |
+| D-47-7 | **（已被第 13 節取代）** 原決定：**不新增 repo 內的測試**。派工寫明 `tests/` 只在 §6.1 明文要求測試時才修改，§6.1 沒有要求；E-2 的「測試名稱」以暫存目錄的檢查腳本的檢查名稱代替，腳本不進 git | 派工的限制；見 C-1 |
 
 ## 8. Verification（self-verification；不是 independent audit）
 
@@ -156,6 +159,7 @@ TI-FRZ-1 的回答：不觸及。`experiments/e2/` 下沒有 `.py`，所以 EF-6
 - 指令：`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`（`-p no:cacheprovider` 只是不寫 `.pytest_cache`）。2026-11-27 09:15:29 開始，09:25:13 結束。
 - 結果：**`10542 passed in 581.27s (0:09:41)`**，exit 0；輸出中沒有 failed、error、skipped 或 xfailed（`grep -cE "xfail|skipped"` → 0）。與 DOC-4 結案時的 10542 相同：本 Ticket 沒有新增或修改測試（D-47-7），計畫檔不被任何測試讀取。
 - 沒有新增 xfail／skip。
+- **加入測試之後（第 13 節）**：同一指令在 `2eb0caf` 的工作目錄（`tests/test_e2_analysis_plan.py` 與 commit 相同，本 worklog 的修改尚未 commit）2026-11-27 09:29:56 開始、09:39:51 結束：**`10664 passed in 592.75s (0:09:52)`**，exit 0；沒有 failed、error、skipped 或 xfailed（`grep -cE "xfail|skipped"` → 0）。10664 ＝ 10542 ＋ 122（新測試）。新測試單獨執行：`122 passed`。
 
 ### 8.4 E-8：範圍
 
@@ -179,7 +183,7 @@ TI-FRZ-1 的回答：不觸及。`experiments/e2/` 下沒有 `.py`，所以 EF-6
 
 ### 8.7 E-3、E-4 與外部活動；私有資料（H-2 的部分）
 
-- **沒有測試資料**（本 Ticket 沒有新增測試或 fixture）；計畫中沒有任何資料值、地標名稱或座標。
+- **沒有測試資料檔**（沒有 fixture；第 13 節的測試只讀追蹤中的文件，突變寫在 `tmp_path`）；計畫中沒有任何資料值、地標名稱或座標。
 - **沒有網路請求，沒有 LLM 或 API 呼叫，沒有支出**；沒有呼叫 GitHub（沒有 `gh`，所以沒有讀回 Issue #47 的內文，C-4）。pytest 是既有的測試套件，本 Ticket 沒有另外核對它的網路行為。
 - `git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → **0**（BASE 與 `59c1eee` 都是）。
 - 沒有讀取、列出或搜尋 `data/`、`.env`、任何 GPX 或保留行程；沒有對名為 `data` 或 `.env` 的路徑執行 `ls`、`test`、`find`、`cat`；搜尋都指定 `docs/`、`src/`、`experiments/` 下的明確路徑或檔案。沒有執行 `experiments/` 下的任何腳本（`FM-20261120-01.json` 與 `freeze_manifest.py` 只讀取或匯入其公開函式；匯入的是 `src/` 的模組，不是 `experiments/` 的腳本）。
@@ -196,11 +200,12 @@ TI-FRZ-1 的回答：不觸及。`experiments/e2/` 下沒有 `.py`，所以 EF-6
 
 | # | 事項 | 建議的 authority |
 | --- | --- | --- |
-| C-1 | **沒有 repo 內的測試**。§6.0 E-2 要求「每一項 AC 對應的測試名稱與結果」；派工限制 `tests/` 只在 §6.1 明文要求時才修改，§6.1 沒有要求，所以 AC 的核對在暫存腳本中（第 8.1 節）。E1-1 的先例另有 `tests/test_e1_analysis_plan.py`。若 Reviewer 需要可重現的 repo 測試，§6.0 允許 `tests/test_e2_*.py` | Orchestrator（派工範圍）；Reviewer |
+| C-1 | **已解決**（第 13 節）：Orchestrator 確認原派工的限制與契約矛盾，是派工錯誤（run record 事件 12），指示新增 `tests/test_e2_analysis_plan.py`；已在 `2eb0caf` 加入。原文：**沒有 repo 內的測試**。§6.0 E-2 要求「每一項 AC 對應的測試名稱與結果」；派工限制 `tests/` 只在 §6.1 明文要求時才修改，§6.1 沒有要求，所以 AC 的核對在暫存腳本中（第 8.1 節）。E1-1 的先例另有 `tests/test_e1_analysis_plan.py`。若 Reviewer 需要可重現的 repo 測試，§6.0 允許 `tests/test_e2_*.py` | Orchestrator（派工範圍）；Reviewer |
 | C-2 | **OR-5 的規則 1 依 CL-E2-4 轉寫**（D-47-1），派工只列了 CL-E2-2、CL-E2-3、CL-E2-5 | Reviewer；有爭議時 Design Authority |
 | C-3 | **§4.4 的狀態是 SPEC 寫定時的狀態**（D-47-2）：G2-1 的「待 Issues 建立後的 run」已因 Issues #47～#53 的建立而過時，G2-2 寫「本檔」。計畫寫明之後的狀態以 run record 為準 | Orchestrator（資訊）；Design Authority（若認為狀態欄應更新） |
-| C-4 | **Issue #47 的內文沒有讀回**（派工禁止網路）；以 SPEC-E2 §6.0、§6.1 與 run record 第 4 節記錄的內文雜湊工作 | Orchestrator（資訊） |
+| C-4 | **Issue #47 的內文沒有讀回**（派工禁止網路）；以 SPEC-E2 §6.0、§6.1 與 run record 第 4 節記錄的內文雜湊工作。**補註（第 13 節）**：Orchestrator 說明 run record 第 4 節的內文雜湊 `3144a0ac…91f3` 就是 `a6af290` 的 SPEC-E2 §6.0 全文＋§6.1 全文＋引用行（run record 第 4 節也寫明內文的組成，並記錄建立時以 `gh issue view` 讀回、雜湊相同）。本 Executor 沒有重算這個雜湊：引用行的確切文字與段落之間的分隔不在 repo 中，離線無法重組，所以這一點是 Orchestrator 的紀錄，不是本 Executor 的驗證 | Orchestrator（資訊） |
 | C-5 | **重述的內容**（D-47-6）：第 5、6、8 節有 §6.1 AC(3) 之外、取自 SPEC-E2 或 `DESIGN.md` 的重述句（各附出處）。若 Reviewer 認為其中任何一句超出「只轉寫」，刪除即可，不影響 AC | Reviewer；有爭議時 Design Authority |
+| F-47-1 | **計畫第 0 節的編輯清單沒有涵蓋第 7 節的三處狀態欄修改**（測試揭露；**沒有修改計畫**）。與 SPEC-E2 §4.4 相比（去掉粗體後），G2-2 的「—」寫成「本檔」；G2-5 刪去「A-4 的」；G2-6 刪去「（SPEC-R1 NV-1）」。三處都不改變條件或狀態（BLOCKED 與原因相同），但第 0 節寫「只作下列編輯處理」，而這三處不在第 1～4 項之內（G2-12 的私有路徑替換屬第 3 項）。測試以封閉清單 `G2_STATUS_SUBSTITUTIONS` 記錄這四處，其他任何偏離都會失敗。處理方式（保留並由 Reviewer 判定；或在題庫凍結之前依 AP2-10 發布新版本）不由 Executor 決定 | Reviewer；必要時 Design Authority（AP2-10 的新版本） |
 | C-6 | Write 工具拒絕寫入 `.md`（subagent 的報告檔限制），交付檔改以 heredoc 寫入；內容不受影響 | Orchestrator（資訊） |
 | R-1 | Independent audit（第 9 節） | Orchestrator |
 | R-2 | E2-2～E2-7、SPEC-E2 的 SIA 與 phase acceptance；W-E2-\* 與 B-E2-\* 仍 BLOCKED；AQ-E2-1～AQ-E2-3 待 acceptor | Orchestrator；acceptor |
@@ -212,15 +217,30 @@ TI-FRZ-1 的回答：不觸及。`experiments/e2/` 下沒有 `.py`，所以 EF-6
 - 新增：本 worklog `docs/governance/records/worklog/issue-47.md`。
 - Commit（topic branch `oc1-run7-e2`，本機，SA-1；不 push）：
   - `59c1eee`：`experiments/e2/ANALYSIS_PLAN.md`（受審 subject；commit 日期 `2026-11-27 09:15:20 +0800`＝寫定日期）。
-  - 本 worklog 的 record-only commit：hash 由 return 記錄（本 worklog 在 commit 之內，無法自述）。
+  - `e1e3df8`：本 worklog 的第一版（record-only）。
+  - `2eb0caf`：`tests/test_e2_analysis_plan.py`（新檔，122 個測試；blob SHA-256 `7688942e2729cb2f3ebeeb62d13569cb133ad9c6b6e1a466621a315c077ba113`，`git show 2eb0caf:tests/test_e2_analysis_plan.py | sha256sum`）。
+  - 本 worklog 的更新（record-only）：hash 由 return 記錄（本 worklog 在 commit 之內，無法自述）。
   - 兩次都只 stage 上列檔案；沒有 stage `docs/review/ui-delta-review-20261120.zip`、run record 或任何 `.env`、GPX、`data/` 的檔案。
 
 ## 12. 沒有做的事
 
-- 沒有新增或修改測試、程式、`DESIGN.md`、`README.md`、`E1-AP-v1`、`FM-20261120-01`、FM-6 的任何檔或 `experiments/freeze/`。
+- 沒有修改既有測試（只新增 `tests/test_e2_analysis_plan.py`，第 13 節）；沒有修改程式、`DESIGN.md`、`README.md`、`E1-AP-v1`、`FM-20261120-01`、FM-6 的任何檔或 `experiments/freeze/`。
 - 沒有修改 GitHub Issue #47，也沒有讀取它（沒有 `gh`）；沒有修改 run record。
 - 沒有網路、API 或 LLM 請求；沒有任何支出；沒有建立 `SpendAuthorization` 或任何 client。
 - 沒有執行 `experiments/` 下的任何腳本；沒有讀取、列出或搜尋 `data/`、`.env`、GPX 或保留行程。
 - 沒有產生 E2 凍結清單、題庫、標準答案或任何 E2 的數字；E2 仍是 NOT RUN，W-E2-\* 仍 BLOCKED。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：OR-5 依 CL-E2-4、§4.4 的狀態欄與重述句都是轉寫上的處理，列為 concerns 交 Reviewer。
+
+## 13. Correction：repo 內的測試（Orchestrator，run record 事件 12）
+
+本節是 correction 的紀錄；第 5 節的 AC 表、第 2、3、8.3、10、11、12 節的對應列已依本節更新，其他各節沒有改寫。
+
+- **指示**（Orchestrator 在 R1 之前的訊息，HEAD `e1e3df8`）：C-1 是派工錯誤——原派工寫「`tests/` 只在 §6.1 要求測試時才修改」，與 SPEC-E2 §6.0 矛盾（§6.0 允許 `tests/test_e2_*.py`，E-2 要求 worklog 為每一項 AC 寫出測試名稱）；暫存腳本中的證據不可重現。要求：新增 `tests/test_e2_analysis_plan.py`，把 140 項檢查移進去、每一項 AC（依 CL-E2-2～CL-E2-5）至少一個具名的測試，依 E1-1 的測試的樣式；以 `tmp_path` 的暫存複本保留突變證據；完整 pytest；測試獨立 commit，worklog 另一個 record-only commit；C-1 記為已解決；C-4 補註。除非測試揭露真正的缺陷，不修改計畫；有缺陷時回報，不自行修正。禁令與原派工相同。
+- **做法**：依 `tests/test_e1_analysis_plan.py`（E1-1）的樣式：模組常數讀四份追蹤中的文件（以 `\r\n` → `\n` 正規化，容納 `core.autocrlf`）；來源的文字以正規表示式從 SPEC-E2 與 QDA record 取出，不複製在測試中；編輯處理是封閉清單（`DESIGN_PREFIX`、`G2_STATUS_SUBSTITUTIONS`）。可以突變的檢查寫成回傳違反清單的函式（`check_*`），同一個函式用在追蹤中的計畫與 `tmp_path` 的複本。G2-12 的替換以樣式比對，所以測試檔不重複 SPEC-E2 中的私有路徑；測試檔中的 `data/private` 只出現在一行虛構的突變內容「見 data/private」。
+- **涵蓋**：暫存腳本的 140 項全部移入（多數以 parametrize 的案例保留為獨立的測試 ID），另外新增：OR-5 不含被 CL-E2-4 取代的規則 1 原文；§4.4 的三欄比較（原本只檢查列存在，見 F-47-1）；計畫不含 acceptor 在事件 9 的指示原文。原先「沒有 CR」的位元組檢查改為正規化之後沒有單獨的 CR（工作目錄可能是 CRLF）。共 122 個測試（第 5 節的 `[n]` 加總）。
+- **突變證據**：`test_checks_catch_planted_violations` 的 7 個案例與第 8.1 節的 7 個突變相同，複本只寫在 `tmp_path`，repo 中沒有突變過的檔案（`git status --short` 在 commit 後只有未追蹤的 zip）。
+- **揭露的事項**：F-47-1（第 10 節）。計畫沒有修改：`git diff --quiet 59c1eee 2eb0caf -- experiments/e2/ANALYSIS_PLAN.md` → exit 0。
+- **範圍**：`git diff --name-only 442c420 2eb0caf` → `docs/governance/records/worklog/issue-47.md`、`experiments/e2/ANALYSIS_PLAN.md`、`tests/test_e2_analysis_plan.py`，都在 §6.0 允許的位置。
+- **pytest**：第 8.3 節，`10664 passed`。
+- **沒有做的事**：沒有修改計畫或既有測試；沒有網路、GitHub、API 或 LLM；沒有存取 `data/` 或 `.env`；沒有執行 `experiments/` 的腳本；沒有派工 subagent；沒有 push。C-2、C-3、C-5、C-6 依指示留給 Reviewer。
