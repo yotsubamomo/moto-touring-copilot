@@ -165,3 +165,44 @@
 
 - agentId `a9e058794059d3ab2`：寫本節之前的 assistant 訊息 (`claude-opus-5-5`, `high`) 178 則，集合只有 1 個元素。這是自我觀測，不是派工者的核對；之後的訊息不在計數內。
 - 存取：沒有讀取、列出或搜尋 `data/`，沒有讀取 `.env`（私有資料閘門只以 `git ls-files` 計數）；沒有執行 `experiments/` 下既有的腳本，沒有執行 `live_check.py` 對真實 API；沒有網路、API 或 LLM 呼叫；沒有 GitHub 寫入、沒有 push。
+
+## 11. Targeted correction（cycle 1，R1-PREP-01；run record 事件 115）
+
+### 11.1 Contract reference
+
+- **Finding**：`docs/governance/records/audit/20261128-pln-live-prep-c1-r1.md`（agy，commit `7673e13`，SHA-256 `81f041120a1fe14f336f15019f99ad7ebf2877822382f9f01d2afe4ebaf1f1f5`，`Verdict: PASS`）的 **R1-PREP-01**（Medium，non-blocking）：`record["clarification"]` 只有 `answered` 與 `answered_questions`（題號），沒有記錄每一題實際送出的預設回覆字串，不完全符合 `decision-20261128-w-pln-live.md` §11 **CL-LIVE-2**（「報告逐案例記錄是否套用了預設回覆以及套用了哪一項」）。RUN 的報告是證據，所以必須在 RUN 之前修正。
+- **派工**：Orchestrator 的 targeted correction（事件 115，HEAD `935452f`）。範圍只有 `experiments/pln_live/live_check.py`（在 `record["clarification"]` 加入每題實際送出的預設字串與 DM-4 來源；保留 `answered`、`answered_questions`；請求、帳本、授權、輸出路徑都不變）、`tests/test_pln_live.py`、本 worklog；另要求確認 CL-LIVE-1 的等價仍成立；完整 pytest 0 failures。
+- 角色與 binding：同第 2 節（以 SendMessage 續派同一個 agent `a9e058794059d3ab2`）；自我觀測見第 11.5 節。
+
+### 11.2 Work performed
+
+- `live_check.py`：
+  - 新增 `PRESET_SOURCES`（`round-trip-break-direction` → `DM-4 (3)`、`one-round-several-questions` → `DM-4 (4)`、`break-blocked` → `DM-4 (13)`），與 `PRESET_ANSWERS` 的鍵相同。
+  - 新增 `applied_answers(case_id, answers)`：依題號排序，回傳 `[{"question": <題號>, "answer": <實際交給 continue_plan 的字串>, "source": "DM-4 (n)"}]`；沒有作答（`None` 或空的回覆）時是 `[]`。
+  - `record["clarification"]` 加入 `applied_answers`；`questions`、`topics`、`answered`、`answered_questions` 不變。模組說明補一句。
+  - 沒有改動請求、帳本、授權、輸出路徑、`preset_answers` 的比對方式或任何其他欄位。`git diff` 只有上述三處加模組說明。
+- 記錄的是**實際送出**的字串（`answers` 本身，即 `continue_plan` 收到的同一個 dict），不是預設清單的順序，所以真實模型改變題目的順序或數目時，報告仍對應到實際送出的內容。
+
+### 11.3 Verification
+
+| 項目 | 測試（`tests/test_pln_live.py`） | 結果 |
+| --- | --- | --- |
+| 三個案例的確切字串與來源 | `test_cl_live_2_the_report_names_each_applied_preset_answer_and_its_source`（`check_applied_answers`：`round-trip-break-direction` → `[{0, 回程, DM-4 (3)}]`；`one-round-several-questions` → `[{0, 示範車站}, {1, 來回}, {2, 示範山莊}, {3, 去程}]`，都是 `DM-4 (4)`；`break-blocked` → `[]`；`answered_questions` 等於這些題號；其他案例沒有 `clarification`）；`test_ac4_every_case_with_the_scripted_client_gives_its_expected_fields` 也逐案比對 `applied_answers` | PASS |
+| 沒有作答的案例是空清單 | `test_ac4_a_clarification_without_preset_answers_ends_the_case`（`PRESET_ANSWERS = {}` 時三個案例的 `applied_answers == []`、`answered_questions == []`）；`test_cl_live_2_applied_answers_follow_what_is_sent_not_the_question_order`（`applied_answers(…, None)`、`(…, {})` 是 `[]`） | PASS |
+| 題目順序不同 | 同上：題目重新排序時，記錄的字串與題號是實際送出的那一組（`{0: 去程, 1: 來回, 2: 示範車站}`）；`PRESET_SOURCES` 與 `PRESET_ANSWERS` 的鍵相同 | PASS |
+| CL-LIVE-1 的等價 | `test_cl_live_1_the_recorder_changes_no_request_no_result_and_no_ledger_total`：17 個案例各以 `LlmPlanner(AnthropicTransport(...))` 本身與包上 `_StepRecorder` 各跑一次（腳本化 client、相同 `request_id` 與 `now`、各自的授權物件），**送出的請求清單（`messages.create` 的全部參數）、結果（整份 PlanResult，或非 PlanOutcome 的類別與 repr）、帳本總計（calls、tokens、unknown、估計、在途）完全相同** | PASS（17/17） |
+| 突變 | `test_mutation_each_h1_mutant_of_live_check_is_caught` 新增 4 個：拿掉 `applied_answers` 欄位；兩個送出的字串互換（輪替）；兩個 DM-4 來源互換；只記題號不記字串與來源。**4/4 被抓到**；「未修改的副本通過全部檢查」也涵蓋新的 `check_applied_answers` | PASS |
+
+- 新測試：`tests/test_pln_live.py` 由 43 個增為 50 個（3 個新測試函式、4 個新突變）；`live_check.py` 的突變合計 22/22 被抓到。
+- 完整 pytest：主 checkout（HEAD `3e69ce7`，工作區只有本修正的兩個檔與本 worklog，另有未追蹤的 zip），`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider` → **`12893 passed in 449.04s`，0 failures**（2026-11-28 03:41 前景啟動；harness 在 180 秒後把同一個行程移到背景，等它結束後才 commit）。第 5.4 節記錄的 `test_sources_fuel_val2.py` 失敗已由 #55 的 `edba973`（CL-SRC-1）解決
+- `planner/llm/prompts.py`、`experiments/e2/prompts.py`、FM-6、`budget.py`、`steps.py`、`app/`、兩個 transport：本修正沒有觸及（diff 只有 `live_check.py` 與 `tests/test_pln_live.py`）。私有資料閘門：`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → `0`。
+
+### 11.4 Artifacts
+
+- 修正 commit：`23d3c47`（父 commit `3e69ce7`；2 個檔，+113／−2）（`experiments/pln_live/live_check.py`、`tests/test_pln_live.py`，以 `git commit --only`）。本節在另一個 commit。
+- 沒有建立 `experiments/pln_live/results/`；沒有真實 API、沒有網路、沒有讀取真實的 `.env`。
+
+### 11.5 Audit status、remaining work、binding
+
+- R1-PREP-01 的 closure 由 Reviewer 或派工者判定，本 Executor 的「已修正」不是 closure。RUN 仍須等派工者的判定與 acceptor 對 record 第 7 節的確認。
+- Binding 自我觀測：agentId `a9e058794059d3ab2`：至寫本節之前（含 cycle 1 之前的 178 則）assistant 訊息 (`claude-opus-5-5`, `high`) 208 則，集合只有 1 個元素。自我觀測，不是派工者的核對。存取同第 10 節：沒有讀取 `data/` 或 `.env`，沒有網路、API 或 LLM 呼叫，沒有 push。
