@@ -1916,3 +1916,179 @@ def test_e7_the_module_texts_follow_the_wording_rules():
         assert "validated" not in text.replace("not validated", "")
         assert "only on the user's machine" not in text and "只留在" not in text
         assert "SYNTHETIC — not an E2 result" in text or name == "run_e2.py"
+
+
+# ================================================================ E2-9 (Issue #58): A3's not_in_gazetteer (CL-E2-24)
+#
+# CL-E2-24 (2): A3's `route_error` with the code `not_in_gazetteer` of UN-5 (UNDERSTAND named a
+# place outside the vocabulary, or no destination) is an unusable reading of the question, like
+# CL-E2-21: `no_answer` `invalid_output` with the empty fields of CL-E2-11 (c), the record keeps
+# `product_outcome = a3_not_in_gazetteer`, and the run does not stop. Every other route error
+# still stops the run as a frozen defect (EA-3, RN-6). The readings are scripted replies; the
+# place name quoted is a part of the synthetic question text.
+
+NOT_IN_VOCABULARY = "這段路線"            # a substring of every synthetic question text (UN-2)
+
+
+def gazetteer_reply(*, unresolved=(NOT_IN_VOCABULARY,), destination="default") -> str:
+    reply = json.loads(understand_reply("one_way"))
+    reply["unresolved_names"] = list(unresolved)
+    if destination is None:
+        reply["destination"] = None
+    return json.dumps(reply, ensure_ascii=False)
+
+
+def gazetteer_result(verified, **reply) -> dict:
+    """A real UN-5 PlanResult of Q02 (`route_error` `not_in_gazetteer`), from the product."""
+    log, transports = scripts(a3={("Q02", "understand"): gazetteer_reply(**reply)})
+    done = a3(verified, "Q02", transports.a3)
+    return copy.deepcopy(plan_result_of(done))
+
+
+def project_route_error(result, notes=None):
+    return R.project_a3("Q02", PR.PlanOutcome(PR._KEY, result), route_id="RS-0123456789",
+                        catalog_version="cat-0123456789", understand_failure=None, notes=notes)
+
+
+@pytest.mark.parametrize("reply", [
+    {"unresolved": (NOT_IN_VOCABULARY,)},                  # a place outside the vocabulary
+    {"unresolved": (), "destination": None},               # no destination
+], ids=["unresolved_name", "no_destination"])
+def test_e2_9_ac1_a3_not_in_gazetteer_is_no_answer_invalid_output(verified, reply):
+    """AC(i) on one question: the product's own UN-5 result through `run_a3`."""
+    log, transports = scripts(a3={("Q02", "understand"): gazetteer_reply(**reply)})
+    done = a3(verified, "Q02", transports.a3)
+    result = plan_result_of(done)
+    assert result["result_kind"] == "route_error" and result["route_error"]["code"] == "not_in_gazetteer"
+    assert result["route_error"]["unresolved"] == list(reply["unresolved"])
+    assert done.trace["outcome"]["kind"] == "PlanOutcome" and done.trace["resolver_calls"] == 0
+    assert_empty(done.answer, "no_answer", "invalid_output")          # passes oracle.ea1_violations
+    assert done.product_outcome == "a3_not_in_gazetteer" and done.route_name_differs is False
+    assert [step_of(s) for s, _ in transports.a3.sent] == ["understand"]   # nothing is answered or retried
+
+
+def test_e2_9_ac1_the_projection_of_not_in_gazetteer_keeps_the_real_outcome(verified):
+    notes: dict = {}
+    answer = project_route_error(gazetteer_result(verified), notes)
+    assert_empty(answer, "no_answer", "invalid_output")
+    assert notes == {"product_outcome": "a3_not_in_gazetteer"}
+
+
+def test_e2_9_ac1_a_not_in_gazetteer_reading_does_not_stop_the_run(formal_world, tmp_path):
+    """AC(i) end to end: Q02's A3 reads a name outside the vocabulary; the run completes 12
+    questions, Q02's A3 record keeps the real outcome, and the oracle and report steps take it."""
+    log, transports = scripts(a3={("Q02", "understand"): gazetteer_reply()})
+    run_dir = new_dir(tmp_path)
+    result = R.run(**run_args(formal_world, run_dir, transports))
+    assert result.stop is None and result.n_completed == 12
+    files = records(run_dir)
+    record = files["Q02-A3.json"]
+    assert record["product_outcome"] == "a3_not_in_gazetteer"
+    kept = record["trace"]["outcome"]
+    assert kept["kind"] == "PlanOutcome" and kept["plan_result"]["result_kind"] == "route_error"
+    assert kept["plan_result"]["route_error"]["code"] == "not_in_gazetteer"
+    assert_empty(record["answer"], "no_answer", "invalid_output")
+    assert not any(n.startswith("stop-") for n in files)
+    others = [r["product_outcome"] for n, r in files.items() if n not in ("run.json", "Q02-A3.json")]
+    assert others == [None] * 35
+    assert ("A1", "Q03") in log                                      # the next question ran
+    doc = score_and_report(formal_world, run_dir, result.run_sha256, tmp_path)
+    assert doc["run"]["completed"]["n_total"] == 12 and doc["run"]["stop_reason"] is None
+
+
+OTHER_ROUTE_ERRORS = [(code, None) for code in texts.ROUTE_ERROR_CODES
+                      if code not in ("not_in_gazetteer", "target_gpx_not_round_trip")]
+OTHER_ROUTE_ERRORS += [("target_gpx_not_round_trip", "end_not_at_start"),
+                       ("target_gpx_not_round_trip", "turnaround_unconfirmed")]
+
+
+def test_e2_9_the_other_route_error_codes_are_the_five_of_spec_001():
+    assert {code for code, _ in OTHER_ROUTE_ERRORS} == set(texts.ROUTE_ERROR_CODES) - {"not_in_gazetteer"}
+
+
+@pytest.mark.parametrize("reply", [{"unresolved": (NOT_IN_VOCABULARY,)}, {"unresolved": (), "destination": None}],
+                         ids=["unresolved_name", "no_destination"])
+@pytest.mark.parametrize("code, case", OTHER_ROUTE_ERRORS)
+def test_e2_9_ac2_every_other_route_error_code_stops(verified, code, case, reply):
+    """AC(ii) on the projection: a UN-5 PlanResult (either reading) whose record has another code
+    (that code's own record, with the unresolved names kept): only the code decides."""
+    result = gazetteer_result(verified, **reply)
+    unresolved = result["route_error"]["unresolved"]
+    result["route_error"] = PR.route_error(code, case)
+    result["route_error"]["unresolved"] = unresolved
+    notes: dict = {}
+    with pytest.raises(R._Stop) as error:
+        project_route_error(result, notes)
+    assert error.value.detail == "a3_route_error" and notes == {}
+
+
+@pytest.mark.parametrize("change", [
+    lambda r: r.update(route_error=None),
+    lambda r: r["route_error"].pop("code"),
+    lambda r: r["route_error"].update(code=None),
+    lambda r: r["route_error"].update(unresolved=None),
+    lambda r: r["adopted_conditions"]["route_request"].pop("destination"),
+    lambda r: r.pop("adopted_conditions"),
+], ids=["no_record", "no_code", "code_null", "unresolved_null", "no_destination_key", "no_adopted_conditions"])
+def test_e2_9_ac2_a_route_error_that_cannot_be_read_stops(verified, change):
+    result = gazetteer_result(verified)
+    change(result)
+    with pytest.raises(R._Stop) as error:
+        project_route_error(result)
+    assert error.value.detail == "a3_route_error"
+
+
+def test_e2_9_ac2_a_not_in_gazetteer_that_is_not_un5_stops(verified):
+    """`not_in_gazetteer` with no unresolved name and a destination is not UN-5's reading (only a
+    resolver could give it): a frozen defect like the other route errors."""
+    result = gazetteer_result(verified)
+    result["route_error"] = PR.route_error("not_in_gazetteer")
+    assert result["adopted_conditions"]["route_request"]["destination"] is not None
+    with pytest.raises(R._Stop) as error:
+        project_route_error(result)
+    assert error.value.detail == "a3_route_error"
+
+
+@pytest.mark.parametrize("code, case", OTHER_ROUTE_ERRORS + [("not_in_gazetteer", None)])
+def test_e2_9_ac2_another_route_error_of_the_product_stops_the_run(formal_world, tmp_path, monkeypatch, code, case):
+    """AC(ii) end to end: Q02's A3 reads the question normally, then the route resolution gives a
+    route failure (through the product's own `_resolve`): the run stops at Q02's A3 as a frozen
+    defect, what was sent is kept in the stop file, Q02 is not counted and nothing runs after it.
+    A `not_in_gazetteer` from the resolver is not UN-5's reading and stops as well."""
+    log, transports = scripts()
+    real = R._FrozenResolver.__call__
+
+    def resolve(self, route_request, data_mode):
+        if transports.a3.qid == "Q02":
+            self.calls += 1
+            return PR.RouteFailure(code, case)
+        return real(self, route_request, data_mode)
+    monkeypatch.setattr(R._FrozenResolver, "__call__", resolve)
+    run_dir = new_dir(tmp_path)
+    result = R.run(**run_args(formal_world, run_dir, transports))
+    assert result.stop["detail"] == "a3_route_error" and result.stop["reason"] == "frozen_defect"
+    assert result.stop["question_id"] == "Q02" and result.stop["group"] == "A3" and result.n_completed == 1
+    files = records(run_dir)
+    assert "Q02-A3.json" not in files and "Q02-A1.json" in files and "Q02-A2.json" in files
+    kept = files["stop-Q02-A3.json"]
+    assert kept["detail"] == "a3_route_error" and "answer" not in kept
+    assert kept["trace"]["outcome"]["plan_result"]["route_error"]["code"] == code
+    assert kept["trace"]["resolver_calls"] == 1
+    assert ("A1", "Q03") not in log                                  # nothing after the stop
+
+
+def test_e2_9_ac2_the_product_route_error_of_a_resolver_exception_still_stops(verified):
+    """AC(ii): the resolver raising is the product's `routing_unavailable` (the E2-7 AC(13) case)."""
+    log, transports = scripts()
+    with pytest.raises(R._Stop) as error:
+        a3(verified, "Q01", transports.a3, waypoints=None)
+    assert error.value.detail == "a3_route_error"
+    assert error.value.trace["outcome"]["plan_result"]["route_error"]["code"] == "routing_unavailable"
+
+
+def test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes():
+    """AC(iii) with CL-E2-16 (2): E2-9 changes neither prompt file (rule T SHA-256)."""
+    assert fm.rule_t_file_sha256(E2_DIR / "prompts.py") == \
+        "d0224234602246a5f924b2d163d33f1fc4aeb25493898e381a3085d5cc5f5c7c"
+    assert fm.rule_t_file_sha256(ROOT / "src" / "moto_copilot" / "planner" / "llm" / "prompts.py") == \
+        "de316c502aa1362cf537c1d212bc6c8d86a501d7b50c353340a73bf429e2c1b3"

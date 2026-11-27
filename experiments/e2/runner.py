@@ -56,8 +56,9 @@ A3, one question (RN-4, EA-3, RN-5, CL-E2-3, CL-E2-11 (d), CL-E2-13):
   | `PlannerUnavailable` | the UNDERSTAND step's failure: `refusal` -> `refusal` `model_refusal`; `truncated` -> `no_answer` `truncated`; otherwise `no_answer` `invalid_output` |
   | `PreparationFailed` | `no_answer` `evaluation_failure` (EV-1: the catalog could not be built) |
   | PlanResult `evaluation_failed`, `output_validation_error` | `no_answer` `evaluation_failure`, `output_validation_error` |
-  | PlanResult `route_error`, `FormBlocked`, an error raised by the run | stop: a frozen defect (EA-3, RN-6) |
+  | PlanResult `route_error` (every code but UN-5's `not_in_gazetteer`), `FormBlocked`, an error raised by the run | stop: a frozen defect (EA-3, RN-6) |
   | `RefuelUnsupported`, `BreakBlocked` | `no_answer` `invalid_output` (CL-E2-21: an unusable reading of the question; the record keeps `product_outcome` `a3_refuel_unsupported` / `a3_break_blocked`) |
+  | PlanResult `route_error` `not_in_gazetteer` of UN-5 (UNDERSTAND named a place outside the vocabulary, or no destination) | `no_answer` `invalid_output` (CL-E2-24 (2): the same principle; the record keeps `product_outcome` `a3_not_in_gazetteer`) |
 
   Every `no_answer` and `model_refusal` answer has the empty fields of CL-E2-11 (c).
 - RN-5 (C-27-3) with CL-E2-23: whenever A3 built a route catalog (the PlanResult has a route), its
@@ -429,7 +430,7 @@ def load_routes(manifest: Mapping, snapshot_dir) -> dict[str, StrictRoute]:
 class GroupOutcome(NamedTuple):
     """One completed group on one question: the EA-1 answer (15 keys), the trace kept by RN-8, the
     number of model calls, and for A3 the real product outcome behind an `invalid_output` answer
-    (CL-E2-21; else None) and whether only the route name made the catalog differ (CL-E2-23)."""
+    (CL-E2-21, CL-E2-24; else None) and whether only the route name made the catalog differ (CL-E2-23)."""
 
     answer: dict
     trace: dict
@@ -654,13 +655,30 @@ def _a3_route_name(result: Mapping) -> str | None:
     return name
 
 
+def _un5_not_in_gazetteer(result: Mapping) -> bool:
+    """CL-E2-24 (2): whether a `route_error` PlanResult is UN-5's `not_in_gazetteer`: the code is
+    `not_in_gazetteer` and UNDERSTAND named a place outside the vocabulary (the record lists it in
+    `unresolved`) or no destination (the adopted route request has none). False for every other
+    code, for a record that cannot be read, and for a `not_in_gazetteer` with neither (UN-5 never
+    gives one; only a resolver could, and A3's frozen resolver never returns a route failure)."""
+    try:
+        record = result["route_error"]
+        code, unresolved = record["code"], record["unresolved"]
+        destination = result["adopted_conditions"]["route_request"]["destination"]
+    except (KeyError, TypeError):
+        return False
+    if type(code) is not str or code != "not_in_gazetteer" or type(unresolved) is not list:
+        return False
+    return len(unresolved) > 0 or destination is None
+
+
 def project_a3(question_id: str, outcome, *, route_id: str, catalog_version: str,
                understand_failure: str | None, rebuild=None, notes: dict | None = None) -> dict:
     """EA-3 with CL-E2-3, CL-E2-11 (d) and CL-E2-21: A3's outcome as EA-1 (the table of the module
     text). RN-5 with CL-E2-23: when A3's `catalog_version` is not the frozen one, `rebuild(name)`
     gives the `catalog_version` of the frozen inputs with A3's route name (None when it cannot be
     built); equal to A3's, the answer is kept and `notes["route_name_differs"]` is True. `notes`
-    also gets `product_outcome` for CL-E2-21. Raises `_Stop` for a frozen defect (RN-5, EA-3)."""
+    also gets `product_outcome` for CL-E2-21 and CL-E2-24. Raises `_Stop` for a frozen defect (RN-5, EA-3)."""
     notes = {} if notes is None else notes
     if isinstance(outcome, planner_run.Clarification):
         return _a3_answer(question_id, "no_answer", "clarification")
@@ -685,7 +703,10 @@ def project_a3(question_id: str, outcome, *, route_id: str, catalog_version: str
     result = outcome.result
     kind = result["result_kind"]
     if kind == "route_error":
-        raise _Stop("a3_route_error")
+        if _un5_not_in_gazetteer(result):                # CL-E2-24 (2): an unusable reading, kept as such
+            notes["product_outcome"] = "a3_not_in_gazetteer"
+            return _a3_answer(question_id, "no_answer", "invalid_output")
+        raise _Stop("a3_route_error")                    # every other route error: a frozen defect
     if result["route"] is not None:                       # RN-5: A3 built a route catalog
         if result["route"]["route_id"] != route_id:
             raise _Stop("a3_route_mismatch")
