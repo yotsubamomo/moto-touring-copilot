@@ -183,3 +183,10 @@ Decision: SPEC-SRC v1 derived — Formal；SRC-1（氣象署 client，授權碼�
 | CL-SRC-4 | 第 4.3 節、第 5.2 節 AC(1)；SRC-2 | **原始回應中的授權碼（C-6）。** SRC-2 在寫出每一個原始回應之前，掃描回應的位元組是否含授權碼（原樣，以及 URL 編碼後的形式）；含有時不寫出該回應、不送出之後的請求，以固定訊息 `key_echoed` 停止（不印出任何值）。SRC-2 的 AC(1) 增加：原始回應檔的內容不含授權碼，以一個在合成回應中回顯假授權碼的案例證明 |
 
 **#55 的修正範圍（R1 之前）**：K-1＝CL-SRC-1 (2)，只修改 `tests/test_sources_fuel_val2.py` 第 1385 行那一個斷言與 `worklog/issue-55.md`；`src/moto_copilot/sources/cwa.py` 與 `tests/test_sources_cwa.py` 不需要修改（C-1、C-4 在契約內；C-6 屬 SRC-2）。修正之後以完整 pytest 證明全數通過。
+
+**Clarifications（2026-11-28，續）。** 由 Design Authority 依 Issue #57（SRC-3）Executor 的 C-2、C-3（`docs/governance/records/worklog/issue-57.md`，commit `8bfb41b`；受審 subject `4f9a82f`）在 R1 之前寫定（治理 §5.3 第 2 類，不改變 accepted 語義）。CL-SRC-1～CL-SRC-4 不變；上文沒有改動，與本段衝突時以本段為準。派工 pack：#57 的修正附 CL-SRC-6；W-E2-DATA 的 derivation 附 CL-SRC-5、CL-SRC-6。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-SRC-5 | 第 4.4 節（情境檔、`events_for`）；SRC-3 | **`events` 是空清單的情境檔（C-2）在契約內。** 第 4.4 節只要求恰有 `scenario_id` 與 `events` 兩個鍵，沒有要求非空；空的情境檔在任何路線與日期都得到「沒有來源」（`source_available=False`），規則 4 是 UNKNOWN，這是 fail closed，也符合「沒有事件時不回報有來源、沒有事件」。D-57-7 不改。題庫的撰寫者若要出封路或管制題，W-E2-DATA 以 BK-5 的跨檔核對（有情境就必須有對應的事件）擋下遺漏，不需要在 SRC-3 另加規則 |
+| CL-SRC-6 | 第 4.4 節（`event_id` 的語法 `RE-[0-9]{3}-[0-9]{2}` 與 `scenario_id` 的語法 `RE-[0-9]{3}`）；SRC-3 | **`event_id` 的前綴必須等於所屬情境檔的 `scenario_id`（C-3）。** 兩個語法刻意同形：`event_id` 是「情境檔代號＋兩位序號」。TL-3 的事件只帶 `(event_id, kind)`，規則 4 的結果與 E2 的凍結資料只能以 `event_id` 追溯回情境檔；前綴相等使 `event_id` 在所有情境檔之間唯一，可以直接找到來源檔（NFR1）。所以：`event_id` 的前 6 個字元不等於 `scenario_id` 時，整個情境檔不合格（與其他語法錯誤同樣拒絕）。**#57 的修正 K-1**：`road_events.py` 的情境檔檢查加上這一條；`tests/test_sources_road_events.py` 增加前綴不符被拒絕、相符被接受的案例；現有的三個 fixture 的前綴都已相符（`RE-001`、`RE-901`、`RE-902`），不需要修改。只修改 `src/moto_copilot/sources/road_events.py`、`tests/test_sources_road_events.py` 與 `worklog/issue-57.md`；修正之後完整 pytest 全數通過 |
