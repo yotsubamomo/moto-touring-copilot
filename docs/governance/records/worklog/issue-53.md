@@ -362,3 +362,60 @@ Remaining work（不屬本 Ticket）：W-E2-PILOT、W-E2-RUN（BLOCKED，accepto
 
 - 同一位 Executor（agentId `a2cd458509742a669`，`gov-executor`）以續派完成；寫本段時自我觀測 {(`claude-opus-5-5`, `high`): 353 則}，只有一個元素。沒有派工 bounded assignment 或其他 subagent。
 - 實作只以 `git add -- <paths>` 與 `git commit --only -- experiments/e2/runner.py tests/test_e2_runner.py` commit（`8bc557c`）；本段在之後的 record-only commit。沒有 stage zip、run record、decision records 或 W-E1-RUN 的檔；不 push。
+
+## 14. 結案（P8）
+
+依 Orchestrator 的 P8 指示寫入；record-only，只修改本 worklog。
+
+### 14.1 Audit 的結果
+
+| 項目 | 內容 |
+| --- | --- |
+| Record | `docs/governance/records/audit/issue-53-c1-r1.md`（commit `bc3f165`；`git show bc3f165:<path> \| sha256sum` → `187e5c213944f768f63f36911ad954c6638b78820702468d6827e4fd0bffcc32`） |
+| Reviewer | `primary_reviewer`：agy `gemini-4-neon-medium`；fresh context，worktree `ag53r1`；binding 由派工者核對並記入 run record（record 的 NV-1）。本 Executor 不代寫、不改寫 Reviewer 的紀錄 |
+| Subject | detached HEAD `70344ce`；BASE `f2d6e2d`；受審 commits `6101504`、`2ddc32b`、`2f2e1ad`、`8bc557c`。**最後的 audit subject：`8bc557c`**（`8bc557c` 之後到 `70344ce`，`src/`、`tests/`、`experiments/` 沒有變更，之後的 commit 都是 record-only） |
+| Verdict | **PASS**：0 blocking、0 routing signal、1 non-blocking（Low，R1-53-01） |
+| 完整套件 | Reviewer 沒有執行（record 的 NV-2）；派工者在 `70344ce` 的完整執行 `12654 passed`（run record）；本 Executor 在主 checkout 對 `8bc557c` 的完整執行也是 `12654 passed`（第 13.4 節） |
+| NOT VERIFIED | NV-3：真實的私有資料、真實路線快照、真實預報與真實 Anthropic API 的行為與計費（W-E2-PILOT、W-E2-RUN BLOCKED），required authority = **acceptor**（RB-3、RB-4、RB-7、OC-1 §4.2）；NV-1、NV-2 屬派工者 |
+
+### 14.2 R1-53-01
+
+- **內容**：`runner.py` 的 `__all__` 沒有列出 `frozen_rebuild`（第 13.1 節寫它是新增的公開函式）。不影響以屬性存取（`runner.frozen_rebuild`）或任何 AC。
+- **Disposition**：本 cycle 保留（keep），不修改程式；之後經授權的維護時把 `"frozen_rebuild"` 加入 `__all__`。注意：`runner.py` 屬 EF-6 的範圍，第一階段（12/5）之後的修改依 CL-E2-15 (2)、CL-E2-16 (2) 只能是錯誤修正（DA 的 decision record）或 D-9 項目的實作，所以這項最好併入之後的 TI-E2-R3 接線（它本來就要修改 `runner.py`）。
+- **Owner**：Executor／Orchestrator（之後的維護）。依派工者的指示，**本次沒有修改程式**。
+
+### 14.3 Concerns 的最後狀態
+
+| # | 事項 | 最後狀態 |
+| --- | --- | --- |
+| C-1 | A3 的 `RefuelUnsupported`、`BreakBlocked` | **已解決**：CL-E2-21；K-1（`8bc557c`）；R1 確認。結束 |
+| C-2 | 營業時間缺漏與 A3 的規則 2 | **已解決**：CL-E2-22（兩個測試足夠，差異是預期的）；不修改程式。結束 |
+| C-3 | 停止原因對到 `frozen_defect` | **在契約內**（DA；R1）。結束；W-E2-RUN 的 worklog 須依 `detail` 寫出實際原因 |
+| C-4 | RN-5 從 `EV-ETA` 讀出 `catalog_version` | **在契約內**（R1）。結束 |
+| C-5 | 路線名稱與 RN-5 | **已解決**：CL-E2-23；K-2（`8bc557c`）；R1 確認。結束 |
+| C-6 | A3 的 `PlannerUnavailable`、`PreparationFailed` 的分類 | **在契約內**（R1）。結束 |
+| C-7 | 命令列在 v1 拒絕 `run` | **在契約內**（R1）；**tracked**（14.4） |
+| C-8 | 停止檔 `stop-<題號>-<組>.json` | **在契約內**（DA；R1）。結束 |
+| C-9 | 沒有讀回 Issue #53 的內文 | **在契約內**（R1）。結束 |
+| C-10 | `BreakBlocked` 的 K-1 路徑只以替身證明 | **在契約內**（R1）。結束 |
+| R1-53-01 | `__all__` 沒有 `frozen_rebuild` | **保留**（14.2）；tracked |
+
+### 14.4 交給之後 work items 的 tracked items
+
+| 項目 | 內容 | 歸屬 |
+| --- | --- | --- |
+| CL-E2-21 (3) | 題目文字不得要求指定地點的加油或休息（BK-3 的原則擴及加油） | **W-E2-BANK** |
+| CL-E2-22 (3) | 可以出「需要加油而沿線只有沒有營業時間資料的站」的題目，也可以不出；出題時題庫紀錄寫明該題屬這一類，E2 的結果寫入 `DESIGN.md` §11 時揭露 A3 在這類題目的拒答計為過度拒答 | **W-E2-BANK**；W-DOC-FINAL |
+| CL-E2-23 (3) | `build-catalog --name` 用該路線在詞彙檔中的起點、（途經點、）目的地依 RT-1 組成的名稱，使正常的讀法不需要重建 | **W-E2-BANK**、W-E2-FREEZE |
+| C-7 | 沒有產品的規則 3 提供者（W-VAL-R3），`run_e2.RULE3_PROVIDER = None`，命令列的 `run` 對任何清單都拒絕；接線屬 TI-E2-R3（SPEC-E2 的新版本） | DA（TI-E2-R3）；W-VAL-R3 |
+| R1-53-01 | `__all__` 加入 `frozen_rebuild` | Executor／Orchestrator（之後的維護，14.2） |
+| W-E2-RUN | worklog 依 `run.json` 的 `detail` 寫出停止的實際原因（C-3），依 `product_outcome` 另列 CL-E2-21 的次數、依 `route_name_differs_answers` 另列 CL-E2-23 的次數 | W-E2-RUN |
+
+### 14.5 仍然 BLOCKED 或 NOT RUN 的事（不屬本 Ticket）
+
+W-E2-PILOT、W-E2-RUN：**NOT RUN（BLOCKED）**，需要 acceptor 的授權與執行指示；本 Ticket 沒有任何 API 呼叫、支出或 E2 的結果，合成資料的輸出都標「SYNTHETIC — not an E2 result」。TI-E2-T7、TI-E2-T8、TI-E2-R3（D-9 項目）；SPEC-E2 的 SIA 與 phase acceptance：由 Orchestrator 依 run 推進。Push、PR、合併：acceptor（RB-1）。
+
+### 14.6 Binding 與紀錄
+
+- 本段由同一位 Executor（agentId `a2cd458509742a669`，`gov-executor`）以續派寫成；binding 的正式核對由派工者進行。
+- 只以 `git commit --only -- docs/governance/records/worklog/issue-53.md` commit 本 worklog；沒有 stage zip、W-PLN-LIVE-PREP 進行中的檔（`experiments/e2/transport.py`、`src/moto_copilot/planner/llm/transport.py`、`experiments/pln_live/`、其新測試）或其他檔；沒有網路、GitHub、API 或 LLM 呼叫；沒有讀取 `data/` 或 `.env`。
