@@ -6,9 +6,9 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-src.md` 檔首與第 5 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 117 是本次派工；Bindings m9 的並行度 2，與 W-PLN-LIVE-PREP 的 correction 並行。本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-4**（沒有來源時是 UNKNOWN，不得預設 PASS，判定 3.4 第 3 項）、**H-3**（模擬事件的標示，判定 3.3 第 4 項）；依 SPEC-SRC §5.3 的標示。FM-6 不觸及 |
-| 狀態 | cycle 1 的實作與 self-verification 完成：**DONE_WITH_CONCERNS**（concerns 都不阻擋，見第 10 節；C-2、C-3 交 DA 確認讀法） |
+| 狀態 | cycle 1：實作 `4f9a82f` 的回報是 **DONE_WITH_CONCERNS**；DA 以 CL-SRC-5、CL-SRC-6（`384a7ee`）裁決 C-2、C-3 後，R1 之前的 targeted correction K-1（`92c3719`）完成，完整 pytest `13246 passed`：**DONE**（第 13 節）。剩下的 concerns 都是資訊（C-1、C-4～C-7） |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `f3d14f9`。工作期間另一個 Executor（W-PLN-LIVE-PREP、W-PLN-LIVE-RUN）與 Orchestrator 在同一 checkout 加了 commit（`3e69ce7`～`370c144`），都沒有動到本 Ticket 的檔；實作 commit 的 parent 見第 11 節。`git status --short` 中不屬本 Ticket 的：未追蹤的 `docs/review/ui-delta-review-20261120.zip`、`experiments/pln_live/results/`，都不 stage |
-| 受審 subject | 實作 commit **`4f9a82f`**（parent `905bd75`，第 11 節）；本 worklog 在之後的 record-only commit |
+| 受審 subject | 實作 commit `4f9a82f`（parent `905bd75`，第 11 節）＋ K-1 的修正 commit **`92c3719`**（parent `392ab46`，第 13 節）；受審的狀態是 `92c3719`。本 worklog 的各次更新都在之後的 record-only commit |
 | 日期 | 2026-11-28（本機時間 `+08:00`） |
 
 ## 1. Contract reference
@@ -247,3 +247,55 @@
 - 沒有執行 `experiments/` 下的既有腳本。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：需要 authority 確認的讀法列在第 10 節。
+
+## 13. Targeted correction K-1（R1 之前，cycle 1；CL-SRC-5、CL-SRC-6）
+
+### 13.1 依據與範圍
+
+- 派工：Orchestrator，run record 事件 130（HEAD `544b148`）。契約：SPEC-SRC 第 11 節的續段 CL-SRC-5、CL-SRC-6（commit `384a7ee`；`derivation-spec-src.md` 在 `384a7ee` 的 SHA-256 `d236945cbdbc95315d2067e5ec851418d590f8690e833df68eb2d6ce3b3d73d9`），已讀全文。
+- **CL-SRC-5**：空的 `events` 在契約內（fail closed）；D-57-7 不改，程式不改。
+- **CL-SRC-6**：`event_id` 的前 6 個字元必須等於所屬情境檔的 `scenario_id`（`<scenario_id>-NN`），不符時整個情境檔不合格。D-57-8（前綴不必相等）**由本修正取代**。
+- 範圍（CL-SRC-6 的 K-1）：只有 `src/moto_copilot/sources/road_events.py`、`tests/test_sources_road_events.py` 與本 worklog。三個 fixture 的前綴都已相符（`RE-001`、`RE-901`、`RE-902`），沒有修改。
+
+### 13.2 修正
+
+- `road_events.py`（+18／−3 行）：新增 `_own_event_id(event_id, scenario_id)`（`event_id[:6] == scenario_id` 且第 7 個字元是 `-`）與固定文字 `_PREFIX_RULE`。解析器在一筆事件的各欄都合格之後檢查前綴，不符時回報 `events[<k>].event_id must begin with the scenario_id of its file (CL-SRC-6)`；`RoadEventScenario` 直接建立時同樣檢查（D-57-11 的原則）。訊息只指名欄位與位置，不含任何值。模組說明與 `parse_scenario` 的說明補上這一條。其他行為不變。
+- `tests/test_sources_road_events.py`（+38 行，3 個測試函式，collect 增加 14 個，共 **239 個**）：
+  - `test_ac2_cl_src_6_an_event_id_of_another_scenario_is_refused[10]`：五個語法合格但前綴是其他情境的 `event_id`（`RE-002-01`、`RE-010-01`、`RE-100-01`、`RE-901-02`、`RE-000-04`）× 第一與最後一筆：`ScenarioError`，訊息恰為上述固定文字，不含該值，沒有鏈結。
+  - `test_ac2_cl_src_6_an_event_id_with_its_own_prefix_is_accepted[3]`：同一組事件改成 `RE-001`、`RE-002`、`RE-999` 並使用相符的前綴：接受；三個 fixture 的前綴都相符。
+  - `test_ac2_cl_src_6_a_scenario_built_directly_checks_the_prefix_too`：直接建立時，不符拒絕、相符接受。traceback 會顯示測試本身含該值的原始碼行，所以這一案以訊息與 `repr` 核對值不出現。
+
+### 13.3 Self-verification
+
+- `tests/test_sources_road_events.py`：**`239 passed`**；與 `tests/test_sources_fuel_val2.py` 一起：`521 passed`。第一次執行有 1 個失敗，是新測試本身的問題（traceback 的掃描抓到測試自己的原始碼行，見上），實作沒有因此修改。
+- **K-1 的突變**（只在 scratchpad 的複本，方法同第 8.1 節；主 checkout 的 `road_events.py` 在開始與結束時的 SHA-256 都是 `e4bd9e1d86cd6dab3b20054543c7a31a1213f4c2a0340e909df080e489eebbeb`）：**6 個全部被抓到**。
+
+| # | 突變（CL-SRC-6） | 第一個抓到的測試 |
+| --- | --- | --- |
+| K1-01 | 移除解析器的前綴檢查（型別的檢查仍在，訊息不同） | 前綴不符的拒絕（訊息完全相等） |
+| K1-02 | 兩處的前綴檢查都移除 | 前綴不符的拒絕 |
+| K1-03 | 只比較前 5 個字元 | 前綴不符的拒絕（`RE-002-01` 與 `RE-001`） |
+| K1-04 | 訊息重複 `event_id` | 前綴不符的拒絕（值的掃描） |
+| K1-05 | 檢查過嚴（只接受 `RE-001`） | 前綴相符的接受（`RE-002`） |
+| K1-06 | 直接建立時不檢查前綴 | 直接建立的測試 |
+
+- **回歸**：以修正後的程式重跑第 8.1 節的 32 個突變與哨兵 M0：**33 個全部被抓到**（未突變的複本全數通過）。
+- 證據（不進 git）：`…/scratchpad/src57/mutation-results-k1.json`（SHA-256 `11eb73bcdd1596ec051534b5ce1c8a076a8c20350594ad547cfa3dba043f0507`）、`mutation-results-k1-rerun.json`（`0d2ea34f3f032a8aa739bee370f3b77c789ef0a8da31a25f12042a55514461b4`）；腳本 `mutate_k1.py`（`9355f4c8ae8e19577d34bd691a6dedf0f5a6b0fb66c10c2b8295927df048ba2d`）。
+- FM-6：`code_fingerprint` 仍是 16 個檔，與 `FM-20261120-01` 完全相同，`manifest_violations` 是 `[]`。私有資料閘門：`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → 0。沒有網路，沒有讀 `.env` 或 `data/`。
+- **完整 pytest**：主 checkout、既有的 `.venv`，`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`；2026-11-28 04:31:34（+08:00）開始，當時 HEAD `544b148`，工作目錄中有 K-1 尚未 commit 的兩個檔（內容與 K-1 的 commit 相同）、SRC-2 Executor 當時尚未 commit 的 `experiments/cwa_probe/`、`tests/test_cwa_probe.py`（之後由它 commit）與未追蹤的 zip：**`13246 passed in 471.90s (0:07:51)`**，exit 0；輸出中沒有 failed、error、skipped、xfail（計數 0）。輸出檔 `…/scratchpad/src57/full-pytest-k1.txt`（SHA-256 `278db6f1e556d774a37f210f700e382b668a0d0d570e43d03ed7d9c9c1e81818`，不進 git）。以前景指令啟動，180 秒後 harness 轉為背景，等待其完成通知後取得結果（C-5）。執行期間其他角色 commit 了 `23c4541`、`9dc4b77`（CL-SRC-7～CL-SRC-10，屬 SRC-2，不涉及 SRC-3）、`392ab46`，HEAD 成為 `392ab46`（C-7）
+
+### 13.4 Concerns 的現況
+
+| # | 現況 |
+| --- | --- |
+| C-2 | **已解決（在契約內）**：CL-SRC-5；D-57-7 不改，程式不改 |
+| C-3 | **已解決**：CL-SRC-6 要求前綴相等；K-1 依此修正（D-57-8 由本修正取代） |
+| C-1、C-4 | 不變，交 Reviewer（資訊） |
+| C-5、C-6、C-7 | 不變（資訊） |
+
+### 13.5 Binding、artifacts、commit
+
+- 同一 agent（`a4fcc78df190bfd4a`）續接；自我觀測見 在 commit 本 worklog 之前觀測到 {(`claude-opus-5-5`, `high`): 187 則}，只有一個元素。沒有派工 subagent。
+- K-1 之後的檔（SHA-256 是 commit 中的內容，LF）：`src/moto_copilot/sources/road_events.py` `e4bd9e1d86cd6dab3b20054543c7a31a1213f4c2a0340e909df080e489eebbeb`（之前 `4831b9dd…`）；`tests/test_sources_road_events.py` `ce08aafbfd6ff52f61d93347edb12e37c44fbb98f23407b865b02ed33e5d98e8`（之前 `fef4ac95…`）；三個 fixture 不變。
+- Commit（本機，不 push）：K-1 的程式與測試 **`92c3719f8f56ec8e670b0d368742822bbf5fb250`**（parent `392ab46`）（`git commit --only -- src/moto_copilot/sources/road_events.py tests/test_sources_road_events.py`）；本 worklog 的更新是之後的 record-only commit（hash 由 return 記錄）。沒有 stage zip、`experiments/cwa_probe/`、`tests/test_cwa_probe.py` 或其他檔。
+- **受審 subject**：實作 commit `4f9a82f` ＋ K-1 的修正 commit（上一項）；受審的狀態是 K-1 的 commit。
