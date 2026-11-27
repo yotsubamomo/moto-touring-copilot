@@ -6,7 +6,7 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-src.md` 檔首與第 5 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 117 是本次派工；Bindings m9 的並行度 2，與 W-PLN-LIVE-PREP 的 correction 並行。本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-4**（沒有來源時是 UNKNOWN，不得預設 PASS，判定 3.4 第 3 項）、**H-3**（模擬事件的標示，判定 3.3 第 4 項）；依 SPEC-SRC §5.3 的標示。FM-6 不觸及 |
-| 狀態 | cycle 1：實作 `4f9a82f` 的回報是 **DONE_WITH_CONCERNS**；DA 以 CL-SRC-5、CL-SRC-6（`384a7ee`）裁決 C-2、C-3 後，R1 之前的 targeted correction K-1（`92c3719`）完成，完整 pytest `13246 passed`：**DONE**（第 13 節）。剩下的 concerns 都是資訊（C-1、C-4～C-7） |
+| 狀態 | **已結案（第 14 節）**：R1（`audit/issue-57-c1-r1.md`，agy）**PASS**，0 blocking、0 non-blocking；Ticket 的 completion 由 Orchestrator 判定。cycle 1：實作 `4f9a82f` 的回報是 **DONE_WITH_CONCERNS**；DA 以 CL-SRC-5、CL-SRC-6（`384a7ee`）裁決 C-2、C-3 後，R1 之前的 targeted correction K-1（`92c3719`）完成，完整 pytest `13246 passed`：**DONE**（第 13 節）。剩下的 concerns 都是資訊（C-1、C-4～C-7） |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `f3d14f9`。工作期間另一個 Executor（W-PLN-LIVE-PREP、W-PLN-LIVE-RUN）與 Orchestrator 在同一 checkout 加了 commit（`3e69ce7`～`370c144`），都沒有動到本 Ticket 的檔；實作 commit 的 parent 見第 11 節。`git status --short` 中不屬本 Ticket 的：未追蹤的 `docs/review/ui-delta-review-20261120.zip`、`experiments/pln_live/results/`，都不 stage |
 | 受審 subject | 實作 commit `4f9a82f`（parent `905bd75`，第 11 節）＋ K-1 的修正 commit **`92c3719`**（parent `392ab46`，第 13 節）；受審的狀態是 `92c3719`。本 worklog 的各次更新都在之後的 record-only commit |
 | 日期 | 2026-11-28（本機時間 `+08:00`） |
@@ -299,3 +299,68 @@
 - K-1 之後的檔（SHA-256 是 commit 中的內容，LF）：`src/moto_copilot/sources/road_events.py` `e4bd9e1d86cd6dab3b20054543c7a31a1213f4c2a0340e909df080e489eebbeb`（之前 `4831b9dd…`）；`tests/test_sources_road_events.py` `ce08aafbfd6ff52f61d93347edb12e37c44fbb98f23407b865b02ed33e5d98e8`（之前 `fef4ac95…`）；三個 fixture 不變。
 - Commit（本機，不 push）：K-1 的程式與測試 **`92c3719f8f56ec8e670b0d368742822bbf5fb250`**（parent `392ab46`）（`git commit --only -- src/moto_copilot/sources/road_events.py tests/test_sources_road_events.py`）；本 worklog 的更新是之後的 record-only commit（hash 由 return 記錄）。沒有 stage zip、`experiments/cwa_probe/`、`tests/test_cwa_probe.py` 或其他檔。
 - **受審 subject**：實作 commit `4f9a82f` ＋ K-1 的修正 commit（上一項）；受審的狀態是 K-1 的 commit。
+
+## 14. 結案（P8）
+
+依 Orchestrator 的 P8 要求（R1 PASS 之後；record-only）。本節只記錄已發生的結果，不改變第 1～13 節。
+
+### 14.1 Audit 的結果
+
+| 項目 | 內容 |
+| --- | --- |
+| Round | R1，cycle 1（Ticket independent audit；不是 SIA） |
+| Reviewer | `primary_reviewer`：agy，`gemini-4-neon-medium`（Bindings m8／m9 的 preferred）。派工是 run record 事件 134；session 層級的 binding 證據由派工者依 Bindings 第 3.3 節核對並記入 run record（audit record 的 NV-1；本 Executor 沒有核對它） |
+| 紀錄 | `docs/governance/records/audit/issue-57-c1-r1.md`，commit `d67f30d`，SHA-256 `24d3da7e77dd2c25929ceba0947f024916250332cb933838cf923c77afa41cee`（`git show d67f30d:<path> \| sha256sum`） |
+| Verdict | **PASS** |
+| Findings | blocking 0、non-blocking 0 |
+| AC 與 CL | AC(1)～(5)、CL-SRC-1／5／6 與排除項都判為 PASS（audit record 第 3 節） |
+| H-4、H-3 | audit record 第 4 節：兩者都通過 |
+| Reviewer 自己的突變 | 10 個獨立突變全部被抓到，另有對照與哨兵（audit record 第 2.3 節） |
+| Audit 的 NOT VERIFIED | NV-1：agy 的 session binding（派工者）；NV-2：完整 pytest（Reviewer 只執行 `tests/test_sources_road_events.py`，兩輪各 `239 passed`；完整套件由派工者另外執行並記入 run record）；NV-3：私有資料、真實公告的來源與 W-E2-DATA 的跨檔整合（acceptor／下游的 work item） |
+
+本 Executor 沒有寫、改或篩選 audit record；上表依它的原文轉記。
+
+### 14.2 最終的受審 subject
+
+**`92c3719`**＝實作 commit `4f9a82f`（`src/moto_copilot/sources/road_events.py`、`tests/test_sources_road_events.py`、`tests/fixtures/sources/` 的三個檔）＋ K-1 的修正 `92c3719`（CL-SRC-6 的前綴檢查）。之後的 `8bfb41b`、`ba598c6` 與本節的 commit 只改本 worklog（record-only，Bindings 第 7 節）。Reviewer 在 detached HEAD `d82b7fa` 審查；`92c3719`..`d82b7fa` 與 `92c3719`..`d67f30d` 之間沒有 SRC-3 的程式、測試或 fixture 變更（`git diff --name-only` 是空的）。
+
+| 檔 | SHA-256（`git show 92c3719:<path> \| sha256sum`，LF） |
+| --- | --- |
+| `src/moto_copilot/sources/road_events.py` | `e4bd9e1d86cd6dab3b20054543c7a31a1213f4c2a0340e909df080e489eebbeb` |
+| `tests/test_sources_road_events.py` | `ce08aafbfd6ff52f61d93347edb12e37c44fbb98f23407b865b02ed33e5d98e8` |
+| `tests/fixtures/sources/road-events-RE-001.json` | `75f936442da5b5d84fcae6335f588f1b3d0b89ec11a6ff8b4716db37992aa54d`（等於 `4f9a82f`） |
+| `tests/fixtures/sources/road-events-RE-901-real.json` | `13cba904244844cbdb0fe71e89a3d1056cab3f4fd320018c2a812174a2d6e987`（等於 `4f9a82f`） |
+| `tests/fixtures/sources/road-events-RE-902-duplicate-event-id.json` | `f34e6481b6ce77260a9281ee4a73d333625d27ec3df0f69cd3e1ebe6e71cafb4`（等於 `4f9a82f`） |
+
+### 14.3 Concerns 的最後狀態
+
+| # | 最後狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **在契約內**：情境的 `route_id` 只接受小寫十六進位，與 SPEC-001 §2 及 `contracts/schemas.py` 的路線代號格式一致；拒絕大寫是 fail closed | R1 第 5 節 |
+| C-2 | **已解決（在契約內）**：空的 `events` 接受，fail closed；D-57-7 不改 | CL-SRC-5 |
+| C-3 | **已解決**：`event_id` 必須以所屬情境檔的 `scenario_id` 開頭；K-1（`92c3719`）實作，R1 以 M6、M7、M8 核對 | CL-SRC-6；R1 第 2.3、3 節 |
+| C-4 | **在契約內**（資訊）：AC(5) 要求以 `planner.run` 的既有函式證明；`planner.run` 或 `test_integration_pln.py` 重構時同步維護本測試 | R1 第 5 節 |
+| C-5 | **資訊**：兩次完整 pytest 都由 harness 在 180 秒後轉到背景，結果以完成通知與輸出檔取得（`13118 passed`、`13246 passed`） | 第 8.3、13.3 節 |
+| C-6 | **資訊**：Issue #57 的遠端內文沒有由本 Executor 讀回；R1 記錄內文雜湊與 run record 所記一致 | R1 檔首 |
+| C-7 | **資訊**：並行的 commit 都沒有動到 SRC-3 的檔 | 第 8.3、13.3、14.2 節 |
+
+### 14.4 交接的 tracked items
+
+| ID | 內容 | 對象 | 依據 |
+| --- | --- | --- | --- |
+| TI-57-1 | W-E2-DATA 的情境檔：`events` 可以是空清單，結果是沒有來源（規則 4 UNKNOWN）；有封路或管制題時，以 BK-5 的跨檔核對確認情境有對應的事件，SRC-3 不另加規則 | W-E2-DATA（derivation 與實作） | CL-SRC-5 |
+| TI-57-2 | W-E2-DATA 的情境檔：每一個 `event_id` 必須是所屬檔的 `<scenario_id>-NN`，否則 `parse_scenario` 拒絕整個檔；`event_id` 因此在所有情境檔之間唯一，可以追溯回來源檔（NFR1） | W-E2-DATA（derivation 與實作） | CL-SRC-6 |
+| TI-57-3 | 讀檔由呼叫者進行（`parse_scenario` 收 bytes，D-57-1）；TI-PLN-TL3-1（型別層收緊 `RoadEventsInput`）仍未處理 | W-E2-DATA；Design Authority | D-57-1；§5.3 的排除 |
+
+另：`sources/road_events.py` 屬 E2 的 EF-6，依 DD-SRC-2 在第二階段進入 E2 的凍結清單；本 Ticket 不處理。
+
+### 14.5 仍然 BLOCKED 或 NOT RUN 的事（不屬本 Ticket）
+
+- 真實路況公告的來源與 TDX：不在 v1（`real` 一律拒絕）。
+- E2 的凍結資料（BK-5 的 `road_events`）：W-E2-DATA，尚未進行。
+- 本 Ticket 的測試結果只說明程式對合成輸入與腳本化回覆的處理，不是 E2、E1 Lite 或語言模型的結果。
+
+### 14.6 Binding 與紀錄
+
+- 同一 agent（`a4fcc78df190bfd4a`）續接，只修改本 worklog；沒有派工 subagent，沒有網路，沒有讀 `.env` 或 `data/`。自我觀測（寫本節時）{(`claude-opus-5-5`, `high`): 193 則}，只有一個元素。
+- 本節的 commit 以 `git commit --only -- docs/governance/records/worklog/issue-57.md`；hash 由 return 記錄。
