@@ -9,7 +9,9 @@ strict UTF-8 JSON (`contracts.freeze_manifest.parse_strict_json`: no BOM, no dup
 with exactly the keys `scenario_id` (`RE-` and 3 digits) and `events` (a list). Each event has exactly
 the keys:
 
-- `event_id`: `RE-`, 3 digits, `-`, 2 digits; no two events of a scenario have the same one;
+- `event_id`: `RE-`, 3 digits, `-`, 2 digits, beginning with the file's own `scenario_id`
+  (`<scenario_id>-NN`, CL-SRC-6, so an event_id leads back to its file); no two events of a
+  scenario have the same one;
 - `kind`: `closure` or `control`;
 - `route_id`: `RS-` and 10 lowercase hexadecimal digits (the SPEC-001 section 2 route code);
 - `date`: `YYYY-MM-DD`, a real calendar date;
@@ -90,6 +92,14 @@ def _syntax(value, pattern: re.Pattern) -> bool:
     return type(value) is str and pattern.fullmatch(value) is not None
 
 
+_PREFIX_RULE = "must begin with the scenario_id of its file (CL-SRC-6)"
+
+
+def _own_event_id(event_id: str, scenario_id: str) -> bool:
+    """CL-SRC-6: an event_id (already `RE-NNN-NN`) is `<scenario_id>-NN` of its own file."""
+    return event_id[:6] == scenario_id and event_id[6:7] == "-"
+
+
 def _calendar_date(value) -> date | None:
     """`YYYY-MM-DD` that is a real calendar date, or None."""
     if not _syntax(value, _DATE):
@@ -155,6 +165,8 @@ class RoadEventScenario:
             raise _refuse(ScenarioError, "scenario_id must be RE- and 3 digits")
         if type(self.events) is not tuple or not all(type(e) is RoadEvent for e in self.events):
             raise _refuse(TypeError, "RoadEventScenario.events must be a tuple of RoadEvent")
+        if not all(_own_event_id(e.event_id, self.scenario_id) for e in self.events):
+            raise _refuse(ScenarioError, f"RoadEventScenario event_id {_PREFIX_RULE}")
         ids = [e.event_id for e in self.events]
         if len(set(ids)) != len(ids):
             raise _refuse(ScenarioError, "two events have the same event_id")
@@ -164,8 +176,9 @@ def parse_scenario(data: bytes) -> RoadEventScenario:
     """Check a scenario file's bytes (SPEC-SRC 4.4) and return the `RoadEventScenario`.
 
     Raises TypeError when `data` is not bytes, and `ScenarioError` for bytes that are not strict UTF-8
-    JSON, a missing or an extra key, a value outside its syntax, `source = real`, a non-null citation
-    or a repeated `event_id`. The message names the key and the event's position, never a value."""
+    JSON, a missing or an extra key, a value outside its syntax, an `event_id` that does not begin
+    with the file's `scenario_id` (CL-SRC-6), `source = real`, a non-null citation or a repeated
+    `event_id`. The message names the key and the event's position, never a value."""
     if type(data) is not bytes:
         raise _refuse(TypeError, "the scenario must be given as bytes")
     parsed, strict = None, True
@@ -214,6 +227,8 @@ def _scenario_problem(parsed) -> str | None:
                                  _calendar_date(event["date"]), event["source"], event["citation"])
         if problem is not None:
             return f"{where}.{problem}"
+        if not _own_event_id(event["event_id"], parsed["scenario_id"]):
+            return f"{where}.event_id {_PREFIX_RULE}"
         if event["event_id"] in seen:
             return f"{where}.event_id repeats the event_id of an earlier event"
         seen.add(event["event_id"])

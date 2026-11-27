@@ -226,6 +226,44 @@ def test_ac2_an_event_value_outside_its_syntax_is_refused(field, value):
     assert message.startswith(f"road events scenario: events[1].{field} ")
 
 
+@pytest.mark.parametrize("position", [0, 3])
+@pytest.mark.parametrize("event_id", ["RE-002-01", "RE-010-01", "RE-100-01", "RE-901-02", "RE-000-04"])
+def test_ac2_cl_src_6_an_event_id_of_another_scenario_is_refused(position, event_id):
+    """CL-SRC-6 (K-1): an event_id must be `<scenario_id>-NN` of its own file; a well-formed event_id
+    with another scenario's prefix makes the whole file invalid. The message names the field, not
+    the value."""
+    data = valid()
+    data["events"][position]["event_id"] = event_id
+    message = str(refused(encode(data), event_id))
+    assert message == (f"road events scenario: events[{position}].event_id must begin with the "
+                       "scenario_id of its file (CL-SRC-6)")
+
+
+@pytest.mark.parametrize("scenario_id", ["RE-001", "RE-002", "RE-999"])
+def test_ac2_cl_src_6_an_event_id_with_its_own_prefix_is_accepted(scenario_id):
+    """CL-SRC-6 (K-1): the same events renamed to another scenario_id with matching prefixes are
+    accepted; every fixture that is not refused for another reason already matches."""
+    data = valid()
+    data["scenario_id"] = scenario_id
+    for k, event in enumerate(data["events"]):
+        event["event_id"] = f"{scenario_id}-{k + 1:02d}"
+    got = parse_scenario(encode(data))
+    assert got.scenario_id == scenario_id
+    assert [e.event_id for e in got.events] == [f"{scenario_id}-{k:02d}" for k in (1, 2, 3, 4)]
+    for name in ("road-events-RE-001.json", "road-events-RE-901-real.json",
+                 "road-events-RE-902-duplicate-event-id.json"):
+        raw = json.loads(fixture_bytes(name).decode("utf-8"))
+        assert all(e["event_id"].startswith(raw["scenario_id"] + "-") for e in raw["events"])
+
+
+def test_ac2_cl_src_6_a_scenario_built_directly_checks_the_prefix_too():
+    with pytest.raises(ScenarioError) as caught:
+        RoadEventScenario("RE-001", (RoadEvent("RE-002-01", "closure", A1, D8, "simulated", None),))
+    assert_clean_error(caught.value)   # the traceback shows this test's own source line, so the value
+    assert "RE-002-01" not in str(caught.value) + repr(caught.value)   # is checked in the message
+    assert RoadEventScenario("RE-002", (RoadEvent("RE-002-01", "closure", A1, D8, "simulated", None),))
+
+
 @pytest.mark.parametrize("citation", [None, "合成的出處文字（測試用，不是真實的公告）"])
 def test_ac2_source_real_is_refused_in_v1(citation):
     """AC(2), H-3: v1 has no source of real announcements; `real` is refused with or without a
