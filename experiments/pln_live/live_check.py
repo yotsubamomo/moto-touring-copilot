@@ -43,7 +43,8 @@ error with a fixed text, never a value. The report is written once, to the new f
 cases (also when a run is interrupted: then `interrupted` is true and the exception is raised
 again). It holds, per case, the outcome class, each step's reply status (`ok` or the
 `StepFailure` reason), the rule 5 results (`planner_text_status` and each attempt's origin and
-result; `untraceable_values` are not kept) and the ledger's estimate; never a key, a header, an
+result; `untraceable_values` are not kept), the preset answers sent with their DM-4 source
+(`clarification.applied_answers`, CL-LIVE-2) and the ledger's estimate; never a key, a header, an
 environment value, a prompt or a reply text. The cost is an estimate from token counts and the
 price table, not a bill.
 
@@ -76,6 +77,7 @@ from mtc_demo.cases import CASES
 __all__ = [
     "CAP_LIMIT_USD",
     "PRESET_ANSWERS",
+    "PRESET_SOURCES",
     "REPORT_TITLE",
     "Refused",
     "case_context",
@@ -113,6 +115,14 @@ PRESET_ANSWERS = {
 the demo's end-to-end test answers them). Each question with options gets the first preset value
 that is one of its options; a question without options gets none. `break-blocked` replies with
 nothing (its direction question left empty, DM-4 (13)). A case not listed has no preset answers."""
+
+PRESET_SOURCES = {
+    "round-trip-break-direction": "DM-4 (3)",
+    "one-round-several-questions": "DM-4 (4)",
+    "break-blocked": "DM-4 (13)",
+}
+"""CL-LIVE-2: the DM-4 item each case's preset answers come from, written into the report with
+every answer that was sent (`applied_answers`)."""
 
 _DECIMAL = re.compile(r"[0-9]+(\.[0-9]+)?")
 _ARGUMENT_ERROR = re.compile(r"argument ([^:]+): .*", re.DOTALL)
@@ -336,6 +346,15 @@ def preset_answers(case_id: str, questions: list) -> dict | None:
     return answers
 
 
+def applied_answers(case_id: str, answers: dict | None) -> list:
+    """CL-LIVE-2: each answer given to `continue_plan`, by question number, with the preset string
+    sent and its DM-4 source; an empty list when nothing is given."""
+    if not answers:
+        return []
+    source = PRESET_SOURCES[case_id]
+    return [{"question": number, "answer": answers[number], "source": source} for number in sorted(answers)]
+
+
 def run_case(case, authorization: SpendAuthorization, *, now: datetime, client_factory=None) -> dict:
     """One case: `start_plan`, then (with preset answers) `continue_plan` once."""
     ledger = ledger_for(authorization)
@@ -355,6 +374,7 @@ def run_case(case, authorization: SpendAuthorization, *, now: datetime, client_f
                 "topics": [q["topic"] for q in questions],
                 "answered": answers is not None,
                 "answered_questions": sorted(answers) if answers is not None else [],
+                "applied_answers": applied_answers(case.case_id, answers),
             }
             if answers is not None:
                 stage = "continue_plan"

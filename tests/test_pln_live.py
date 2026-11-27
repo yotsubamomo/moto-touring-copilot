@@ -89,6 +89,15 @@ EXPECTED = {
 E2E_ANSWERS = {"round-trip-break-direction": {0: "回程"},
                "one-round-several-questions": {0: "示範車站", 1: "來回", 2: "示範山莊", 3: "去程"},
                "break-blocked": {}}
+# CL-LIVE-2 (R1-PREP-01): the preset strings sent, by question number, with their DM-4 source.
+EXPECTED_APPLIED = {
+    "round-trip-break-direction": [{"question": 0, "answer": "回程", "source": "DM-4 (3)"}],
+    "one-round-several-questions": [{"question": 0, "answer": "示範車站", "source": "DM-4 (4)"},
+                                    {"question": 1, "answer": "來回", "source": "DM-4 (4)"},
+                                    {"question": 2, "answer": "示範山莊", "source": "DM-4 (4)"},
+                                    {"question": 3, "answer": "去程", "source": "DM-4 (4)"}],
+    "break-blocked": [],
+}
 STEP_OF = {PP.UNDERSTAND_SYSTEM: "understand", PP.REPLAN_SYSTEM: "replan", PP.EXPLAIN_SYSTEM: "explain"}
 LM1_KEYS = {"model", "max_tokens", "system", "messages", "output_config"}
 USAGE = (1000, 100)   # input, output tokens of every scripted reply: US$0.003 per call
@@ -393,6 +402,23 @@ def check_report_wording(module, tmp_path, monkeypatch) -> None:
         assert word not in text, word
 
 
+def check_applied_answers(module, tmp_path, monkeypatch) -> None:
+    """CL-LIVE-2 (R1-PREP-01): the report names, per case, the exact preset string sent for each
+    question and its DM-4 source; a case that answers nothing has an empty list."""
+    w = _world(tmp_path / "applied", monkeypatch, module)
+    monkeypatch.setenv(KEY, FAKE_KEY)
+    assert w.run(_args())[0] == 0
+    by_id = {c["case_id"]: c for c in w.report()["cases"]}
+    for case_id, expected in EXPECTED_APPLIED.items():
+        clarification = by_id[case_id]["clarification"]
+        assert clarification["applied_answers"] == expected, case_id
+        assert clarification["answered_questions"] == [a["question"] for a in expected], case_id
+        assert clarification["answered"] is True, case_id
+    for case_id, record in by_id.items():
+        if case_id not in EXPECTED_APPLIED:
+            assert record["clarification"] is None, case_id
+
+
 H1_CHECKS = (check_one_authorization_one_ledger, check_cap_limit, check_authorization_ref,
              check_both_options_are_required, check_output_path, check_dotenv_only_the_key,
              check_key_never_shown, check_environment_key_wins, check_no_key_is_refused,
@@ -510,6 +536,7 @@ def test_ac4_every_case_with_the_scripted_client_gives_its_expected_fields(scrip
         else:
             assert record["clarification"]["answered"] is True, cid
             assert record["clarification"]["answered_questions"] == sorted(E2E_ANSWERS[cid]), cid
+            assert record["clarification"]["applied_answers"] == EXPECTED_APPLIED[cid], cid
         if outcome == "FormBlocked":
             assert record["form_errors"], cid
         assert "untraceable_values" not in json.dumps(record), cid
@@ -613,6 +640,8 @@ def test_ac4_a_clarification_without_preset_answers_ends_the_case(tmp_path, monk
     for case_id in E2E_ANSWERS:
         assert by_id[case_id]["outcome"] == "Clarification"
         assert by_id[case_id]["clarification"]["answered"] is False
+        assert by_id[case_id]["clarification"]["applied_answers"] == []
+        assert by_id[case_id]["clarification"]["answered_questions"] == []
     assert calls == []
 
 
@@ -662,6 +691,54 @@ def test_ac4_a_program_error_of_a_case_is_recorded_and_the_next_case_runs(tmp_pa
     assert first == {**first, "outcome": "error", "error_type": "ValueError", "stage": "start_plan"}
     assert "synthetic program error" not in json.dumps(w.report(), ensure_ascii=False)
     assert second["outcome"] == "PlanOutcome"
+
+
+def test_cl_live_2_the_report_names_each_applied_preset_answer_and_its_source(tmp_path, monkeypatch):
+    check_applied_answers(LC, tmp_path, monkeypatch)
+
+
+def test_cl_live_2_applied_answers_follow_what_is_sent_not_the_question_order():
+    """A real model may ask other or reordered questions: the recorded strings are the ones given
+    to `continue_plan` for those questions, and a case with no answer has an empty list."""
+    reordered = [{"topic": "other", "text": "q", "options": ["去程", "回程", "不安排這段休息"]},
+                 {"topic": "trip_type", "text": "q", "options": ["單程", "來回"]},
+                 {"topic": "start_point", "text": "q", "options": ["示範出發點", "示範車站", "示範山莊", "示範山頂"]}]
+    answers = LC.preset_answers("one-round-several-questions", reordered)
+    assert answers == {0: "去程", 1: "來回", 2: "示範車站"}
+    assert LC.applied_answers("one-round-several-questions", answers) == [
+        {"question": 0, "answer": "去程", "source": "DM-4 (4)"},
+        {"question": 1, "answer": "來回", "source": "DM-4 (4)"},
+        {"question": 2, "answer": "示範車站", "source": "DM-4 (4)"}]
+    assert LC.applied_answers("break-blocked", {}) == []
+    assert LC.applied_answers("feasible-attached", None) == []
+    assert set(LC.PRESET_SOURCES) == set(LC.PRESET_ANSWERS)
+
+
+def test_cl_live_1_the_recorder_changes_no_request_no_result_and_no_ledger_total():
+    """CL-LIVE-1: each case run once with `LlmPlanner(AnthropicTransport(...))` itself and once
+    with the recorder around it (scripted client, same `request_id` and `now`): the requests sent,
+    the outcomes (the whole PlanResult) and the ledger totals are the same."""
+    for case in C.CASES:
+        runs = []
+        for recorded in (False, True):
+            log: list = []
+            auth = B.SpendAuthorization(2.40, "synthetic test authorization (fake client only, no real call)")
+            transport = LC.AnthropicTransport(auth, client_factory=lambda **o: ScriptedClient(case.script, log))
+            planner = LC.LlmPlanner(transport)
+            if recorded:
+                planner = LC._StepRecorder(planner)
+            ctx = LC.case_context(case, planner, request_id="r-cl-live-1", now=NOW)
+            outcome = RUN.start_plan(LC.case_form(case), ctx)
+            if type(outcome) is RUN.Clarification:
+                answers = LC.preset_answers(case.case_id, outcome.request["questions"])
+                first = outcome.request
+                outcome = RUN.continue_plan(outcome.pending, answers, ctx) if answers is not None else first
+            result = outcome.result if type(outcome) is RUN.PlanOutcome else (type(outcome).__name__,
+                                                                              repr(outcome))
+            totals = ledger_for(auth).totals()
+            runs.append((log, result, (totals.calls, totals.input_tokens, totals.output_tokens,
+                                       totals.unknown_cost_calls, totals.estimated_usd, totals.in_flight)))
+        assert runs[0] == runs[1], case.case_id
 
 
 # ================================================================ AC(5), AC(6), H-3
@@ -763,6 +840,20 @@ LIVE_MUTANTS = {
         check_refusals_do_not_read_dotenv),
     "run without a key": ("        if not load_api_key(repo_root):\n", "        if not load_api_key(repo_root) and False:\n",
                           check_no_key_is_refused),
+    "the applied answers dropped (R1-PREP-01)": (
+        '                "applied_answers": applied_answers(case.case_id, answers),\n', "", check_applied_answers),
+    "two applied strings swapped (R1-PREP-01)": (
+        '    return [{"question": number, "answer": answers[number], "source": source} for number in sorted(answers)]',
+        '    order = sorted(answers)\n'
+        '    return [{"question": n, "answer": answers[order[(i + 1) % len(order)]], "source": source}\n'
+        '            for i, n in enumerate(order)]', check_applied_answers),
+    "two DM-4 sources swapped (R1-PREP-01)": (
+        '    "round-trip-break-direction": "DM-4 (3)",\n    "one-round-several-questions": "DM-4 (4)",\n',
+        '    "round-trip-break-direction": "DM-4 (4)",\n    "one-round-several-questions": "DM-4 (3)",\n',
+        check_applied_answers),
+    "the question numbers only": (
+        '[{"question": number, "answer": answers[number], "source": source}',
+        '[{"question": number}', check_applied_answers),
 }
 
 
@@ -802,7 +893,7 @@ def test_mutation_an_unchanged_copy_passes_every_h1_check(tmp_path, monkeypatch)
     """The harness itself: an unchanged copy of the file passes every check above."""
     module = _live_mutant(tmp_path, "copy", "def main(", "def main(")
     try:
-        for index, check in enumerate(H1_CHECKS + (check_report_wording,)):
+        for index, check in enumerate(H1_CHECKS + (check_report_wording, check_applied_answers)):
             assert not _fails(check, module, tmp_path / f"c{index}", monkeypatch), check.__name__
             for name in (KEY,) + OTHER_VARIABLES:
                 os.environ.pop(name, None)
