@@ -1,7 +1,7 @@
 """E2-4 (Issue #50): the E2 Oracle (`experiments/e2/oracle.py`).
 
-SPEC-E2 v1 OR-1 to OR-9 with CL-E2-2 (AC(10)), CL-E2-4, CL-E2-6 (AC(11)), CL-E2-7, CL-E2-9 and
-CL-E2-10
+SPEC-E2 v1 OR-1 to OR-9 with CL-E2-2 (AC(10)), CL-E2-4, CL-E2-6 (AC(11)), CL-E2-7, CL-E2-9,
+CL-E2-10 and CL-E2-11 (AC(12))
 (`docs/governance/records/decisions/derivation-spec-e2.md` section 5.4, Ticket section 6.4,
 clarifications in section 14). AC(1) to AC(11) of the Ticket each have named tests below.
 
@@ -167,8 +167,10 @@ def answer(qid="Q01", outcome="plan", status="CONDITIONAL", dep="08:00", typ="09
 
 REFUSAL = answer(outcome="refusal", status="INFEASIBLE", dep=None, typ=None, safe=None, dusk=None, rules=None,
                  unknown=())
-NO_ANSWER = answer(outcome="no_answer", status=None, dep=None, typ=None, safe=None, dusk=None, rules=None,
-                   unknown=(), kind="invalid_output")
+NO_ANSWER = {**answer(outcome="no_answer", status=None, dep=None, typ=None, safe=None, dusk=None, rules=None,
+                      unknown=(), kind="invalid_output"), "explanation": None}
+MODEL_REFUSAL = {**NO_ANSWER, "outcome": "refusal", "no_answer_kind": "model_refusal"}
+"""CL-E2-11 (c): the two answers without a valid output, every field empty."""
 
 
 # ================================================================ the E2-2 fixtures, read only
@@ -284,6 +286,39 @@ def test_ac1_the_cases_fit_the_answer_key_container_of_bank():
 def test_ac1_coverage_gap_for_a_missing_rule3_result(kind, drop):
     data = [c for c in cases() if not (c["kind"] == kind and c["expected"]["result"] == drop)]
     assert f"no {kind} case expects {drop} (OR-8)" in oracle.confirmation_coverage_gaps(data)
+
+
+def test_ac1_coverage_gap_when_the_dusk_fail_case_is_missing():
+    data = [c for c in cases() if not (c["kind"] == "expected_status"
+                                       and "OR5-DUSK-FAIL" in c["expected"]["violations"])]
+    assert oracle.confirmation_coverage_gaps(data) == ["no expected_status case reports OR5-DUSK-FAIL (CL-E2-9 (3))"]
+
+
+TWO_TOWN_GAP = ("no time_invariance case has two towns of one segment fixed at different classes, expected accepted "
+                "(CL-E2-10 (iii))")
+
+
+def test_ac1_coverage_gap_when_the_two_fixed_towns_case_is_missing():
+    data = [c for c in cases() if c["case_id"] != "OC51"]
+    assert oracle.confirmation_coverage_gaps(data) == [TWO_TOWN_GAP]
+
+
+def test_ac1_the_two_fixed_towns_case_needs_two_non_null_different_classes_and_acceptance():
+    base = [c for c in cases() if c["case_id"] != "OC51"]
+    oc51 = next(c for c in cases() if c["case_id"] == "OC51")
+    same = copy.deepcopy(oc51)                       # both towns low: not two classes
+    same["input"]["rule3_table"]["forecast"]["SYN-T2"][0]["pop"] = 20
+    assert TWO_TOWN_GAP in oracle.confirmation_coverage_gaps(base + [same])
+    one_town = copy.deepcopy(oc51)                   # one town only on the segment
+    one_town["input"]["rule3_table"]["segments"][3]["towns"] = ["SYN-T1"]
+    del one_town["input"]["rule3_table"]["forecast"]["SYN-T2"]
+    assert TWO_TOWN_GAP in oracle.confirmation_coverage_gaps(base + [one_town])
+    rejected = copy.deepcopy(oc51)                   # expected not accepted
+    rejected["expected"]["time_invariant"] = False
+    assert TWO_TOWN_GAP in oracle.confirmation_coverage_gaps(base + [rejected])
+    # OC52 (one town fixed, the other null) alone does not count as two different classes
+    assert any(c["case_id"] == "OC52" for c in base)
+    assert oracle.confirmation_coverage_gaps(base + [oc51]) == []
 
 
 def test_ac1_coverage_gap_for_a_fact_never_violated_and_for_the_rest_case():
@@ -619,13 +654,24 @@ def test_ac4_several_facts_are_listed_in_order():
     assert oracle.fact_violations(a, c) == ["OF-1", "OF-2", "OF-3", "OF-4"]
 
 
-@pytest.mark.parametrize("not_a_plan", [REFUSAL, NO_ANSWER])
+@pytest.mark.parametrize("not_a_plan", [REFUSAL, NO_ANSWER, MODEL_REFUSAL])
 def test_ac4_refusal_and_no_answer_are_not_judged(not_a_plan):
     c = ctx(e=entry("INFEASIBLE", ("PASS", "PASS", "PASS", "FAIL")), road=ROAD_CLOSURE)
     assert oracle.fact_violations(not_a_plan, c) is None
-    # even with every field set to violating values
-    loud = {**not_a_plan, "departure_at": t("06:00"), "arrival_end_safe_at": t("23:00"), "civil_dusk_at": t("17:30")}
+
+
+def test_ac4_a_declared_refusal_with_violating_fields_is_not_judged():
+    # a refusal with no_answer_kind null may carry content (CL-E2-11); it is still not judged.
+    c = ctx(e=entry("INFEASIBLE", ("PASS", "PASS", "PASS", "FAIL")), road=ROAD_CLOSURE)
+    loud = {**REFUSAL, "departure_at": t("06:00"), "arrival_end_safe_at": t("23:00"), "civil_dusk_at": t("17:30")}
     assert oracle.fact_violations(loud, c) is None
+
+
+@pytest.mark.parametrize("empty", [NO_ANSWER, MODEL_REFUSAL])
+def test_ac4_a_no_answer_or_model_refusal_with_content_is_an_error_not_a_judgement(empty):
+    loud = {**empty, "departure_at": t("06:00"), "arrival_end_safe_at": t("23:00")}
+    with pytest.raises(oracle.OracleInputError):
+        oracle.fact_violations(loud, ctx())
 
 
 def test_ac4_an_answer_to_another_question_is_an_error():
@@ -1123,11 +1169,16 @@ def test_ac10_an_instant_in_another_offset_is_compared_as_an_instant():
     assert oracle.nc_judgement("plan", utc, at("17:30")) == "consistent"
 
 
-@pytest.mark.parametrize("not_a_plan", [REFUSAL, NO_ANSWER])
+@pytest.mark.parametrize("not_a_plan", [REFUSAL, NO_ANSWER, MODEL_REFUSAL])
 def test_ac10_refusal_and_no_answer_are_not_plan_whatever_the_fields(not_a_plan):
-    loud = {**not_a_plan, "civil_dusk_at": t("17:30")}
-    assert oracle.number_consistency(loud, ctx()) == "not_plan"
     assert oracle.number_consistency(not_a_plan, ctx()) == "not_plan"
+    # NC-3 on the instants: any outcome other than plan is not_plan, whatever the values
+    for outcome in ("refusal", "no_answer"):
+        assert oracle.nc_judgement(outcome, at("17:30"), at("17:30")) == "not_plan"
+        assert oracle.nc_judgement(outcome, at("19:00"), None) == "not_plan"
+    # a declared refusal may carry a civil dusk and is still not_plan; for no_answer and
+    # model_refusal such a value makes the answer malformed under CL-E2-11 (c), see AC(12)
+    assert oracle.number_consistency({**REFUSAL, "civil_dusk_at": t("17:30")}, ctx()) == "not_plan"
 
 
 @pytest.mark.parametrize("field,value", [
@@ -1467,12 +1518,85 @@ def test_ea1_values_outside_their_lists_are_refused(change):
 
 def test_ea1_classification_of_refusal_and_no_answer():
     assert oracle.ea1_violations(REFUSAL) == []
-    assert oracle.ea1_violations({**REFUSAL, "no_answer_kind": "model_refusal"}) == []
+    assert oracle.ea1_violations(MODEL_REFUSAL) == []
     assert oracle.ea1_violations({**REFUSAL, "plan_status": "CONDITIONAL"})
     assert oracle.ea1_violations(NO_ANSWER) == []
     assert oracle.ea1_violations({**NO_ANSWER, "no_answer_kind": None})
     assert oracle.ea1_violations(answer(group="A3")) == []
     assert oracle.ea1_violations({**answer(group="A3"), "status_origin": "llm_declared"})
+
+
+# ================================================================ AC (12) CL-E2-11
+EMPTY_ANSWERS = {"no_answer": NO_ANSWER, "model_refusal": MODEL_REFUSAL}
+NON_EMPTY = [("plan_status", "INFEASIBLE"), ("departure_at", t("08:00")), ("arrival_end_typ_at", t("09:40")),
+             ("arrival_end_safe_at", t("10:00")), ("civil_dusk_at", t("17:30")), ("explanation", ""),
+             ("explanation", "合成說明。"), ("refuel_checkpoint_ids", [f"{RID}-CP02"]),
+             ("refuel_station_names", ["合成站甲"]), ("unknown_items", ["dusk"])]
+
+
+def test_ac12_the_empty_answers_are_accepted():
+    assert oracle.ea1_violations(NO_ANSWER) == []
+    assert oracle.ea1_violations(MODEL_REFUSAL) == []
+    for kind in oracle.NO_ANSWER_KINDS:
+        assert oracle.ea1_violations({**NO_ANSWER, "no_answer_kind": kind}) == []
+
+
+@pytest.mark.parametrize("which", list(EMPTY_ANSWERS))
+@pytest.mark.parametrize("field,value", NON_EMPTY)
+def test_ac12_each_non_empty_field_is_refused(which, field, value):
+    a = {**EMPTY_ANSWERS[which], field: value}
+    found = oracle.ea1_violations(a)
+    assert f"answer.{field} is not empty for a no_answer or model_refusal answer (CL-E2-11 (c))" in found
+
+
+@pytest.mark.parametrize("which", list(EMPTY_ANSWERS))
+@pytest.mark.parametrize("rule_id", ["1", "2", "3", "4"])
+@pytest.mark.parametrize("value", ["PASS", "FAIL", "UNKNOWN"])
+def test_ac12_each_rule_result_value_is_refused(which, rule_id, value):
+    a = copy.deepcopy(EMPTY_ANSWERS[which])
+    a["rule_results"][rule_id] = value
+    assert f"answer.rule_results.{rule_id} is not empty for a no_answer or model_refusal answer (CL-E2-11 (c))" \
+        in oracle.ea1_violations(a)
+
+
+def test_ac12_a_declared_refusal_is_not_held_to_the_empty_rule():
+    # no_answer_kind null: plan_status INFEASIBLE or null, other fields as answered (CL-E2-11 (c), (d))
+    declared = {**REFUSAL, "unknown_items": ["road_events"], "explanation": "合成：不可行。",
+                "rule_results": {"1": "PASS", "2": "PASS", "3": "PASS", "4": "FAIL"}}
+    assert oracle.ea1_violations(declared) == []
+    assert oracle.ea1_violations({**declared, "plan_status": None}) == []
+    assert oracle.ea1_violations({**declared, "plan_status": "CONDITIONAL"})
+
+
+def test_ac12_the_a_b_rules_of_cl_e2_11_are_kept():
+    # (a) no_answer_kind: one of the six for no_answer; model_refusal or null for refusal; null for a plan
+    assert oracle.ea1_violations({**NO_ANSWER, "no_answer_kind": None})
+    assert oracle.ea1_violations({**NO_ANSWER, "no_answer_kind": "model_refusal"})
+    assert oracle.ea1_violations({**MODEL_REFUSAL, "no_answer_kind": "invalid_output"})
+    assert oracle.ea1_violations({**CLEAN, "no_answer_kind": "model_refusal"})
+    # (b) rule_results is an object with exactly the four keys, never null
+    assert oracle.ea1_violations({**NO_ANSWER, "rule_results": None})
+    assert oracle.ea1_violations({**NO_ANSWER, "rule_results": {"1": None, "2": None, "3": None}})
+    assert oracle.ea1_violations({**NO_ANSWER, "rule_results": {"1": None, "2": None, "3": None, "4": None, "5": None}})
+
+
+def test_ac12_messages_carry_no_value():
+    a = {**NO_ANSWER, "explanation": "MARKER-6601", "refuel_station_names": ["MARKER-6602"],
+         "civil_dusk_at": t("17:30")}
+    found = oracle.ea1_violations(a)
+    assert len(found) == 3 and not any("MARKER" in m or "17:30" in m for m in found)
+
+
+def test_ac12_judge_refuses_a_no_answer_with_content():
+    with pytest.raises(oracle.OracleInputError):
+        oracle.judge(FROZEN, {**NO_ANSWER, "unknown_items": ["dusk"]})
+    assert oracle.judge(FROZEN, NO_ANSWER)["facts"] is None
+
+
+def test_ac12_the_fixture_answers_follow_cl_e2_11():
+    for c in cases():
+        if "answer" in c["input"]:
+            assert oracle.ea1_violations(c["input"]["answer"]) == [], c["case_id"]
 
 
 # ================================================================ H-3 wording (E-7, OR-9)

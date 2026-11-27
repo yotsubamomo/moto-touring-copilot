@@ -257,7 +257,10 @@ def ea1_violations(answer: Any, label: str = "answer") -> list[str]:
     classification (`plan` has `FEASIBLE` or `CONDITIONAL`; `refusal` has `INFEASIBLE` or null;
     `no_answer` has a `no_answer_kind`); the four times null or `YYYY-MM-DDTHH:MM:SS+08:00`; the two
     refuel lists of non-empty strings; `rule_results` with rules 1 to 4, each PASS, FAIL, UNKNOWN or
-    null; `unknown_items` from its closed list, each at most once; `explanation` a string or null.
+    null (never null itself, CL-E2-11 (b)); `unknown_items` from its closed list, each at most once;
+    `explanation` a string or null; and, for `no_answer` and for `refusal` with `model_refusal`
+    (CL-E2-11 (a): `no_answer_kind` is the sub-kind of both non-plan outcomes), every field empty as
+    CL-E2-11 (c) requires.
     The JSON Schema the language models answer with is E2-6's; this check only guards the Oracle's
     reading (a value given as null is judged, a missing key is an error)."""
     out = _keys(label, answer, EA1_KEYS)
@@ -322,6 +325,34 @@ def ea1_violations(answer: Any, label: str = "answer") -> list[str]:
                 out.append(f"{label}.unknown_items has an item more than once")
     if "explanation" in a and a["explanation"] is not None and type(a["explanation"]) is not str:
         out.append(f"{label}.explanation is not a string or null")
+    if outcome == "no_answer" or (outcome == "refusal" and a.get("no_answer_kind") == "model_refusal"):
+        out += _empty_answer_violations(label, a)
+    return out
+
+
+EMPTY_NULL_FIELDS = ("plan_status", "departure_at", "arrival_end_typ_at", "arrival_end_safe_at", "civil_dusk_at",
+                     "explanation")
+EMPTY_LIST_FIELDS = ("refuel_checkpoint_ids", "refuel_station_names", "unknown_items")
+
+
+def _empty_answer_violations(label: str, a: Mapping) -> list[str]:
+    """CL-E2-11 (c): an answer with no valid output (`no_answer`, or `refusal` with `no_answer_kind`
+    `model_refusal`) carries nothing taken from that output: `plan_status`, the four times and
+    `explanation` are null, the two refuel lists and `unknown_items` are empty, and the four
+    `rule_results` values are null. Messages name the field, never its value."""
+    out = []
+    why = "is not empty for a no_answer or model_refusal answer (CL-E2-11 (c))"
+    for name in EMPTY_NULL_FIELDS:
+        if name in a and a[name] is not None:
+            out.append(f"{label}.{name} {why}")
+    for name in EMPTY_LIST_FIELDS:
+        if name in a and a[name] != []:
+            out.append(f"{label}.{name} {why}")
+    rules = a.get("rule_results")
+    if type(rules) is dict:
+        for rule_id in bank.RULE_IDS:
+            if rule_id in rules and rules[rule_id] is not None:
+                out.append(f"{label}.rule_results.{rule_id} {why}")
     return out
 
 
@@ -1169,7 +1200,9 @@ def confirmation_coverage_gaps(cases: Any) -> list[str]:
     an expected-status case without disagreement for each plan status reachable under BK-5
     (CONDITIONAL and INFEASIBLE: without a road event source rule 4 is UNKNOWN and with one it is
     FAIL, so FEASIBLE cannot be expected in v1); a case whose rule 1 depends on the rest arrangement
-    (CL-E2-4). Returns one message per gap."""
+    (CL-E2-4); a case reporting OR5-DUSK-FAIL (CL-E2-9 (3)); a time_invariance case, expected
+    accepted, with two towns of one segment each fixed at a different class (CL-E2-10 (iii)).
+    Returns one message per gap."""
     found = confirmation_violations(cases)
     if found:
         raise OracleInputError(found)
@@ -1193,4 +1226,25 @@ def confirmation_coverage_gaps(cases: Any) -> list[str]:
             out.append(f"no consistent expected_status case for {status} (OR-8)")
     if not any(OR5_RULE1_REST in c["expected"]["violations"] for c in states):
         out.append("no expected_status case depends on the rest arrangement (CL-E2-4)")
+    if not any(OR5_DUSK_FAIL in c["expected"]["violations"] for c in states):
+        out.append("no expected_status case reports OR5-DUSK-FAIL (CL-E2-9 (3))")
+    if not any(c["expected"]["time_invariant"] is True and _has_two_fixed_towns(c["input"])
+               for c in cases if c["kind"] == "time_invariance"):
+        out.append("no time_invariance case has two towns of one segment fixed at different classes, expected "
+                   "accepted (CL-E2-10 (iii))")
     return out
+
+
+def _has_two_fixed_towns(data: Mapping) -> bool:
+    """A segment in scheme A's scope lists two towns that each show one PoP class (low, mid or high,
+    not null) in the window, and the two classes differ: the case CL-E2-10 (iii) asks for. This
+    describes the case's input; it is not an expected value."""
+    w0, w1 = _time(data["earliest_departure"]), _time(data["latest_arrival"])
+    table = data["rule3_table"]
+    for i in rule3_scope(table, data["trip_type"], SCHEME_A):
+        towns = table["segments"][i]["towns"] or []
+        fixed = [classes for classes in (_town_state(table["forecast"][t], w0, w1)[2] for t in towns)
+                 if len(classes) == 1 and None not in classes]
+        if len({next(iter(classes)) for classes in fixed}) >= 2:
+            return True
+    return False
