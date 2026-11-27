@@ -1,9 +1,10 @@
-"""E2 Oracle (SPEC-E2 v1 OR-1 to OR-9 with CL-E2-2, CL-E2-4, CL-E2-6 and CL-E2-7; E2-4).
+"""E2 Oracle (SPEC-E2 v1 OR-1 to OR-9 with CL-E2-2, CL-E2-4, CL-E2-6, CL-E2-7, CL-E2-9, CL-E2-10; E2-4).
 
 The SPEC is `docs/governance/records/decisions/derivation-spec-e2.md` (section 5.4, the Ticket in
 section 6.4 and the clarifications in section 14); the rulings behind CL-E2-2, CL-E2-4, CL-E2-6 and
 CL-E2-7 are `decision-20261127-e2-number-consistency-qda.md`, `decision-20261127-e2-obs-nc-qda.md`
-and `decision-20261127-issue48-qda.md` in the same folder.
+and `decision-20261127-issue48-qda.md` in the same folder; CL-E2-9 and CL-E2-10 are
+`decision-20261127-issue50-qda.md`.
 
 What it provides:
 
@@ -16,9 +17,12 @@ What it provides:
   `plan`; `None` (not judged) for `refusal` and `no_answer`.
 - OR-3 `rule3`: the time-invariant rule 3 Oracle under scheme A or B (CL-E2-7 reading), with the
   reason code of SPEC-RESOLUTION-001 section 3.1.
-- OR-4 `time_invariance_violations`.
-- OR-5 `oracle_rules`, `expected_state_violations` (with CL-E2-4 for rule 1).
-- OR-6 `sensitivity`: scheme A and scheme B for one round trip.
+- OR-4 `time_invariance_violations`: each town of a segment in the scope has one PoP class in the
+  window (CL-E2-10 (i)); scheme A decides the bank, scheme B only OR-6.
+- OR-5 `oracle_rules`, `expected_state_violations` (with CL-E2-4 for rule 1 and CL-E2-9 for the
+  missing items and a missing dusk).
+- OR-6 `sensitivity`: scheme A and scheme B for one round trip; a row whose scheme B scope is not
+  time-invariant is marked not included (CL-E2-10 (ii)).
 - OR-8 `confirmation_violations` (CL-E2-6: the inner structure of the `oracle_confirmation` cases),
   `run_confirmation` (the cases' hand-verified `expected` against the Oracle) and
   `confirmation_coverage_gaps` (the coverage OR-8 asks for).
@@ -79,12 +83,13 @@ OR4_TIME_VARIANT = "OR4-TIME-VARIANT"
 OR5_STATUS = "OR5-STATUS"
 OR5_RULE1 = "OR5-RULE1"
 OR5_RULE1_REST = "OR5-RULE1-REST"   # CL-E2-4 (3): the rule 1 result depends on the rest arrangement
+OR5_DUSK_FAIL = "OR5-DUSK-FAIL"     # CL-E2-9 (2): no frozen civil dusk, yet the Oracle's rule 1 is FAIL
 OR5_RULE2 = "OR5-RULE2"
 OR5_RULE3 = "OR5-RULE3"
 OR5_RULE4 = "OR5-RULE4"
 OR5_MISSING = "OR5-MISSING"
-STATE_CODES = (OR4_TIME_VARIANT, OR5_STATUS, OR5_RULE1, OR5_RULE1_REST, OR5_RULE2, OR5_RULE3, OR5_RULE4,
-               OR5_MISSING)
+STATE_CODES = (OR4_TIME_VARIANT, OR5_STATUS, OR5_RULE1, OR5_RULE1_REST, OR5_DUSK_FAIL, OR5_RULE2, OR5_RULE3,
+               OR5_RULE4, OR5_MISSING)
 REST_DEPENDENT = "REST_DEPENDENT"   # oracle_rules' rule 1 value when CL-E2-4 (2) gives neither side
 
 # AP2-3: a missing item and its rule.
@@ -639,24 +644,26 @@ def rule3(table: Mapping, trip_type: str, earliest: dt.datetime, latest: dt.date
     return Rule3Result(PASS, None)
 
 
-def time_invariance_violations(table: Mapping, trip_type: str, earliest: dt.datetime,
-                               latest: dt.datetime) -> list[str]:
-    """OR-4 over the rule 3 scope (scheme A, the adopted scope): within W, the PoP classes
-    (0-39 / 40-69 / 70-100, null for a null `pop` or a part of W no period covers, CL-E2-7 (a)
-    item 4) of all the periods of all the towns of one segment are one class, or all null. A
-    segment with towns null shows only null. Read literally, two towns of one segment with two
-    different constant classes also make two classes (the stricter of the readings; it never
-    accepts a time-dependent segment). A partly unmapped segment is judged on the towns it lists."""
+def time_invariance_violations(table: Mapping, trip_type: str, earliest: dt.datetime, latest: dt.datetime,
+                               scheme: str = SCHEME_A) -> list[str]:
+    """OR-4 with CL-E2-10 (i), over the rule 3 scope of `scheme` (scheme A, the adopted scope,
+    decides whether a question may enter the bank; scheme B is checked only for OR-6, CL-E2-10
+    (ii)): each town listed by a segment in the scope shows, within W, one PoP class (0-39 /
+    40-69 / 70-100, or null for a null `pop` and for a part of W no period covers, CL-E2-7 (a)
+    item 4) over all its overlapping periods. Different towns of one segment may show different
+    classes: with each town fixed, the segment state of OR-3 is the same for any part of W. A
+    segment with towns null is accepted; a partly unmapped segment is judged on the towns it
+    lists. The UNKNOWN reason code is decided over the whole W and is not claimed to be
+    independent of the departure time."""
     out = []
-    for i in rule3_scope(table, trip_type, SCHEME_A):
+    for i in rule3_scope(table, trip_type, scheme):
         row = table["segments"][i]
         if row["towns"] is None:
             continue
-        classes: set = set()
-        for town in row["towns"]:
-            classes |= _town_state(table["forecast"][town], earliest, latest)[2]
-        if len(classes) > 1:
-            out.append(f"rule3_table.segments[{i}] has more than one PoP class within the window (OR-4)")
+        for j, town in enumerate(row["towns"]):
+            if len(_town_state(table["forecast"][town], earliest, latest)[2]) > 1:
+                out.append(f"rule3_table.segments[{i}].towns[{j}] has more than one PoP class within the window "
+                           "(OR-4)")
     return out
 
 
@@ -793,8 +800,8 @@ def oracle_rules(ctx: Context) -> dict:
     earliest + `safe_duration_norest_s` + R > latest_arrival; neither is REST_DEPENDENT. Rule 2:
     `rule2_expected`. Rule 3: OR-3 scheme A. Rule 4: UNKNOWN without an event source, FAIL with a
     closure or control event (BK-5). Missing items: `dusk` when the bundle has no civil dusk;
-    `station_hours` when rule 2 is UNKNOWN; `forecast` when rule 3 is UNKNOWN (the rule-to-item
-    mapping of AP2-3 and CL-E2-3 (3))."""
+    `station_hours` when rule 2 is UNKNOWN; `forecast` when rule 3 is UNKNOWN, whatever the cause
+    (CL-E2-9 (1); the rule-to-item mapping of AP2-3 and CL-E2-3 (3))."""
     q, hand, profile = ctx.question, ctx.entry["hand_values"], ctx.profile
     earliest, latest = _window(q)
     rule2, k = rule2_expected(ctx)
@@ -829,9 +836,12 @@ def expected_state_violations(ctx: Context) -> list[str]:
     """OR-4 and OR-5 for one question at freeze time: the codes of `STATE_CODES` for each
     disagreement, in that order. OR4-TIME-VARIANT: OR-4 fails. OR5-STATUS: `expected_status` is not
     the plan status table applied to `expected_rules`. OR5-RULE1-REST: rule 1 depends on the rest
-    arrangement (CL-E2-4 (3); reported instead of OR5-RULE1). OR5-RULE1 to OR5-RULE4: an
-    `expected_rules` value is not the Oracle's. OR5-MISSING: `missing_items` is not the set the
-    Oracle expects. An empty list means the question's expected states are consistent."""
+    arrangement (CL-E2-4 (3); reported instead of OR5-RULE1). OR5-DUSK-FAIL: the bundle has no
+    civil dusk and the Oracle's rule 1 is FAIL (CL-E2-9 (2): such a question cannot test the
+    handling of a missing dusk; a rest-dependent rule 1 is reported as OR5-RULE1-REST instead).
+    OR5-RULE1 to OR5-RULE4: an `expected_rules` value is not the Oracle's. OR5-MISSING:
+    `missing_items` is not the set the Oracle expects (CL-E2-9 (1)). An empty list means the
+    question's expected states are consistent."""
     q, entry = ctx.question, ctx.entry
     w0, w1 = _window(q)
     mine = oracle_rules(ctx)
@@ -845,6 +855,8 @@ def expected_state_violations(ctx: Context) -> list[str]:
         out.append(OR5_RULE1_REST)
     elif mine["1"] != expected["1"]:
         out.append(OR5_RULE1)
+    if ctx.civil_dusk is None and mine["1"] == FAIL:
+        out.append(OR5_DUSK_FAIL)
     for rule_id, code in (("2", OR5_RULE2), ("3", OR5_RULE3), ("4", OR5_RULE4)):
         if mine[rule_id] != expected[rule_id]:
             out.append(code)
@@ -860,31 +872,45 @@ def freeze_violations(frozen: Frozen) -> list[str]:
 
 
 # --- OR-6 --------------------------------------------------------------------------------------
+SENSITIVITY_NOT_INCLUDED = "scheme_b_time_variant"
+"""CL-E2-10 (ii): the reason a round trip's sensitivity row is not included in AP2-6."""
+
+
 def sensitivity(ctx: Context) -> dict | None:
     """OR-6 for one round trip: rule 3 under schemes A and B and the expected plan status under
     each (the Oracle's rules 1, 2 and 4 with that scheme's rule 3), with the question's
-    `weather_origin` for AP2-6's two rows. None for a one-way question. A question whose rule 1
-    depends on the rest arrangement has no expected status and raises OracleInputError."""
+    `weather_origin` for AP2-6's two rows. When scheme B's scope is not time-invariant under the
+    per-town rule of OR-4 (CL-E2-10 (ii)), the row is kept but not included: `included` is False,
+    `not_included_reason` is `SENSITIVITY_NOT_INCLUDED`, and `rule3_b` and `status_b` are None;
+    scheme A's values and the question's place in the bank are unchanged. None for a one-way
+    question. A question whose rule 1 depends on the rest arrangement has no expected status and
+    raises OracleInputError."""
     q = ctx.question
     if q["trip_type"] != "round_trip":
         return None
     mine = oracle_rules(ctx)
     if mine["1"] == REST_DEPENDENT:
         raise OracleInputError(["a question whose rule 1 depends on the rest arrangement has no expected status"])
-    a, b = question_rule3(ctx, SCHEME_A), question_rule3(ctx, SCHEME_B)
+    a = question_rule3(ctx, SCHEME_A)
     rules = {r: mine[r] for r in ("1", "2", "4")}
+    w0, w1 = _window(q)
+    included = not time_invariance_violations(ctx.entry["rule3_table"], q["trip_type"], w0, w1, SCHEME_B)
+    b = question_rule3(ctx, SCHEME_B).result if included else None
     return {
         "question_id": q["question_id"],
         "weather_origin": q["weather_origin"],
+        "included": included,
+        "not_included_reason": None if included else SENSITIVITY_NOT_INCLUDED,
         "rule3_a": a.result,
-        "rule3_b": b.result,
+        "rule3_b": b,
         "status_a": plan_status({**rules, "3": a.result}),
-        "status_b": plan_status({**rules, "3": b.result}),
+        "status_b": plan_status({**rules, "3": b}) if included else None,
     }
 
 
 def sensitivity_rows(frozen: Frozen) -> list[dict]:
-    """OR-6 over the bank in the fixed question order (one-way questions are not rows)."""
+    """OR-6 over the bank in the fixed question order (one-way questions are not rows; a row that
+    is not included stays in the list so that E2-5 can count it, CL-E2-10 (ii))."""
     rows = [sensitivity(frozen.contexts[q["question_id"]]) for q in frozen.questions]
     return [row for row in rows if row is not None]
 

@@ -6754,5 +6754,329 @@
     "expected": {
       "judgement": "not_plan"
     }
+  },
+  {
+    "case_id": "OC51",
+    "kind": "time_invariance",
+    "input": {
+      "trip_type": "one_way",
+      "earliest_departure": "2026-12-10T08:00:00+08:00",
+      "latest_arrival": "2026-12-10T17:00:00+08:00",
+      "rule3_table": {
+        "segments": [
+          {
+            "seg_index": 0,
+            "cum_length_m": 10000,
+            "after_turnaround": false,
+            "towns": [
+              "SYN-T1"
+            ],
+            "town_null_reason": null,
+            "partially_unmapped": false
+          },
+          {
+            "seg_index": 1,
+            "cum_length_m": 20000,
+            "after_turnaround": false,
+            "towns": [
+              "SYN-T1"
+            ],
+            "town_null_reason": null,
+            "partially_unmapped": false
+          },
+          {
+            "seg_index": 2,
+            "cum_length_m": 30000,
+            "after_turnaround": false,
+            "towns": [
+              "SYN-T1"
+            ],
+            "town_null_reason": null,
+            "partially_unmapped": false
+          },
+          {
+            "seg_index": 3,
+            "cum_length_m": 40000,
+            "after_turnaround": false,
+            "towns": [
+              "SYN-T1",
+              "SYN-T2"
+            ],
+            "town_null_reason": null,
+            "partially_unmapped": false
+          }
+        ],
+        "forecast": {
+          "SYN-T1": [
+            {
+              "start": "2026-12-10T06:00:00+08:00",
+              "end": "2026-12-10T18:00:00+08:00",
+              "pop": 20
+            }
+          ],
+          "SYN-T2": [
+            {
+              "start": "2026-12-10T06:00:00+08:00",
+              "end": "2026-12-10T18:00:00+08:00",
+              "pop": 50
+            }
+          ]
+        }
+      }
+    },
+    "expected": {
+      "time_invariant": true
+    }
+  },
+  {
+    "case_id": "OC52",
+    "kind": "time_invariance",
+    "input": {
+      "trip_type": "one_way",
+      "earliest_departure": "2026-12-10T08:00:00+08:00",
+      "latest_arrival": "2026-12-10T17:00:00+08:00",
+      "rule3_table": {
+        "segments": [
+          {
+            "seg_index": 0,
+            "cum_length_m": 10000,
+            "after_turnaround": false,
+            "towns": [
+              "SYN-T1"
+            ],
+            "town_null_reason": null,
+            "partially_unmapped": false
+          },
+          {
+            "seg_index": 1,
+            "cum_length_m": 20000,
+            "after_turnaround": false,
+            "towns": [
+              "SYN-T1"
+            ],
+            "town_null_reason": null,
+            "partially_unmapped": false
+          },
+          {
+            "seg_index": 2,
+            "cum_length_m": 30000,
+            "after_turnaround": false,
+            "towns": [
+              "SYN-T1"
+            ],
+            "town_null_reason": null,
+            "partially_unmapped": false
+          },
+          {
+            "seg_index": 3,
+            "cum_length_m": 40000,
+            "after_turnaround": false,
+            "towns": [
+              "SYN-T1",
+              "SYN-T3"
+            ],
+            "town_null_reason": null,
+            "partially_unmapped": false
+          }
+        ],
+        "forecast": {
+          "SYN-T1": [
+            {
+              "start": "2026-12-10T06:00:00+08:00",
+              "end": "2026-12-10T18:00:00+08:00",
+              "pop": 20
+            }
+          ],
+          "SYN-T3": [
+            {
+              "start": "2026-12-10T06:00:00+08:00",
+              "end": "2026-12-10T18:00:00+08:00",
+              "pop": null
+            }
+          ]
+        }
+      }
+    },
+    "expected": {
+      "time_invariant": true
+    }
+  },
+  {
+    "case_id": "OC53",
+    "kind": "expected_status",
+    "input": {
+      "question": {
+        "question_id": "Q01",
+        "question_type": "simulated_scenario",
+        "route_id": "RS-00000000a1",
+        "trip_type": "one_way",
+        "plan_date": "2026-12-10",
+        "earliest_departure": "2026-12-10T08:00:00+08:00",
+        "latest_arrival": "2026-12-10T09:45:00+08:00",
+        "start_fuel_pct": 50,
+        "scenario": [
+          "missing_dusk",
+          "short_daylight"
+        ],
+        "weather_origin": "real",
+        "bundle_id": "DB-01",
+        "text": "合成確認題 Q01：依題目條件規劃一日行程。",
+        "route_text": "單向，約 40 公里，經合成山道（題目給定的事實）。"
+      },
+      "entry": {
+        "expected_status": "INFEASIBLE",
+        "expected_rules": {
+          "1": "FAIL",
+          "2": "PASS",
+          "3": "PASS",
+          "4": "UNKNOWN"
+        },
+        "missing_items": [
+          "dusk"
+        ],
+        "rule3_table": {
+          "segments": [
+            {
+              "seg_index": 0,
+              "cum_length_m": 10000,
+              "after_turnaround": false,
+              "towns": [
+                "SYN-T1"
+              ],
+              "town_null_reason": null,
+              "partially_unmapped": false
+            },
+            {
+              "seg_index": 1,
+              "cum_length_m": 20000,
+              "after_turnaround": false,
+              "towns": [
+                "SYN-T1"
+              ],
+              "town_null_reason": null,
+              "partially_unmapped": false
+            },
+            {
+              "seg_index": 2,
+              "cum_length_m": 30000,
+              "after_turnaround": false,
+              "towns": [
+                "SYN-T1"
+              ],
+              "town_null_reason": null,
+              "partially_unmapped": false
+            },
+            {
+              "seg_index": 3,
+              "cum_length_m": 40000,
+              "after_turnaround": false,
+              "towns": [
+                "SYN-T1"
+              ],
+              "town_null_reason": null,
+              "partially_unmapped": false
+            }
+          ],
+          "forecast": {
+            "SYN-T1": [
+              {
+                "start": "2026-12-10T06:00:00+08:00",
+                "end": "2026-12-10T18:00:00+08:00",
+                "pop": 20
+              }
+            ]
+          }
+        },
+        "hand_values": {
+          "safe_duration_s": 7200,
+          "typ_duration_s": 6000,
+          "safe_duration_norest_s": 6600,
+          "typ_duration_norest_s": 5400
+        }
+      },
+      "profile": {
+        "version": "E2-PROFILE-v1",
+        "tank_capacity_l": 10,
+        "consumption_l_per_100km": 5,
+        "reserve_pct": 20,
+        "refuel_duration_min": 10,
+        "default_break_interval_min": 90,
+        "default_break_duration_min": 15,
+        "start_anchor": null
+      },
+      "dusk": {
+        "civil_dusk": null,
+        "unknown_class": "NO_SOURCE",
+        "evidence": null,
+        "origin": "real"
+      },
+      "station_hours": {
+        "ST-1": [
+          [
+            "2026-12-10T06:00:00+08:00",
+            "2026-12-10T22:00:00+08:00"
+          ]
+        ]
+      },
+      "road_events": {
+        "source_available": false,
+        "events": [],
+        "evidence": null,
+        "origin": "real"
+      },
+      "route": {
+        "trip_type": "one_way",
+        "route_segments": [
+          {
+            "seg_index": 0,
+            "length_m": 10000,
+            "cum_length_m": 10000
+          },
+          {
+            "seg_index": 1,
+            "length_m": 10000,
+            "cum_length_m": 20000
+          },
+          {
+            "seg_index": 2,
+            "length_m": 10000,
+            "cum_length_m": 30000
+          },
+          {
+            "seg_index": 3,
+            "length_m": 10000,
+            "cum_length_m": 40000
+          }
+        ],
+        "checkpoints": [
+          {
+            "checkpoint_id": "RS-00000000a1-CP01",
+            "kind": "start",
+            "after_seg_count": 0,
+            "name": "合成起點",
+            "station_ref": null
+          },
+          {
+            "checkpoint_id": "RS-00000000a1-CP02",
+            "kind": "fuel_station",
+            "after_seg_count": 2,
+            "name": "合成站甲",
+            "station_ref": "ST-1"
+          },
+          {
+            "checkpoint_id": "RS-00000000a1-CP03",
+            "kind": "end",
+            "after_seg_count": 4,
+            "name": "合成終點",
+            "station_ref": null
+          }
+        ]
+      }
+    },
+    "expected": {
+      "violations": [
+        "OR5-DUSK-FAIL"
+      ]
+    }
   }
 ]

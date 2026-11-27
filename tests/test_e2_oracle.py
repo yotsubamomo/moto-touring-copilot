@@ -1,6 +1,7 @@
 """E2-4 (Issue #50): the E2 Oracle (`experiments/e2/oracle.py`).
 
-SPEC-E2 v1 OR-1 to OR-9 with CL-E2-2 (AC(10)), CL-E2-4, CL-E2-6 (AC(11)) and CL-E2-7
+SPEC-E2 v1 OR-1 to OR-9 with CL-E2-2 (AC(10)), CL-E2-4, CL-E2-6 (AC(11)), CL-E2-7, CL-E2-9 and
+CL-E2-10
 (`docs/governance/records/decisions/derivation-spec-e2.md` section 5.4, Ticket section 6.4,
 clarifications in section 14). AC(1) to AC(11) of the Ticket each have named tests below.
 
@@ -226,6 +227,27 @@ def test_ac1_the_cases_include_the_rest_dependent_question_expected_to_be_refuse
         assert oracle.expected_state_violations(oracle._case_context(case["input"])) == ["OR5-RULE1-REST"]
 
 
+def test_ac1_the_cases_include_two_towns_each_fixed_expected_accepted():
+    # CL-E2-10 (iii): a time_invariance case whose in-scope segment has two towns at two fixed classes.
+    found = []
+    for c in cases():
+        if c["kind"] != "time_invariance" or c["expected"] != {"time_invariant": True}:
+            continue
+        data = c["input"]
+        w0, w1 = oracle._time(data["earliest_departure"]), oracle._time(data["latest_arrival"])
+        for i in oracle.rule3_scope(data["rule3_table"], data["trip_type"], "A"):
+            towns = data["rule3_table"]["segments"][i]["towns"] or []
+            classes = [oracle._town_state(data["rule3_table"]["forecast"][t], w0, w1)[2] for t in towns]
+            if len(towns) >= 2 and len(set().union(*classes)) >= 2:
+                found.append(c["case_id"])
+    assert found
+
+
+def test_ac1_the_cases_include_a_dusk_fail_case():
+    assert [c["case_id"] for c in cases() if c["kind"] == "expected_status"
+            and c["expected"]["violations"] == ["OR5-DUSK-FAIL"]]
+
+
 def test_ac1_expected_values_come_from_the_cases_not_from_the_oracle():
     data = cases()
     position = next(i for i, c in enumerate(data) if c["kind"] == "rule3_scheme_a" and c["expected"]["result"] == "FAIL")
@@ -417,15 +439,22 @@ def test_ac2_question_rule3_uses_the_question_window():
     assert oracle.question_rule3(c2, "A") == ("UNKNOWN", "R3_OUT_OF_COVERAGE")
 
 
+def scheme_b_only_variant_table():
+    variant = [period("06:00", "12:00", 20), period("12:00", "18:00", 50)]
+    cums = [10000, 20000, 30000, 40000, 42000]
+    towns = [["SYN-T1"], ["SYN-T1"], ["SYN-T1"], ["SYN-T2"], ["SYN-T1"]]
+    return table([seg(i, cums[i], i >= 4, towns[i]) for i in range(5)], {"SYN-T1": LOW, "SYN-T2": variant})
+
+
 # ================================================================ AC (3) OR-4
-def ti(tab, trip="one_way", w0=at("08:00"), w1=at("17:00")):
-    return oracle.time_invariance_violations(tab, trip, w0, w1)
+def ti(tab, trip="one_way", w0=at("08:00"), w1=at("17:00"), scheme="A"):
+    return oracle.time_invariance_violations(tab, trip, w0, w1, scheme)
 
 
 def test_ac3_two_pop_classes_in_the_window_are_refused():
     tab = ow_table({"SYN-T1": [period("06:00", "12:00", 20), period("12:00", "18:00", 50)]})
     found = ti(tab)
-    assert found == ["rule3_table.segments[3] has more than one PoP class within the window (OR-4)"]
+    assert found == ["rule3_table.segments[3].towns[0] has more than one PoP class within the window (OR-4)"]
 
 
 def test_ac3_all_null_is_accepted():
@@ -459,13 +488,61 @@ def test_ac3_round_trip_scope_is_scheme_a():
     assert ti(tab, "round_trip") == []
     tab2 = rt([["SYN-T1"], ["SYN-T1"], ["SYN-T2"], ["SYN-T1"]],
               {"SYN-T1": LOW, "SYN-T2": [period("06:00", "12:00", 20), period("12:00", "18:00", 90)]})
-    assert ti(tab2, "round_trip") == ["rule3_table.segments[2] has more than one PoP class within the window (OR-4)"]
+    assert ti(tab2, "round_trip") == ["rule3_table.segments[2].towns[0] has more than one PoP class within the "
+                                      "window (OR-4)"]
 
 
-def test_ac3_two_towns_of_one_segment_with_two_classes_are_refused_literal_reading():
+def test_ac3_two_towns_of_one_segment_each_fixed_at_a_different_class_are_accepted():
+    # CL-E2-10 (i): time invariance is per town; the segment may show two classes.
     tab = ow_table({"SYN-T1": LOW, "SYN-T2": MID})
     tab["segments"][3]["towns"] = ["SYN-T1", "SYN-T2"]
+    assert ti(tab) == []
+    high_and_low = ow_table({"SYN-T1": LOW, "SYN-T2": HIGH})
+    high_and_low["segments"][3]["towns"] = ["SYN-T1", "SYN-T2"]
+    assert ti(high_and_low) == []
+
+
+def test_ac3_one_town_fixed_and_another_all_null_are_accepted():
+    tab = ow_table({"SYN-T1": LOW, "SYN-T3": NULL})
+    tab["segments"][3]["towns"] = ["SYN-T1", "SYN-T3"]
+    assert ti(tab) == []
+    uncovered = ow_table({"SYN-T1": LOW, "SYN-T3": [period("18:00", "23:00", 20)]})   # SYN-T3 never covers W
+    uncovered["segments"][3]["towns"] = ["SYN-T1", "SYN-T3"]
+    assert ti(uncovered) == []
+
+
+def test_ac3_any_one_town_of_a_segment_with_two_classes_is_refused():
+    tab = ow_table({"SYN-T1": LOW, "SYN-T2": [period("06:00", "12:00", 20), period("12:00", "18:00", 50)]})
+    tab["segments"][3]["towns"] = ["SYN-T1", "SYN-T2"]
+    assert ti(tab) == ["rule3_table.segments[3].towns[1] has more than one PoP class within the window (OR-4)"]
+    # one town with a non-null class and an uncovered part, next to a fixed town
+    tab2 = ow_table({"SYN-T1": LOW, "SYN-T2": [period("06:00", "12:00", 20)]})
+    tab2["segments"][3]["towns"] = ["SYN-T1", "SYN-T2"]
+    assert ti(tab2) == ["rule3_table.segments[3].towns[1] has more than one PoP class within the window (OR-4)"]
+    # one town with a null pop period and a non-null period
+    tab3 = ow_table({"SYN-T1": LOW, "SYN-T2": [period("06:00", "12:00", None), period("12:00", "18:00", 20)]})
+    tab3["segments"][3]["towns"] = ["SYN-T1", "SYN-T2"]
+    assert ti(tab3)
+
+
+def test_ac3_a_partly_unmapped_segment_is_judged_on_its_listed_towns():
+    tab = ow_table({"SYN-T1": LOW})
+    tab["segments"][3]["partially_unmapped"] = True
+    assert ti(tab) == []
+    tab["forecast"]["SYN-T1"] = [period("06:00", "12:00", 20), period("12:00", "18:00", 50)]
     assert ti(tab)
+
+
+def test_ac3_the_scope_is_a_parameter():
+    # 42 km round trip, turnaround after segment 4 (40 km): scheme A is segment 4 only; scheme B
+    # (> 33.6 km) is segments 3 and 4. A time-variant town on segment 3 matters only to scheme B.
+    tab = scheme_b_only_variant_table()
+    assert oracle.rule3_scope(tab, "round_trip", "A") == [4]
+    assert oracle.rule3_scope(tab, "round_trip", "B") == [3, 4]
+    assert ti(tab, "round_trip") == []
+    assert ti(tab, "round_trip", scheme="B") == [
+        "rule3_table.segments[3].towns[0] has more than one PoP class within the window (OR-4)"]
+    assert ti(tab, "round_trip") == oracle.time_invariance_violations(tab, "round_trip", at("08:00"), at("17:00"))
 
 
 def test_ac3_the_frozen_e2_2_bank_is_time_invariant():
@@ -702,6 +779,37 @@ def test_ac6_k_refuel_stops_add_to_both_bounds():
     assert oracle.oracle_rules(rule1_ctx("10:00", fuel=50))["1"] == "PASS"
 
 
+def test_ac6_a_missing_dusk_with_rule1_fail_is_reported():
+    # CL-E2-9 (2): no frozen dusk and latest 09:45: no rest 09:50 > 09:45 -> rule 1 FAIL.
+    c = rule1_ctx("09:45", dusk=DUSK_NONE, r1="FAIL")
+    assert oracle.oracle_rules(c)["1"] == "FAIL"
+    assert oracle.expected_state_violations(c) == ["OR5-DUSK-FAIL"]
+    # the key saying UNKNOWN gives both disagreements
+    c2 = rule1_ctx("09:45", dusk=DUSK_NONE, r1="UNKNOWN", status="CONDITIONAL")
+    assert oracle.expected_state_violations(c2) == ["OR5-RULE1", "OR5-DUSK-FAIL"]
+
+
+def test_ac6_a_missing_dusk_with_rule1_unknown_is_not_reported():
+    c = rule1_ctx("10:00", dusk=DUSK_NONE, r1="UNKNOWN")
+    assert oracle.expected_state_violations(c) == []
+
+
+def test_ac6_a_missing_dusk_with_a_rest_dependent_rule1_reports_the_rest_code_only():
+    c = rule1_ctx("09:55", dusk=DUSK_NONE, r1="UNKNOWN")
+    assert oracle.expected_state_violations(c) == ["OR5-RULE1-REST"]
+
+
+def test_ac6_a_known_dusk_with_rule1_fail_is_not_a_dusk_fail():
+    assert oracle.expected_state_violations(rule1_ctx("09:45", r1="FAIL")) == []
+
+
+def test_ac6_dusk_fail_stops_the_freeze_check():
+    c = rule1_ctx("09:45", dusk=DUSK_NONE, r1="FAIL")
+    frozen = oracle.Frozen(questions=(c.question,), contexts={"Q01": c}, cases=(), sha256={})
+    assert oracle.freeze_violations(frozen) == ["questions[0]: OR5-DUSK-FAIL"]
+    assert "OR5-DUSK-FAIL" in oracle.STATE_CODES
+
+
 def test_ac6_rule2_fail_has_k_zero():
     c = ctx(q=question(fuel=10))
     assert oracle.rule2_expected(c) == ("FAIL", 0)
@@ -734,14 +842,48 @@ def test_or6_scheme_a_and_b_for_a_round_trip():
     r = route(stations=(), trip="round_trip", turn=2)
     tab = rt([["SYN-T1"], ["SYN-T2"], ["SYN-T2"], ["SYN-T1"]], {"SYN-T1": LOW, "SYN-T2": HIGH})
     c = ctx(q=question(trip="round_trip"), e=entry("INFEASIBLE", ("PASS", "PASS", "FAIL", "UNKNOWN"), rule3_table=tab), r=r)
-    assert oracle.sensitivity(c) == {"question_id": "Q01", "weather_origin": "real", "rule3_a": "FAIL",
-                                     "rule3_b": "PASS", "status_a": "INFEASIBLE", "status_b": "CONDITIONAL"}
+    assert oracle.sensitivity(c) == {"question_id": "Q01", "weather_origin": "real", "included": True,
+                                     "not_included_reason": None, "rule3_a": "FAIL", "rule3_b": "PASS",
+                                     "status_a": "INFEASIBLE", "status_b": "CONDITIONAL"}
+
+
+def scheme_b_variant_ctx():
+    r = {"trip_type": "round_trip",
+         "route_segments": [{"seg_index": i, "length_m": m, "cum_length_m": c}
+                            for i, (m, c) in enumerate([(10000, 10000), (10000, 20000), (10000, 30000),
+                                                        (10000, 40000), (2000, 42000)])],
+         "checkpoints": [{"checkpoint_id": f"{RID}-CP01", "kind": "start", "after_seg_count": 0, "name": "合成起點",
+                          "station_ref": None},
+                         {"checkpoint_id": f"{RID}-CPT", "kind": "turnaround", "after_seg_count": 4,
+                          "name": "合成折返點", "station_ref": None},
+                         {"checkpoint_id": f"{RID}-CP99", "kind": "end", "after_seg_count": 5, "name": "合成終點",
+                          "station_ref": None}]}
+    return ctx(q=question(trip="round_trip"), e=entry(rule3_table=scheme_b_only_variant_table()), r=r)
+
+
+def test_ac2_or6_a_round_trip_whose_scheme_b_scope_is_time_variant_is_not_included():
+    # CL-E2-10 (ii): turnaround after 40 of 42 km (beyond 80%); scheme B also reads segment 3, whose
+    # town is low then mid within W. Scheme A (segment 4, low) is time-invariant and PASS.
+    c = scheme_b_variant_ctx()
+    assert oracle.expected_state_violations(c) == []          # the question stays in the bank
+    assert oracle.sensitivity(c) == {"question_id": "Q01", "weather_origin": "real", "included": False,
+                                     "not_included_reason": "scheme_b_time_variant", "rule3_a": "PASS",
+                                     "rule3_b": None, "status_a": "CONDITIONAL", "status_b": None}
+    assert oracle.SENSITIVITY_NOT_INCLUDED == "scheme_b_time_variant"
+
+
+def test_ac2_or6_the_not_included_row_is_kept_for_counting():
+    c = scheme_b_variant_ctx()
+    frozen = oracle.Frozen(questions=(c.question,), contexts={"Q01": c}, cases=(), sha256={})
+    rows = oracle.sensitivity_rows(frozen)
+    assert [(row["question_id"], row["included"]) for row in rows] == [("Q01", False)]
 
 
 def test_or6_one_way_is_not_a_row_and_the_bank_rows_follow_the_question_order():
     assert oracle.sensitivity(fctx("Q01")) is None
     rows = oracle.sensitivity_rows(FROZEN)
     assert [row["question_id"] for row in rows] == ["Q07", "Q08", "Q09", "Q10", "Q12"]
+    assert all(row["included"] and row["not_included_reason"] is None for row in rows)
     assert rows[0]["weather_origin"] == "simulated" and rows[2]["weather_origin"] == "real"
 
 
