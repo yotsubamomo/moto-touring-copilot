@@ -265,3 +265,47 @@
 - **Concerns 的處置**：C-1 由 CL-E2-17、C-2 由 CL-E2-18 解決（Design Authority）。新的觀察 **C-9**（資訊）：CL-E2-17 (2) 逐字寫「（原文見下）」，在計畫中 AQ-E2-3 的原文（CL-E2-17 (4)）位於第 0 節，也就是上方；第 6 節的一句已指出位置，原文不改。C-3～C-8 不變。
 - **Binding**（自我觀測，不是派工者的正式核對）：agentId `a92c0a90e437b2128`，(model, effort) 集合仍是 {(`claude-opus-5-5`, `high`)}。
 - **沒有做的事**：沒有修改 `E2-AP-v1`、既有測試、程式、`DESIGN.md`、run record 或其他檔；沒有網路、GitHub、API 或 LLM；沒有存取 `data/`、`.env`；沒有執行 `experiments/` 的腳本；沒有派工 subagent；沒有 push。受審 subject 改為 **`c077f79`**。
+
+## 14. 結案（orch-default §7 P8；record-only 的附加，2026-11-28）
+
+本節是附加的紀錄；第 1～13 節沒有改寫。**本次只修改本 worklog**：沒有修改計畫、測試、run record、audit record、decision records 或其他檔案（`git diff --quiet c077f79 7a1b512 -- experiments/e2/ANALYSIS_PLAN_v2.md tests/test_e2_analysis_plan_v2.py` → exit 0）。沒有呼叫 GitHub，沒有網路、API 或 LLM 請求。派工來源：run record 事件 85～86（HEAD `7a1b512`；本附加時的 HEAD 是 `12402d7`，其間只有 E2-6 的 worklog commit）。
+
+### 14.1 R1
+
+- Record：`docs/governance/records/audit/issue-54-c1-r1.md`（SHA-256 `1799af403ebdec0923336de0085c769cfec01e8f7e483da3d43029d5de82b3dc`；run record 事件 84 派工）。`primary_reviewer` agy `gemini-4-neon-medium`，cycle 1 R1。受審 subject：BASE `06ac0f4`，HEAD `af78f5c`；實質受審的 commits 是 `b381e65`、`ba001cc`、`c077f79`。**`Verdict: PASS`**，blocking 0；沒有需要 Design Authority 的 routing signal；model diversity 不宣稱（待派工者核對兩端的 binding）。
+- Reviewer 的檢查：目標測試兩輪各 `345 passed`；以 `git show 4120a26:` 逐字抽查 15 段，全部一致；獨立突變 12 項中 11 項被檢查抓到，未抓到的一項（文末附加不含受限詞的散文宣稱）由 Reviewer 逐行人工核對計畫中「本檔自己的文字」18 行補足。完整套件 NOT RUN by Reviewer（agy sandbox 的限制）；第 13 節的 `12527 passed`（`c077f79`）是本 Executor 的結果。
+- **與派工訊息的差異**：派工訊息寫 R1「0 non-blocking」，但 record 第 2 節有一項 **R1-54-01（Low／non-blocking）**。本 worklog 依 record 記錄：測試檔的兩處 docstring 在 `c077f79` 之後過時——`test_spec_cited_is_the_one_with_the_e2_8_ticket_section` 的 docstring 仍寫事件 68 的 commit 與「tracked SPEC-E2」，模組 docstring 仍寫「CL-E2-2 to CL-E2-16」；常數、註解與所有斷言都已正確更新。Disposition（record）：本 cycle 保留，之後經授權的測試維護時同步這兩處 docstring；**owner：Executor，由 Orchestrator 在合法的後續範圍派工**。本次是 record-only，沒有修改測試。
+- Binding 的核對由 Orchestrator 記錄在 run record，本 worklog 不自述。
+- Reviewer 另判 CL-E2-19、CL-E2-20（`e2c4e2f`，只針對 E2-6 的 `prompts.py`）不收錄於 `E2-AP-v2` 是正確的、在契約內。
+
+### 14.2 R1 前的 clarification 與 correction
+
+- **CL-E2-17**（C-1）與 **CL-E2-18**（C-2）：Design Authority 在 `derivation-spec-e2.md` 第 14 節追加（commit `4120a26`）。
+- **Correction `c077f79`**（第 13 節）：計畫的依據改為 `4120a26`，轉寫 CL-E2-17（第 0 節 AQ-E2-3 一列與 CL-E2-17 (4)、第 6 節的知識庫說明、第 7 節 CL-E2-16 (5) 之後的 (1)、(2)、(5)、G2-17 的 (3)）與 CL-E2-18（AP2-8 之後）；測試以 `git show 4120a26:` 讀所有來源，223 個測試。R1 判 AC(1)（含 CL-E2-18 (4)）與 AC(4)（含 CL-E2-17 (5)）符合。
+
+### 14.3 Concerns 的最終處置
+
+| # | 事項 | 處置 |
+| --- | --- | --- |
+| C-1 | CL-E2-16 (5) 與 AQ-E2-3 的張力 | **已解決**：Design Authority 以 CL-E2-17 更正；`c077f79` 轉寫。**結束** |
+| C-2 | AP2-8 的「那個上限沒有核准」已過時 | **已解決**：Design Authority 以 CL-E2-18 落實 D-1、D-2；`c077f79` 在 AP2-8 之後轉寫。**結束** |
+| C-3 | 保留「12/8」 | R1 判 **within contract**（已決定的執行時程變更，逐字轉寫）。**結束** |
+| C-4 | RT-D1、改讀表、CL-E2-18 (1) 中的 `2026-11-27` | R1 判 **within contract**（與寫定日期同一天，符合 AC(7)）；資訊：若日後於其他日期發布新版計畫，DA 可視需要把必要揭露中的決定日期列入例外。**結束** |
+| C-5 | 整段的 clarification 與 §6.8 清單之外的原文 | R1 判 **within contract**（逐字轉寫、沒有新增條件，同 E2-1 C-5 的先例）。**結束** |
+| C-6 | aq-answers record (5) 的 AQ-E2-4 與 §6.8 不同 | R1 判 **within contract**（依 §6.8 與 CL-E2-16 正確）。**結束** |
+| C-7 | 產生腳本不進 git | R1 判 **within contract（HOW）**；計畫與測試已追蹤且可獨立重現，腳本本身 NOT VERIFIED、不需依賴。**結束** |
+| C-8 | Issue #54 內文沒有線上讀回 | R1 **離線重建核對**，雜湊相同；線上狀態 NOT VERIFIED。**結束** |
+| C-9 | CL-E2-17 (2) 的「（原文見下）」而原文在第 0 節 | R1 判 **within contract**（不得改原文；第 0 節表與第 6 節已指出位置）。**結束** |
+| R1-54-01 | 測試的兩處 docstring 過時（Low） | 本 cycle 保留；owner Executor，由 Orchestrator 派工（第 14.1 節） |
+
+### 14.4 最終狀態
+
+- Work item E2-8：Executor 的工作、self-verification、R1 前的 correction（第 13 節）與 R1（PASS）都已完成；結案判定由 Orchestrator 依 orch-default §7 P1～P8 進行。
+- 受審 subject：`b381e65`＋`ba001cc`＋`c077f79`（計畫 `14dd77ae8721bf71f8a367fdfefaa6c8c46352531f0467bc24103a46e922f302`）；本附加是 record-only（P7）。
+- 不是 SPEC-E2 的 SIA、phase acceptance、任何 AB 的 PASS、OC-1 completion 或 release authorization。`E2-AP-v2` 的 `plan_id` 與雜湊由 SPEC-E2 的 DA phase acceptance 記為第一階段的紀錄（CL-E2-15 (2)，12/5 或之前）。
+- Binding（自我觀測，不是派工者的正式核對）：agentId `a92c0a90e437b2128`，(model, effort) 集合仍是 {(`claude-opus-5-5`, `high`)}。
+
+### 14.5 NOT RUN 與 remaining work
+
+- NOT RUN：E2 的 Pilot 與正式執行；題庫、標準答案與 E2 凍結清單都不存在；W-E2-\* 仍 BLOCKED 或待 derivation。
+- Remaining：R1-54-01 的 docstring 同步（Executor，由 Orchestrator 派工）；SPEC-E2 的 SIA 與 phase acceptance（12/5 或之前）；AQ-E2-3 只在知識庫於第二階段之前沒有完成時才需要回答（acceptor，CL-E2-17）；push、PR、合併（acceptor，RB-1）。
