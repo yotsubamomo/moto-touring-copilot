@@ -1522,6 +1522,32 @@ def test_ac9_a_retention_directory_inside_a_freeze_folder_is_refused(formal_worl
     assert not (formal_world.repo / "experiments" / "e2" / "freeze").exists()
 
 
+def test_ac9_an_existing_empty_folder_inside_the_freeze_folder_is_refused(world, tmp_path, monkeypatch):
+    """The freeze folders exist here (in the copied synthetic repository and in a stand-in for this
+    repository), so only the location rule can refuse them."""
+    inside = world.repo / "experiments" / "e2" / "freeze" / "runs"
+    inside.mkdir(parents=True)
+    other = tmp_path / "this-repo"
+    (other / "experiments" / "e2" / "freeze" / "runs").mkdir(parents=True)
+    monkeypatch.setattr(R, "REPO_ROOT", other)
+    for target in (inside, other / "experiments" / "e2" / "freeze" / "runs"):
+        log, transports = scripts()
+        with pytest.raises(R.RunnerRefused) as error:
+            R.run(**run_args(world, target, transports))
+        assert error.value.reason == "output_location" and log == [] and list(target.iterdir()) == []
+
+
+def test_ac2_frozen_files_that_are_not_the_manifests_are_refused(formal_world, tmp_path, monkeypatch):
+    """NFR1: the frozen set the Oracle loads must be the one the manifest names (here the Pilot's
+    files are loaded for the formal manifest)."""
+    pilot = e2m.read_manifest(formal_world.pilot_manifest).manifest
+    real = R._load_frozen
+    monkeypatch.setattr(R, "_load_frozen", lambda manifest, tracked, data: real(pilot, tracked, data))
+    log, transports = scripts()
+    run_dir = new_dir(tmp_path)
+    refused_before_any_call(lambda: R.run(**run_args(formal_world, run_dir, transports)), "frozen_files", log, run_dir)
+
+
 def test_ac9_the_retention_directory_must_exist_and_be_empty(formal_world, tmp_path):
     log, transports = scripts()
     for target in (tmp_path / "missing", new_dir(tmp_path, "full")):
