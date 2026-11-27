@@ -316,3 +316,53 @@ TI-FRZ-1 的回答：不觸及。本 Ticket 在 `experiments/e2/` 新增 `bank.p
   - 本 worklog 的更新（record-only，K-4 與本節）：hash 由 return 記錄。
   - 只 stage 上列檔案；沒有 stage `docs/review/ui-delta-review-20261120.zip`、run record 或任何 `.env`、GPX、`data/` 的檔案。
 - 剩餘：R2（K-1～K-4 與沒有退步，Orchestrator 派工）；之後 E2-4 依 CL-E2-6、CL-E2-7 開始；push、PR、合併屬 acceptor（RB-1）。
+
+## 14. 結案（orch-default §7 P8；record-only 的附加，2026-11-27）
+
+本節是附加的紀錄；第 1～13 節沒有改寫。**本次只修改本 worklog**：沒有修改程式、測試、fixture、run record、audit record 或 decision records（`git diff --quiet b3a626c fdabcb4 -- docs/governance/records/worklog/issue-48.md experiments tests` → exit 0）。沒有呼叫 GitHub，沒有網路、API 或 LLM 請求。派工來源：run record 事件 32（HEAD `fdabcb4`）。
+
+### 14.1 R1、DA 裁決、R2
+
+- **R1**（cycle 1）：`docs/governance/records/audit/issue-48-c1-r1.md`（SHA-256 `1aaf6260b2527f7cfd962dbd6cd9ec265ef99815045376ead268350310cf9c83`）。`primary_reviewer` agy `gemini-4-neon-medium`，受審 `99786a5`。**`Verdict: PASS`**，blocking 0；Low／non-blocking 2（R1-48-01、R1-48-02）；routing signals RS-48-01～RS-48-04 給 Design Authority。
+- **DA 裁決**：`docs/governance/records/decisions/decision-20261127-issue48-qda.md`（commit `40ebf0b`；SHA-256 `6e741e86e45e675c00aab7a461f21420d4a2036690fca10b772857a8cb4b8852`），追加 SPEC-E2 第 14 節的 CL-E2-6～CL-E2-8 與 tracked item TI-E2-TOWN-FMT；E2-2 的 correction cycle 範圍 K-1～K-4。
+- **Correction（cycle 2）**：`1e3d2c8`（K-1～K-3）與 `b3a626c`（worklog：K-4 與第 13 節）；Executor 的完整 pytest `11311 passed`（第 13.4 節）。
+- **R2**（cycle 2 closure review）：`docs/governance/records/audit/issue-48-c2-r2.md`（SHA-256 `0f7cd155a2c6778f94f82ca32ea66ef6dc09e798acded17f94a793fc379ba32d`，`git show fdabcb4:<path> | sha256sum`）。`primary_reviewer` agy `gemini-4-neon-medium`，受審修正 `1e3d2c8`。**`Verdict: PASS`**，blocking 0，non-blocking 0：R1-48-01 由 K-4、R1-48-02 由 K-3 解決；K-1（AC(9)）、K-2（AC(10)）符合 CL-E2-7、CL-E2-8，沒有回歸。Reviewer 只執行 `tests/test_e2_bank.py`（兩輪各 `647 passed`），完整套件 NOT RUN by Reviewer，由派工者另行執行並記在 run record（本 worklog 不轉記派工者的結果）。
+- Binding 的核對由 Orchestrator 記錄在 run record（事件 22～23、28、31），本 worklog 不自述 Reviewer 的 binding。
+
+### 14.2 R1 findings 與 routing signals 的最終處置
+
+| 項目 | 內容 | 處置 | 結果 |
+| --- | --- | --- | --- |
+| R1-48-01（Low） | worklog 的 fixture 檔數誤記為 14 | K-4：5 處更正為 13（第 13.2 節） | R2 判 **RESOLVED**。**結束** |
+| R1-48-02（Low） | 單檔 `bundle_violations` 沒有拒絕 `source_available = true` 而 `events = []` | K-3：`_road_events_violations` 加入檢查與單檔測試（AC(4)） | R2 判 **RESOLVED**。**結束** |
+| RS-48-01 | `oracle_confirmation` 案例的內部結構 | CL-E2-6：由 E2-4 的 `oracle.py` 定義並以 `confirmation_violations` 核對（E2-4 新 AC(11)；E2-3 AC(6) 的讀法）；`bank.py` 維持只檢查容器 | 對 E2-2 **結束**；owner：E2-4、E2-3 的 Executor |
+| RS-48-02 | `rule3_table` 的形狀與部分對應失敗 | CL-E2-7：(a) 現有形狀足夠，四條讀法屬 E2-4（AC(2)、AC(3) 增加案例）；(b) `partially_unmapped`（K-1，E2-2 新 AC(9)） | E2-2 的部分 R2 判符合，**結束**；(a) 與 OR-3 的讀法 owner：E2-4 的 Executor |
+| RS-48-03 | Profile 的預設休息可為 `null` | CL-E2-8（K-2，E2-2 新 AC(10)）；值仍由 acceptor 提供（B-E2-11） | R2 判符合，**結束** |
+| RS-48-04 | 鄉鎮代號的語法與 `town_record_ref` 的形狀 | **TI-E2-TOWN-FMT**：v1 不改 | **轉交**；owner：Design Authority，時點 W-E2-TOWN 的 derivation（SB-3 與 B-E2-5 之後、W-E2-BANK 之前） |
+| R1 技術備註 `Fraction(value)`／`Fraction(str(value))` | 不是 finding | DA 裁定不在範圍，沒有修改（R2 確認 `_exact` 未改） | **結束** |
+
+### 14.3 Concerns 的最終處置
+
+| # | 事項 | 處置 | Owner（剩餘部分） |
+| --- | --- | --- | --- |
+| C-1 | `oracle_confirmation` 的案例結構 | CL-E2-6（RS-48-01） | 對 E2-2 **結束**；E2-4（`confirmation_violations`）、E2-3（凍結前呼叫） |
+| C-2 | `rule3_table` 的形狀與部分對應失敗 | CL-E2-7（RS-48-02）；K-1 | **結束**（Oracle 的讀法屬 E2-4） |
+| C-3 | 鄉鎮代號的語法與 `town_record_ref` 的形狀 | TI-E2-TOWN-FMT（RS-48-04） | Design Authority，於 W-E2-TOWN 的 derivation |
+| C-4 | `hand_values` 原有兩值也要求正整數秒 | R1 判在契約內；R2 確認未變動、未重啟 | **結束**（在契約內） |
+| C-5 | BK-2 之外的時間窗核對（RN-4、FM-2） | R1 判在契約內；R2 確認未變動、未重啟 | **結束**（在契約內） |
+| C-6 | Profile 的預設休息可為 `null` | CL-E2-8（RS-48-03）；K-2 | **結束** |
+| C-7 | `route_id` 是否在凍結清單的 `route_snapshots` | 不屬 E2-2（凍結清單屬 E2-3） | **E2-3 的 Executor** |
+| C-8 | Issue #48 的內文沒有讀回 | R1 離線重建內文雜湊，與派工所記相同 | **結束** |
+| C-9 | fixture 的路線目錄不是 `build_catalog` 的輸出 | 不屬 E2-2（重建比較屬 E2-3） | **E2-3 的 Executor**（以 `build_catalog` 產生合成目錄另外證明 BK-6 的重建比較） |
+
+### 14.4 最終狀態
+
+- Work item E2-2：Executor 的工作、self-verification、R1（PASS）、DA 裁決、cycle 2 的 correction 與 R2（PASS）都已完成；本附加之後的結案判定由 Orchestrator 依 orch-default §7 P1～P8 進行。
+- 受審 subject：cycle 1 `99786a5`；cycle 2 的修正 `1e3d2c8`。本附加是 record-only（orch-default §7 P7）。
+- 不是 SPEC-E2 的 SIA、phase acceptance、任何 AB 的 PASS、OC-1 completion 或 release authorization。AB-11 的 E2 部分不因本 Ticket 記為 PASS（SPEC-E2 第 7 節）。
+- Binding（自我觀測，不是派工者的正式核對）：agentId `a35e72ce94bbb7b61`，本附加之前的 (model, effort) 集合是 {(`claude-opus-5-5`, `high`)}，174 則。
+
+### 14.5 NOT RUN 與 remaining work
+
+- NOT RUN：E2 的 Pilot 與正式執行；正式題庫、標準答案、Profile、詞彙檔、凍結資料與 E2 凍結清單都不存在；W-E2-\* 與 B-E2-\* 仍 BLOCKED。
+- Remaining：E2-3、E2-4（依 CL-E2-6、CL-E2-7；C-1、C-7、C-9 的剩餘部分）、E2-5～E2-7；TI-E2-TOWN-FMT（Design Authority，W-E2-TOWN）；SPEC-E2 的 SIA 與 phase acceptance（Orchestrator）；AQ-E2-1～AQ-E2-3（acceptor）；push、PR、合併（acceptor，RB-1）。
