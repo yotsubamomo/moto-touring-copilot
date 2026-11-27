@@ -112,9 +112,16 @@ estimated cost (an estimate, not a bill): US$0.205356
 - 報告 `usage`：`calls` 28、`input_tokens` 76338、`output_tokens` 5268、`unknown_cost_calls` 0、**`estimated_usd` 0.205356**、`stopped` false、`in_flight` 0；`usage_note`「估計，不是帳單」。
 - 本次的估計支出 **US$0.205356**（估計，不是帳單；實際帳單由 acceptor 在 Console 確認）。由 Orchestrator 加到 run record 的累計；本 Executor 沒有修改 run record。
 
-### 3.8 `sk-ant-` 掃描
+### 3.8 金鑰樣式掃描
 
-以 `grep -c "sk-ant-"` 掃描報告、R1 的標準輸出與標準錯誤紀錄（scratchpad 中的兩個檔），以及本 worklog（commit 之前）：**全部 0 筆**。
+**寫法說明**：本 worklog 不再逐字寫出金鑰樣式本身，以免掃描比對到說明文字。下文的「金鑰樣式」指字串 `sk-ant` 之後緊接一個 ASCII 連字號（hyphen）；掃描指令是對這個字串的 `grep -c`。第 9 節記錄這項改寫的原因。
+
+以 `grep -c` 掃描金鑰樣式的結果（事件 121 的 commit `ebd83df` 之時）：
+
+- 報告 `experiments/pln_live/results/live-20261128-01.json`：0 筆。
+- R1 的標準輸出與標準錯誤紀錄（scratchpad 中的兩個檔）：各 0 筆。
+- 本 worklog（`ebd83df` 中的版本）：**3 筆**，在第 115、117、135 行。三筆都是金鑰樣式自己的名稱，以文字寫在掃描的說明中（反引號內）；金鑰樣式之後緊接任何金鑰字元（`[A-Za-z0-9_]`）的比對是 0 筆。沒有金鑰外洩；錯的是當時本節寫的「全部 0 筆」。Orchestrator 另自行核對，兩個檔都沒有金鑰樣式之後接 8 個以上金鑰字元的字串（事件 122）。
+- 修正後的本 worklog 的掃描結果見第 9 節。
 
 ## 4. Decisions and assumptions
 
@@ -132,7 +139,7 @@ estimated cost (an estimate, not a bill): US$0.205356
 | `cases_run` | 17 of 17；`interrupted = false` |
 | 報告標題與旗標 | 技術檢查；`is_e2_result = false`、`is_product_validation = false` |
 | 帳本 | `in_flight` 0、`stopped` false、`unknown_cost_calls` 0；估計 US$0.205356 ≤ 上限 2.40 |
-| `sk-ant-` 掃描 | 0 筆（報告、stdout、stderr、worklog） |
+| 金鑰樣式掃描（第 3.8 節） | 報告、stdout、stderr 各 0 筆；`ebd83df` 中的 worklog 3 筆，全部是樣式名稱的文字，樣式之後接金鑰字元 0 筆；修正後的 worklog 見第 9 節 |
 | 工具與程式碼 | 沒有修改；`git status` 只新增報告與本 worklog |
 
 ## 6. Concerns
@@ -153,5 +160,11 @@ estimated cost (an estimate, not a bill): US$0.205356
 ## 8. 存取
 
 沒有讀取、列出或搜尋 `data/` 或 `.env`；沒有執行 `live_check.py` 以外的 `experiments/` 腳本；`live_check.py` 只執行一次；除了該程式送往 `api.anthropic.com` 的請求之外沒有網路；沒有 GitHub 寫入、沒有 push。
+
+## 9. 程序錯誤與紀錄修正（run record 事件 122）
+
+- **錯誤**：派工要求 commit 之前掃描金鑰樣式，有任何比對就停止、不 commit。本 Executor 把掃描與 `git add`／`git commit` 放在同一個指令中執行，commit 沒有以掃描的結果為條件，所以在本 worklog 有 3 筆比對時仍然 commit（`ebd83df`），而且本 worklog 當時寫的「全部 0 筆」不正確。3 筆都是樣式名稱的文字，沒有金鑰外洩（第 3.8 節）。這是本 Executor 的程序錯誤，已在回報中說明。
+- **修正**：依 Orchestrator 事件 122（HEAD `3bea652`）的指示，以一個只改本 worklog 的紀錄修正 commit：第 3.8 節與第 5 節改寫為實際的結果；本 worklog 不再逐字寫出金鑰樣式（改以文字描述：`sk-ant` 之後緊接一個 ASCII 連字號）；新增本節。報告維持 `ebd83df` 的內容，沒有修改；沒有網路，沒有再次執行 `live_check.py`。
+- **修正後的掃描（commit 之前執行，掃描通過才 commit）**：對修正後的本 worklog 以 `grep -c` 掃描金鑰樣式：**0 筆**。
 
 **Status**：完成（R1 一次，exit 0，估計 US$0.205356）；independent audit 未開始。
