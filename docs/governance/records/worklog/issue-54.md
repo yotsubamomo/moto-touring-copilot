@@ -225,3 +225,43 @@
 - 沒有產生 E2 凍結清單、題庫或任何 E2 的數字；E2 仍是 NOT RUN。
 - 沒有派工 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：C-1、C-2 交 Design Authority。
+
+## 13. Correction before R1（CL-E2-17、CL-E2-18；run record 事件 78、79）
+
+本節是 correction 的紀錄（record-only 的附加）；第 1～12 節沒有改寫，與本節衝突時以本節為準。
+
+- **指示**（Orchestrator，HEAD `c50b9a6`）：Design Authority 就 C-1、C-2 在 `derivation-spec-e2.md` 第 14 節追加 **CL-E2-17**（知識庫與 AQ-E2-3：CL-E2-16 (5) 的「第二階段不進行」只適用於 W-VAL-R3、W-CON-WX、G-SRC 的工具與 T7、A3 規則 3／天氣提供者的接線；知識庫與 T8 沒有完成時第二階段等 AQ-E2-3 的回答；G2-17 改讀；AQ-E2-3 的原文取代第 10 節）與 **CL-E2-18**（AP2-8 的預算依 D-1、D-2；`--cap-usd` ＝ min（子額度的 80%，子額度減去 run record 已累計的支出））（commit `4120a26`；`git diff --stat 7e96ab7 4120a26 -- docs/governance/records/decisions/` 只有該檔 9 行新增）。範圍只有計畫、其測試與本 worklog。兩條都讀過全文；沒有改變結果的歧義，不是 BLOCKED。
+- **計畫的修改**（commit **`c077f79`**，2026-11-27 23:44:45 +0800，與寫定日期同一天；`plan_id` 仍是 `E2-AP-v2`）：
+  - 檔首：Spec 的 commit 改為 `4120a26`，clarification 範圍寫 CL-E2-2～CL-E2-18；第 10 節 AQ-E2-3 原文不再轉寫，CL-E2-16～CL-E2-18 只在 SPEC-E2 第 14 節。
+  - 第 0 節：編輯清單第 2 項加 CL-E2-17（拆成項）；第 4 項加「第 10 節的 AQ-E2-3 原文（CL-E2-17 (4) 取代）」；讀法加一句：AP2-8 的現況句由緊接其後的 CL-E2-18 取代（CL-E2-18 (1)、(4) 要求以本條補足，不只靠讀法），CL-E2-16 (5) 的第一句與 G2-17 的改讀由緊接其後的 CL-E2-17 (1)～(3) 更正；AQ-E2-3 一列改為「**待 acceptor**，只在知識庫於第二階段之前沒有完成時才需要回答（CL-E2-17 (3)）」，依據 CL-E2-17 (2)～(4)；原文改為 **CL-E2-17 (4)** 逐字。
+  - 第 4 節 AP2-8：原文照錄，緊接其後轉寫 **CL-E2-18** 全文。
+  - 第 6 節：知識庫一列之後的一句改為指向 CL-E2-17 (2)、(3) 與第 0 節的 CL-E2-17 (4)。
+  - 第 7 節：CL-E2-16 (5) 之後緊接 **CL-E2-17 (1)、(2)、(5)**；改讀表之後的一句改為「G2-10 另依 CL-E2-16 (5)；G2-17 依下面的 CL-E2-17 (3)，它取代 CL-E2-16 (5) 對 G2-17 的改讀」，接著轉寫 **CL-E2-17 (3)**。改讀表本身是 aq-answers record 的原列，不改（D-54-3）。
+- **測試的修改**（同一 commit）：所有來源（SPEC-E2、四份 decision records、`DESIGN.md`）改以 `git show 4120a26:<path>` 讀取；`SPEC_COMMIT = "4120a26"`。新增或修改的測試：
+  - `test_transcription_equals_its_source` 由 73 例變為 78 例（加 CL-E2-17 (1)～(5)、CL-E2-18；移除「AQ-E2-3 的原文」）；`test_every_transcription_is_verbatim_known_and_in_its_section` 隨之涵蓋。
+  - `test_passages_the_edit_list_excludes_are_not_transcribed`：另要求第 10 節的 AQ-E2-3 原文不出現。
+  - `test_open_questions_have_the_section_6_8_status[AQ-E2-3]`：新的寫法與依據。
+  - `test_split_clarifications_are_only_the_five_declared`（原 `..._four_declared`）；`test_every_clarification_cl_e2_2_to_cl_e2_18_is_transcribed`（原 `..._cl_e2_16_...`）；`test_spec_cited_is_the_one_with_the_e2_8_ticket_section` 另要求 CL-E2-17、CL-E2-18 存在。
+  - **AC(1)**：`test_ac1_conditions_are_in_their_ap2_item` 由 14 例變為 17 例（AP2-8 節內 CL-E2-18 的 `--cap-usd` 公式、跨次累計與停止、「那個上限沒有核准」已由 D-1 取代）。
+  - **AC(4)**：`test_ac4_two_stage_freeze_content` 由 13 例變為 16 例（CL-E2-17 (1) 的適用範圍、(2) 的「在 AQ-E2-3 有回答之前不進行」、(3) 的 G2-17 讀法）。
+  - 新增 `test_corrections_follow_the_passages_they_correct`：CL-E2-18 緊接 AP2-8、CL-E2-17 (1) 緊接 CL-E2-16 (5)、CL-E2-17 (3) 在 G2-17 改讀列之後、CL-E2-17 (4) 在第 0 節。
+  - `test_ac3_knowledge_base_state_and_aq_e2_3`：新的知識庫說明。
+  - **突變**：`test_checks_catch_planted_violations` 由 21 例變為 26 例：`cl_e2_18_cap`（80% 改 90%）、`cl_e2_18_deleted`、`cl_e2_17_scope`（只適用於三項改為全部 D-9 項目）、`cl_e2_17_3_in_section_0`（改標記）、`aq_e2_3_old_text`（加回第 10 節原文）。全部只寫 `tmp_path`。
+  - 合計 **223 個測試**（原 206）。
+- **核對**：`git diff-tree` 的 `c077f79` 只有 `experiments/e2/ANALYSIS_PLAN_v2.md`、`tests/test_e2_analysis_plan_v2.py`；兩檔 `i/lf w/lf`、沒有 CR。計畫的 blob SHA-256（＝規則 T）`14dd77ae8721bf71f8a367fdfefaa6c8c46352531f0467bc24103a46e922f302`（283 行）；測試 `e022fb07092bd4844ff0035e16dc6d7b7f909ae192bfc6f1c9b44efa57f3a6af`。`plan_id:` 恰一次；計畫中的完整日期只有 `2026-11-27`（CL-E2-18 (1) 的 acceptor 授權日期也是這一天，同 C-4）。FM-6：`code_fingerprint` 與 `FM-20261120-01` 的 16 個檔相同、`E1-AP-v1` 雜湊相同、`manifest_violations` 為 `[]`、`FM-20261120-01.json` 規則 T `5fe7160c…829c`；`E2-AP-v1` 仍是 `aa5f6d20…040f7a`。`git diff --quiet c50b9a6 c077f79 -- experiments/e2/ANALYSIS_PLAN.md experiments/e1_lite experiments/freeze src app DESIGN.md README.md CLAUDE.md AGENTS.md .claude pyproject.toml .gitignore` → exit 0。`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → 0。
+- **E-1（主 checkout，HEAD `c077f79`）**：`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`，2026-11-27 23:45:06 開始、23:56:02 結束（開始時 `git status --short` 只有未追蹤的 zip，工作目錄等於 `c077f79`；本節在執行中寫入，不被測試讀取）：**`12527 passed in 653.86s (0:10:53)`**，exit 0；沒有 failed、error、skipped、xfailed。12527 ＝ 12510 ＋ 17（新增的測試案例）。新測試單獨：`223 passed`；與 `tests/test_e2_analysis_plan.py` 一起：`345 passed`。沒有新增 xfail／skip
+- **AC 表的更新**（取代第 5 節的對應列；其他列不變）：
+
+| AC | 測試 | 判定 |
+| --- | --- | --- |
+| 範圍：現況 | `test_open_questions_have_the_section_6_8_status[5]`（AQ-E2-3 依 CL-E2-17） | PASS |
+| 範圍：轉寫的封閉清單 | `test_closed_edit_list_is_stated`；`test_every_transcription_is_verbatim_known_and_in_its_section`；`test_transcription_equals_its_source[78]`；`test_every_table_row_is_a_source_row_in_its_section`；`test_passages_the_edit_list_excludes_are_not_transcribed`；`test_split_clarifications_are_only_the_five_declared`；`test_every_clarification_cl_e2_2_to_cl_e2_18_is_transcribed`；`test_corrections_follow_the_passages_they_correct` | PASS |
+| (1)（含 CL-E2-18） | `test_ap2_items_appear_once_each_in_spec_order`；`test_ac1_conditions_are_in_their_ap2_item[17]`；`test_ap2_4_nc_definitions_are_cl_e2_2_rows[7]`；`test_ap2_4_is_per_cl_e2_2_and_the_original_is_not_transcribed` | PASS |
+| (3) 知識庫 | `test_ac3_knowledge_base_state_and_aq_e2_3` | PASS |
+| (4)（含 CL-E2-17） | `test_ac4_two_stage_freeze_content[16]`；`test_ac4_two_stage_section_title_and_reread_freeze_conditions`；`test_corrections_follow_the_passages_they_correct` | PASS |
+| 突變 | `test_checks_catch_planted_violations[26]` | PASS |
+
+- **AC(8) 對照表的更新**：第 0 節的 AQ-E2-3 列與原文 ↔ **CL-E2-17 (2)～(4)**；第 4 節 AP2-8 ↔ AP2-8、**CL-E2-18**；第 6 節知識庫之後一句 ↔ CL-E2-16 (1)、**CL-E2-17 (2)、(3)、(4)**；第 7 節 ↔ 另加 **CL-E2-17 (1)、(2)、(5)**（CL-E2-16 (5) 之後）與 **CL-E2-17 (3)**（改讀表之後）。
+- **Concerns 的處置**：C-1 由 CL-E2-17、C-2 由 CL-E2-18 解決（Design Authority）。新的觀察 **C-9**（資訊）：CL-E2-17 (2) 逐字寫「（原文見下）」，在計畫中 AQ-E2-3 的原文（CL-E2-17 (4)）位於第 0 節，也就是上方；第 6 節的一句已指出位置，原文不改。C-3～C-8 不變。
+- **Binding**（自我觀測，不是派工者的正式核對）：agentId `a92c0a90e437b2128`，(model, effort) 集合仍是 {(`claude-opus-5-5`, `high`)}。
+- **沒有做的事**：沒有修改 `E2-AP-v1`、既有測試、程式、`DESIGN.md`、run record 或其他檔；沒有網路、GitHub、API 或 LLM；沒有存取 `data/`、`.env`；沒有執行 `experiments/` 的腳本；沒有派工 subagent；沒有 push。受審 subject 改為 **`c077f79`**。
