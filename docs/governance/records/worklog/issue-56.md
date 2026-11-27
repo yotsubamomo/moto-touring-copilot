@@ -6,9 +6,9 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-src.md` 檔首與第 5 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 127 是本次派工；Bindings m9 的並行度 2，與 E2-9（#58）並行。本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-1**（讀取憑證、送出請求，判定 3.1 第 1、2 項；另涉及第 3 項：持有憑證的程式寫出原始回應與摘要）、**H-3**（技術檢查的陳述，判定 3.3 第 3 項）；依 SPEC-SRC §5.2 的標示。H-2、H-4 依 DA 的標示不在本 Ticket（摘要只含合成資料測試；失敗即停止並明確回報，見第 8.6 節）。FM-6 不觸及 |
-| 狀態 | **DONE_WITH_CONCERNS**（第 10 節；沒有需要 DA 才能繼續的阻擋） |
+| 狀態 | cycle 1：實作 `94693ef`，**DONE_WITH_CONCERNS**（第 10 節）；DA 以 CL-SRC-7～CL-SRC-10（`9dc4b77`）裁決 C-1、C-2、C-6、C-7；R1（`audit/issue-56-c1-r1.md`，agy）**BLOCKING**（R1-56-01）。cycle 2：targeted correction `e3be46e`（第 13 節），完整 pytest `13253 passed`：**DONE**；R2 尚未進行 |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `195c8cc`；工作期間 Orchestrator、DA、E2-9 的 Executor 在同一 checkout 加了 commit（`384a7ee`、`c23583b`、`20b8570`、`ee0e70c`、`3bcc7b6`、`544b148`），都不碰本 Ticket 的檔。`git status --short` 在開始時只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`；之後出現 E2-9 未 commit 的 `experiments/e2/runner.py`、`tests/test_e2_runner.py`（已由 E2-9 commit），都不 stage |
-| 受審 subject | 實作 commit（第 11 節）；本 worklog 在之後的 record-only commit |
+| 受審 subject | cycle 1：`94693ef`（第 11 節）；cycle 2：`94693ef`＋修正 **`e3be46e`**（第 13 節），受審的狀態是 `e3be46e`。本 worklog 的各次更新都在之後的 record-only commit |
 | 日期 | 2026-11-28（本機時間 `+08:00`） |
 
 ## 1. Contract reference
@@ -255,3 +255,59 @@
 - 沒有執行 `experiments/` 下既有的腳本；沒有讀取、列出或搜尋 `data/`、`.env`、GPX 或保留行程。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：需要 authority 確認的讀法列在第 10 節。
+
+## 13. Cycle 2：R1-56-01 的 targeted correction（CL-SRC-9）與 tmp_path 位置的測試修正
+
+### 13.1 依據與範圍
+
+- 派工：Orchestrator，run record 事件 135（HEAD `621a48e`），以及同一 cycle 的追加（dispatcher 在 `cf5fb17` 的 LF worktree 以 repo 內的 `PYTEST_DEBUG_TEMPROOT` 執行時，`tests/test_cwa_probe.py` 有 35 個失敗；run record `f33ca55`）。
+- 契約：SPEC-SRC §11 CL-SRC-7～CL-SRC-10（DA，commit `9dc4b77`）；`derivation-spec-src.md` 現在的 SHA-256 `a037d13a489041ea428af83e7db99af600ab2e3219eebd9ec801b855edde9848`（`git show a45108e:<path>`，LF）。已讀全文。
+- Finding：`docs/governance/records/audit/issue-56-c1-r1.md`（agy R1，BLOCKING；SHA-256 `7982291d275b53b70b2763ae6013602ad5ad0ed9254dd188a0fa1b7b7039f4d0`）的 **R1-56-01**（High，blocking）：找不到假設的鍵名時 `_locations` 回傳 `{"count": 0, "first": []}`、`_elements` 回傳 `[]`、元素內沒有 `StartTime`／`EndTime` 時 `periods` 是 `[]`，與「找到了、但是 0」無法區分；測試反而斷言 `count == 0`；Reviewer 的突變 M6 存活。已讀該節全文。本 Executor 沒有寫、改或篩選 audit record。
+- 範圍：只有 `experiments/cwa_probe/probe.py`、`tests/test_cwa_probe.py` 與本 worklog。
+
+### 13.2 修正
+
+`probe.py`（`git diff --numstat`：17 行新增、3 行刪除）：
+
+- `_locations`：回應中沒有任何物件有 `LocationName`／`CountyName` 鍵時回傳 `None`（JSON `null`）。
+- `_elements`：沒有任何物件有 `ElementName` 鍵時回傳 `None`；元素中沒有任何同時有 `StartTime` 與 `EndTime` 的項目時，該元素的 `periods` 是 `None`（`earliest_start`、`latest_end` 原本就是 `None`）。
+- `_sun` 不變（原本就回傳 `None`）。摘要的欄位集合不變（AC(5)、CL-SRC-10）：`locations`、`elements`、`sun` 的鍵一律存在，值在找不到時是 `null`。
+- 模組說明加一段：`key_tree` 是權威的輸出（CL-SRC-9），依假設鍵名擷取的欄位找不到時是 `null`，不是 0 或空清單。
+- 其他行為沒有改變（檢查、停止、掃描、寫出、陳述都相同）。
+
+`tests/test_cwa_probe.py`（85 行新增、7 行刪除）：
+
+- 新增 `check_cl_src_9_assumed_key_names_not_found_are_null`（`test_ac[ac5 cl-src-9 not found is null]`）：只有 `StationName`、`MetricName` 的合成回應（R1 第 2.1 節的形狀加上 `StationId`、`ObsTime`、`Value`）：直接呼叫 `summarize_reply`，以及經完整執行，`locations`、`elements`、`sun` 都是 `null`；鍵的集合仍恰為 AC(5) 的集合；`key_tree` 完整列出 `Stations` 的鍵與型別；摘要中沒有 `"count": 0`、`"elements": []`、`"periods": []`。
+- 新增 `check_cl_src_9_found_keys_give_their_counts`（`test_ac[ac5 cl-src-9 found keys counted]`）：鍵名找到時是計數的值；**找到而值為 0 的情形是 `0`**（`startTime` 等於 `endTime` 的時段 → `{"seconds": 0, "count": 1}`）；找到了元素但其中沒有時段時，該元素列出而 `periods` 是 `null`。
+- 更新 `check_at_most_five_locations_are_named`（0 個地點 → `locations is None`）、`check_the_summary_values`（只有 `DataTime` 的元素 `periods is None`；日出日沒回應的 `elements is None`）、`check_long_or_odd_texts_are_not_kept`（沒有時段的元素 `periods is None`）、`check_the_summary_has_exactly_the_fields`（逐項核對時容許 `null`）。
+- 新增 4 個突變（共 43 個）：找不到地點時寫成 `{"count": 0, "first": []}`（＝Reviewer 的 M6）；找不到元素時寫成 `[]`；找不到時段時寫成 `[]`；拿掉找不到地點的分支。
+- **tmp_path 的位置**（追加）：原因是探測正確地拒絕位於 `REPO_ROOT`（本檔所在的真實 repo）之內的 `--raw-dir`，而測試以 `tmp_path` 作 `--raw-dir`，所以 `tmp_path` 在 repo 內時被拒絕。只改測試、不改探測的拒絕：`World` 另建 `tmp_path/real-repo/src`，每一次執行期間把探測模組的 `REPO_ROOT` 換成它（與既有的讀檔防護在同一個 context 中，結束後還原）；原本「真實 repo 的 `src/`」的案例改用這個替身（因為它是空目錄，拿掉 `REPO_ROOT` 檢查的突變現在會被接受而被抓到，比原本更直接）。另新增 `check_the_true_repository_is_refused_as_raw_dir`（`test_ac[ac4 the true repository as raw dir]`）：不換 `REPO_ROOT`，斷言 `REPO_ROOT` 等於測試檔所在的 repo 根目錄，且以真實 repo 的 `src/` 作 `--raw-dir` 時以「inside the repository」拒絕、送出 0 次、環境沒有被問——不論 `tmp_path` 在哪裡都成立。
+
+### 13.3 Self-verification
+
+- `tests/test_cwa_probe.py`：**`88 passed`**（39 個 AC 檢查、43 個突變與其他）：
+  - 預設的 temp root：`88 passed in 6.41s`，exit 0（`…/scratchpad/src56/probe-default-temp.txt`，SHA-256 `386ac86185550a40403bc0982560156111ff8f48075cc96ec429ee582095ef78`）。
+  - `--basetemp=.venv/tmp/basetemp-check`（repo 之內、被 git 忽略；`git check-ignore`：`.gitignore:18:.venv/`）：`88 passed in 5.07s`，exit 0（`…/scratchpad/src56/probe-basetemp-in-repo.txt`，SHA-256 `52b509344ee14c0bb1265a2838078866bc009894c7b388416da072565175cfed`）。第一次嘗試因上層的 `.venv/tmp` 不存在，pytest 無法建立 basetemp（`3 passed, 85 errors`，`FileNotFoundError`，不是測試的失敗）；建立 `.venv/tmp` 之後重跑如上。之後 `.venv/tmp/basetemp-check` 與 `.venv/tmp` 都已刪除，`git status` 沒有新增項目。
+- 突變被抓到的原因（`…/scratchpad/src56/mutation-why-c2.json`，SHA-256 `ea34997489822c9be4b45b571ce3d1a1984964da5e4c9d356092faeee7620368`）：43 個全部；4 個 CL-SRC-9 的突變分別由 `direct["locations"] is None …`、`entry["elements"] == [...]`（`periods` 是 `null`）、`entry["locations"] is None` 的斷言抓到；「only the given root checked」由替身 repo 的案例抓到（`code == 2` 不成立）。
+- FM-6：本修正只改 `experiments/cwa_probe/` 與 `tests/`，不在 FM-6 的範圍內（第 8.2 節的結果不變）。私有資料閘門：`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → 0（第 13.5 節）。沒有網路、沒有讀 `.env` 或 `data/`。
+- 完整 pytest：第 13.5 節。中間的一次完整執行（04:45:44～04:53:25，`13252 passed`）是在 tmp_path 的修正之前，已被第 13.5 節的執行取代。
+
+### 13.4 Concerns 的處置
+
+| # | 處置 | 依據 |
+| --- | --- | --- |
+| C-1 | **在契約內**：`success` 不是 `"true"` 的回應仍寫出原始檔 | CL-SRC-7 |
+| C-2 | **在契約內**：任何停止都不重送；之後只有 (a) 修正程式後離線重新產生摘要，或 (b) 經 acceptor 確認的新請求；Agents 不得自行重跑 W-SRC-PROBE | CL-SRC-8 |
+| C-6 | **鍵名未驗證可以接受**；找不到時必須是缺少或 `null`，不是 0：R1-56-01 指出原實作不符，**本 cycle 已修正**（第 13.2 節）；v2 以 `key_tree` 與原始回應為準 | CL-SRC-9；R1-56-01 |
+| C-7 | **讀法正確** | CL-SRC-10 |
+| C-3、C-4、C-5、C-9 | R1 判為 within contract | R1 第 3 節 |
+| C-8、C-10 | 不變（資訊） | — |
+| C-11（新） | **「找到了、但數目是 0」對 `locations.count` 不會發生**：依 D-56-12，一個地點就是一個有地點名稱鍵的物件，所以鍵名找到時 `count` 至少是 1；同理，時段的項目由 `StartTime`／`EndTime` 定義。因此「找到而值為 0」的測試以時段長度 0 秒（`seconds: 0`）表示，`locations` 在鍵名找到時的最小值 1 也有測試。沒有改變 D-56-12 的辨認規則 | Reviewer（資訊） |
+
+### 13.5 完整 pytest、commit 與 binding
+
+- **完整 pytest**（主 checkout、既有的 `.venv`，`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`）：2026-11-28 04:54:31 開始、05:02:16 結束（+08:00），當時 HEAD `a45108e`（之後的 `100bafd`、`fa30069` 只改 run record），工作目錄中本 Ticket 的兩個檔與 commit `e3be46e` 逐位元組相同（SHA-256 在執行前與 commit 中相同），其他只有本 worklog 與未追蹤的 zip：**`13253 passed in 463.60s (0:07:43)`**，exit 0；`failed`、`error`、`skipped`、`xfail` 的計數 0。輸出檔 `…/scratchpad/src56/full-pytest-c2b.txt`（SHA-256 `3369f1162edb08bdd7eb631f5a81823ad01a6d1358926b27ef0df9b2445b41af`）。以前景指令啟動，180 秒後 harness 轉為背景，等待其結束後才 commit（C-10）。
+- **Commit**（本機，不 push）：修正 `e3be46e`（parent `fa30069`，`git commit --only -- experiments/cwa_probe/probe.py tests/test_cwa_probe.py`）；本 worklog 的更新是之後的 record-only commit（hash 由 return 記錄）。沒有 stage zip 或其他檔。
+- 檔的 SHA-256（`git show e3be46e:<path> | sha256sum`，LF）：`experiments/cwa_probe/probe.py` `bc90235295f8ff9c7d64e46f6f8bb2897407fc6413c3177d9ac73e38107a4e10`（之前 `41c827f7…4a7b`）；`tests/test_cwa_probe.py` `80799c26e96f4b02d5736fdfe78d58cf442479a13a87487494ea81ab939ea89f`（之前 `5a93f72f…1183`）。
+- `git show --name-only e3be46e`：只有上述兩個檔。commit 之後 `git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → 0。
+- Binding：同一 agent（`a54fbc6e0a1ce7cc2`）續接；自我觀測（commit 之後）{(`claude-opus-5-5`, `high`): 127 則}，只有一個元素；沒有派工 subagent；沒有網路，沒有讀 `.env` 或 `data/`。
