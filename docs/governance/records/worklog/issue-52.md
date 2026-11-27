@@ -6,10 +6,10 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-e2.md` 第 3 節；OC-1 第七個 Formal run） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 63 是本次派工；Bindings m9 的並行度 2，與 E2-5（#51）並行。本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-1**（新增付費 API 的呼叫點、端點、額度控制，判定 3.1 第 2、4 項）、**H-2**（送給語言模型的內容與工具輸出，判定 3.2 第 3 項）、**H-3**（E2 的提示與設定，判定 3.3 第 2 項） |
-| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（第 10 節；沒有 BLOCKED 的部分） |
+| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（第 10 節；沒有 BLOCKED 的部分）。R1（`audit/issue-52-c1-r1.md`，agy）PASS，0 blocking。**cycle 2（CL-E2-19、CL-E2-20 的 correction）：DONE**（第 13 節） |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `169cf9c`；工作期間 Orchestrator 與 E2-5 的 Executor 在同一 checkout 加了 commit（`7e96ab7` 的 CL-E2-16、E2-5 的 `e1e13f8` 等），實作 commit `cf9b48e` 的 parent 是 `888654e`。本 worklog 的 BASE 是 `888654e`。`git status --short`：未追蹤的 `docs/review/ui-delta-review-20261120.zip`（不 stage） |
-| 受審 subject | 實作 commit **`cf9b48e`**（第 11 節）；本 worklog 在之後的 record-only commit |
-| 日期 | 2026-11-27（本機時間 `+08:00`） |
+| 受審 subject | cycle 1：實作 commit `cf9b48e`（第 11 節）；**cycle 2：correction commit `ffbb3d8`**（第 13 節）。本 worklog 的各次更新都在之後的 record-only commit |
+| 日期 | 2026-11-27；cycle 2 跨到 2026-11-28（本機時間 `+08:00`） |
 
 ## 1. Contract reference
 
@@ -306,3 +306,62 @@ TI-FRZ-1 的回答：不觸及。本 Ticket 在 `experiments/e2/` 新增四個 `
 - 沒有執行 `experiments/` 下的既有腳本；沒有讀取、列出或搜尋 `data/`、`.env`、GPX 或保留行程。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：需要 authority 確認的讀法列在第 10 節。
+
+## 13. Correction cycle 2（CL-E2-19、CL-E2-20）
+
+### 13.1 依據與範圍
+
+- **指示**：Orchestrator 的 correction cycle 2 派工（HEAD `d18360b`，run record 事件 80～83）。
+- **R1**：`docs/governance/records/audit/issue-52-c1-r1.md`（agy `gemini-4-neon-medium`；`git show ffbb3d8:<path> | sha256sum` → `dcdd9a81ec38eef4e56998ce87ba7abf9b97920024c4084b7a80bdd4f6a562da`）：PASS，0 blocking；routing signal RS-52-01（本 worklog 的 C-1，TI 的段落邊界）與 Low R1-52-02（`A2_SYSTEM` 列舉資料種類）；Low R1-52-01（T3 民用暮光終捨去沒有次分鐘的測試案例）依派工**延後，本次不處理**。
+- **DA 的裁決**：SPEC-E2 第 14 節的 **CL-E2-19**、**CL-E2-20**（commit `e2c4e2f`；`derivation-spec-e2.md` 於 `ffbb3d8` 的 SHA-256 `79e6b06b60bcfd16797250305bfcc731a1b83f3bd0c28f577970e0d0110d7bd8`），全文讀過：
+  - CL-E2-19：TI ＝任務的一句＋ `222666a` §4.2 的 **8 段**；cycle 1 的 7 段＝②～⑧，在契約內；**在最前面加上 ①「符號：」一段（全文、逐字）**；只去掉兩則現況註記（① 本身沒有現況註記）；不納入的段落與理由列在 (2)。E2-6 AC(1) 的「對應段落」讀作這 8 段。
+  - CL-E2-20：`A2_SYSTEM` 的「這一組可以呼叫這次請求所提供的工具，取得路線、時間、日照、加油站、油量與路況的資料與計算結果。」改為「這一組可以呼叫這次請求所提供的工具，取得規劃所需的資料與計算結果。」，其他文字不變；E2-6 AC(11) 增加「`A2_SYSTEM` 不列舉工具所提供的資料種類」。
+- 兩條都沒有需要猜測的地方：① 的範圍是 `222666a` 的 `DESIGN.md` 第 288 行整行（前後各一個空行），位置與文字都由 CL-E2-19 指定；CL-E2-20 給出逐字的新句。
+- **範圍**：只修改 `experiments/e2/prompts.py`、`tests/test_e2_groups.py` 與本 worklog；`tools.py`、`groups.py`、`transport.py` 與其他檔案不變；§6.0 的禁令原樣適用。
+
+### 13.2 修正
+
+| # | 檔 | 修正 |
+| --- | --- | --- |
+| K-1 | `prompts.py` | `TI_SEGMENTS` 的第一項加上 ①（以 `git show 222666a:DESIGN.md` 的第 288 行以程式取出、確認它以「符號：」開頭、前後是空行、沒有現況註記，再以 `repr` 寫入，不手打）；TI 因此是任務的一句＋8 段；模組說明與 `TI_SEGMENTS` 的說明改為 8 段（CL-E2-19） |
+| K-2 | `prompts.py` | `A2_SYSTEM` 的一句改為 CL-E2-20 的逐字新句；模組說明與 `A2_SYSTEM` 的說明加上「不列舉工具所提供的資料種類」 |
+| K-3 | `tests/test_e2_groups.py` | `EXPECTED_TI`（測試檔中另打的期望文字）加上 ①；`test_ac1_each_ti_passage_…` 改為核對 8 段、① 的全文與位置（任務的一句之後、規則表之前）、8 段依原文的順序、規則表與第 1～6 項的索引，並逐一核對 CL-E2-19 (2) 不納入的 11 個段落確實在 §4.2 中、不在 TI 中 |
+| K-4 | `tests/test_e2_groups.py` | 新增 `test_ac11_cl_e2_20_a2_system_does_not_list_the_kinds_of_data_the_tools_give`：新句恰出現一次、舊句不出現；A1、A2 的 system 文字中同時有「工具」與「取得」的句子不含「、」、「與路況」、「天氣」；`A2_SYSTEM` 的第一段等於 CL-E2-20 之後的全文（其他文字不變） |
+
+`prompts.py`：+12／−7 行（`ffbb3d8` 對 `d18360b`：兩檔 +49／−13）。
+
+### 13.3 AC 表的更新
+
+| AC | 內容 | 測試 | 判定 |
+| --- | --- | --- | --- |
+| (1) CL-E2-19 | TI 與 `222666a` §4.2 的 8 段逐字相同（去掉兩則現況註記），以固定的期望文字比較；① 在最前面；不含不納入的段落 | `test_ac1_ti_equals_the_fixed_expected_text`；`test_ac1_each_ti_passage_is_word_for_word_design_md_4_2_at_222666a_without_the_status_notes`；其餘 AC(1) 的測試不變（`test_ac1_ti_holds_no_question_information_and_no_tool_value`、`test_ac1_the_three_groups_have_ti_at_the_same_place_after_the_same_separator`） | PASS |
+| (11) CL-E2-20 | `A2_SYSTEM` 不列舉工具所提供的資料種類 | `test_ac11_cl_e2_20_a2_system_does_not_list_the_kinds_of_data_the_tools_give`；既有的三個 AC(11) 測試照常 | PASS |
+
+其他 AC 的測試與判定不變（第 5 節）。`tests/test_e2_groups.py`：59 個測試函式，collect 為 **133 個測試**，全部通過。
+
+### 13.4 Self-verification
+
+- **新文字檢查的突變**（scratchpad 的腳本，逐一在原地改 `prompts.py`，執行 `pytest -x tests/test_e2_groups.py`，再以原內容還原並斷言位元相同；結束時 `prompts.py` 的 SHA-256 `d0224234602246a5f924b2d163d33f1fc4aeb25493898e381a3085d5cc5f5c7c`，與突變前相同）：**8 個全部被抓到**——N1 TI 不含 ①；N2 ① 放到規則表之後；N3 ① 少了「（定義見 §6.1）」；N4 加入不納入的「期限：」段；N5 `A2_SYSTEM` 改回列舉資料種類的舊句；N6 改為「取得路線與天氣的資料……」；N7 改為「取得路線、時間等規劃所需的……」；N8 新句少了「與計算結果」。（腳本的第一次執行有 N1、N2 因腳本中的跳脫字元沒有套用，改為 raw string 後重跑，三個都被抓到。）
+- **沒有 `anthropic` 匯入、沒有網路**：AC(9) 的測試照常通過（`-I` 子程序全新匯入四個模組沒有 `anthropic` 與 HTTP client；唯一的 `import anthropic` 在 `transport._sdk_client`；autouse 的 socket 封鎖與計數的假 `anthropic`，計數為 0）。本次只改文字常數與測試。沒有 API 呼叫，沒有支出。
+- **AC(1)、AC(9)、AC(11) 的測試**：`-k "ac9 or ac1 or ac11"` → 65 passed。
+- **FM-6**：`code_fingerprint` 與 `FM-20261120-01` 的 `code.files` 完全相同（16 個檔）；`E1-AP-v1` 的雜湊相同；清單的規則 T 雜湊 `5fe7160c…829c`；`manifest_violations` 為 `[]`。不觸及。
+- **私有資料閘門**：`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → **0**。
+- **範圍**：`git diff --name-only d18360b ffbb3d8` → `experiments/e2/prompts.py`、`tests/test_e2_groups.py`；`git ls-files --eol` 兩檔都是 `i/lf`。commit 以 `git commit --only -- <兩個路徑>` 建立，沒有帶入另一個 Executor（E2-8）未 commit 的 `issue-54.md` 或未追蹤的 zip。
+- **E-1 完整 pytest**（主 checkout，`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`，HEAD `ffbb3d8`）：2026-11-27 23:55:34 開始、2026-11-28 00:05:43 結束：**`12528 passed in 607.30s (0:10:07)`**，exit 0；摘要行只有 passed（沒有 failed、error、skipped 或 xfailed）。執行期間其他 Executor 加了 record-only 的 commit；之後核對 `git diff --quiet ffbb3d8 -- experiments tests src` 沒有差異。總數比 cycle 1 多，是 E2-8 等其他 Ticket 的新測試，全部通過。
+- **E-7**：① 含「P90」，它是 `DESIGN.md` 的原句「`ETA_safe` 取代 Proposal 的 P90 抵達時刻，它是保守估計，不是分位數」，說明保守估計不是分位數，符合用語規則（`test_e7_the_module_texts_follow_the_wording_rules` 通過）。
+
+### 13.5 Binding、commit
+
+- Executor：同一 agentId `a8dda8baf88c91470`（續派，`gov-executor`）；自我觀測在本段寫入時 {(`claude-opus-5-5`, `high`): 181 則}。沒有派工 bounded assignment 或其他 subagent；沒有 escalation 或替代。
+- Commit（本機，SA-1；不 push）：correction `ffbb3d8`（受審 subject）；本 worklog 的更新在之後的 record-only commit（hash 由 return 記錄）。
+- `ffbb3d8` 中的 SHA-256（`git show ffbb3d8:<path> | sha256sum`）：`experiments/e2/prompts.py` `d0224234602246a5f924b2d163d33f1fc4aeb25493898e381a3085d5cc5f5c7c`；`tests/test_e2_groups.py` `b85712a75bc52555f4f308f43c8b2314bd4ccd3e1495dbbaf67a37ccd4704705`。其他三個模組與 `cf9b48e` 相同。
+
+### 13.6 Concerns 的現況
+
+| # | 現況 |
+| --- | --- |
+| C-1 | **已由 DA 處置**（CL-E2-19）：段落邊界寫定為 8 段，cycle 1 的 7 段在契約內，加上 ① |
+| R1-52-02 | **已由 DA 處置並修正**（CL-E2-20、K-2） |
+| R1-52-01 | **延後**（派工指示，本次不處理）：T3 民用暮光終的捨去缺少次分鐘的測試案例；實作沒有改變 |
+| C-10 | `prompts.py` 在 12/5 第一階段凍結；本次修正後的 SHA-256 是 `d0224234…5c7c`，之後位元不得改變 |
+| C-2～C-9、C-11 | 不變（第 10 節） |
