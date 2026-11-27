@@ -13,7 +13,8 @@ once, and (`build-catalog`) a frozen route catalog file once.
         --profile-id E2-PROFILE-v<N> --vocabulary-id E2-VOCAB-v<N> \
         --data-dir <folder of the data bundles and route catalogs> --snapshot-dir <route snapshot store> \
         --manifest-id E2FM-<YYYYMMDD>-<NN> --manifest-out <dir>/E2FM-<YYYYMMDD>-<NN>.json \
-        --data-origin real|synthetic --purpose formal
+        --data-origin real|synthetic --purpose formal|pilot
+    (a Pilot freeze gives the one E2-PILOT-v<N> as both --bank-id and --key-id; CL-E2-12)
 
 The SPEC is `docs/governance/records/decisions/derivation-spec-e2.md` (sections 5.3 to 5.5, the
 Ticket in section 6.3 and the clarifications in section 14, in particular CL-E2-4, CL-E2-6 and
@@ -31,7 +32,8 @@ CL-E2-9).
 3. the analysis plan (EM-4: its path for its `plan_id`, one declaration, rule T);
 4. the bank, key, Profile and vocabulary (rule T) and the data bundles and route catalogs the
    questions use (rule B), each read once with `bank.py`, then OR-1 through `oracle.load_frozen`
-   with `FileRef`s built from the draft manifest (BK-1 to BK-7, OR-7's record);
+   (a Pilot: `oracle.load_frozen_pilot`) with `FileRef`s built from the draft manifest (BK-1 to
+   BK-7, OR-7's record);
 5. BK-3 with the product: each question's `text` and `route_text` pass `planner.guard`
    (`check_free_text`) and `planner.llm.privacy.outgoing_problem`, and `text` is within
    `planner.form.FREE_TEXT_MAX_CHARS`;
@@ -40,10 +42,12 @@ CL-E2-9).
    rebuilt with `routes.build_catalog` from the snapshot's route, the E1 manifest's
    `category_scheme`, the station list of the route's data bundle, no waypoints and the catalog's
    own route name, and must be the same record;
-7. OR-8: `oracle.confirmation_violations` (CL-E2-6), `oracle.run_confirmation` and
-   `oracle.confirmation_coverage_gaps` on the key's `oracle_confirmation` cases;
+7. OR-8 (formal only; a Pilot file has no cases, CL-E2-12): `oracle.confirmation_violations`
+   (CL-E2-6), `oracle.run_confirmation` and `oracle.confirmation_coverage_gaps` on the key's
+   `oracle_confirmation` cases;
 8. OR-4 and OR-5: `oracle.freeze_violations` (which includes CL-E2-4's rest-dependent rule 1,
-   `OR5-RULE1-REST`, and CL-E2-9's `OR5-DUSK-FAIL`);
+   `OR5-RULE1-REST`, and CL-E2-9's `OR5-DUSK-FAIL`); then OR-6 (CL-E2-14):
+   `oracle.sensitivity_rows`, whose AP2-6 counts are printed (no manifest field holds them);
 9. EF-6, the counts and the run order (computed here, never given by the caller), the settings of
    GR-1, the manifest's structure (`manifest.manifest_violations`), its content against the bank
    (`manifest.content_violations`) and its E1 binding (`manifest.e1_binding_violations`).
@@ -62,8 +66,10 @@ Standard output: counts and SHA-256 only (no id, path, name, time or text). A re
 on standard error by its rule, never with a value. The script opens no GPX file, sends no request,
 calls no language model and reads no environment variable.
 
-`purpose = pilot` is refused: SPEC-E2 v1 does not define which files the `bank` and `answer_key`
-sections of a Pilot manifest name or how its counts are taken (routed to the Design Authority).
+A Pilot manifest (`purpose = pilot`, CL-E2-12) has the same format: `bank` and `answer_key` both
+name the one `E2-PILOT-v<N>.json`; `counts` (with `n_total` 3) and `run_order` (its `P` ids) come from
+that file; the question text checks, OR-4 and OR-5 apply, OR-8 does not; it is never written into
+`experiments/e2/freeze/`, whatever its `data_origin`. A Pilot's output is not an E2 result.
 
 Imports: `bank`, `manifest`, `oracle` (this folder) and the product modules DD-E2-5(4) allows a
 freeze script: `planner.guard`, `planner.form`, `planner.llm.privacy`, `routes`, `routing`,
@@ -138,6 +144,7 @@ class FreezeResult:
     n_code_files: int
     manifest_sha256: str   # rule T of the written manifest (LF only, so the same as rule B)
     manifest: dict
+    sensitivity: dict      # CL-E2-14: `sensitivity_counts` of the frozen set
 
 
 @dataclass(frozen=True)
@@ -269,9 +276,33 @@ def _research_pace(e1: fm.LoadedManifest) -> dict:
     return {key: research[key] for key in e2m.RESEARCH_PACE_KEYS}
 
 
-def _counts(bank_content: dict, key_content: dict) -> dict:
-    """EM-4: computed from the bank and the key, never given by the caller."""
+def _counts(bank_content: dict, key_content: dict, purpose: str) -> dict:
+    """EM-4: computed from the bank and the key, never given by the caller. A Pilot file (CL-E2-12
+    item 2): the same definition over its own questions and answers, without BK-3's limits."""
+    if purpose == "pilot":
+        return e2m.counts_of(bank_content["questions"], bank_content["answers"])
     return bank.counts(bank_content, key_content)
+
+
+SENSITIVITY_ROWS = ("real", "simulated")
+
+
+def sensitivity_counts(rows) -> dict:
+    """CL-E2-14, AP2-6: from `oracle.sensitivity_rows`, for the real and the simulated forecast rows
+    of the included round trips: the denominator, the extra rule 3 FAILs (scheme A FAIL, scheme B
+    not FAIL) and the questions that turn from feasible to infeasible (scheme B FEASIBLE or
+    CONDITIONAL, scheme A INFEASIBLE); and the rows not included (CL-E2-10 (ii)). Counts only."""
+    out = {}
+    for origin in SENSITIVITY_ROWS:
+        included = [r for r in rows if r["included"] and r["weather_origin"] == origin]
+        out[origin] = {
+            "denominator": len(included),
+            "extra_rule3_fail": sum(1 for r in included if r["rule3_a"] == "FAIL" and r["rule3_b"] != "FAIL"),
+            "feasible_to_infeasible": sum(1 for r in included if r["status_a"] == "INFEASIBLE"
+                                          and r["status_b"] in bank.FEASIBLE_STATUSES),
+        }
+    out["not_included"] = sum(1 for r in rows if not r["included"])
+    return out
 
 
 def _plan_record(plan_path: Path, plan_id: str, repo_root: Path) -> dict:
@@ -292,11 +323,19 @@ def _plan_record(plan_path: Path, plan_id: str, repo_root: Path) -> dict:
 
 _READERS = {"bank": (bank.read_bank, bank.BANK_ID), "answer_key": (bank.read_answer_key, bank.KEY_ID),
             "profile": (bank.read_profile, bank.PROFILE_ID), "vocabulary": (bank.read_vocabulary, bank.VOCABULARY_ID)}
+_PILOT_READERS = {**_READERS, "bank": (bank.read_pilot, bank.PILOT_ID), "answer_key": (bank.read_pilot, bank.PILOT_ID)}
 
 
-def _read_tracked(tracked_dir: Path, ids: dict) -> dict:
+def _read_tracked(tracked_dir: Path, ids: dict, purpose: str) -> dict:
+    """The four tracked files. A Pilot (CL-E2-12 item 1): `bank_id` and `key_id` are the same
+    `E2-PILOT-v<N>`, read once with `bank.read_pilot` for both sections."""
+    if purpose == "pilot" and ids["bank"] != ids["answer_key"]:
+        raise FreezeRefused("invalid_argument", "a Pilot freeze names one Pilot file as both bank and key (CL-E2-12)")
     out = {}
-    for name, (reader, pattern) in _READERS.items():
+    for name, (reader, pattern) in (_PILOT_READERS if purpose == "pilot" else _READERS).items():
+        if name == "answer_key" and purpose == "pilot":
+            out[name] = out["bank"]
+            continue
         file_id = ids[name]
         if not (isinstance(file_id, str) and pattern.fullmatch(file_id)):
             raise FreezeRefused("invalid_argument", f"the {name} id is not its BK-1 id")
@@ -325,7 +364,11 @@ def _ordered(values) -> list:
     return sorted(set(values))
 
 
-def _check_output(manifest_path: Path, manifest_id: str, created_at: str, data_origin: str, repo_root: Path) -> None:
+def _check_output(manifest_path: Path, manifest_id: str, created_at: str, data_origin: str, purpose: str,
+                  repo_root: Path) -> None:
+    if purpose == "pilot" and _in_directory(manifest_path, e2m.FREEZE_DIRECTORY, repo_root):
+        raise FreezeRefused("pilot_in_freeze_directory", "a Pilot manifest is never written into experiments/e2/freeze/ "
+                            "(CL-E2-12 item 6)")
     if data_origin == "synthetic" and _in_directory(manifest_path, e2m.FREEZE_DIRECTORY, repo_root):
         raise FreezeRefused("synthetic_in_freeze_directory", "a synthetic E2 manifest is never written into "
                             "experiments/e2/freeze/ (EM-9)")
@@ -355,16 +398,13 @@ def freeze(*, e1_manifest_path, e1_manifest_sha256: str, plan_path, plan_id: str
         raise FreezeRefused("invalid_argument", "data_origin is not one of real, synthetic")
     if purpose not in e2m.PURPOSES:
         raise FreezeRefused("invalid_argument", "purpose is not one of formal, pilot")
-    if purpose != "formal":
-        raise FreezeRefused("purpose_not_defined", "SPEC-E2 v1 does not define the files and counts of a Pilot "
-                            "manifest (routed to the Design Authority)")
     if not (isinstance(manifest_id, str) and _E2_MANIFEST_ID.fullmatch(manifest_id)):
         raise FreezeRefused("invalid_argument", "manifest_id is not E2FM-<YYYYMMDD>-<NN>")
     moment = now or _now()
     if moment.tzinfo is None:
         raise FreezeRefused("invalid_argument", "the time must be timezone-aware")
     created_at = moment.astimezone(TAIPEI).replace(microsecond=0).isoformat()
-    _check_output(manifest_path, manifest_id, created_at, data_origin, repo_root)
+    _check_output(manifest_path, manifest_id, created_at, data_origin, purpose, repo_root)
 
     # 2. EM-3 ----------------------------------------------------------------------------------
     e1 = check_e1(e1_manifest_path, e1_manifest_sha256, repo_root, data_origin)
@@ -375,7 +415,7 @@ def freeze(*, e1_manifest_path, e1_manifest_sha256: str, plan_path, plan_id: str
 
     # 4. frozen files and OR-1 -------------------------------------------------------------------
     tracked = _read_tracked(tracked_dir, {"bank": bank_id, "answer_key": key_id, "profile": profile_id,
-                                          "vocabulary": vocabulary_id})
+                                          "vocabulary": vocabulary_id}, purpose)
     bank_content, key_content = tracked["bank"].content, tracked["answer_key"].content
     questions = bank_content["questions"]
     route_ids = _ordered(q["route_id"] for q in questions)
@@ -394,15 +434,19 @@ def freeze(*, e1_manifest_path, e1_manifest_sha256: str, plan_path, plan_id: str
     data_bundles = [{"bundle_id": b, "file": e2m.bundle_file_name(b), "sha256": bundles[b].sha256} for b in bundle_ids]
     route_catalogs = [{"route_id": r, "catalog_version": catalogs[r].content["route"]["catalog_version"],
                        "file": bank.catalog_file_name(r), "sha256": catalogs[r].sha256} for r in route_ids]
-    sections = {name: {"file": f"{loaded.content[_ID_KEY[name]]}.json", "sha256": loaded.sha256}
+    id_keys = _PILOT_ID_KEY if purpose == "pilot" else _ID_KEY
+    sections = {name: {"file": f"{loaded.content[id_keys[name]]}.json", "sha256": loaded.sha256}
                 for name, loaded in tracked.items()}
-    refs = e2m.file_refs({**sections, "data_bundles": data_bundles, "route_catalogs": route_catalogs},
-                         tracked_dir, data_dir)
+    refs = e2m.file_refs({**sections, "purpose": purpose, "data_bundles": data_bundles,
+                          "route_catalogs": route_catalogs}, tracked_dir, data_dir)
+    data_refs = ([oracle.FileRef(*r) for r in refs["bundle_files"]], [oracle.FileRef(*r) for r in refs["catalog_files"]])
     try:
-        frozen = oracle.load_frozen(oracle.FileRef(*refs["bank_file"]), oracle.FileRef(*refs["key_file"]),
-                                    oracle.FileRef(*refs["profile_file"]),
-                                    [oracle.FileRef(*r) for r in refs["bundle_files"]],
-                                    [oracle.FileRef(*r) for r in refs["catalog_files"]])
+        if purpose == "pilot":  # CL-E2-12 item 4: OR-1 with pilot_data_violations
+            frozen = oracle.load_frozen_pilot(oracle.FileRef(*refs["pilot_file"]), oracle.FileRef(*refs["profile_file"]),
+                                              *data_refs)
+        else:
+            frozen = oracle.load_frozen(oracle.FileRef(*refs["bank_file"]), oracle.FileRef(*refs["key_file"]),
+                                        oracle.FileRef(*refs["profile_file"]), *data_refs)
     except oracle.OracleInputError:
         raise FreezeRefused("bank_data", "the bank, key, Profile and frozen data do not conform together "
                             "(OR-1; BK-3 to BK-6)") from None
@@ -428,17 +472,17 @@ def freeze(*, e1_manifest_path, e1_manifest_sha256: str, plan_path, plan_id: str
             raise FreezeRefused("catalog_rebuild", "a frozen route catalog is not what routes.build_catalog gives for "
                                 "its frozen inputs (BK-6)")
 
-    # 7. OR-8 ----------------------------------------------------------------------------------
+    # 7. OR-8 (the formal key's cases; a Pilot file has none, CL-E2-12 item 4) ---------------------
     cases = list(frozen.cases)
-    found = oracle.confirmation_violations(cases)
+    found = oracle.confirmation_violations(cases) if purpose == "formal" else []
     if found:
         raise FreezeRefused("confirmation_structure", f"the oracle_confirmation cases do not conform (CL-E2-6): "
                             f"{len(found)} violation(s)")
-    found = oracle.run_confirmation(cases)
+    found = oracle.run_confirmation(cases) if purpose == "formal" else []
     if found:
         raise FreezeRefused("confirmation_mismatch", f"{len(found)} confirmation case(s) differ from their "
                             "hand-verified expected values (OR-8)")
-    found = oracle.confirmation_coverage_gaps(cases)
+    found = oracle.confirmation_coverage_gaps(cases) if purpose == "formal" else []
     if found:
         raise FreezeRefused("confirmation_coverage", f"the confirmation cases do not cover what OR-8 asks for: "
                             f"{len(found)} gap(s)")
@@ -448,6 +492,10 @@ def freeze(*, e1_manifest_path, e1_manifest_sha256: str, plan_path, plan_id: str
     if found:
         raise FreezeRefused("expected_states", f"{len(found)} expected-state disagreement(s) (OR-4, OR-5): "
                             + "; ".join(found))
+    try:  # CL-E2-14: OR-6 at freeze time, from the frozen files just checked
+        sensitivity = sensitivity_counts(oracle.sensitivity_rows(frozen))
+    except oracle.OracleInputError:
+        raise FreezeRefused("sensitivity", "the OR-6 sensitivity rows cannot be computed (CL-E2-14)") from None
 
     # 9. EF-6 and the manifest -------------------------------------------------------------------
     try:
@@ -465,7 +513,7 @@ def freeze(*, e1_manifest_path, e1_manifest_sha256: str, plan_path, plan_id: str
         "research_pace": research_pace,
         "analysis_plans": {"e2": plan},
         **sections,
-        "counts": _counts(bank_content, key_content),
+        "counts": _counts(bank_content, key_content, purpose),
         "run_order": [q["question_id"] for q in questions],
         "settings": json.loads(json.dumps(e2m.SETTINGS)),
         "route_snapshots": route_snapshots,
@@ -498,10 +546,11 @@ def freeze(*, e1_manifest_path, e1_manifest_sha256: str, plan_path, plan_id: str
         raise FreezeRefused("self_check", f"the written E2 manifest does not verify ({error.reason})",
                             written=True) from None
     return FreezeResult(len(questions), len(route_snapshots), len(route_catalogs), len(data_bundles), len(code_files),
-                        manifest_sha256, draft)
+                        manifest_sha256, draft, sensitivity)
 
 
 _ID_KEY = {"bank": "bank_id", "answer_key": "key_id", "profile": "version", "vocabulary": "vocabulary_id"}
+_PILOT_ID_KEY = {**_ID_KEY, "bank": "pilot_id", "answer_key": "pilot_id"}
 
 
 # --- build-catalog ------------------------------------------------------------------------------
@@ -636,6 +685,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"data bundles: {result.n_data_bundles}")
         print(f"code files: {result.n_code_files}")
         print(f"E2 freeze manifest sha256: {result.manifest_sha256}")
+        for origin in SENSITIVITY_ROWS:  # CL-E2-14: AP2-6's counts, for the W-E2-FREEZE record
+            row = result.sensitivity[origin]
+            print(f"sensitivity {origin} denominator: {row['denominator']}")
+            print(f"sensitivity {origin} extra rule 3 FAIL: {row['extra_rule3_fail']}")
+            print(f"sensitivity {origin} feasible to infeasible: {row['feasible_to_infeasible']}")
+        print(f"sensitivity not included: {result.sensitivity['not_included']}")
     else:
         print(f"route segments: {catalog.n_segments}")
         print(f"checkpoints: {catalog.n_checkpoints}")

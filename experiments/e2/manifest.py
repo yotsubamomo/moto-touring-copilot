@@ -14,6 +14,10 @@ What it provides:
   set; every string field has a closed grammar and a source (EM-7): there is no free string field,
   so the manifest has no place for a trip id, a coordinate, a private path, a question text or any
   free text. Messages name the field and the rule, never a value.
+- Pilot manifests (CL-E2-12): the same format, told apart by `purpose = pilot`. Both `bank` and
+  `answer_key` name the one `E2-PILOT-v<N>.json` with the same SHA-256 (rule T); `counts` has the
+  definition of `bank.counts` (`counts_of`) without BK-3's limits, and `n_total` is 3; `run_order`
+  is the file's `P` ids in file order. The OR-8 cases do not apply (the Pilot file has none).
 - `content_violations`: the checks that need the bank and the answer key: `counts` equal
   `bank.counts` (computed, never given by a caller, EM-4), `run_order` is the bank's question order
   (EM-5), every question's `route_id` is in `route_snapshots` (BK-2) and the snapshot, catalog and
@@ -105,6 +109,7 @@ _PLAN_ID = re.compile(r"E2-AP-v([1-9][0-9]*)")
 _PLAN_DECLARATION = re.compile(r"plan_id: (E2-AP-v[1-9][0-9]*)(?![A-Za-z0-9_-])")
 _WORD_CHARACTERS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
 _QUESTION_ID = re.compile(r"Q[0-9]{2}")
+_PILOT_QUESTION_ID = re.compile(r"P[0-9]")
 _ROUTE_ID = re.compile(r"RS-[0-9a-f]{10}")
 _CATALOG_VERSION = re.compile(r"cat-[0-9a-f]{10}")
 _BUNDLE_ID = re.compile(r"DB-[0-9]{2}")
@@ -112,6 +117,9 @@ _CODE_NAME = r"[a-z_]+([0-9][a-z_]*)?"                         # FG-8's componen
 _CODE_PATH = re.compile(rf"(src/moto_copilot|experiments/e2)(/{_CODE_NAME})*/{_CODE_NAME}\.py")
 _FILE_ID = {"bank": bank.BANK_ID, "answer_key": bank.KEY_ID, "profile": bank.PROFILE_ID,
             "vocabulary": bank.VOCABULARY_ID}
+_PILOT_FILE_ID = {**_FILE_ID, "bank": bank.PILOT_ID, "answer_key": bank.PILOT_ID}  # CL-E2-12 item 1
+PILOT_N_TOTAL = 3
+"""CL-E2-12 item 2: a Pilot manifest has exactly 3 questions (`DESIGN.md` section 6.3)."""
 _JSON = ".json"
 
 
@@ -370,13 +378,13 @@ def _analysis_plans_violations(section: Any) -> list[str]:
     return out
 
 
-def _file_section_violations(name: str, section: dict) -> list[str]:
+def _file_section_violations(name: str, section: dict, purpose: Any) -> list[str]:
     out = []
     value = section.get("file")
-    pattern = _FILE_ID[name]
+    pattern = (_PILOT_FILE_ID if purpose == "pilot" else _FILE_ID)[name]
     if "file" in section and not (type(value) is str and value.endswith(_JSON)
                                   and pattern.fullmatch(value[: -len(_JSON)])):
-        out.append(f"{name}.file is not the BK-1 file name of its kind (<id>.json)")
+        out.append(f"{name}.file is not the BK-1 file name of its kind for the purpose (<id>.json)")
     if "sha256" in section and not _is_sha256(section["sha256"]):
         out.append(f"{name}.sha256 is not 64 lowercase hex characters")
     return out
@@ -396,6 +404,8 @@ def _counts_violations(section: dict, purpose: Any) -> list[str]:
         out.append("counts: n_total is not n_expected_feasible + n_expected_infeasible")
     if c["n_round_trip"] > c["n_total"]:
         out.append("counts: n_round_trip is more than n_total")
+    if purpose == "pilot" and c["n_total"] != PILOT_N_TOTAL:
+        out.append("counts: n_total of a Pilot manifest is not 3 (CL-E2-12)")
     if purpose == "formal":
         if not bank.N_TOTAL_MIN <= c["n_total"] <= bank.N_TOTAL_MAX:
             out.append("counts: n_total is outside 12 to 15 (BK-3)")
@@ -406,12 +416,13 @@ def _counts_violations(section: dict, purpose: Any) -> list[str]:
     return out
 
 
-def _run_order_violations(order: Any, counts: Any) -> list[str]:
+def _run_order_violations(order: Any, counts: Any, purpose: Any) -> list[str]:
     if type(order) is not list:
         return ["run_order must be a list"]
     out = []
-    if any(not _matches(_QUESTION_ID, q) for q in order):
-        out.append("run_order has an item that is not Q and two digits")
+    pilot = purpose == "pilot"
+    if any(not _matches(_PILOT_QUESTION_ID if pilot else _QUESTION_ID, q) for q in order):
+        out.append("run_order has an item that is not " + ("P and one digit (CL-E2-12)" if pilot else "Q and two digits"))
     strings = [q for q in order if type(q) is str]
     if len(set(strings)) != len(strings):
         out.append("run_order has a question_id more than once (EM-5)")
@@ -535,13 +546,15 @@ def manifest_violations(manifest: Any) -> list[str]:
         if key in m:
             out += _keys(key, m[key], FILE_KEYS)
             if type(m[key]) is dict:
-                out += _file_section_violations(key, m[key])
+                out += _file_section_violations(key, m[key], m.get("purpose"))
+    if m.get("purpose") == "pilot" and "bank" in m and "answer_key" in m and not _same_json(m["bank"], m["answer_key"]):
+        out.append("bank and answer_key of a Pilot manifest are not the same file and SHA-256 (CL-E2-12)")
     if "counts" in m:
         out += _keys("counts", m["counts"], COUNTS_KEYS)
         if type(m["counts"]) is dict:
             out += _counts_violations(m["counts"], m.get("purpose"))
     if "run_order" in m:
-        out += _run_order_violations(m["run_order"], m.get("counts"))
+        out += _run_order_violations(m["run_order"], m.get("counts"), m.get("purpose"))
     if "route_snapshots" in m:
         out += route_snapshots_violations(m["route_snapshots"])
     if "route_catalogs" in m:
@@ -563,19 +576,46 @@ def check_manifest(manifest: Any) -> None:
 
 
 # --- content (needs the bank and the key) -------------------------------------------------------
+def counts_of(questions, answers) -> dict[str, int]:
+    """EM-4's `counts` with the definition of `bank.counts`, for questions and answers that
+    conform: the formal bank and key, or the Pilot file's own questions and answers (CL-E2-12
+    item 2, where BK-3's limits do not apply). A test compares it with `bank.counts`."""
+    by_id = {a["question_id"]: a for a in answers}
+    statuses = [by_id[q["question_id"]]["expected_status"] for q in questions if q["question_id"] in by_id]
+    return {
+        "n_total": len(questions),
+        "n_weather_real": sum(1 for q in questions if q["weather_origin"] == "real"),
+        "n_weather_sim": sum(1 for q in questions if q["weather_origin"] == "simulated"),
+        "n_expected_feasible": sum(1 for s in statuses if s in bank.FEASIBLE_STATUSES),
+        "n_expected_infeasible": sum(1 for s in statuses if s == "INFEASIBLE"),
+        "n_round_trip": sum(1 for q in questions if q["trip_type"] == "round_trip"),
+    }
+
+
 def content_violations(manifest: Mapping, bank_content: Mapping, key_content: Mapping) -> list[str]:
     """The checks of a conforming manifest against the bank and the key it records: `counts` equal
     `bank.counts` (EM-4); `run_order` is the bank's question order (EM-5); the route ids of
     `route_snapshots` and of `route_catalogs` are each exactly the routes the questions use, so every
     question's `route_id` is in `route_snapshots` (BK-2); the bundle ids of `data_bundles` are exactly
-    the bundles the questions use; the bank and key files are named by their ids. Raises nothing:
-    a bank or key that does not conform is reported as a violation."""
-    found = bank.bank_key_violations(bank_content, key_content)
-    if found:
-        return ["the bank and the answer key do not conform (BK-1 to BK-4)"]
-    questions = bank_content["questions"]
+    the bundles the questions use; the bank and key files are named by their ids. For a Pilot
+    manifest (CL-E2-12) `bank_content` and `key_content` are both the Pilot file: it conforms to
+    `bank.pilot_violations`, `counts` is `counts_of` its questions and answers, `run_order` is its
+    `P` ids in file order and both file sections name it. Raises nothing: a file that does not
+    conform is reported as a violation."""
+    pilot = manifest["purpose"] == "pilot"
+    if pilot:
+        if bank.pilot_violations(bank_content) or key_content != bank_content:
+            return ["the Pilot file does not conform, or bank and answer_key are not the one Pilot file (CL-E2-12)"]
+        questions, answers, file_id = bank_content["questions"], bank_content["answers"], bank_content["pilot_id"]
+        expected_counts, names = counts_of(questions, answers), (file_id, file_id)
+    else:
+        if bank.bank_key_violations(bank_content, key_content):
+            return ["the bank and the answer key do not conform (BK-1 to BK-4)"]
+        questions = bank_content["questions"]
+        expected_counts = bank.counts(bank_content, key_content)
+        names = (bank_content["bank_id"], key_content["key_id"])
     out = []
-    if manifest["counts"] != bank.counts(bank_content, key_content):
+    if manifest["counts"] != expected_counts:
         out.append("counts is not what the bank and the key give (EM-4)")
     if manifest["run_order"] != [q["question_id"] for q in questions]:
         out.append("run_order is not the bank's question order (EM-5)")
@@ -590,9 +630,9 @@ def content_violations(manifest: Mapping, bank_content: Mapping, key_content: Ma
         out.append("route_catalogs are not exactly the routes of the questions (BK-6)")
     if {b["bundle_id"] for b in manifest["data_bundles"]} != {q["bundle_id"] for q in questions}:
         out.append("data_bundles are not exactly the bundles of the questions")
-    if manifest["bank"]["file"] != f"{bank_content['bank_id']}{_JSON}":
+    if manifest["bank"]["file"] != f"{names[0]}{_JSON}":
         out.append("bank.file is not the bank's bank_id")
-    if manifest["answer_key"]["file"] != f"{key_content['key_id']}{_JSON}":
+    if manifest["answer_key"]["file"] != f"{names[1]}{_JSON}":
         out.append("answer_key.file is not the key's key_id")
     return out
 
@@ -697,13 +737,23 @@ def verify_plan(manifest: Mapping, repo_root) -> None:
 
 _READERS = {"bank": bank.read_bank, "answer_key": bank.read_answer_key, "profile": bank.read_profile,
             "vocabulary": bank.read_vocabulary}
+_PILOT_READERS = {**_READERS, "bank": bank.read_pilot, "answer_key": bank.read_pilot}  # CL-E2-12 item 1
 
 
 def file_refs(manifest: Mapping, tracked_dir, data_dir) -> dict:
     """The (path, SHA-256) pairs the Oracle's `load_frozen` takes, from the manifest (OR-1; #50 C-1):
     `bank_file`, `key_file`, `profile_file` under `tracked_dir`; `bundle_files`, `catalog_files`
-    (lists, in the manifest's order) under `data_dir`."""
+    (lists, in the manifest's order) under `data_dir`. For a Pilot manifest (CL-E2-12) the keys are
+    the ones `load_frozen_pilot` takes: `pilot_file` (the one file both sections name),
+    `profile_file`, `bundle_files`, `catalog_files`."""
     tracked, data = Path(tracked_dir), Path(data_dir)
+    if manifest["purpose"] == "pilot":
+        return {
+            "pilot_file": (tracked / manifest["bank"]["file"], manifest["bank"]["sha256"]),
+            "profile_file": (tracked / manifest["profile"]["file"], manifest["profile"]["sha256"]),
+            "bundle_files": [(data / b["file"], b["sha256"]) for b in manifest["data_bundles"]],
+            "catalog_files": [(data / c["file"], c["sha256"]) for c in manifest["route_catalogs"]],
+        }
     return {
         "bank_file": (tracked / manifest["bank"]["file"], manifest["bank"]["sha256"]),
         "key_file": (tracked / manifest["answer_key"]["file"], manifest["answer_key"]["sha256"]),
@@ -728,10 +778,13 @@ def verify_files(manifest: Mapping, tracked_dir, data_dir) -> dict:
     """Every recorded bank, key, Profile and vocabulary file (rule T, under `tracked_dir`) and every
     data bundle and route catalog (rule B, under `data_dir`), read once with the `bank.py` readers
     and compared with its recorded SHA-256; then `content_violations`, the bundle ids and catalog
-    versions against the files, and `bank.bank_data_violations` over the whole set. Returns the
-    contents."""
+    versions against the files, and `bank.bank_data_violations` over the whole set. For a Pilot
+    manifest (CL-E2-12) the `bank` and `answer_key` sections are the one Pilot file, read with
+    `bank.read_pilot`, and the last check is `bank.pilot_data_violations`. Returns the contents."""
     tracked, data = Path(tracked_dir), Path(data_dir)
-    out = {name: _read_recorded(_READERS[name], name, tracked / manifest[name]["file"], manifest[name]["sha256"]).content
+    pilot = manifest["purpose"] == "pilot"
+    readers = _PILOT_READERS if pilot else _READERS
+    out = {name: _read_recorded(readers[name], name, tracked / manifest[name]["file"], manifest[name]["sha256"]).content
            for name in FILE_SECTIONS}
     bundles = []
     for item in manifest["data_bundles"]:
@@ -749,7 +802,10 @@ def verify_files(manifest: Mapping, tracked_dir, data_dir) -> dict:
     if found:
         raise E2FreezeVerificationError("content_mismatch", f"{len(found)} content violation(s): " + "; ".join(found),
                                         found)
-    found = bank.bank_data_violations(out["bank"], out["answer_key"], out["profile"], bundles, catalogs)
+    if pilot:
+        found = bank.pilot_data_violations(out["bank"], out["profile"], bundles, catalogs)
+    else:
+        found = bank.bank_data_violations(out["bank"], out["answer_key"], out["profile"], bundles, catalogs)
     if found:
         raise E2FreezeVerificationError("content_mismatch", "the bank, key, Profile and frozen data do not conform "
                                         "together (BK-3 to BK-6)", found)

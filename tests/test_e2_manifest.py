@@ -718,3 +718,102 @@ def test_h3_the_module_text_follows_the_wording_rules():
     for word in ("P90", "percentile", "百分位", "官方警特報", "Google Maps"):
         assert word not in text
     assert "Synthetic manifests are\nnever E2 results" in text
+
+
+# ================================================================ AC (11) the Pilot manifest format (CL-E2-12)
+PILOT_FILE = {"file": "E2-PILOT-v1.json", "sha256": H["4"]}
+PILOT = m(purpose="pilot", bank=dict(PILOT_FILE), answer_key=dict(PILOT_FILE),
+          counts={"n_total": 3, "n_weather_real": 3, "n_weather_sim": 0, "n_expected_feasible": 2,
+                  "n_expected_infeasible": 1, "n_round_trip": 1},
+          run_order=["P1", "P2", "P3"])
+
+
+def p(**changes) -> dict:
+    out = copy.deepcopy(PILOT)
+    out.update(changes)
+    return out
+
+
+def test_ac11_a_pilot_manifest_has_the_same_format_and_no_violation():
+    assert e2m.manifest_violations(PILOT) == []
+    assert set(PILOT) == set(VALID)
+
+
+def test_ac11_bank_and_answer_key_of_a_pilot_are_one_file_and_hash():
+    found = e2m.manifest_violations(p(answer_key={"file": "E2-PILOT-v2.json", "sha256": H["4"]}))
+    assert "bank and answer_key of a Pilot manifest are not the same file and SHA-256 (CL-E2-12)" in found
+    assert e2m.manifest_violations(p(answer_key={"file": "E2-PILOT-v1.json", "sha256": H["5"]}))
+
+
+@pytest.mark.parametrize("bank_file,key_file", [("E2-BANK-v1.json", "E2-BANK-v1.json"),
+                                                ("E2-PILOT-v1.json", "E2-KEY-v1.json")])
+def test_ac11_a_pilot_names_pilot_files_and_a_formal_manifest_never_does(bank_file, key_file):
+    assert e2m.manifest_violations(p(bank={"file": bank_file, "sha256": H["4"]},
+                                     answer_key={"file": key_file, "sha256": H["4"]}))
+    assert e2m.manifest_violations(m(bank=dict(PILOT_FILE)))
+    assert e2m.manifest_violations(m(answer_key=dict(PILOT_FILE)))
+
+
+@pytest.mark.parametrize("n", [2, 4])
+def test_ac11_a_pilot_has_exactly_three_questions(n):
+    counts = {"n_total": n, "n_weather_real": n, "n_weather_sim": 0, "n_expected_feasible": n - 1,
+              "n_expected_infeasible": 1, "n_round_trip": 1}
+    found = e2m.manifest_violations(p(counts=counts, run_order=[f"P{i}" for i in range(1, n + 1)]))
+    assert "counts: n_total of a Pilot manifest is not 3 (CL-E2-12)" in found
+
+
+def test_ac11_bk3_limits_do_not_apply_to_a_pilot_but_the_identities_do():
+    assert e2m.manifest_violations(p(counts={"n_total": 3, "n_weather_real": 0, "n_weather_sim": 3,
+                                             "n_expected_feasible": 3, "n_expected_infeasible": 0,
+                                             "n_round_trip": 0})) == []
+    assert e2m.manifest_violations(p(counts={**PILOT["counts"], "n_weather_real": 2}))
+
+
+@pytest.mark.parametrize("order", [["Q01", "Q02", "Q03"], ["P1", "P2", "P2"], ["P1", "P2"], ["P10", "P2", "P3"]])
+def test_ac11_the_run_order_of_a_pilot_is_three_distinct_p_ids(order):
+    assert e2m.manifest_violations(p(run_order=order))
+
+
+def test_ac11_a_formal_manifest_refuses_p_ids():
+    assert e2m.manifest_violations(m(run_order=["P1"] + VALID["run_order"][1:]))
+
+
+def test_ac11_counts_of_is_the_definition_of_bank_counts():
+    b, k = _bank_and_key()
+    assert e2m.counts_of(b["questions"], k["answers"]) == bank.counts(b, k)
+
+
+def _pilot_fixture():
+    with open(ROOT / "tests" / "fixtures" / "e2" / "E2-PILOT-v1.json", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _pilot_consistent(pilot) -> dict:
+    q = pilot["questions"]
+    routes = sorted({x["route_id"] for x in q})
+    bundles = sorted({x["bundle_id"] for x in q})
+    return p(counts=e2m.counts_of(q, pilot["answers"]), run_order=[x["question_id"] for x in q],
+             route_snapshots=[{"route_id": r, "request_key": H[str(i)], "snapshot_id": "SN-" + r[3:], "sha256": H["9"]}
+                              for i, r in enumerate(routes)],
+             route_catalogs=[{"route_id": r, "catalog_version": "cat-0123456789", "file": f"catalog-{r}.json",
+                              "sha256": H["c"]} for r in routes],
+             data_bundles=[{"bundle_id": x, "file": f"bundle-{x}.json", "sha256": H["e"]} for x in bundles])
+
+
+def test_ac11_content_of_a_pilot_manifest_is_checked_against_the_pilot_file():
+    pilot = _pilot_fixture()
+    manifest = _pilot_consistent(pilot)
+    assert e2m.manifest_violations(manifest) == []
+    assert e2m.content_violations(manifest, pilot, pilot) == []
+    assert e2m.content_violations({**manifest, "run_order": ["P3", "P2", "P1"]}, pilot, pilot)
+    assert e2m.content_violations({**manifest, "counts": {**manifest["counts"], "n_round_trip": 0}}, pilot, pilot)
+    other = copy.deepcopy(pilot)
+    other["pilot_id"] = "E2-PILOT-v2"
+    assert e2m.content_violations(manifest, pilot, other)                    # not the one Pilot file
+    assert e2m.content_violations(manifest, other, other)                    # the file's id is not bank.file
+
+
+def test_ac11_file_refs_of_a_pilot_are_the_ones_load_frozen_pilot_takes(tmp_path):
+    refs = e2m.file_refs(PILOT, tmp_path / "t", tmp_path / "d")
+    assert set(refs) == {"pilot_file", "profile_file", "bundle_files", "catalog_files"}
+    assert refs["pilot_file"] == (tmp_path / "t" / "E2-PILOT-v1.json", H["4"])

@@ -2,8 +2,9 @@
 
 SPEC-E2 v1 EM-9, EM-3, BK-3, BK-6, EF-6 with CL-E2-4, CL-E2-6 and CL-E2-9
 (`docs/governance/records/decisions/derivation-spec-e2.md` section 5.5, Ticket section 6.3,
-clarifications in section 14). AC(4), AC(6), AC(7), AC(8), AC(9) are here, with the end-to-end
-synthetic freeze; the format's own AC are in `tests/test_e2_manifest.py`.
+clarifications in section 14, with CL-E2-12 and CL-E2-14 of the correction before R1). AC(4), AC(6),
+AC(7), AC(8), AC(9), AC(11) (the Pilot manifest) and AC(12) (OR-6 at freeze time) are here, with
+the end-to-end synthetic freeze; the format's own AC are in `tests/test_e2_manifest.py`.
 
 The synthetic world (`make_world`) is built in pytest's tmp_path for every test that needs it:
 - a program tree (`src/moto_copilot/`, `experiments/e1_lite/`, `experiments/e2/`) of placeholder
@@ -587,7 +588,7 @@ def test_ac6_a_station_list_other_than_the_catalogs_is_refused(world):
 
 def test_ac6_counts_that_do_not_agree_with_the_bank_are_refused(world, monkeypatch):
     original = fz._counts
-    monkeypatch.setattr(fz, "_counts", lambda b, k: {**original(b, k), "n_round_trip": 4})
+    monkeypatch.setattr(fz, "_counts", lambda b, k, purpose: {**original(b, k, purpose), "n_round_trip": 4})
     assert "counts is not what the bank and the key give" in str(refused(world, "manifest_content"))
 
 
@@ -687,10 +688,6 @@ def test_ac6_the_plan_must_declare_its_plan_id_and_be_at_its_path(world, tmp_pat
     refused(world, "plan_location", plan_path=other)
     world.plan.write_bytes(b"# plan\nplan_id: E2-AP-v1\nold_plan_id: E2-AP-v1\n")
     refused(world, "plan_declaration")
-
-
-def test_ac6_a_pilot_freeze_is_refused_as_not_defined(world):
-    refused(world, "purpose_not_defined", purpose="pilot")
 
 
 @pytest.mark.parametrize("changes,reason", [
@@ -816,8 +813,8 @@ def test_ac9_freeze_prints_counts_and_sha256_only(world, monkeypatch, capsys):
     assert fz.main(_cli(world)) == 0
     out = capsys.readouterr()
     lines = out.out.splitlines()
-    assert len(lines) == 6 and all(OUTPUT_LINE.fullmatch(line) for line in lines)
-    assert lines[-1].endswith(fm.rule_t_file_sha256(world.manifest))
+    assert len(lines) == 13 and all(OUTPUT_LINE.fullmatch(line) for line in lines)
+    assert lines[5].endswith(fm.rule_t_file_sha256(world.manifest))
     assert out.err == ""
     for value in (MANIFEST_ID, E1_ID, str(world.out), "E2-BANK", "RS-", "合成"):
         assert value not in out.out
@@ -881,7 +878,7 @@ def test_ac9_the_script_runs_as_a_script_and_prints_counts_and_sha256_only(world
                             cwd=str(world.out))
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
-    assert len(lines) == 6 and all(OUTPUT_LINE.fullmatch(line) for line in lines)
+    assert len(lines) == 13 and all(OUTPUT_LINE.fullmatch(line) for line in lines)
     assert "anthropic" not in result.stderr
 
 
@@ -957,3 +954,230 @@ def test_h3_the_script_text_follows_the_wording_rules():
     names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
     names |= {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
     assert names & {"environ", "getenv", "socket", "urllib", "http", "subprocess", "__import__", "eval", "exec"} == set()
+
+
+# ================================================================ AC (11) the Pilot manifest (CL-E2-12)
+PILOT_ID = "E2-PILOT-v1"
+
+
+def make_pilot(w, picks=("Q01", "Q09", "Q10"), ids=None, pilot_id=PILOT_ID) -> Path:
+    """A synthetic Pilot file in the tracked folder, made from the formal world's questions and
+    answers (so its expected states are the same hand-worked values), renamed P1, P2, ..."""
+    bank_content = json.loads(w.bank.read_text(encoding="utf-8"))
+    key_content = json.loads(w.key.read_text(encoding="utf-8"))
+    ids = ids or [f"P{i + 1}" for i in range(len(picks))]
+    questions, answers = [], []
+    for new, old in zip(ids, picks):
+        q = copy.deepcopy(next(x for x in bank_content["questions"] if x["question_id"] == old))
+        a = copy.deepcopy(next(x for x in key_content["answers"] if x["question_id"] == old))
+        q["question_id"] = a["question_id"] = new
+        q["text"] = q["text"].replace(old, new)
+        questions.append(q)
+        answers.append(a)
+    path = w.tracked / f"{pilot_id}.json"
+    dump(path, {"pilot_id": pilot_id, "questions": questions, "answers": answers})
+    return path
+
+
+def pilot_args(w, **changes) -> dict:
+    return args(w, **{"bank_id": PILOT_ID, "key_id": PILOT_ID, "purpose": "pilot", **changes})
+
+
+def pilot_refused(w, reason: str, **changes) -> fz.FreezeRefused:
+    with pytest.raises(fz.FreezeRefused) as error:
+        fz.freeze(**pilot_args(w, **changes))
+    assert error.value.reason == reason, (error.value.reason, str(error.value))
+    assert error.value.written is False and list(w.out.iterdir()) == []
+    return error.value
+
+
+def test_ac11_a_synthetic_three_question_pilot_freezes_and_self_verifies(world):
+    path = make_pilot(world)
+    result = fz.freeze(**pilot_args(world))
+    manifest = json.loads(world.manifest.read_text(encoding="utf-8"))
+    digest = fm.rule_t_file_sha256(path)
+    assert manifest["purpose"] == "pilot" and e2m.manifest_violations(manifest) == []
+    assert manifest["bank"] == manifest["answer_key"] == {"file": f"{PILOT_ID}.json", "sha256": digest}
+    assert manifest["counts"] == {"n_total": 3, "n_weather_real": 3, "n_weather_sim": 0, "n_expected_feasible": 2,
+                                  "n_expected_infeasible": 1, "n_round_trip": 2}
+    assert manifest["run_order"] == ["P1", "P2", "P3"]
+    assert [b["bundle_id"] for b in manifest["data_bundles"]] == ["DB-01", "DB-05"]
+    verified = e2m.verify_manifest(world.manifest, result.manifest_sha256, repo_root=world.repo,
+                                   tracked_dir=world.tracked, data_dir=world.data, snapshot_dir=world.snapshots)
+    assert verified.bank == verified.answer_key and verified.bank["pilot_id"] == PILOT_ID
+    refs = e2m.file_refs(manifest, world.tracked, world.data)
+    frozen = oracle.load_frozen_pilot(oracle.FileRef(*refs["pilot_file"]), oracle.FileRef(*refs["profile_file"]),
+                                      [oracle.FileRef(*r) for r in refs["bundle_files"]],
+                                      [oracle.FileRef(*r) for r in refs["catalog_files"]])
+    assert oracle.freeze_violations(frozen) == [] and frozen.cases == ()
+
+
+@pytest.mark.parametrize("picks", [("Q01", "Q09"), ("Q01", "Q09", "Q10", "Q12")])
+def test_ac11_a_pilot_of_two_or_four_questions_is_refused(world, picks):
+    make_pilot(world, picks=picks)
+    error = pilot_refused(world, "manifest_format")
+    assert "n_total of a Pilot manifest is not 3" in str(error)
+
+
+def test_ac11_bank_and_answer_key_must_be_the_one_pilot_file(world):
+    make_pilot(world)
+    make_pilot(world, pilot_id="E2-PILOT-v2")
+    pilot_refused(world, "invalid_argument", key_id="E2-PILOT-v2")
+    pilot_refused(world, "invalid_argument", bank_id="E2-BANK-v1", key_id="E2-KEY-v1")  # formal files, pilot purpose
+
+
+def test_ac11_q_ids_in_a_pilot_are_refused(world):
+    make_pilot(world, ids=["Q01", "Q02", "Q03"])
+    pilot_refused(world, "bank_format")
+
+
+@pytest.mark.parametrize("origin", ["synthetic", "real"])
+@pytest.mark.parametrize("sub", ["", "nested"])
+def test_ac11_ac6_a_pilot_manifest_inside_experiments_e2_freeze_is_refused(world, origin, sub):
+    make_pilot(world)
+    target = world.repo / "experiments" / "e2" / "freeze"
+    target = target / sub if sub else target
+    pilot_refused(world, "pilot_in_freeze_directory", data_origin=origin, manifest_path=target / f"{MANIFEST_ID}.json")
+    assert not (world.repo / "experiments" / "e2" / "freeze").exists()
+
+
+def test_ac11_a_pilot_inside_this_repositorys_experiments_e2_freeze_is_refused(world):
+    make_pilot(world)
+    target = ROOT / "experiments" / "e2" / "freeze" / f"{MANIFEST_ID}.json"
+    pilot_refused(world, "pilot_in_freeze_directory", data_origin="real", manifest_path=target)
+    assert not target.exists()
+
+
+def test_ac11_the_question_text_checks_apply_to_a_pilot(world):
+    make_pilot(world)
+    rewrite(world.tracked / f"{PILOT_ID}.json", lambda p: p["questions"][1].update(text="合成題目：從合成路 123 號出發。"))
+    assert "questions[1].text is blocked by planner.guard" in str(pilot_refused(world, "question_text"))
+
+
+def test_ac11_or4_and_or5_apply_to_a_pilot(world):
+    make_pilot(world)
+    rewrite(world.tracked / f"{PILOT_ID}.json", lambda p: p["answers"][0].update(expected_status="FEASIBLE"))
+    assert "questions[0]: OR5-STATUS" in str(pilot_refused(world, "expected_states"))
+
+
+def test_ac11_or8_does_not_apply_to_a_pilot(world, monkeypatch):
+    make_pilot(world)
+    def never(*a, **k):
+        raise AssertionError("OR-8 run for a Pilot")
+    for name in ("confirmation_violations", "run_confirmation", "confirmation_coverage_gaps"):
+        monkeypatch.setattr(oracle, name, never)
+    fz.freeze(**pilot_args(world))
+    assert world.manifest.exists()
+
+
+def test_ac11_the_pilot_self_check_stops_on_a_changed_pilot_file(world):
+    path = make_pilot(world)
+    result = fz.freeze(**pilot_args(world))
+    path.write_bytes(path.read_bytes().replace(b"}", b" }", 1))
+    with pytest.raises(e2m.E2FreezeVerificationError) as error:
+        e2m.verify_manifest(world.manifest, result.manifest_sha256, repo_root=world.repo, tracked_dir=world.tracked,
+                            data_dir=world.data, snapshot_dir=world.snapshots)
+    assert error.value.reason == "file_mismatch"
+
+
+def test_ac11_the_formal_freeze_is_unchanged_by_the_pilot_files(world):
+    make_pilot(world)
+    result = fz.freeze(**args(world))
+    assert result.manifest["purpose"] == "formal" and result.manifest["bank"]["file"] == "E2-BANK-v1.json"
+
+
+# ================================================================ AC (12) OR-6 at freeze time (CL-E2-14)
+def _q12_extra_fail(w):
+    """Q12 (real, round trip): a high-PoP town only on the first segment after the turnaround.
+    Scheme A (after the turnaround: segments 3 to 5) is FAIL -> INFEASIBLE; scheme B (the last 20%:
+    segments 4 and 5, ends 5 and 6 km > 4.8 km) is PASS -> CONDITIONAL. Worked by hand."""
+    def change(a):
+        for seg in a["rule3_table"]["segments"]:
+            seg["towns"] = ["SYN-T03"] if seg["seg_index"] == 3 else ["SYN-T01"]
+        a["rule3_table"]["forecast"] = {"SYN-T01": period(20), "SYN-T03": period(80)}
+        a["expected_rules"]["3"] = "FAIL"
+        a["expected_status"] = "INFEASIBLE"
+    edit_answer(w, "Q12", change)
+
+
+def test_ac12_the_sensitivity_counts_are_the_rows_of_the_frozen_set(world):
+    _q12_extra_fail(world)
+    result = fz.freeze(**args(world))
+    # by hand: real round trips Q07, Q09, Q10, Q12 (Q12 the one extra FAIL that turns feasible to
+    # infeasible); simulated Q08; no row left out (the turnaround is at half the route)
+    assert result.sensitivity == {"real": {"denominator": 4, "extra_rule3_fail": 1, "feasible_to_infeasible": 1},
+                                  "simulated": {"denominator": 1, "extra_rule3_fail": 0, "feasible_to_infeasible": 0},
+                                  "not_included": 0}
+    manifest = e2m.read_manifest(world.manifest).manifest
+    refs = e2m.file_refs(manifest, world.tracked, world.data)
+    frozen = oracle.load_frozen(oracle.FileRef(*refs["bank_file"]), oracle.FileRef(*refs["key_file"]),
+                                oracle.FileRef(*refs["profile_file"]), [oracle.FileRef(*r) for r in refs["bundle_files"]],
+                                [oracle.FileRef(*r) for r in refs["catalog_files"]])
+    assert fz.sensitivity_counts(oracle.sensitivity_rows(frozen)) == result.sensitivity
+    assert set(manifest) == set(e2m.TOP_LEVEL_KEYS)  # no new manifest field (CL-E2-14 (1))
+
+
+def test_ac12_the_counts_are_printed_on_standard_output(world, monkeypatch, capsys):
+    _q12_extra_fail(world)
+    monkeypatch.setattr(fz, "REPO_ROOT", world.repo)
+    original = fz.freeze
+    monkeypatch.setattr(fz, "freeze", lambda **k: original(**{**k, "repo_root": world.repo, "now": NOW}))
+    assert fz.main(_cli(world)) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[6:] == ["sensitivity real denominator: 4", "sensitivity real extra rule 3 FAIL: 1",
+                         "sensitivity real feasible to infeasible: 1", "sensitivity simulated denominator: 1",
+                         "sensitivity simulated extra rule 3 FAIL: 0", "sensitivity simulated feasible to infeasible: 0",
+                         "sensitivity not included: 0"]
+
+
+def test_ac12_sensitivity_counts_follow_ap2_6():
+    def row(origin, a, b, sa, sb, included=True):
+        return {"question_id": "Q01", "weather_origin": origin, "included": included,
+                "not_included_reason": None if included else "scheme_b_time_variant", "rule3_a": a,
+                "rule3_b": b if included else None, "status_a": sa, "status_b": sb if included else None}
+    rows = [row("real", "FAIL", "PASS", "INFEASIBLE", "CONDITIONAL"),
+            row("real", "FAIL", "UNKNOWN", "INFEASIBLE", "CONDITIONAL"),
+            row("real", "FAIL", "FAIL", "INFEASIBLE", "INFEASIBLE"),
+            row("real", "PASS", "FAIL", "CONDITIONAL", "INFEASIBLE"),
+            row("real", "FAIL", "PASS", "INFEASIBLE", "INFEASIBLE"),     # rule 4 FAIL: extra FAIL, no turn
+            row("simulated", "FAIL", "PASS", "INFEASIBLE", "FEASIBLE"),
+            row("simulated", "FAIL", None, "INFEASIBLE", None, included=False),
+            row("real", "FAIL", None, "INFEASIBLE", None, included=False)]
+    assert fz.sensitivity_counts(rows) == {
+        "real": {"denominator": 5, "extra_rule3_fail": 3, "feasible_to_infeasible": 2},
+        "simulated": {"denominator": 1, "extra_rule3_fail": 1, "feasible_to_infeasible": 1},
+        "not_included": 2}
+    assert fz.sensitivity_counts([]) == {"real": {"denominator": 0, "extra_rule3_fail": 0, "feasible_to_infeasible": 0},
+                                         "simulated": {"denominator": 0, "extra_rule3_fail": 0,
+                                                       "feasible_to_infeasible": 0}, "not_included": 0}
+
+
+def test_ac12_a_failing_sensitivity_computation_stops_the_freeze_before_writing(world, monkeypatch):
+    """`sensitivity_rows` raises only for a rest-dependent rule 1, which OR-5 already stops; the
+    failure path is shown by making the Oracle function raise."""
+    def broken(frozen):
+        raise oracle.OracleInputError(["synthetic failure"])
+    monkeypatch.setattr(oracle, "sensitivity_rows", broken)
+    refused(world, "sensitivity")
+
+
+def test_ac12_a_pilot_prints_its_sensitivity_counts_too(world):
+    make_pilot(world)
+    result = fz.freeze(**pilot_args(world))
+    assert result.sensitivity["real"]["denominator"] == 2 and result.sensitivity["not_included"] == 0
+
+
+def test_ac12_each_printed_line_carries_its_own_count(world, monkeypatch, capsys):
+    """Distinct numbers on every line, so no two lines can be swapped unnoticed."""
+    counts = {"real": {"denominator": 11, "extra_rule3_fail": 12, "feasible_to_infeasible": 13},
+              "simulated": {"denominator": 21, "extra_rule3_fail": 22, "feasible_to_infeasible": 23}, "not_included": 31}
+    monkeypatch.setattr(fz, "sensitivity_counts", lambda rows: counts)
+    monkeypatch.setattr(fz, "REPO_ROOT", world.repo)
+    original = fz.freeze
+    monkeypatch.setattr(fz, "freeze", lambda **k: original(**{**k, "repo_root": world.repo, "now": NOW}))
+    assert fz.main(_cli(world)) == 0
+    assert capsys.readouterr().out.splitlines()[6:] == [
+        "sensitivity real denominator: 11", "sensitivity real extra rule 3 FAIL: 12",
+        "sensitivity real feasible to infeasible: 13", "sensitivity simulated denominator: 21",
+        "sensitivity simulated extra rule 3 FAIL: 22", "sensitivity simulated feasible to infeasible: 23",
+        "sensitivity not included: 31"]
