@@ -303,6 +303,8 @@ def assert_empty(answer, outcome, kind):
 
 EXPECTED_TI = """任務：依題目的路線與條件規劃一日行程。
 
+符號：`ETA_typ` 是典型抵達時間，`ETA_safe` 是加上安全餘裕後的保守抵達時間（定義見 §6.1）。`ETA_safe` 取代 Proposal 的 P90 抵達時刻，它是保守估計，不是分位數。
+
 | 規則 | PASS 條件 | UNKNOWN 條件 |
 | --- | --- | --- |
 | 1 日照 | 路線終點的 `ETA_safe` ≤ min（民用暮光終, 最晚抵達終點時間）。來回行程的路線終點是出發點，所以檢查的是回到出發點的時間 | 取不到暮光終資料，而且保守估計沒有超過最晚抵達終點時間。保守估計已經超過最晚抵達終點時間時是 FAIL，不是 UNKNOWN |
@@ -338,8 +340,8 @@ EXPECTED_TI = """任務：依題目的路線與條件規劃一日行程。
 - PoP 是降雨的機率，**不代表降雨強度**，也**不等於氣象署的大雨或豪雨特報**。介面、報告與簡報一律稱為「高降雨機率提醒」，不得寫成警特報或大雨預報。
 - 規則 3 沿用原先的保守做法：高降雨機率路段若位於路線最後 20% 的範圍，結果為 FAIL。這個範圍以路線的累計距離計算，不依路段數；跨入這個範圍的路段也算在內。這是專題自訂的保守策略，不是官方的天氣安全標準。CR-01 之後，這個定義只適用於單向行程。
 - **來回行程的範圍（2026-11-15 裁決，方案 A；CR-01 D3）。** 來回行程檢查折返點之後的所有路段，也就是整段回程；單向行程維持路線最後 20%。兩種行程的判定相同，只有範圍不同：範圍內有任何一個高降雨機率路段是 FAIL；範圍內沒有高降雨機率路段、但至少一個路段沒有降雨機率時是 UNKNOWN；範圍內每個路段都有降雨機率，而且都不是高降雨機率路段時是 PASS。範圍以外的路段只顯示，不影響結果。目標 GPX 的來回路線以它的折返點分去程與回程（§4.1）。方案 A 只用路段的累計距離、折返點的位置與各路段的降雨機率分類，不用曲率，也不用高度。"""
-"""AC(1): the fixed expected text: the task sentence and the passages of DESIGN.md section 4.2 at
-222666a, without the two status notes (typed out here, not taken from prompts.py)."""
+"""AC(1) with CL-E2-19: the fixed expected text: the task sentence and the 8 passages of DESIGN.md
+section 4.2 at 222666a, without the two status notes (typed out here, not taken from prompts.py)."""
 
 STATUS_NOTE = "（2026-11-26 的現況註記："
 
@@ -382,19 +384,31 @@ def test_ac1_each_ti_passage_is_word_for_word_design_md_4_2_at_222666a_without_t
     for segment in P.TI_SEGMENTS:
         assert segment in cleaned
         assert STATUS_NOTE not in segment and "現況" not in segment
-    # the passages GR-2 lists, by their first lines
+    # the 8 passages of CL-E2-19, by their first lines, in the order of the original
+    assert len(P.TI_SEGMENTS) == 8
+    positions = [cleaned.index(segment) for segment in P.TI_SEGMENTS]
+    assert positions == sorted(positions)
+    assert P.TI_SEGMENTS[0] == (
+        "符號：`ETA_typ` 是典型抵達時間，`ETA_safe` 是加上安全餘裕後的保守抵達時間（定義見 §6.1）。"
+        "`ETA_safe` 取代 Proposal 的 P90 抵達時刻，它是保守估計，不是分位數。")
+    assert P.TI.startswith(P.TASK_SENTENCE + "\n\n" + P.TI_SEGMENTS[0] + "\n\n| 規則 |")
     firsts = [s.split("\n", 1)[0] for s in P.TI_SEGMENTS]
-    assert firsts == ["| 規則 | PASS 條件 | UNKNOWN 條件 |", "| 計畫狀態 | 條件 | 能否作為建議 |",
+    assert firsts == [P.TI_SEGMENTS[0], "| 規則 | PASS 條件 | UNKNOWN 條件 |", "| 計畫狀態 | 條件 | 能否作為建議 |",
                       "**規則 2 的油量檢查。** 不預設滿油。", "1. 出發油量是必填，由騎士當次以油箱的百分比（0–100%）明確提供，"
                       "由工具依 Rider Profile 的油箱容量換算成公升；沒有提供時 Planner 追問，不進入規劃，也不以滿油代替。"
                       "油箱容量、平均油耗與安全保留油量來自 Rider Profile；安全保留油量暫定為油箱容量的 20%，可在設定檔調整。",
                       "**規則 3 的高降雨機率提醒（PD-4 定案，專題自訂策略）。** MVP 只使用氣象署預報的降雨機率（PoP）。",
                       "| PoP | 自訂顯示分類 | 對規則 3 的作用 |", "- 門檻（PoP ≥ 70%）與三段分類都是**本專題自訂的暫行設定**，沒有經過驗證，不是氣象署的分類。"]
-    rules = P.TI_SEGMENTS[0].split("\n")
+    rules = P.TI_SEGMENTS[1].split("\n")
     assert [r.split(" | ")[0] for r in rules[2:]] == ["| 1 日照", "| 2 油量", "| 3 天氣（專題自訂策略）", "| 4 路況", "| 5 可追溯"]
-    items = P.TI_SEGMENTS[3].split("\n")
+    items = P.TI_SEGMENTS[4].split("\n")
     assert [i[:2] for i in items] == ["1.", "2.", "3.", "4.", "5.", "6."]      # items 1 to 6, not 7
     assert "E2 的 A1" not in P.TI
+    # CL-E2-19 (2): the passages that are not in TI
+    for excluded in ("現況（2026-11-26）", "期限：", "**計畫狀態（PD-1 定案）。**", "候選計畫的排序", "MVP 沒有即時路況來源",
+                     "7. 以上計算全部由油量工具執行", "不代表官方認定的危險道路", "方案 A 比原先的範圍嚴格",
+                     "**預報的時段與鄉鎮", "範圍內的路段取不到預報", "氣象署警特報屬 Should"):
+        assert excluded in section and excluded not in P.TI
 
 
 def test_ac1_ti_holds_no_question_information_and_no_tool_value():
@@ -454,6 +468,23 @@ def test_ac11_the_system_texts_and_ti_give_no_tool_name_and_no_number_of_tools()
         assert not count.search(text)
         for name in T.TOOL_NAMES:
             assert name not in text
+
+
+A2_TOOL_SENTENCE = "這一組可以呼叫這次請求所提供的工具，取得規劃所需的資料與計算結果。"
+"""CL-E2-20: the one sentence of A2_SYSTEM about the tools (typed out here)."""
+
+
+def test_ac11_cl_e2_20_a2_system_does_not_list_the_kinds_of_data_the_tools_give():
+    assert P.A2_SYSTEM.count(A2_TOOL_SENTENCE) == 1
+    assert "取得路線、時間、日照、加油站、油量與路況的資料" not in P.A2_SYSTEM
+    for text in (P.A1_SYSTEM, P.A2_SYSTEM):
+        for sentence in re.split(r"[。\n]", text):
+            if "工具" in sentence and "取得" in sentence:
+                assert "、" not in sentence and "與路況" not in sentence and "天氣" not in sentence
+    first = P.A2_SYSTEM.split("\n\n", 1)[0]
+    assert first == ("你是 Moto Touring Copilot 的 E2 實驗中的一組規劃者，替騎士規劃重機一日行程。" + A2_TOOL_SENTENCE
+                     + "時刻、距離與油量只取自工具輸出或題目，不自行估算；需要時可以用不同的出發時刻、休息或加油安排"
+                     "再次呼叫工具。檢查點代號只使用工具輸出中的代號。")
 
 
 def test_ac11_tools_reach_the_api_only_through_the_tools_parameter():

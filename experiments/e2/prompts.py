@@ -6,7 +6,8 @@ section 6.6 and the clarifications in section 14).
 
 - `TI` (GR-2): the task instructions all three groups get. It is one task sentence followed by
   `TI_SEGMENTS`, the passages of `DESIGN.md` section 4.2 at commit `222666a` copied word for word:
-  the rule table (the PASS and UNKNOWN conditions of rules 1 to 5), the plan status table, the
+  the 「符號：」 paragraph (the definitions of `ETA_typ` and `ETA_safe`, CL-E2-19), the rule table (the
+  PASS and UNKNOWN conditions of rules 1 to 5), the plan status table, the
   lead-in and items 1 to 6 of the rule 2 fuel check, and the lead-in, the PoP classification table,
   the two classification notes and the two scope paragraphs of rule 3. The two parenthesised
   status notes (「2026-11-26 的現況註記」) of rule 5 and of rule 2 item 1 are left out: they describe the
@@ -17,7 +18,8 @@ section 6.6 and the clarifications in section 14).
   below; A3 keeps the product prompts unchanged and E2's wrapping transport adds the separator and
   `TI` to each of its calls (`transport.TaskInstructionTransport`).
 - `A1_SYSTEM`, `A2_SYSTEM`: the role, the output rules and the attached `EA1_OUTPUT_SCHEMA`. They
-  name no individual tool and give no number of tools (CL-E2-16 (3)): A2's tools are given only
+  name no individual tool, give no number of tools and do not list the kinds of data the tools
+  give (CL-E2-16 (3), CL-E2-20): A2's tools are given only
   through the API's `tools` parameter (`tools.py`), so a tool added later does not change this file.
 - `EA1_OUTPUT_SCHEMA`: the EA-1 structure the two language-model groups answer with, without
   `group` and `status_origin` (the Runner adds them, EA-1). `outcome` is `plan` or `refusal` (the
@@ -60,6 +62,9 @@ TASK_SENTENCE = "任務：依題目的路線與條件規劃一日行程。"
 """GR-2: the one sentence that states the task."""
 
 TI_SEGMENTS = (
+    (
+        '符號：`ETA_typ` 是典型抵達時間，`ETA_safe` 是加上安全餘裕後的保守抵達時間（定義見 §6.1）。`ETA_safe` 取代 Proposal 的 P90 抵達時刻，它是保守估計，不是分位數。'
+    ),
     (
         '| 規則 | PASS 條件 | UNKNOWN 條件 |\n'
         '| --- | --- | --- |\n'
@@ -104,8 +109,8 @@ TI_SEGMENTS = (
         '- **來回行程的範圍（2026-11-15 裁決，方案 A；CR-01 D3）。** 來回行程檢查折返點之後的所有路段，也就是整段回程；單向行程維持路線最後 20%。兩種行程的判定相同，只有範圍不同：範圍內有任何一個高降雨機率路段是 FAIL；範圍內沒有高降雨機率路段、但至少一個路段沒有降雨機率時是 UNKNOWN；範圍內每個路段都有降雨機率，而且都不是高降雨機率路段時是 PASS。範圍以外的路段只顯示，不影響結果。目標 GPX 的來回路線以它的折返點分去程與回程（§4.1）。方案 A 只用路段的累計距離、折返點的位置與各路段的降雨機率分類，不用曲率，也不用高度。'
     ),
 )
-"""GR-2: the passages of `DESIGN.md` section 4.2 (commit `222666a`), word for word, without the
-two status notes; in this order."""
+"""GR-2, CL-E2-19: the 8 passages of `DESIGN.md` section 4.2 (commit `222666a`), word for word,
+without the two status notes; in this order."""
 
 TI = "\n\n".join((TASK_SENTENCE,) + TI_SEGMENTS)
 """GR-2: the task instructions of all three groups."""
@@ -205,14 +210,14 @@ A1_SYSTEM = "\n\n".join([
 
 A2_SYSTEM = "\n\n".join([
     "你是 Moto Touring Copilot 的 E2 實驗中的一組規劃者，替騎士規劃重機一日行程。"
-    "這一組可以呼叫這次請求所提供的工具，取得路線、時間、日照、加油站、油量與路況的資料與計算結果。"
+    "這一組可以呼叫這次請求所提供的工具，取得規劃所需的資料與計算結果。"
     "時刻、距離與油量只取自工具輸出或題目，不自行估算；需要時可以用不同的出發時刻、休息或加油安排"
     "再次呼叫工具。檢查點代號只使用工具輸出中的代號。",
     _OUTPUT_RULES,
     "輸出的 JSON Schema：\n" + json.dumps(EA1_OUTPUT_SCHEMA, ensure_ascii=False, indent=2),
 ])
-"""GR-4: A2's own system text (followed by `SYSTEM_SEPARATOR` and `TI`). It names no tool and no
-number of tools (CL-E2-16 (3))."""
+"""GR-4: A2's own system text (followed by `SYSTEM_SEPARATOR` and `TI`). It names no tool, no
+number of tools and no kind of data the tools give (CL-E2-16 (3), CL-E2-20)."""
 
 
 # ================================================================ the user content (GR-4)
