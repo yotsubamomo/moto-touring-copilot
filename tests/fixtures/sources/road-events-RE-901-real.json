@@ -1,0 +1,13 @@
+{
+  "scenario_id": "RE-901",
+  "events": [
+    {
+      "event_id": "RE-901-01",
+      "kind": "closure",
+      "route_id": "RS-00000000a1",
+      "date": "2031-03-08",
+      "source": "real",
+      "citation": "合成的出處文字（測試用，不是真實的公告）"
+    }
+  ]
+}
