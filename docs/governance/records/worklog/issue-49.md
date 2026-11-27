@@ -2,11 +2,11 @@
 
 | 欄位 | 內容 |
 | --- | --- |
-| Work item | E2-3（GitHub Issue #49），SPEC-E2 v1 的第三張 Ticket（建議順序的第四張），cycle 1；R1 之前的 targeted correction 見第 13 節 |
+| Work item | E2-3（GitHub Issue #49），SPEC-E2 v1 的第三張 Ticket（建議順序的第四張），cycle 1；R1 之前的 targeted correction 見第 13 節；結案見第 14 節 |
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-e2.md` 第 3 節；OC-1 第七個 Formal run） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 50 是本次派工；派工者在網路中斷後以 checkpoint CP-2 commit `e5d3236` 記錄狀態並續派同一派工。本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-3**（凍結清單與 SHA-256 的核對、凍結紀律，判定 3.3 第 1、2 項）、**H-2**（凍結清單與題庫進版控；決定衍生輸出寫到哪裡，判定 3.2 第 1、4 項） |
-| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（第 10 節；C-1 BLOCKED 交 DA，C-2 請 DA 確認）。R1 之前的修正（第 13 節，依 CL-E2-12～CL-E2-14）：**DONE_WITH_CONCERNS**（K-1、K-2 完成；C-1、C-2、C-8 已由 DA 處置；C-3～C-7、C-9～C-11 交 Reviewer 或之後的 Ticket） |
+| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（第 10 節；C-1 BLOCKED 交 DA，C-2 請 DA 確認）。R1 之前的修正（第 13 節，依 CL-E2-12～CL-E2-14）：**DONE_WITH_CONCERNS**（K-1、K-2 完成；C-1、C-2、C-8 已由 DA 處置；C-3～C-7、C-9～C-11 交 Reviewer 或之後的 Ticket）。R1（`audit/issue-49-c1-r1.md`）PASS，0 blocking、0 non-blocking。**本 worklog 已結案（第 14 節）**；Ticket 的 completion 由 Orchestrator 判定 |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `1188ff3`；續派時 HEAD `e5d3236`（record-only 的 checkpoint，只改 run record）。本 worklog 的 BASE 是 `e5d3236`。`git status --short`：只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`（不 stage） |
 | 受審 subject | cycle 1 的實作 `f43682a`（第 11 節）；**R1 的 subject 是修正後的 `3c5cc31`**（第 13 節）。本 worklog 的各次更新都在之後的 record-only commit |
 | 日期 | 2026-11-27（本機時間 `+08:00`） |
@@ -404,3 +404,71 @@ TI-FRZ-1 的回答：不觸及。本 Ticket 在 `experiments/e2/` 新增 `manife
 
 - 本段工作與前段同一個 agent（`a0a5fe0eb9dce50f1`）的續派；binding 的自我觀測（修正 commit 之後、worklog commit 之前，整個 agent 的 `.jsonl`）：{(`claude-opus-5-5`, `high`): 228 則, (`<synthetic>`, `None`): 2 則}；兩則 `<synthetic>` 仍是第 2 節的兩次網路中斷，本段沒有新增。正式核對由派工者進行。沒有派工任何 bounded assignment 或其他 subagent。
 - 修正 commit：`3c5cc31`（四個檔；只 stage 它們）。SHA-256（`git show 3c5cc31:<path> | sha256sum`）：`manifest.py` `3b652f261dd0b4331ae2fb1e8bd83f8dbf0631417932f365da591e207aec58d8`；`freeze_e2.py` `408187db5b6309cf06c21612960118fadda6938e9d7c91aaa2bccd1f8a0c00ba`；`tests/test_e2_manifest.py` `b4538fa4914710e65da555219e71b87ec86b0019fe61a41a5304449b6082b916`；`tests/test_e2_freeze.py` `a46ff08591e3f3532fa47903a6c1723b83862c3d85735e03d1a4f0b5a12fd36a`。本 worklog 的更新在之後的 record-only commit；hash 由 return 記錄。沒有 stage `docs/review/ui-delta-review-20261120.zip`、run record 或任何 `.env`、GPX、`data/` 的檔案；沒有 push。
+
+## 14. 結案（P8）
+
+依 Orchestrator 的結案派工（HEAD `3b258df`，run record 事件 57～58）寫入；record-only，沒有修改程式、測試、run record、audit record 或 decision records，也沒有呼叫 GitHub。
+
+### 14.1 Audit 的結果
+
+| 項目 | 內容 |
+| --- | --- |
+| Record | `docs/governance/records/audit/issue-49-c1-r1.md`（SHA-256 `65e017cfa125c4b7064f815502caeea1f2c060699dce456aba813db406fb5462`） |
+| 種類 | Ticket independent audit，R1，cycle 1（不是 SIA） |
+| Reviewer | `primary_reviewer`：agy `gemini-4-neon-medium`（Medium；Bindings m8 的 O-7）；fresh context，worktree `ag49r1`；session 層級的 binding 證據由派工者核對並記於 run record 事件 57 |
+| Subject | `850f403`（BASE `1188ff3`；實作 `f43682a` ＋ R1 前的修正 `3c5cc31`） |
+| Verdict | **PASS**：blocking 0、non-blocking 0、routing signal 0 |
+| Reviewer 自行執行的核對 | 目標測試兩輪各 `411 passed`；自行植入的 12 個突變全部被抓到；AST 與 `-I` 的匯入閉包；AC(1)～(12) 逐條附證據；FM-6、凍結目錄、私有資料閘門；`freeze_e2.py` 匯入產品模組依 DD-E2-5(4) 判為允許 |
+| NOT VERIFIED（Reviewer 記錄） | R1 派工的 binding 證據（派工者核對）；`850f403` 上的完整 pytest（agy shell 的限制；本 worklog 第 13.4 節以修正 commit 的工作目錄執行 `12032 passed`）；以真實資料執行 `freeze_e2.py`（W-E2-FREEZE，acceptor） |
+
+沒有 finding，所以沒有 correction cycle 2，也沒有 R2。
+
+### 14.2 Design Authority 的紀錄
+
+| Record | 內容 |
+| --- | --- |
+| `decision-20261127-issue49-qda.md`（commit `14f592c`；`076dd6a` 上的 SHA-256 `f839ce4c1e94d3d8c0e7d190e8631502a97dba819a0f69eeefc60c813307b572`） | C-1 → **CL-E2-12**（Pilot 的凍結清單在 v1 範圍內；K-1）；C-2 → **CL-E2-13**（每方向空清單是 `waypoints=None` 的正確寫法，D-49-6 在契約內）；C-8 → **CL-E2-14**（不新增欄位；凍結時以 `sensitivity_rows` 算出並印出 AP2-6 的計數；K-2）；E2-3 新 AC(11)、AC(12)，AC(6) 擴充；E2-5 新 AC(11) 與 AC(6) 補足；E2-7 新 AC(13)、AC(14) |
+
+SPEC-E2 第 14 節因此追加 CL-E2-12～CL-E2-14（`derivation-spec-e2.md` 在 `076dd6a` 的 SHA-256 `d6a4ca3f…3822`）。
+
+### 14.3 實作的歷程
+
+| 階段 | Commit | 內容 |
+| --- | --- | --- |
+| cycle 1 實作 | `f43682a` | `manifest.py`、`freeze_e2.py`、兩個測試檔（288＋88 個測試）；完整 pytest `11997 passed` |
+| cycle 1 worklog | `ce93154` | 第 1～12 節；記錄兩次網路中斷（第 2 節） |
+| R1 之前的修正 | `3c5cc31` | K-1（Pilot 清單，CL-E2-12）、K-2（凍結時的 OR-6，CL-E2-14）；303＋108 個測試；完整 pytest `12032 passed` |
+| 修正的 worklog | `58fcf2f` | 第 13 節 |
+| R1 | （audit record，Reviewer 自寫） | PASS |
+| 結案 | 本 commit | 第 14 節 |
+
+### 14.4 C-1～C-11 的結果
+
+| # | 事項 | 結果 | 剩餘工作的 owner |
+| --- | --- | --- | --- |
+| C-1 | Pilot 的凍結清單（BLOCKED 交 DA） | **CL-E2-12**；K-1 完成（`3c5cc31`），R1 確認正確落實。**結束** | Pilot 的執行與標示：**E2-7**（AC(14)：`run --set pilot` 3 題 × 3 組、`purpose` 不符時拒絕）、**E2-5**（AC(11)：「PILOT — not an E2 result」、不產生 H2）；真實 Pilot 清單的位置與 commit：W-E2-PILOT（acceptor） |
+| C-2 | BK-6 的 `waypoints=None` | **CL-E2-13**：每方向空清單在契約內，不改。**對 E2-3 結束** | **E2-7**（AC(13)：`resolve_route` 交給 A3 同一個每方向空清單的對應，A3 的 `catalog_version` 等於凍結的值） |
+| C-3 | 實的 E2 只綁實的 E1 | R1：within contract（H-3 的 fail-closed；R1 的突變 `M5_real_e2_real_e1` 被抓到）。**結束** | — |
+| C-4 | 重用 `_route_snapshots_violations` | R1：within contract（該函式受 FM-6 凍結）。**結束** | — |
+| C-5 | OR-8 的涵蓋缺口也停止凍結 | R1：within contract（EM-9 要求完成 OR-8 之後才寫出）。**結束** | — |
+| C-6 | 沒有讀回 Issue #49 的內文 | R1：within contract（派工 pack 附內文，雜湊與 run record 相同）。**結束** | — |
+| C-7 | 追蹤檔的位置不強制 | R1：within contract（清單只記檔名；合成測試需要呼叫者指定的目錄）。**對 E2-3 結束** | **W-E2-FREEZE**：以真實輸入執行時以 `--tracked-dir experiments/e2/bank/`（BK-1）給正式的題庫等 |
+| C-8 | OR-6 的凍結時輸出 | **CL-E2-14**；K-2 完成（`3c5cc31`），R1 確認。**結束** | E2-5：敏感度以 `oracle.sensitivity_rows` 重算，與凍結時印出的計數相同（E2-5 的 AC(6) 補足） |
+| C-9 | 詞彙檔對 `plan.texts` 的核對 | R1：within contract（不在 E2-3 的範圍）。**對 E2-3 結束** | **E2-7**（Runner 建立 `PlaceVocabulary` 時核對） |
+| C-10 | Binding 觀測中的兩則 `<synthetic>` | R1：不在 Reviewer 的 subject；派工者已核對為兩次斷網的錯誤紀錄（run record 事件 51、55）。**結束** | — |
+| C-11 | AC(12) 的失敗路徑以替身證明 | R1：within contract（`sensitivity()` 只在規則 1 取決於休息時拋出，OR-5 先停止）。**結束** | — |
+| R-1 | Independent audit | R1 PASS。**結束** | — |
+| R-2 | E2-5～E2-7、SPEC-E2 的 SIA 與 phase acceptance；W-E2-\*、B-E2-\*；AQ-E2-1～AQ-E2-3 | 不屬本 Ticket | Orchestrator；acceptor |
+| R-3 | Push、PR、合併 | 不屬本 Ticket | acceptor（RB-1） |
+
+### 14.5 仍然 BLOCKED 或 NOT RUN 的事（不屬本 Ticket）
+
+- **W-E2-FREEZE**：以真實輸入執行 `freeze_e2.py` 並 commit 正式的 E2 凍結清單——BLOCKED（第 4.4 節 G2-5～G2-15 的 acceptor 輸入與授權）。本 Ticket 沒有產生任何真實的 E2 凍結清單，`experiments/e2/freeze/` 不存在。
+- **W-E2-PILOT**、**W-E2-RUN**：Pilot 與正式 E2 的執行——NOT RUN（RB-4 的支出未授權）。
+- 本 Ticket 以合成資料得到的任何數字（含敏感度的計數）都不是 E2 的結果。
+
+### 14.6 Binding 與紀錄
+
+- 本段與前兩段是同一個 agent（`a0a5fe0eb9dce50f1`）的續派；正式的 binding 核對由派工者進行（run record）。沒有派工任何 bounded assignment 或其他 subagent。
+- 本結案只 stage 本 worklog；沒有 stage `docs/review/ui-delta-review-20261120.zip`、run record、audit 或 decision records；沒有 push。
+- Ticket 的 completion 由 Orchestrator 判定（orch-default §7）。
