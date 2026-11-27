@@ -54,3 +54,16 @@ DA 在 `decision-20261128-w-e1-run.md`（commit `ce475e9`）第 7 節依 D-4 提
 | D-11 | 結果的彙總數字進 git（RB-7(3)） | S4、S6 的公開結果表（JSON、Markdown，只有彙總，不含行程代號、座標、日期時間或檔名）是否進 git；repo 公開，push 即公開 | 「Copy into git (Recommended)」：複製到 `experiments/e1_lite/results/`，與 worklog 一起在本機 commit，不 push（對應問題 2 的 (B)） |
 
 Decision (acceptor, 追加): W-E1-RUN 依 `decision-20261128-w-e1-run.md` 第 3 節的明確路徑由 Agent 執行全部步驟；S4、S6 的公開結果表複製到 `experiments/e1_lite/results/` 並在本機 commit（push 仍保留給 acceptor）。
+
+## 5. 追加：W-PLN-LIVE-1、氣象署的結構探測、授權碼的變數名稱與加油站資料（2026-11-28，同一 session）
+
+DA 在 `decision-20261128-w-pln-live.md`（commit `7e6ad63`）與 `derivation-spec-src.md`（commit `e991642`）提出三個問題。主 session 以選項提問（問題文字為 DA 原文的英文轉述，條件逐項相同），並另問授權碼在 `.env` 中的變數名稱（只問名稱，不問值）。
+
+| # | 主題 | 提問摘要 | acceptor 的回答 |
+| --- | --- | --- | --- |
+| D-12 | W-PLN-LIVE-1（RB-4） | 12/5 凍結 Planner 提示之前，以真實 API 對 17 個合成示範案例各執行一次 Planner 的三個 LLM 步驟（技術檢查，不是 E2 的結果）；子額度 US$3.00（整體 US$30 之內），每次執行的程式上限 min(US$2.40, US$3.00−累計)，跨次累計（估計值）記於 run record；使用 `.env` 中 C3 用過的金鑰，只讀 `ANTHROPIC_API_KEY`、不印出；網路只連 `api.anthropic.com`；報告（只有合成內容與估計費用）進 git：`experiments/pln_live/results/` | 「Confirm (Recommended)」 |
+| D-13 | W-SRC-PROBE（RB-3、D-3） | 網路只連 `opendata.cwa.gov.tw`；最多 6 個請求、各一次、不重試；鄉鎮天氣預報逐 3 小時與逐 12 小時、日出日沒時刻（代號為候選，由請求核對）；只查一個縣市；授權碼從 `.env` 讀取，不印出、不寫檔、不放進 URL；原始回應存在 repo 之外，只有結構摘要進 git | 「Confirm, Nantou (Recommended)」：縣市為南投縣 |
+| D-14 | 氣象署授權碼的變數名稱 | 只問名稱，不問值；程式只讀這一個變數 | 「CWA_API_KEY」 |
+| D-15 | 中油加油站資料（dataset 6065） | D-3 只授權到氣象署；如何取得 | 「Agent downloads once (Recommended)」：Agent 下載一次，網路只連 `data.gov.tw` 與該資料集指向的下載主機；原檔存在 repo 之外；轉換後的站點快照（公開資料，附出處與快照日期）之後放進 git |
+
+Decision (acceptor, 追加): W-PLN-LIVE-1 以子額度 US$3.00 依 `decision-20261128-w-pln-live.md` 執行；W-SRC-PROBE 以南投縣、授權碼變數 `CWA_API_KEY` 執行；dataset 6065 由 Agent 下載一次，轉換後的站點快照之後放進 git。push 仍保留給 acceptor。
