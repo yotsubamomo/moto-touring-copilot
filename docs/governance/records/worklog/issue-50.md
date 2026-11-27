@@ -2,11 +2,11 @@
 
 | 欄位 | 內容 |
 | --- | --- |
-| Work item | E2-4（GitHub Issue #50），SPEC-E2 v1 的第四張 Ticket，cycle 1；R1 之前的 targeted correction 見第 13 節；R1 之後的 correction cycle 2 見第 14 節 |
+| Work item | E2-4（GitHub Issue #50），SPEC-E2 v1 的第四張 Ticket，cycle 1；R1 之前的 targeted correction 見第 13 節；R1 之後的 correction cycle 2 見第 14 節；結案見第 15 節 |
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-e2.md` 第 3 節；OC-1 第七個 Formal run） |
-| Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 34 是本次派工，事件 37～38 是 R1 之前的修正派工，事件 41～44 是 cycle 2 的背景與派工；本 Executor 沒有修改、沒有 stage 這份 run record） |
+| Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 34 是本次派工，事件 37～38 是 R1 之前的修正派工，事件 41～44 是 cycle 2 的背景與派工，事件 47～48 是結案（P8）的派工；本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-3**（E2 的 Oracle，判定 3.3 第 2 項；策略的陳述與獨立性的宣稱，判定 3.3 第 4 項） |
-| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（concerns 見第 10 節；C-3、C-4 交 Design Authority）。R1 之前的修正（第 13 節，依 CL-E2-9、CL-E2-10）：**DONE_WITH_CONCERNS**（K-1～K-3 完成；C-3、C-4 已由 DA 裁決並關閉，C-1、C-2、C-5～C-8 照舊交 Reviewer）。R1（`audit/issue-50-c1-r1.md`）PASS，0 blocking。cycle 2（第 14 節，依 CL-E2-11 與 R1-50-01）：**DONE**（K-1、K-2 完成；R2 尚未進行） |
+| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（concerns 見第 10 節；C-3、C-4 交 Design Authority）。R1 之前的修正（第 13 節，依 CL-E2-9、CL-E2-10）：**DONE_WITH_CONCERNS**（K-1～K-3 完成；C-3、C-4 已由 DA 裁決並關閉，C-1、C-2、C-5～C-8 照舊交 Reviewer）。R1（`audit/issue-50-c1-r1.md`）PASS，0 blocking。cycle 2（第 14 節，依 CL-E2-11 與 R1-50-01）：**DONE**。R2（`audit/issue-50-c2-r2.md`）PASS，0 blocking、0 non-blocking。**本 worklog 已結案（第 15 節）**；Ticket 的 completion 由 Orchestrator 判定 |
 | 起點 | branch `oc1-run7-e2`，HEAD `d7eaa23`（本 worklog 的 BASE）。`git status --short`：只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`（不 stage） |
 | 受審 subject | cycle 1 的實作 `b8fb07b`；R1 的 subject 是修正後的 `9b292d9`（第 13 節）；**R2 的 subject 是 cycle 2 的 `edfbffa`**（同三個檔，第 14 節）。本 worklog 的各次更新都在之後的 record-only commit（orch-default §7 P7） |
 | 日期 | 2026-11-27（本機時間 `+08:00`） |
@@ -444,3 +444,55 @@ fixture：只有 **OC29**（`oracle_fact`，`no_answer`）的答案的 `explanat
 | C-9（新，資訊） | K-2 的兩鄉鎮涵蓋要求兩個**非 `null`** 的不同分類（第 14.2 節）。若 DA 認為一個固定分類加一個都是 `null` 也算，只需放寬 `_has_two_fixed_towns`；現有 fixture 在兩種讀法下都沒有缺口 |
 
 Audit：R2 尚未進行，subject 是 `edfbffa`；本節是 self-verification，不是 audit。Commit：`edfbffa`（cycle 2 的修正：程式、測試、fixture）；本節所在的 worklog 更新是之後的 record-only commit，hash 由 return 記錄。兩次都只 stage 上列檔案，沒有 stage `docs/review/ui-delta-review-20261120.zip`。
+
+## 15. 結案（P8）
+
+本節是 record-only 的追加（Orchestrator 的 P8 派工，run record 事件 47～48，HEAD `4bfb201`）。程式、測試與 fixture 自 `edfbffa` 起沒有變更（`git diff --quiet 1088a03 4bfb201 -- experiments tests src docs/governance/records/worklog` → exit 0）；本節沒有修改 run record、audit record 或 decision record。Ticket 的 completion 與 Issue 的關閉由 Orchestrator 判定（治理 §3.8），本 worklog 不代為宣告。
+
+### 15.1 Audit 的結果
+
+| Audit | Record（SHA-256 是 `git show 4bfb201:<path> \| sha256sum`） | 受審 subject | 結果 |
+| --- | --- | --- | --- |
+| R1（cycle 1；agy `gemini-4-neon-medium`） | `docs/governance/records/audit/issue-50-c1-r1.md`（`191fbecd309cd97c53293219c0ab4e622c1ae8106c08b5a2ea135f6fbc0b7a2a`） | `b8fb07b`＋R1 之前的修正 `9b292d9` | **PASS**；0 blocking；non-blocking **R1-50-01**（Low：`confirmation_coverage_gaps` 沒有要求 CL-E2-9 (3) 與 CL-E2-10 (iii) 的案例）；routing signal **RS-50-01**（EA-1 的正式形狀，C-2）；C-1、C-5～C-8 判為在契約內 |
+| R2（cycle 2 的 closure review；agy `gemini-4-neon-medium`） | `docs/governance/records/audit/issue-50-c2-r2.md`（`e1b49d271f0777cb9106a40d93fd25890552fe7a460218af8ac88cbc278a2dd4`） | `edfbffa`（BASE `9625b9d`） | **PASS**；0 blocking、0 non-blocking。K-1（AC(12)）符合 CL-E2-11 (c)，(a)、(b) 維持；K-2 關閉 R1-50-01；C-9 判為在契約內 |
+
+R1、R2 的 binding 核對屬派工者（run record），本 worklog 不自述。第 8、13.4、14.4 節是 Executor 的 self-verification，不是 audit。
+
+### 15.2 Design Authority 的紀錄
+
+| Record | 內容 | 對本 Ticket 的效果 |
+| --- | --- | --- |
+| `docs/governance/records/decisions/decision-20261127-issue50-qda.md`（`49eba2198a569073ddc232c864535c7fcb345522dc257d53004bd7d443e7d6bf`） | C-3 → **CL-E2-9**；C-4 → **CL-E2-10**（R1 之前） | R1 之前的 targeted correction K-1～K-3（第 13 節） |
+| `docs/governance/records/decisions/decision-20261127-issue50-rs-qda.md`（`1a7b0af4dfeb0eec2aacb380ec7366448195f13bab7f872454a5a7c1f6d7e5a4`） | RS-50-01 → **CL-E2-11**；R1-50-01 併入修正；E2-6 新 AC(10)、E2-7 新 AC(12) | correction cycle 2 的 K-1、K-2（第 14 節）與新 AC(12) |
+
+### 15.3 實作的歷程
+
+| 階段 | Commit | 內容 | 驗證（主 checkout 的完整 pytest） |
+| --- | --- | --- | --- |
+| cycle 1 | `b8fb07b`（worklog `92f6fb4`） | Oracle、239 個測試、50 個確認案例 | `11550 passed`；35 個突變全被抓到 |
+| R1 之前的修正 | `9b292d9`（worklog `11c57bd`） | K-1 每個鄉鎮各自的時間不變、範圍為參數；K-2 方案 B 不是時間不變時敏感度列未納入；K-3 `OR5-DUSK-FAIL`；OC51～OC53；252 個測試 | `11563 passed`；10 個新突變全被抓到 |
+| cycle 2 | `edfbffa`（worklog `1088a03`） | K-1 CL-E2-11 (c) 的拒絕（AC(12)）；K-2 涵蓋檢查（R1-50-01）；OC29 的 `explanation` 改為 `null`；310 個測試 | `11621 passed`；12 個新突變全被抓到 |
+
+最終 subject `edfbffa` 的檔案 SHA-256：`experiments/e2/oracle.py` `610b08a8534886a3f5446ee595ae6a7446f445adcb3d798e51bb39bec8b09fb8`；`tests/test_e2_oracle.py` `139639f65487edb58e8b760caf5eac5081039a75418e042b7f6def6c02fe6add`；`tests/fixtures/e2/oracle-confirmation-v1.json` `3c09d96306d7195736bee2cd7570496e1a909a9118724d7433fa96123ab48c4c`。三個階段都沒有觸及 FM-6、`bank.py` 與其測試、既有的 13 個 fixture；私有資料閘門都是 0。
+
+### 15.4 Findings、routing signals 與 concerns 的結果
+
+| # | 結果 | 剩下的事與 owner |
+| --- | --- | --- |
+| R1-50-01 | **關閉**：cycle 2 的 K-2 修正，R2 確認 closure | 無 |
+| RS-50-01 | **關閉**：DA 裁決為 CL-E2-11；(a)、(b) 與實作相同，(c) 以 cycle 2 的 K-1 實作（AC(12)），R2 確認 | **CL-E2-11 (d)**（A3 不可行報告的 EA-1 投影）→ **E2-7**；CL-E2-11 新增的 **E2-6 AC(10)**（A1、A2 產生的每一個 EA-1 通過 `oracle.ea1_violations`）→ **E2-6**；**E2-7 AC(12)**（A3 與 Runner 留存的每一個答案通過 `oracle.ea1_violations`）→ **E2-7** |
+| C-1 | **在契約內**（R1）：Oracle 以呼叫者傳入的 `FileRef(path, sha256)` 核對雜湊 | **E2-3**：凍結腳本與 Runner 以 `manifest.py` 讀出的 E2 凍結清單建立 `FileRef` |
+| C-2 | **關閉**：CL-E2-11 寫定 EA-1 的形狀 | 同 RS-50-01（E2-6、E2-7） |
+| C-3 | **關閉**：CL-E2-9 (1) 確認讀法；(2) 的 `OR5-DUSK-FAIL` 已實作 | 無 |
+| C-4 | **關閉**：CL-E2-10 (i)、(ii) 已實作 | **E2-5**（資訊）：AP2-6 的兩個數與分母只計 `included` 的敏感度列，未納入的題數與原因另列（CL-E2-10 (ii)、E2-5 AC(6)） |
+| C-5 | **在契約內**（R1）：v1 不可能預期 `FEASIBLE` | 無 |
+| C-6 | **在契約內**（R1）：Oracle 使用 `bank.py` 的底線開頭名稱 | **之後修改 `bank.py` 的 Ticket**：這些名稱與簽名必須保持穩定，或同步修改 `oracle.py` |
+| C-7 | **在契約內**（R1）：Issue #50 的內文雜湊由 Reviewer 離線核對相符；線上狀態 NOT VERIFIED | 無 |
+| C-8 | **在契約內**（R1）：OF-5 的兩個細節在合格題庫上不改變結果 | 無 |
+| C-9 | **在契約內**（R2）：兩鄉鎮的涵蓋要求兩個非 `null` 的不同分類 | 無 |
+
+### 15.5 仍然 BLOCKED 或 NOT RUN 的事（不屬本 Ticket）
+
+E2 的正式執行與 Pilot 是 NOT RUN；題庫內容與真實凍結（W-E2-\*、B-E2-\*）仍 BLOCKED；AQ-E2-1～AQ-E2-3 待 acceptor。本 Ticket 以合成資料得到的任何數字都不是 E2 的結果。之後的 Ticket：E2-3、E2-5～E2-7，以及 SPEC-E2 的 SIA 與 phase acceptance（Orchestrator）。Push、PR、合併屬 acceptor（RB-1）。
+
+本節的 commit 只 stage 本 worklog；hash 由 return 記錄。
