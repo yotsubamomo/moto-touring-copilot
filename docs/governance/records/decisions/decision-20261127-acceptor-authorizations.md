@@ -1,0 +1,33 @@
+# Acceptor decision：API 額度、氣象署授權碼、私有騎乘資料、地名詞彙、E2 的兩個待決問題與並行度
+
+| 欄位 | 內容 |
+| --- | --- |
+| 決定者 | **acceptor**（專題負責人），2026-11-27 在主 session（`4aa33b53-7e44-4d34-b9b8-e631fb6f55c2`）以選項提問回答。本檔由主 session 轉錄（Bindings §3.5），轉錄者不取得任何 authority |
+| 起因 | 主 session 回答「還有 3～4 週來得及嗎」時指出：剩下的工作幾乎都卡在 acceptor 保留的授權上（RB-4、RB-3、A-4、RB-7）。acceptor 回覆原文：「先決定授權」 |
+| 所在 run | OC-1 Run 7（`docs/governance/records/run/run-20261127-oc1-run7.md`） |
+
+## 1. 提問與回答（回答為原文的選項標籤）
+
+| # | 主題 | 提問摘要 | acceptor 的回答 |
+| --- | --- | --- | --- |
+| D-1 | RB-4 API 支出 | 開發、Demo 與 E2 的 Anthropic API 額度要授權多少（目前只授權了 C3 的 US$3，已用完；`DESIGN.md` §9.1 暫列整體上限 US$30） | 「US$30 全部 (Recommended)」：依 `DESIGN.md` §9.1，涵蓋 Planner 開發與 Demo、E2 Pilot 與正式 E2；累計 US$24 提醒、US$30 停止；之後再分配到各 work item |
+| D-2 | Q-ACC-37-1（DA 要求逐字轉達） | 原文：「程式對一份支出授權的上限，是以估計的費用（依 token 數上界與 2026-11-03 的價格表）在同一次程式執行中累計並在超出前停止；它不讀帳單，重新啟動之後不記得先前的支出。請在授權時決定：(a) 是否接受以估計值執行上限，以及要不要在授權金額內預留差額；(b) 這份授權涵蓋一次執行還是多次執行——若是多次，跨次的總支出由執行的 session 在 worklog 或 run record 累計，超過時停止，是否接受這種做法？」 | 「接受，預留 20%，多次累計 (Recommended)」：(a) 以估計值執行上限，程式的上限設為授權額度的 80%；(b) 授權涵蓋多次執行，跨次總支出由 session 在 run record 累計，超過即停 |
+| D-3 | RB-3 中央氣象署授權碼 | 目前狀態 | 「已有，會自己填 .env (Recommended)」：acceptor 親自填入未追蹤的本機 `.env`；Agents 依指示在授權的 work item 中使用它取得預報，網路請求只到氣象署；Agents 不讀出、不印出、不複製其值 |
+| D-4 | RB-7 私有騎乘資料 | G-ING 與 E1 Lite 正式執行要授權到哪一步 | 「G-ING＋E1 Lite 正式執行 (Recommended)」：授權 G-ING 讀非保留行程（以明確路徑），並授權依 `FM-20261120-01` 執行 E1 Lite，保留行程依計畫最後讀一次；結果不含座標 |
+| D-5 | A-4 地名詞彙 | 公開地標與公路清單怎麼產生 | 「Agents 草擬，我審核 (Recommended)」：DA 依公開知識草擬常見重機路線的公路與公開地標清單，acceptor 逐項刪改後接受；座標由授權的網路查詢取得 |
+| D-6 | AQ-E2-1 真實行程題 | (A) 不出／(B) 重新凍結 E1／(C) 保留行程讀兩次 | 「(A) 不出真實行程題 (Recommended)」 |
+| D-7 | AQ-E2-2 12/5 的 E2 凍結 | (A) 整體延後／(B) 12/5 先凍結程式／(C) 縮小 E2 | 「(B) 12/5 先凍結程式 (Recommended)」：12/5 只凍結 E2 的程式、提示與設定；題庫與資料快照在相關工作完成後再凍結（約 12/9），正式 E2 壓縮到 12/10–12/12 |
+| D-8 | 並行度 | 維持 1、改成 2 或 3 | 「改成 2 (Recommended)」：只讓互不相依、不碰同一批檔案的工作同時跑；每張票仍各自審查 |
+
+## 2. 這些決定的效果與還沒有生效的部分
+
+1. **D-1、D-2（RB-4）**：授權的是**額度**（整體 US$30，含 C3 已用的 US$3 之外的新支出），不是任何一次具體的執行。每一個會花錢的 work item 由 DA 在 derivation 中分配它的子額度並寫明（W-PLN-LIVE、W-E2-PILOT、W-E2-RUN 等）；執行時一份 `SpendAuthorization` 的程式上限設為該子額度的 80%，跨次的累計由執行的 session 記在 run record，累計達到子額度或整體 US$30 時停止。OBS-ALT-4、R-37-LIVE-1 由 W-PLN-LIVE 的 derivation 處理。Bindings §2.6 的 RB-4 列描述「目前已授權的只有 C3」，要改成反映本決定，須經 Bindings m9（第 3 項）。
+2. **D-3（RB-3）**：授權碼由 acceptor 填入 `.env`；`.env` 仍不得進 git，Agents 不讀出其值。需要真實預報的 work item（W-VAL-R3、W-CON-WX、G-SRC 的預報部分、E2 的凍結資料）在 derivation 中寫明網路請求的對象與範圍。
+3. **D-4（RB-7）**：RB-7(1) 要求「只限 acceptor 針對該 work item 以明確路徑授權的檔案」。本決定授權了範圍（G-ING 的非保留行程；E1 Lite 依凍結計畫的正式執行，含最後一次讀保留行程）；**每個 work item 讀取的明確路徑由 DA 在 derivation 中列出，經 acceptor 確認後才可讀**。私有資料與由它導出的位置資訊仍不得進 git、log、文件、evidence 或送往外部服務（RB-7(3)）。
+4. **D-5（A-4）**：DA 草擬的清單只含公開地標與公路，不含 acceptor 的出發錨點或私人地點；acceptor 接受之前不得用於路線請求。地名轉座標的網路查詢服務由 DA 在 derivation 中提出，acceptor 接受後才可發出請求。
+5. **D-6（AQ-E2-1 → A）**：E2 v1 沒有真實行程題；抵達時間誤差記為不適用；封存資料中 E2 的部分定為「無」，E1 的解封不再等待 E2（G-13 依此結束）。
+6. **D-7（AQ-E2-2 → B）**：改變 `DESIGN.md` §9.3 已接受時程中「12/5 凍結題庫、路線快照與 Oracle」的定義，屬 contract change，本決定即 acceptor 的接受。DA 依此更新 SPEC-E2 的凍結條件；`DESIGN.md` 的文字同步由之後的文件工作處理。
+7. **D-8（並行度 2）**：須以 Bindings m9 落實（第 320 行「並行度 1」與 OC-1 §116 引用的 Bindings 第 6 節）；m9 經 acceptor 針對其 commit 接受後才生效。生效前維持 1。
+8. **AQ-E2-3**（凍結時沒有知識庫的處理）本次沒有提問；A-4 已授權，知識庫可能在題庫凍結前完成，屆時再問。
+
+Decision (acceptor): RB-4 授權整體 US$30（程式上限為子額度的 80%，跨次累計記於 run record）；RB-3 由 acceptor 填入 `.env`；RB-7 授權 G-ING 的非保留行程與 E1 Lite 的正式執行（明確路徑逐一確認）；A-4 由 Agents 草擬、acceptor 審核；AQ-E2-1 選 (A)；AQ-E2-2 選 (B)；並行度改為 2（待 Bindings m9 接受）。
