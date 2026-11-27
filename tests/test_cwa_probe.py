@@ -212,6 +212,11 @@ class World:
         (self.root / "experiments" / "cwa_probe").mkdir(parents=True)
         self.raw = tmp_path / "raw"
         self.raw.mkdir()
+        # A stand-in for the repository this probe file is in (its `REPO_ROOT`), so that a run does
+        # not depend on where `tmp_path` is: with a base temp inside the real repository, the raw
+        # directory would otherwise be refused as inside it. The real root is tested separately.
+        self.real = tmp_path / "real-repo"
+        (self.real / "src").mkdir(parents=True)
         self.reads: list[Path] = []
 
     def dotenv(self, text: str) -> None:
@@ -228,7 +233,9 @@ class World:
         return argv
 
     def _guard_reads(self, patch):
+        """During a run: reads outside `tmp_path` fail, and the probe's `REPO_ROOT` is `self.real`."""
         world = self
+        patch.setattr(self.module, "REPO_ROOT", self.real)
         tmp = str(self.tmp.resolve()).lower()
 
         def guarded(original):
@@ -622,7 +629,7 @@ def check_raw_dir_is_outside_the_repository_existing_and_empty(module, tmp_path,
     full.mkdir()
     (full / "x").write_bytes(b"x")
     cases = {"inside": inside, "empty inside": world.root / "empty_inside", "the root": world.root,
-             "the real repository": module.REPO_ROOT / "src", "missing": tmp_path / "w" / "missing",
+             "the probe's repository": world.real / "src", "missing": tmp_path / "w" / "missing",
              "a file": afile, "not empty": full}
     for label, raw in cases.items():
         environ = RecordingEnviron({KEY_NAME: FAKE_KEY})
@@ -630,9 +637,22 @@ def check_raw_dir_is_outside_the_repository_existing_and_empty(module, tmp_path,
         assert outcome.code == 2 and outcome.sent == 0, label
         assert "--raw-dir" in outcome.err and environ.asked == []
         assert outcome.summary is None
-    outcome = world.run(raw=module.REPO_ROOT / "src")
+    outcome = world.run(raw=world.real / "src")
     assert "inside the repository" in outcome.err
     assert (full / "x").read_bytes() == b"x"
+
+
+def check_the_true_repository_is_refused_as_raw_dir(module, tmp_path, monkeypatch):
+    """Without the stand-in: the probe's own `REPO_ROOT` is the repository this file is in, and a
+    directory inside it is refused as inside the repository (before its content is looked at)."""
+    assert module.REPO_ROOT == ROOT
+    world = World(tmp_path, module, monkeypatch)
+    opener, environ = Opener(OK3), RecordingEnviron({KEY_NAME: FAKE_KEY})
+    out, err = io.StringIO(), io.StringIO()
+    code = module.run(world.argv(raw=ROOT / "src"), repo_root=world.root, environ=environ, opener=opener,
+                      stdout=out, stderr=err)
+    assert code == 2 and opener.calls == [] and environ.asked == []
+    assert "inside the repository" in err.getvalue()
 
 
 def check_summary_out_is_a_new_json_file_in_results(module, tmp_path, monkeypatch):
@@ -681,9 +701,9 @@ def check_the_summary_has_exactly_the_fields(module, tmp_path, monkeypatch):
         assert set(entry["locations"]) == {"count", "first"}
         for location in entry["locations"]["first"]:
             assert set(location) == {"name", "code"}
-        for element in entry["elements"]:
+        for element in entry["elements"] or []:
             assert set(element) == {"name", "periods", "earliest_start", "latest_end"}
-            for period in element["periods"]:
+            for period in element["periods"] or []:
                 assert set(period) == {"seconds", "count"}
     assert outcome.out == outcome.summary_text
     assert outcome.raw == {f"01-{F3H}.json": OK3[0], f"02-{F12H}.json": OK3[1], f"03-{SUN}.json": OK3[2]}
@@ -698,13 +718,13 @@ def check_the_summary_values(module, tmp_path, monkeypatch):
     assert three["elements"] == [
         {"name": "天氣現象", "periods": [{"seconds": 10800, "count": 28}],
          "earliest_start": "2031-01-01T00:00:00+08:00", "latest_end": "2031-01-01T12:00:00+08:00"},
-        {"name": "溫度", "periods": [], "earliest_start": None, "latest_end": None}]
+        {"name": "溫度", "periods": None, "earliest_start": None, "latest_end": None}]
     assert twelve["elements"][0] == {"name": "天氣現象", "periods": [{"seconds": 43200, "count": 14}],
                                      "earliest_start": "2031-01-01T00:00:00+08:00",
                                      "latest_end": "2031-01-02T00:00:00+08:00"}
     assert three["sun"] is None and twelve["sun"] is None
     assert sun["locations"] == {"count": 1, "first": [{"name": COUNTY, "code": None}]}
-    assert sun["elements"] == []
+    assert sun["elements"] is None  # CL-SRC-9: no ElementName key in the sun reply
     assert sun["sun"] == {"fields": ["Date", "SunRiseTime", "SunSetTime", "BeginCivilTwilightTime",
                                      "EndCivilTwilightTime"],
                           "date_first": "2031-01-01", "date_last": "2031-01-03"}
@@ -720,6 +740,9 @@ def check_at_most_five_locations_are_named(module, tmp_path, monkeypatch):
         world = World(tmp_path / f"l{count}", module, monkeypatch)
         towns = TOWNS[:count]
         entry = world.run((body(forecast(towns=towns)),) + OK3[1:]).summary["replies"][0]
+        if count == 0:  # CL-SRC-9: no LocationName key anywhere, so not found (null), not 0
+            assert entry["locations"] is None
+            continue
         assert entry["locations"]["count"] == count
         assert [location["name"] for location in entry["locations"]["first"]] == list(towns[:5])
 
@@ -764,9 +787,50 @@ def check_long_or_odd_texts_are_not_kept(module, tmp_path, monkeypatch):
     world = World(tmp_path, module, monkeypatch)
     entry = world.run((body(reply),) + OK3[1:]).summary["replies"][0]
     assert entry["locations"] == {"count": 2, "first": [{"name": None, "code": None}, {"name": None, "code": None}]}
-    assert entry["elements"] == [{"name": None, "periods": [], "earliest_start": None, "latest_end": None}]
+    assert entry["elements"] == [{"name": None, "periods": None, "earliest_start": None, "latest_end": None}]
     assert "<omitted key 2>" in entry["key_tree"]["records"]
     assert long_name not in json.dumps(entry, ensure_ascii=False)
+
+
+def check_cl_src_9_assumed_key_names_not_found_are_null(module, tmp_path, monkeypatch):
+    """CL-SRC-9: a reply without any assumed key name (only StationName / MetricName): locations,
+    elements and sun are null, never 0 or an empty list; the key tree still shows the structure."""
+    reply = {"success": "true", "records": {"Stations": [
+        {"StationName": "南投", "StationId": "SYN-ST-1", "Metrics": [
+            {"MetricName": "Rain", "ObsTime": "2031-01-01T00:00:00+08:00", "Value": SENTINEL}]}]}}
+    data = json.loads(body(reply))
+    direct = module.summarize_reply(cwa.CwaResponse(raw=body(reply), fetched_at=None, dataset_id=F3H,
+                                                    sha256=rule_b_sha256(body(reply))), data)
+    assert direct["locations"] is None and direct["elements"] is None and direct["sun"] is None
+    world = World(tmp_path, module, monkeypatch)
+    outcome = world.run((body(reply),) + OK3[1:])
+    assert outcome.code == 0
+    entry = outcome.summary["replies"][0]
+    assert set(entry) == REPLY_KEYS
+    assert entry["locations"] is None and entry["elements"] is None and entry["sun"] is None
+    assert entry["key_tree"]["records"]["Stations"] == [
+        {"StationName": "string", "StationId": "string",
+         "Metrics": [{"MetricName": "string", "ObsTime": "string", "Value": "string"}]}]
+    text = json.dumps(entry, ensure_ascii=False)
+    assert '"count": 0' not in text and '"locations": {' not in text and '"elements": []' not in text
+    assert '"periods": []' not in outcome.summary_text
+
+
+def check_cl_src_9_found_keys_give_their_counts(module, tmp_path, monkeypatch):
+    """CL-SRC-9, the other side: when the assumed key names are found, the fields are counted
+    values, and a found zero (a period of length 0) is 0, not null. An element found without any
+    StartTime/EndTime entry has `periods` null while the element itself is listed."""
+    reply = {"success": "true", "records": {"location": [{"locationName": "埔里鎮", "weatherElement": [
+        {"elementName": "Instant", "time": [{"startTime": "2031-01-01 06:00:00", "endTime": "2031-01-01 06:00:00"}]},
+        {"elementName": "NoPeriods", "time": [{"dataTime": "2031-01-01 06:00:00"}]}]}]}}
+    world = World(tmp_path, module, monkeypatch)
+    entry = world.run((body(reply),) + OK3[1:]).summary["replies"][0]
+    assert entry["locations"] == {"count": 1, "first": [{"name": "埔里鎮", "code": None}]}
+    assert entry["elements"] == [
+        {"name": "Instant", "periods": [{"seconds": 0, "count": 1}],
+         "earliest_start": "2031-01-01 06:00:00", "latest_end": "2031-01-01 06:00:00"},
+        {"name": "NoPeriods", "periods": None, "earliest_start": None, "latest_end": None}]
+    assert entry["sun"] is None
 
 
 def check_h3_statement_wording(module, tmp_path, monkeypatch):
@@ -874,6 +938,7 @@ AC_CHECKS = {
     "ac3 summary defect stops": check_a_summary_defect_stops_the_run,
     "ac3 cl-src-3 notes": check_cl_src_3_rejections_say_route_to_da_and_never_url,
     "ac4 raw dir": check_raw_dir_is_outside_the_repository_existing_and_empty,
+    "ac4 the true repository as raw dir": check_the_true_repository_is_refused_as_raw_dir,
     "ac4 summary out": check_summary_out_is_a_new_json_file_in_results,
     "ac4 results directory made": check_the_results_directory_is_made_when_missing,
     "ac5 exact fields": check_the_summary_has_exactly_the_fields,
@@ -882,6 +947,8 @@ AC_CHECKS = {
     "ac5 periods and mixed times": check_period_distribution_and_mixed_times,
     "ac5 no url header key values": check_no_url_header_key_or_values_in_the_summary,
     "ac5 long or odd texts": check_long_or_odd_texts_are_not_kept,
+    "ac5 cl-src-9 not found is null": check_cl_src_9_assumed_key_names_not_found_are_null,
+    "ac5 cl-src-9 found keys counted": check_cl_src_9_found_keys_give_their_counts,
     "ac5 h3 wording": check_h3_statement_wording,
     "ac5 ascii console": check_stdout_survives_a_console_without_cjk,
     "ac6 every request through SRC-1": check_every_request_goes_through_src1_and_the_stand_in,
@@ -1040,6 +1107,17 @@ MUTANTS = {
     "H3 the earliest start is the first": (
         '"earliest_start": _extreme(slot["starts"], min)', '"earliest_start": _extreme(slot["starts"][-1:], min)',
         check_period_distribution_and_mixed_times),
+    "H3 CL-SRC-9 not-found locations written as 0": (
+        "        return None  # CL-SRC-9: no location name key in the reply\n",
+        '        return {"count": 0, "first": []}\n', check_cl_src_9_assumed_key_names_not_found_are_null),
+    "H3 CL-SRC-9 not-found elements written as []": (
+        "        return None  # CL-SRC-9: no element name key in the reply\n", "        return []\n",
+        check_cl_src_9_assumed_key_names_not_found_are_null),
+    "H3 CL-SRC-9 not-found periods written as []": (
+        '"periods": listed if listed else None,', '"periods": listed,', check_cl_src_9_found_keys_give_their_counts),
+    "H3 CL-SRC-9 no not-found branch for locations (the count 0 case)": (
+        "    if not found:\n        return None  # CL-SRC-9: no location name key in the reply\n", "",
+        check_at_most_five_locations_are_named),
     "H3 the sun dates unordered": (
         '"date_first": _extreme(days, min)', '"date_first": days[0][1]', check_the_summary_values),
 }

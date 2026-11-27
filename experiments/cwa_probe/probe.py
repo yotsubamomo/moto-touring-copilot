@@ -14,6 +14,12 @@ start and the latest end, and the field names and date range of sunrise and suns
 a forecast, not an official weather warning and not a validation of anything; the summary carries
 no forecast value. The real run (W-SRC-PROBE) is a separate work item.
 
+The key tree is the authoritative output (CL-SRC-9). The locations, elements and sun data are a
+convenience taken by assumed key names (`LocationName`/`CountyName`, `Geocode`, `ElementName`,
+`StartTime`/`EndTime`, `Date` with a sunrise or sunset key, any case). When those names are not in
+the reply, the field is `null` (an element's `periods` too), never 0 or an empty list, so "not
+found" can be told apart from a count that was found.
+
 Every request goes through SRC-1's client, `moto_copilot.sources.cwa.CwaClient` (the fixed
 endpoint, the key only in the `Authorization` header, one call per request, no retry). This module
 opens no connection of its own; `opener` is passed to the client unchanged (tests give a stand-in).
@@ -405,8 +411,11 @@ def _code(value):
     return _text(value)
 
 
-def _locations(data) -> dict:
+def _locations(data) -> dict | None:
+    """CL-SRC-9: None when no object of the reply has a location name key (not found is never 0)."""
     found = [obj for obj in _objects(data) if _field(obj, _LOCATION_NAME_KEYS)[0]]
+    if not found:
+        return None  # CL-SRC-9: no location name key in the reply
     first = [{"name": _text(_field(obj, _LOCATION_NAME_KEYS)[1]), "code": _code(_field(obj, _LOCATION_CODE_KEYS)[1])}
              for obj in found[:MAX_LOCATIONS_SHOWN]]
     return {"count": len(found), "first": first}
@@ -431,7 +440,9 @@ def _extreme(points, pick):
     return pick(parsed, key=lambda pair: pair[0])[1]
 
 
-def _elements(data) -> list[dict]:
+def _elements(data) -> list[dict] | None:
+    """CL-SRC-9: None when no object of the reply has an element name key; an element's `periods`
+    is None when it has no entry with both a start and an end time key (not found is never [])."""
     by_name: dict = {}
     for obj in _objects(data):
         present, name = _field(obj, (_ELEMENT_NAME_KEY,))
@@ -455,10 +466,13 @@ def _elements(data) -> list[dict]:
             slot["periods"][seconds] += 1
             slot["starts"].append((begin, _text(start)))
             slot["ends"].append((finish, _text(end)))
+    if not by_name:
+        return None  # CL-SRC-9: no element name key in the reply
     out = []
     for label, slot in by_name.items():
         periods = sorted(slot["periods"].items(), key=lambda pair: (pair[0] is None, pair[0] or 0))
-        out.append({"name": label, "periods": [{"seconds": seconds, "count": count} for seconds, count in periods],
+        listed = [{"seconds": seconds, "count": count} for seconds, count in periods]
+        out.append({"name": label, "periods": listed if listed else None,  # CL-SRC-9: no time entry found
                     "earliest_start": _extreme(slot["starts"], min), "latest_end": _extreme(slot["ends"], max)})
     return out
 
