@@ -43,3 +43,14 @@ DA 在 CL-E2-15（`decision-20261127-e2-aq-answers-qda.md`）依 D-7 提出新�
 效果：取代 CL-E2-15 對 AQ-E2-4 的 fail-closed 預設；第一階段（12/5）凍結的範圍限於 E2 的程式、提示與設定，D-9 所列的產品程式不在第一階段「12/5 之後不加功能」的範圍內，須在第二階段凍結前完成並經各自的 audit。DA 依此在 SPEC-E2 §14 寫定。
 
 Decision (acceptor, 追加): AQ-E2-4 選「包含」——W-VAL-R3、W-CON-WX、G-SRC 的工具、A2 的天氣工具與知識庫可在 12/9 的第二階段凍結前完成。
+
+## 4. 追加：W-E1-RUN 的明確路徑與結果進 git（2026-11-28，同一 session）
+
+DA 在 `decision-20261128-w-e1-run.md`（commit `ce475e9`）第 7 節依 D-4 提出兩個問題。主 session 以選項提問（問題文字為該節的英文轉述，路徑、指令與步驟逐項相同）。
+
+| # | 主題 | 提問摘要 | acceptor 的回答 |
+| --- | --- | --- | --- |
+| D-10 | W-E1-RUN 的明確路徑與執行者（RB-7(1)、(2)） | 讀取：`experiments/freeze/FM-20261120-01.json`；`data/private/e1_freeze/frozen/research-01.json`、`derived-public-01.json`；`data/private/e1_freeze/trip_manifest_e1.json`（先核對雜湊 `9928eba0…cceb6`）；`data/bmw/` 的檔名清單與對照表指定的 16 趟配速行程、4 趟保留行程的 GPX（排除的 1 趟不開啟）。寫入：`data/private/e1_run/` 與其下 `geometry/`、`pace_only/{public,private}/`、`archive/`、`final/{public,private}/`（S6 失敗時另用 `final-2/`）。順序 S3 → S4 → Orchestrator 核對 → S5（解封，只一次）→ S6；不連網、沒有 API 支出 | 「Confirm; Agent runs all (Recommended)」：確認，Agent 依序執行全部步驟（對應第 7 節問題 1 的 (A)） |
+| D-11 | 結果的彙總數字進 git（RB-7(3)） | S4、S6 的公開結果表（JSON、Markdown，只有彙總，不含行程代號、座標、日期時間或檔名）是否進 git；repo 公開，push 即公開 | 「Copy into git (Recommended)」：複製到 `experiments/e1_lite/results/`，與 worklog 一起在本機 commit，不 push（對應問題 2 的 (B)） |
+
+Decision (acceptor, 追加): W-E1-RUN 依 `decision-20261128-w-e1-run.md` 第 3 節的明確路徑由 Agent 執行全部步驟；S4、S6 的公開結果表複製到 `experiments/e1_lite/results/` 並在本機 commit（push 仍保留給 acceptor）。
