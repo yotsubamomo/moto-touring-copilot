@@ -4,14 +4,16 @@ The SPEC is `docs/governance/records/decisions/derivation-spec-e2.md` (section 5
 section 6.5 and the clarifications in section 14); the accepted analysis plan is
 `experiments/e2/ANALYSIS_PLAN.md` (`E2-AP-v1`). The disclosure texts NC-D1 to NC-D6, D-A3-1 and
 VP-D1 are transcribed from `decision-20261127-e2-number-consistency-qda.md` (section 3.3) and
-`decision-20261127-e2-obs-nc-qda.md` (sections 2 and 4).
+`decision-20261127-e2-obs-nc-qda.md` (sections 2 and 4); RT-D1 (CL-E2-15) from
+`decision-20261127-e2-aq-answers-qda.md` (section 2 (1)).
 
 What it provides:
 
 - `document`: the public result document (a JSON-ready dict) from a `metrics.compute` result:
   the title with its labels, the identification of AP2-9, the run counts, the three tables with
   their notes beside the metrics (VP-D1 beside Valid Plan Yield and the Oracle violation rate;
-  NC-D1 to NC-D6 and D-A3-1 beside the number consistency rate), the sensitivity analysis with
+  NC-D1 to NC-D6 and D-A3-1 beside the number consistency rate; RT-D1 beside the arrival end time
+  error), the sensitivity analysis with
   its disclosures, the H2 reading (none for a Pilot) and every AP2-9 statement.
 - `json_text` and `markdown`: the two renderings. Both are deterministic: the same result gives
   the same bytes (sorted keys, fixed order, no clock).
@@ -109,6 +111,9 @@ NC_DISCLOSURES = {
 }
 D_A3_1 = ("A3 的共同輸出沒有暮光終的欄位（PlanResult 沒有這個欄位），所以 A3 在數字一致率上一律不適用；"
           "這不表示 A3 的暮光終正確或錯誤。A3 的規則 1 由程式依凍結的暮光終判定。")
+RT_D1 = ("E2 不含真實行程題（專題負責人 2026-11-27 的決定）；抵達終點時間誤差不適用；E2 沒有使用保留行程。"
+         "真實行程的時間準確度不在 E2 的結論內。")
+"""CL-E2-15 (1): the AP2-9 disclosure for the acceptor's decision D-6 (verbatim)."""
 OVER_REFUSAL_NOTE = "Over-refusal Rate「沒有明顯升高」沒有事前定的門檻，只列題數，不作判定。"
 ARRIVAL_NOTE = "不適用：只計時間定義相容的真實行程題，E2 v1 沒有真實行程題（AP2-5）。模擬情境中的時間不是實測值，不當成真實騎乘結果報告。"
 NO_ANSWER_NOTE = ("no_answer 不是提出計畫，也不是拒答：不計入任何指標的分子，照常計入 N、N_F、N_I 的分母，"
@@ -148,6 +153,7 @@ STATEMENTS = {
     "AP2-9-counts": ("分子與分母都以題數呈現，以分數精確比較；分母為 0 的指標記「不適用」，不記為 0% 或 100%；"
                      "分母少於 5 題的指標標「證據有限」（AP2-7）。題數少，不作統計顯著性的宣稱。"),
     "AP2-9-gmaps": "E2 不和 Google Maps 或一般導航比較，也不宣稱個人配速比它們準。",
+    "RT-D1": RT_D1,
     "AP2-8": ("同一題的三組（A1 → A2 → A3）都跑完才進下一題；因預算或 RN-6 停止時，三個 N 都只算三組都跑完的題目，"
               "停止時那一題已有的答案不計入。"),
 }
@@ -185,7 +191,7 @@ def _table_notes() -> dict:
         "over_refusal_rate": {"OR-NOTE": OVER_REFUSAL_NOTE},
         "status_distribution": {"NA-NOTE": NO_ANSWER_NOTE},
         "unknown_handling_rate": {"UH-NOTE": UNKNOWN_NOTE},
-        "arrival_end_error": {"AE-NOTE": ARRIVAL_NOTE},
+        "arrival_end_error": {"AE-NOTE": ARRIVAL_NOTE, "RT-D1": RT_D1},
     }
 
 

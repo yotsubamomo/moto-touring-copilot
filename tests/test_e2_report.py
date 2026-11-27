@@ -144,6 +144,26 @@ def test_ac9_the_h2_reading_of_synthetic_data_is_marked():
     assert report.H2_SYNTHETIC_NOTE in DOC["h2"]["notes"] and report.H2_SYNTHETIC_NOTE in MD
 
 
+SPEC_E2 = (tm.ROOT / "docs" / "governance" / "records" / "decisions" / "derivation-spec-e2.md").read_text(encoding="utf-8")
+
+
+def test_ac9_rt_d1_is_the_words_of_cl_e2_15():
+    """CL-E2-15 (1) (`derivation-spec-e2.md` section 14): RT-D1 verbatim."""
+    assert f"AP2-9 加揭露 RT-D1：「{report.RT_D1}」" in SPEC_E2
+
+
+def test_ac9_rt_d1_is_in_every_table_and_in_the_statements_of_both_outputs():
+    for name in metrics.TABLES:
+        assert DOC["tables"][name]["notes"]["arrival_end_error"]["RT-D1"] == report.RT_D1
+    assert DOC["statements"]["RT-D1"] == report.RT_D1
+    assert json.loads(JSON)["statements"]["RT-D1"] == report.RT_D1
+    assert MD.count(report.RT_D1) == 4          # beside the arrival end time error in three tables, and once in AP2-9
+    for line in MD.splitlines():
+        if line.startswith("| 抵達終點時間誤差"):
+            assert line.rstrip().endswith("| AE-NOTE、RT-D1 |")
+    assert report.RT_D1 in PILOT_MD
+
+
 # ================================================================ AC (8) R-NC-5-7 wording of the number consistency rate
 def test_ac8_r_nc_5_7_the_metric_has_one_name():
     assert report.NUMBER_CONSISTENCY_NAME == "數字一致率（v1：民用暮光終）"
