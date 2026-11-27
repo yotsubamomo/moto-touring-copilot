@@ -67,3 +67,13 @@ DA 在 `decision-20261128-w-pln-live.md`（commit `7e6ad63`）與 `derivation-sp
 | D-15 | 中油加油站資料（dataset 6065） | D-3 只授權到氣象署；如何取得 | 「Agent downloads once (Recommended)」：Agent 下載一次，網路只連 `data.gov.tw` 與該資料集指向的下載主機；原檔存在 repo 之外；轉換後的站點快照（公開資料，附出處與快照日期）之後放進 git |
 
 Decision (acceptor, 追加): W-PLN-LIVE-1 以子額度 US$3.00 依 `decision-20261128-w-pln-live.md` 執行；W-SRC-PROBE 以南投縣、授權碼變數 `CWA_API_KEY` 執行；dataset 6065 由 Agent 下載一次，轉換後的站點快照之後放進 git。push 仍保留給 acceptor。
+
+## 6. 追加：E1 公開結果表中的凍結清單建立時間（2026-11-28，同一 session）
+
+W-E1-RUN 的 S7 發現四份公開結果複本都含凍結清單本身的 `created_at`（`2026-11-20T12:51:35+08:00`，已在 git 中 `experiments/freeze/FM-20261120-01.json` 第 30 行；不是行程日期，不由騎乘資料導出；FM-6 內的 `run_e1.py` 刻意寫入），與 D-11 提問中「不含日期時間」的描述不符。主 session 以選項提問。
+
+| # | 主題 | acceptor 的回答 |
+| --- | --- | --- |
+| D-16 | 含凍結清單 `created_at` 的公開結果表是否照樣進 git | 「Commit as they are (Recommended)」：`created_at` 不屬「不含日期時間」的範圍；四份複本與 worklog 一起在本機 commit，不 push |
+
+Decision (acceptor, 追加): E1 的四份公開結果表照原樣（含凍結清單的 `created_at`）在本機 commit。
