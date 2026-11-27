@@ -2,11 +2,11 @@
 
 | 欄位 | 內容 |
 | --- | --- |
-| Work item | E2-5（GitHub Issue #51），SPEC-E2 v1 的第五張 Ticket（建議順序的第五張），cycle 1 |
+| Work item | E2-5（GitHub Issue #51），SPEC-E2 v1 的第五張 Ticket（建議順序的第五張），cycle 1；結案見第 14 節 |
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-e2.md` 第 3 節；OC-1 第七個 Formal run） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 60 是本次派工；本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-3**（結果與狀態的陳述、合成輸出的標示、用語，判定 3.3 第 2～4 項） |
-| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（第 10 節；沒有 BLOCKED 的部分；concerns 交 Reviewer 或之後的 Ticket）。派工者在實作中通知 CL-E2-15 改變 AC(9)，RT-D1 已加入（第 13 節） |
+| 狀態 | cycle 1：**DONE_WITH_CONCERNS**（第 10 節；沒有 BLOCKED 的部分；concerns 交 Reviewer 或之後的 Ticket）。派工者在實作中通知 CL-E2-15 改變 AC(9)，RT-D1 已加入（第 13 節）。R1（`audit/issue-51-c1-r1.md`）PASS，0 blocking、0 routing signal、1 Low（R1-51-01）。**本 worklog 已結案（第 14 節）**；Ticket 的 completion 由 Orchestrator 判定 |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `9d34dce`（BASE）。`git status --short`：只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`（不 stage） |
 | 受審 subject | 實作 commits `d658e22`（第 11 節）＋ `d017b0a`（CL-E2-15 的 RT-D1，第 13 節）；**R1 的 subject 是 `d017b0a`**。本 worklog 在之後的 record-only commit |
 | 日期 | 2026-11-27（本機時間 `+08:00`） |
@@ -272,3 +272,58 @@ TI-FRZ-1 的回答：不觸及。本 Ticket 在 `experiments/e2/` 新增 `metric
 - **修改**（`d017b0a`）：`report.RT_D1`；每張表的 `notes.arrival_end_error` 加 `RT-D1`（Markdown 表的說明欄是「AE-NOTE、RT-D1」，表下列出全文）；`statements` 加 `RT-D1`（JSON 與 Markdown 的 AP2-9 一節）。Pilot 的輸出同樣含有。`metrics.py` 不變。
 - **測試**：`test_ac9_rt_d1_is_the_words_of_cl_e2_15`（與 `derivation-spec-e2.md` 第 14 節的文字逐字比對）、`test_ac9_rt_d1_is_in_every_table_and_in_the_statements_of_both_outputs`；`test_ac9_every_ap2_9_statement_is_in_both_outputs` 多一項參數。兩個測試檔一起 `140 passed`；突變 R16、R17 被抓到（第 8.1 節）；完整 pytest 第三次 `12172 passed`（第 8.3 節）。
 - 用語：RT-D1 不宣稱任何準確度；用語測試照常通過。H-3 的判定不變。
+
+## 14. 結案（P8）
+
+派工者（Orchestrator）的 P8 派工：HEAD `888654e`（branch `oc1-run7-e2`；run record 事件 71～72）。本段是 record-only：沒有修改程式、測試、run record、audit 或 decision records。
+
+### 14.1 Audit 的結果
+
+| 項目 | 內容 |
+| --- | --- |
+| Record | `docs/governance/records/audit/issue-51-c1-r1.md`（SHA-256 `3679fafab0e94e6b3d0643277a1a05044ce55ecb7e16bbcf1fed8f09cfb8e89f`，HEAD `888654e` 的工作目錄） |
+| Reviewer | `primary_reviewer`：agy `gemini-4-neon-medium`（Bindings m8／m9 的 O-7）；fresh context，worktree `ag51r1`；binding 由派工者核對並記入 run record（record 的 NOT VERIFIED 第 1 列） |
+| Subject | detached HEAD `c3cad91`；BASE `9d34dce`；實作 commits `d658e22`＋`d017b0a`。`d017b0a` 到 `888654e` 之間 `experiments/`、`tests/`、`src/` 沒有變更（`git diff --name-only d017b0a 888654e -- experiments tests src` 為空），所以結案的版本與受審的版本相同 |
+| Verdict | **PASS**：0 blocking、0 Design Authority routing signal、1 non-blocking（Low，R1-51-01） |
+| Reviewer 的核對 | 目標測試 `tests/test_e2_metrics.py`、`tests/test_e2_report.py`（140 passed）；自行植入 14 項突變，13 項被抓到、1 項存活（R1-51-01）；AST 與 `-I` 匯入閉包；同名模組的雙向順序；AC(1)～(11) 逐條附證據。完整套件不在 agy 中執行（record 的 NOT VERIFIED 第 2 列），完整套件的證據是本 worklog 第 8.3 節與派工者的核對 |
+
+### 14.2 R1-51-01
+
+- **內容**：`tests/test_e2_metrics.py` 的 `test_ac5_equal_violation_rate_does_not_support` 只涵蓋 `vio["A3"] == vio["A1"]`（2/12 ＝ 1/6，A2 4/7），沒有 `vio["A3"] == vio["A2"]` 而 `vio["A3"] < vio["A1"]` 的案例；所以把 `metrics.py` 第 366 行 H2 違規率比較中 `vio["A3"] < vio["A2"]` 的 `<` 改為 `<=` 的突變存活。實作是正確的（嚴格比較，AP2-7）。本 Executor 自己的突變 M09 同時改兩個比較，被抓到；只改 A2 那一側的情形沒有測到，Reviewer 的發現成立。
+- **Disposition**：本 cycle 保留（keep），不修改測試；在之後經授權的測試維護時補上這個案例（例：`vpy=((3, 7), (4, 7), (5, 7))`、`vio=((5, 8), (1, 6), (2, 12))`，期望「不支持 H2」）。
+- **Owner**：Executor／Orchestrator（之後的測試維護）。依派工者的指示，**本次沒有修改測試**。
+
+### 14.3 C-1～C-11 的結果
+
+R1 把 C-1～C-11 全部判為 **within contract**（record 第 6 節）：
+
+| # | 事項 | 結果 |
+| --- | --- | --- |
+| C-1 | Valid Plan Yield 依計畫自己的 `plan_status` 拆分 | Within contract；結束 |
+| C-2 | 完成 12 題以上時驗收標準 2 記為 `not_judged_here` | Within contract；結束（W-E2-RUN 的結案由有權角色判定） |
+| C-3 | 封閉的 `STOP_REASONS` | Within contract；**交接 E2-7**（第 14.4 節） |
+| C-4 | `write_report` 拒絕 `experiments/e2/freeze/` | Within contract；結束 |
+| C-5 | 與 `experiments/e1_lite/metrics.py` 同名 | Within contract（架構安全）；**交接 E2-7 的測試**（第 14.4 節） |
+| C-6 | Issue #51 的內文沒有讀回 | Within contract；結束（派工 pack 的內文雜湊與 run record 一致，R1 核對） |
+| C-7 | 分母 0 都記不適用、分母 < 5 都標證據有限 | Within contract；結束 |
+| C-8 | 敏感度涵蓋整個凍結的題庫 | Within contract；結束 |
+| C-9 | `compute` 要求清單與凍結集合相符 | Within contract；結束（E2-7 傳入已核對的同一份清單與 `Frozen`） |
+| C-10 | 報告只有彙總與題號 | Within contract；結束（逐題留存屬 E2-7 的 RN-8） |
+| C-11 | CL-E2-15 的 RT-D1 已加入；CL-E2-16 不影響 E2-5 | Within contract；結束（CL-E2-16 (6)：E2-5、E2-7 不變） |
+
+### 14.4 交接給 E2-7
+
+- **C-3（停止原因）**：E2-7 的 Runner 呼叫 `metrics.compute(..., stop_reason=...)` 時，必須把 RN-6 的停止原因對到 `metrics.STOP_REASONS` 的六個值：`budget`（預算）；`api_error`、`unexpected_stop`、`model_mismatch`、`not_configured`（基礎設施的失敗）；`frozen_defect`（RN-5 的 `catalog_version` 不符與 EA-3 的凍結缺陷）。全部題目都完成時傳 `None`；清單之外的值、或有停止原因而全部完成、或沒有停止原因而未完成，`compute` 都拒絕（D-51-4、D-51-5）。
+- **C-5（同名模組）**：`experiments/e2/metrics.py` 與 `experiments/e1_lite/metrics.py` 的模組名稱都是 `metrics`（檔名分別由 DD-E2-4 與 FM-6 固定，不能改名）。`report.py` 在 `metrics` 不是 `experiments/e2/metrics.py` 時拋出 `ImportError`（fail closed）。E2-7 的程式與測試若在同一個 process 中匯入 E2 的 `metrics`／`report`，而 E1 的測試已把 `metrics` 快取在 `sys.modules`，必須像 `tests/test_e2_metrics.py` 那樣在載入前暫時移開 `metrics`、`report`，載入後放回，並以兩種順序與 E1 的測試一起執行核對。
+- 其他給 E2-7 的資訊：`compute` 需要 `oracle.load_frozen`（或 `load_frozen_pilot`）的 `Frozen`、凍結時的同一份 E2 清單與它的規則 T 雜湊（C-9）；報告寫到呼叫者給的路徑、只寫一次，不在 `experiments/e2/freeze/` 之內（C-4）；E2-7 AC(1) 的結果表依本 Ticket 自然含三張表、敏感度、H2、`no_answer` 欄、NC-D1～NC-D6、D-A3-1、VP-D1 與 RT-D1。
+
+### 14.5 仍然 BLOCKED 或 NOT RUN 的事（不屬本 Ticket）
+
+- E2 的正式執行與 Pilot：NOT RUN（W-E2-RUN、W-E2-PILOT，需要 acceptor 的授權與執行指示）；本 Ticket 沒有產生任何 E2 的結果，合成資料的輸出都標「SYNTHETIC — not an E2 result」。
+- E2-6、E2-7、E2-8、SPEC-E2 的 SIA 與 phase acceptance：由 Orchestrator 依 run 推進。
+- Push、PR、合併：acceptor（RB-1）。
+
+### 14.6 Binding 與紀錄
+
+- 本段由同一位 Executor（agentId `a7107a704e2ba9099`，`gov-executor`）以續派寫成；binding 的正式核對由派工者進行。
+- 只以明確路徑 commit 本 worklog（`git commit --only -- docs/governance/records/worklog/issue-51.md`）；沒有 stage E2-6 的未追蹤檔、`docs/review/ui-delta-review-20261120.zip` 或其他檔；沒有網路、GitHub、API 或 LLM 呼叫；沒有讀取 `data/` 或 `.env`。
