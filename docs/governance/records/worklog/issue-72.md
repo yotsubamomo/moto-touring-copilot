@@ -376,3 +376,35 @@
 - 沒有寫入任何 E2 的數字或結論。
 - 沒有讀取、列出或搜尋 `data/`、`.env`、GPX 或保留行程；沒有執行 `experiments/` 下的腳本；沒有網路、API、LLM 或 GitHub 呼叫。
 - 沒有派工任何 subagent；沒有 push、PR 或合併；沒有裁決任何契約語義（需要 authority 的事列在第 12 節）。
+
+## 15. Closure（P8，cycle 1）
+
+本節依 Orchestrator 的 P8 指示追加（HEAD `1286eb9`）；上文沒有改動。與檔首「狀態」列或第 12 節不一致時以本節為準。
+
+### 15.1 R1 的結果
+
+- Audit record：`docs/governance/records/audit/issue-72-c1-r1.md`（commit `fcbf319`，HEAD 上的 SHA-256 `a90c05d56118187b6d6d1591279ec9e5ab87b82e85e64bc881ee32c9b7efe53e`）；`primary_reviewer`：agy。
+- **Verdict：PASS**；blocking findings 0；non-blocking 1（R1-72-01）。
+- **最終受審 subject：`63335d5`**（`DESIGN.md`）。R1 之後沒有 correction，subject 不變；本節的 commit 只含本 worklog。
+
+### 15.2 R1-72-01（Low，Accept-as-is）：§12 的列數
+
+第 5 節（AC 表 §15.3 範圍 (2) 列）與第 9.1 節（§12 表列）的「舊表 48 列、42 列位元相同、新表 54 列」把表頭與分隔線算成了列。**更正後的計數（只算資料列）：舊表 46 列，全部保留，其中 40 列位元相同、6 列只改狀態子句（U-1～U-6）；新表 52 列（新增 N-1～N-6）。** 本 Executor 以 `git show b4ed9c6:DESIGN.md` 與 `git show 63335d5:DESIGN.md` 的 §12 表、去掉表頭與分隔線後重算，得到相同的 46／52／40。上文的兩處依 Reviewer 的 disposition 不改寫；以本節為準。結論（沒有刪除任何列、只更新狀態）不變。
+
+### 15.3 Concerns 的最終狀態
+
+| # | 最終狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **已核對，沒有覆寫**：DOC-6 的 commit `a5a138d` 之後，Orchestrator 核對 HEAD 的 `## 11.`～`## 13.` 與 `63335d5` 位元相同、Change Log 的 DOC-5 列仍在。本 Executor 在 HEAD `1286eb9` 以 `git show` 重新比對，結果相同（`## 11.` 到 `## 13. Change Log` 相等；DOC-5 列恰有一列且與 `63335d5` 相同） | run record（`1286eb9`）；本節的重算 |
+| C-2 | **由 DOC-6 處理**：§6.2、§9.7、§10 的現況已由 DOC-6（`a5a138d`）依 §15.3 更新；跨 Ticket 的一致性由 SPEC-DOC v2 的 SIA（DOC-8 之後）核對。DOC-5 不需要 correction | `a5a138d`；`derivation-spec-doc.md` §15.1 |
+| C-3 | **DA 裁決**：TI-SRC-HORIZON 的介面部分併入 TI-WX-APP，由 W-APP-WX 的 derivation 以固定文字的 AC 處理；文件部分已由 DOC-5 完成；DOC-5 不需要 correction | `docs/governance/records/decisions/decision-20261128-ti-src-horizon-ui-owner.md`（`18a63d9`） |
+| C-4 | **Within contract**（R1 判定）：熟悉、不熟悉兩層列 `all`、`C1`、`C2+C3` 符合「主要表格」 | `issue-72-c1-r1.md` 第 4 節 |
+| C-5 | **Within contract**（R1 判定）：E2 列加上 CL-E2-16 的限定，意思與 §15.3 一致 | `issue-72-c1-r1.md` 第 4 節 |
+| C-6 | 資訊；已結：Reviewer 以 run record 的 Issue 內文雜湊工作 | `issue-72-c1-r1.md` 檔首 |
+| C-7 | 資訊；完整 pytest 依 §15.2 不要求，讀取 `DESIGN.md` 的 10 個測試檔 `1754 passed`（第 9.3 節） | 第 9.3 節 |
+
+沒有未解或未處置的 blocking finding；沒有需要 correction 的事項。
+
+### 15.4 最終狀態
+
+**DONE。** Executor 的工作完成；結案（completion checks）由 Orchestrator 依 Bindings 與治理 §3.8 進行；SPEC-DOC v2 的 SIA 與 phase acceptance 在 DOC-8 之後；push、PR、合併保留給 acceptor（RB-1）。本節沒有修改 `DESIGN.md`、`README.md` 或 run record，沒有讀取 `data/` 或 `.env`，沒有網路、API 或 LLM 呼叫。
