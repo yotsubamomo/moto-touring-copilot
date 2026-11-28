@@ -249,3 +249,50 @@
 - 沒有執行 `experiments/` 下的既有腳本；沒有讀取、列出或搜尋 `data/`、`.env`、GPX 或保留行程。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：需要 authority 確認的讀法列在第 10 節。
+
+## 13. Closure（P8，cycle 1）
+
+本節依 Orchestrator 的 P8 指示追加（run record 事件 209 之後，HEAD `f909766`）；上文沒有改動。與檔首「狀態」列不一致時以本節為準。
+
+### 13.1 R1 的結果
+
+- Audit record：`docs/governance/records/audit/issue-65-c1-r1.md`（commit `4230b1d`，SHA-256 `8e121120f17d32961a5f68f66a013b4d8b60dad1b8da4f25d50d655196e3b825`）；`primary_reviewer`：agy（fresh，worktree `ag65r1`，HEAD `c4ba67b`，BASE `cd3a99b`；派工是 run record 事件 206，結果與派工者的 binding 核對是事件 209）。
+- **Verdict：PASS**；blocking findings 0、non-blocking findings 0。Reviewer 自行執行目標測試兩次（`tests/test_routes_boundary_import.py` 與 `tests/test_routes_towns.py`，`372 passed`）、xfail／skip 標記檢查（0）、FM-6 與兩個 `prompts.py` 的核對（16 個檔相同，`manifest_violations` 是 `[]`）、私有資料閘門（0）、`python -I` 的匯入閉包檢查（與 CL-WX-6 (1) 一致；不含 `routes.towns`），以及 16 項獨立的 H-4／H-3 突變（16 項都被抓到）；逐項核對 AC(1)～(4)、CL-WX-1～13 與 H-3、H-4 的最低核對範圍。
+- Reviewer 記為 NOT VERIFIED 的項目：agy 派工與 Executor 的 binding 證據（由派工者核對；事件 209 記錄 Executor `a14644c9288a36f80` 是單一值）；完整 pytest（agy sandbox 中不執行；本 worklog 第 8.4 節的 `15386 passed` 是 Executor 的證據，派工者在 P8 之後另外執行）；真實界線檔的轉換結果（C-2）；私有騎乘資料（WX-2 不需要）。
+- **最終受審 subject：實作 commit `8f7c3ef`**（`src/moto_copilot/routes/boundary_import.py`、`tests/test_routes_boundary_import.py`）。R1 之後沒有 correction，subject 不變；之後的 commit 只有 `docs/governance/records/` 下的紀錄。
+
+### 13.2 Concerns 的最終狀態
+
+| # | 最終狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **由 DA 寫定為 CL-WX-11**：`raw_sha256` 由 `convert_boundaries` 以 `zip_bytes` 計算，確認；簽名照 §6.2（沒有 `raw_sha256` 參數）。W-RTE-TOWN-CONVERT 在呼叫前核對原檔的 SHA-256，並核對輸出的 `source.raw_sha256`。WX-2 不需要 correction | `derivation-spec-wx.md` CL-WX-11（commit `014f806`）；`issue-65-c1-r1.md` 第 3.1 節 |
+| C-2 | **由 DA 寫定為 CL-WX-12 (1)、(2)、(4)**：真實檔被 `convert_boundaries` 或 `load_town_areas` 拒絕時，W-RTE-TOWN-CONVERT 停止並 route 至 DA，只記錄固定的拒絕原因，不放寬規則、不改 WX-1／WX-2 的程式、不手改檔案；程式從 `git archive` 的匯出載入。真實檔的結果仍是 **NOT VERIFIED**（第 13.4 節） | `derivation-spec-wx.md` CL-WX-12（commit `014f806`）；`issue-65-c1-r1.md` 第 7 節 |
+| C-3 | **Within contract**（R1 判定）：第二個符合樣式的主檔名即使不完整也整份拒絕，是 CL-WX-1 (1) 的保守讀法 | `issue-65-c1-r1.md` 第 5 節 |
+| C-4 | **Within contract**（R1 判定；已記錄的已知限制）：洞的包含只以頂點判定；以 `test_ac2_known_limit_a_hole_is_checked_by_its_vertices` 固定記錄 | 同上 |
+| C-5 | **Within contract**（R1 判定）：輸出是不縮排的單行 JSON；DD-WX-11 沒有規定縮排 | 同上 |
+| C-6 | **由 DA 寫定為 CL-WX-13**：沒有解壓大小的上限在契約內——只用於一個雜湊已核對的已知公開檔；轉換其他檔之前先由 DA 決定（屆時一併決定是否加上限） | `derivation-spec-wx.md` CL-WX-13（commit `014f806`） |
+| C-7 | **Within contract**（R1 判定）：Reviewer 以 run record 核對 Issue #65 內文的雜湊（`39ee6090…0981`）相符 | `issue-65-c1-r1.md` 第 5 節 |
+| C-8 | **由 DA 寫定為 CL-WX-12 (3)**：`county_code` ↔ `county_name` 的一對一核對放在 W-RTE-TOWN-CONVERT（一次性的轉換紀錄），不加進 WX-2 的程式；不成立時停止並 route 至 DA | `derivation-spec-wx.md` CL-WX-12（commit `014f806`） |
+| C-9 | **Within contract**（R1 判定；資訊）：工作期間其他 session 的紀錄 commit 沒有觸及本 Ticket 的檔；`8f7c3ef` 只含 §6.2 列出的兩個新檔 | `issue-65-c1-r1.md` 第 5 節 |
+
+沒有未解或未處置的 blocking finding；沒有需要 correction 的事項。
+
+### 13.3 Tracked items（不在本 Ticket 執行，owner 如列）
+
+| ID | 內容 | Owner |
+| --- | --- | --- |
+| TI-65-1（CL-WX-11） | 呼叫 `convert_boundaries` 之前核對原檔 `../src-boundary-raw/town-boundary-7441.zip` 的 SHA-256 等於 W-RTE-TOWN-FETCH 的紀錄（`c5dc6c0f…d9dd`）；轉換之後核對輸出的 `source.raw_sha256` 是同一個值 | W-RTE-TOWN-CONVERT 的 Executor |
+| TI-65-2（CL-WX-12 (1)，C-2） | 真實檔被 `convert_boundaries` 或 `load_town_areas` 拒絕時：停止並 route 至 DA；worklog 只記錄固定的拒絕原因（沒有座標、代號或名稱）；**不放寬任何規則、不修改 WX-1／WX-2 的程式、不手動改寫檔案** | W-RTE-TOWN-CONVERT 的 Executor；規則的修改屬 DA |
+| TI-65-3（CL-WX-12 (2)） | 程式以 `git -c core.autocrlf=false archive` 從 HEAD 匯出載入（CL-SRC-27 的做法；`-c core.autocrlf=false` 依事件 208 的 C-2）；worklog 記錄匯出的 commit 與 `moto_copilot` 模組的載入位置 | W-RTE-TOWN-CONVERT 的 Executor |
+| TI-65-4（CL-WX-2 (4)(c)、CL-WX-12 (4)） | 鄉鎮代號的核對：W-SRC-PROBE-2 的南投縣鄉鎮預報中，每個地點的 `Geocode` 都等於快照中同名鄉鎮的 `town_code`（含 `仁愛鄉`），且鄉鎮數等於地點數；不成立時停止並 route 至 DA（不以名稱比對代替） | W-RTE-TOWN-CONVERT 的 Executor |
+| TI-65-5（CL-WX-12 (3)，C-8） | 每個 `county_code` 只對應一個 `county_name`，每個 `county_name` 也只對應一個 `county_code`；只記錄計數與成立與否；不成立時停止並 route 至 DA | W-RTE-TOWN-CONVERT 的 Executor |
+| TI-65-6（CL-WX-12 (4)） | 其他照舊的核對：CL-WX-1 (4)（被忽略那一組的頂點計數，以 `parse_polygon_shp`）、CL-WX-2 (4)(a)、(b)、CL-WX-4 (4)（快照的經緯度外框）、CL-WX-5 (4)（縣市名稱與 `A-B0062-001` 的比對）；可順便記錄真實檔的轉換耗時（第 8.5 節只有合成資料） | W-RTE-TOWN-CONVERT 的 Executor |
+
+### 13.4 NOT VERIFIED
+
+- **真實界線檔的結果（C-2）**：以 `convert_boundaries` 轉換真實的 ZIP 是否通過（ring 方向與洞的分組、DBF 的嚴格核對、代號語法）、輸出的鄉鎮數與頂點數、`load_town_areas` 能否讀回、與氣象署 `Geocode` 的對應、真實資料的耗時。本 Ticket 的授權只涵蓋確認欄位名稱、編碼與 `.prj`（第 8.1 節），所以都沒有執行；屬 W-RTE-TOWN-CONVERT（第 13.3 節）。
+
+### 13.5 Remaining work
+
+- Executor 的工作已完成。完整 pytest 由派工者在 P8 之後執行（run record 事件 209）；本節沒有修改程式或測試，也沒有執行完整套件。結案（completion checks）由 Orchestrator 依 Bindings 與治理 §3.8 進行；push、PR、合併保留給 acceptor（RB-1）。
+- 本節的 commit 只含本 worklog。
