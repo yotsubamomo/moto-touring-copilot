@@ -77,3 +77,13 @@ W-E1-RUN 的 S7 發現四份公開結果複本都含凍結清單本身的 `creat
 | D-16 | 含凍結清單 `created_at` 的公開結果表是否照樣進 git | 「Commit as they are (Recommended)」：`created_at` 不屬「不含日期時間」的範圍；四份複本與 worklog 一起在本機 commit，不 push |
 
 Decision (acceptor, 追加): E1 的四份公開結果表照原樣（含凍結清單的 `created_at`）在本機 commit。
+
+## 7. 追加：W-SRC-PROBE 的日出日沒請求（2026-11-28，同一 session）
+
+DA 在 `derivation-spec-src.md` §11 CL-SRC-11（commit `c142c4f`）提出問題。主 session 以選項提問（問題文字為 DA 原文的英文轉述，條件逐項相同）。
+
+| # | 主題 | 提問摘要 | acceptor 的回答 |
+| --- | --- | --- | --- |
+| D-17 | 日出日沒請求（氣象署 `A-B0062-001`） | 程式只能以 `locationName=南投縣` 限定縣市，該資料集是否接受此參數沒有驗證；若無效，回應可能涵蓋全台各縣市（公開資料；原始檔留在 repo 之外、不進 git；摘要最多列 5 個地點名稱）；只送一次、不重試，是 D-13 之外的第二次執行（同一授權碼，網路仍只到 `opendata.cwa.gov.tw`） | 「Yes, send once (Recommended)」：送一次，接受回應可能涵蓋全台各縣市（對應 CL-SRC-11 問題的 (A)） |
+
+Decision (acceptor, 追加): W-SRC-PROBE 的第二次執行送出 `A-B0062-001;locationName=南投縣` 一次，接受回應可能涵蓋全台各縣市。
