@@ -407,3 +407,57 @@
 - Independent R1（cycle 1）由 Orchestrator 派工；受審的範圍是 `c7d29f9` 與 `2d0fead`。
 - W-SRC-STATIONS-CONVERT 依 CL-SRC-22～24 記錄 `00:00-24:00` 的筆數、營業到當日結束的筆數、`營業中` 為 `3` 的筆數與 `excluded_service_area_unflagged`；20% 與 10 筆的停止條件。
 - Push、PR、合併保留給 acceptor（RB-1）。
+
+## 14. Closure（P8，cycle 1）
+
+本節依 Orchestrator 的 P8 指示追加（run record 事件 199、200 之後，HEAD `114b84c`）；上文沒有改動。與檔首「狀態」列及第 10、13.7 節不一致時以本節為準。
+
+### 14.1 R1 的結果
+
+- Audit record：`docs/governance/records/audit/issue-63-c1-r1.md`（commit `a4d2f77`，SHA-256 `d8d57acda3162b3836fad306c33c9fecdbb9b338e1c17ad483303fdce0111991`）；`primary_reviewer`：agy `gemini-4-neon-medium`（fresh，worktree `ag63r1`，HEAD `ddf76b8`，BASE `05e04e9`）。
+- **Verdict：PASS**；blocking findings 0、non-blocking findings 0。Reviewer 自行執行目標測試兩次（`tests/test_sources_stations.py` 與 `tests/test_sources_fuel_val2.py`，`766 passed`；第二次以 `-rxX` 確認 0 skipped、0 xfail、0 xpass）、檔案雜湊核對（兩檔都等於第 13.8 節）、FM-6 的核對（16 個檔相同，`manifest_violations` 是 `[]`）、私有資料閘門（0），以及 14 項獨立的突變（涵蓋 CL-SRC-22～24、H-4、H-3、FP-1／FP-2、C-5、C-6、C-13；14 項都被抓到）。
+- Reviewer 記為 NOT VERIFIED 的項目（record 第 6 節）：R1 派工與 Executor 本 cycle 的 binding 證據（由派工者核對；run record 事件 200 記錄 Executor `af41785f76f2df7da` 是單一值，agy 的 session 只有 `gemini-4-neon-medium`）；完整 pytest（agy 只執行目標測試；本 worklog 第 13.6 節的 `14975 passed` 是 Executor 在 `2d0fead` 的乾淨 worktree 的證據）；真實 dataset 6065 檔的轉換結果（W-SRC-STATIONS-CONVERT）；`license` 代碼 `1` 與 `營業中` 值 `3` 的語義。
+- **最終受審 subject：`c7d29f9`（初始實作）＋`2d0fead`（R1 前的 targeted correction，CL-SRC-22～24 的 K-1～K-4）**，只含 `src/moto_copilot/sources/stations.py`（`030c06e15c62a09d797e14248205e9665e669b1ec3651b8d4b83cfbd4a7eaecd`）與 `tests/test_sources_stations.py`（`c59a0ac3acab71fdf03e4ef116b2611be192e417193c241c718bfd99529d138c`）。R1 之後沒有 correction，subject 不變；`2d0fead..114b84c` 對這兩檔沒有差異，之後本 Ticket 的 commit 只有本 worklog（`ca79463`、`7cabaac` 與本節）。
+
+### 14.2 Concerns 的最終狀態
+
+| # | 最終狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **由 DA 寫定為 CL-SRC-22**：`24:00` 只作為關的時刻；`00:00-24:00`（`0000-2400`）是 24 小時，`HH:MM-24:00`（`HHMM-2400`）是營業到當日結束。**由 correction `2d0fead` 的 K-1 實作**；R1 逐項核對 | `derivation-spec-src.md` CL-SRC-22（`976dfa4`）；本 worklog 第 13 節；`issue-63-c1-r1.md` 第 3 節 |
+| C-2 | **由 DA 寫定為 CL-SRC-23**：`3` 是營業狀態不明，列入、營業時間 null，規則 2 UNKNOWN；值是封閉對照或 `3`，至少一個營業值；只有一種值被接受。**由 K-2 實作**（含 `R2_STATION_HOURS_UNKNOWN` 的證明） | CL-SRC-23（`976dfa4`）；第 13 節；R1 第 3 節 |
+| C-3 | **由 DA 寫定為 CL-SRC-24**：名稱含「服務區」而旗標 0 的站排除並計為 `excluded_service_area_unflagged`，不標成國道，不再整份拒絕。**由 K-3 實作** | CL-SRC-24（`976dfa4`）；第 13 節；R1 第 3 節 |
+| C-4 | **Within contract**（R1 判定）：`station_inputs` 的 `evidence` 是 keyword-only、必傳的 `bool` 開關；缺 Evidence 時下游 `compute_fuel_plan` fail closed | `issue-63-c1-r1.md` 第 4 節 |
+| C-5 | **Within contract**（R1 判定）：跨午夜在規劃日期拆成 `[00:00, 關)` 與 `[開, 次日 00:00)` | 同上 |
+| C-6 | **Within contract**（R1 判定）：`snapshot_at` 是取得日期的 `00:00:00+08:00` | 同上 |
+| C-7 | 資訊；已結：`NOTE` 與 `attribution` 的文字依 §12.3 (4)，R1 的 H-3 核對沒有 finding；README 與介面引用 `attribution` 屬之後的 work item | `issue-63-c1-r1.md` 第 3、5 節 |
+| C-8 | 資訊；Orchestrator 已知悉並記為程序偏離、沒有安全影響（一次不帶參數的 `ls` 輸出含根目錄的 `data` 名稱，沒有探測其內容）。之後的派工（correction，事件 193）明文禁止在 repo 根目錄執行 `ls`；correction 與 P8 期間沒有再發生 | run record 事件 192 |
+| C-9 | 資訊；已結：Reviewer 以 run record 核對 Issue 內文的雜湊相符 | `issue-63-c1-r1.md` 檔首 |
+| C-10 | 資訊；已結：完整 pytest 以受審 commit 的乾淨 LF worktree 為準（cycle 1 的兩次：`c7d29f9` `14895 passed`、`2d0fead` `14975 passed`） | 本 worklog 第 8.4、13.6 節 |
+| C-11 | **Within contract**（R1 判定）：CL-SRC-23 (2) 取代「恰為一組」，混用兩種營業的寫法被接受；封閉集合外的值仍整份拒絕 | `issue-63-c1-r1.md` 第 4 節 |
+| C-12 | 資訊；Orchestrator 已記入 run record 事件 199（完整 pytest 的 venv 是離線的，`.pth` 指向主 `.venv` 已安裝的同版本套件，因為禁止網路） | run record 事件 199 |
+| C-13 | **Within contract**（R1 判定）：同時是未標示服務區且座標超出範圍的筆只計一次，計為 `excluded_service_area_unflagged`；`record_count` 的不變式成立，也不低估 10 筆的停止條件 | `issue-63-c1-r1.md` 第 4 節 |
+
+沒有未解或未處置的 blocking finding；沒有需要 correction 的事項。
+
+### 14.3 Tracked items（不在本 Ticket 執行，owner 如列）
+
+| ID | 內容 | Owner |
+| --- | --- | --- |
+| TI-63-1（CL-SRC-22） | W-SRC-STATIONS-CONVERT 的 worklog 記錄：24 小時之中 `00:00-24:00`（含 `0000-2400`）寫法的筆數，以及營業到當日結束（`HH:MM-24:00`、`HHMM-2400`）的筆數 | W-SRC-STATIONS-CONVERT 的 Executor |
+| TI-63-2（CL-SRC-23） | 同一 worklog 記錄 `營業中` 為 `3` 的筆數；**20% 的 `null` 停止條件不變，`3` 的站計入 `null`**；超過 20% 時停止並 route 至 DA | W-SRC-STATIONS-CONVERT 的 Executor；超過時 DA |
+| TI-63-3（CL-SRC-24） | 同一 worklog 記錄 `excluded_service_area_unflagged`（只有計數，不記站名或代號）；**超過 10 筆時停止並 route 至 DA**（預期是 2） | W-SRC-STATIONS-CONVERT 的 Executor；超過時 DA |
+| TI-63-4（DD-SRC-8、D-15） | W-SRC-STATIONS-CONVERT 先核對原檔的 SHA-256（`f5fc0551…7e9d`），以 `convert_cpc` 轉換、`write_snapshot` 寫出 `src/moto_copilot/sources/snapshots/stations-cpc-20261128.json`，並以 `read_snapshot` 讀回核對 | W-SRC-STATIONS-CONVERT 的 Executor |
+| TI-63-5（C-7） | README 與介面引用快照的 `attribution` | 之後的 work item（DA derive 的範圍） |
+
+### 14.4 NOT VERIFIED
+
+| 項目 | 現況 | Required authority |
+| --- | --- | --- |
+| `營業中` 的值 `3` 的意義 | 依 CL-SRC-23 當成「營業狀態不明」處理（列入、營業時間 null）；資料集或提供機關的說明沒有查證（禁止網路） | Design Authority（若日後需要查證） |
+| 資料集 `license` 代碼 `1` 對應的條款名稱 | 快照的 `licence` 與 `attribution` 依 §12.3 (4) 寫「政府資料開放授權條款－第1版」；代碼與名稱的對應沒有查證（W-SRC-STATIONS 的 C-7） | Design Authority（若日後需要查證） |
+
+### 14.5 Remaining work
+
+- Executor 的工作已完成。完整 pytest 由派工者在 P8 之後執行；本節沒有修改程式或測試，也沒有執行完整套件。結案（completion checks）由 Orchestrator 依 Bindings 與治理 §3.8 進行；push、PR、合併保留給 acceptor（RB-1）。
+- 證據檔（第 8.2、13.5、13.6 節的突變結果與完整 pytest 的輸出）在寫本節時仍在本 Executor 的 scratchpad（`…/scratchpad/src63/`），不進 git；scratchpad 可能被系統清除，它們的 SHA-256 已記在上文。
+- 本節的 commit 只含本 worklog。
