@@ -37,7 +37,10 @@ value of the reply.
 **Period lengths (SRC-9, CL-SRC-25 (2), (3)).** In each location, the periods of a dataset are all
 exactly the dataset's period length (3 or 12 hours), except that the **first** of them (the earliest)
 may be shorter: its length must be more than 0, a whole number of hours, and it must end exactly at
-the start of the second period. Its `hours` is its actual length, and its value is the rain
+the start of the second period (in a merged location, where the second period may have been dropped,
+CL-SRC-28 (2): it must have a next period, which starts exactly at its end when it is of the same
+dataset and does not overlap it when it is of the other dataset). Its `hours` is its actual length,
+and its value is the rain
 probability the forecast gives for that period, kept as it is: it is never rescaled by time and the
 period is never stretched to the dataset's length. Any other short period, a period longer than the
 dataset's length, and a short period that is the only period of its location (there is no second
@@ -51,10 +54,10 @@ start of its first period to the end of its last) is taken from its periods only
 12-hour periods are used only after the 3-hour coverage ends (or before it begins). Periods are
 never cut: every period keeps its own start, end and length. A gap left by a dropped period is not
 covered (`OUT_OF_COVERAGE`), not filled. A shorter first 12-hour period inside (or overlapping) the
-3-hour coverage is dropped like any other. The period length rule holds in a merged location too, for
-the periods of each dataset: if a shorter first 12-hour period lies wholly before the 3-hour coverage
-and the period after it is dropped, the short period is left without its second period, and `merge`
-raises ValueError instead of returning a snapshot.
+3-hour coverage is dropped like any other. A shorter first 12-hour period that lies wholly before the
+3-hour coverage is kept with its actual start and end even when the period after it is dropped
+(CL-SRC-28): its next period in the merged location is then a 3-hour one, which it must not overlap;
+a gap between them is not covered (`OUT_OF_COVERAGE`), not filled.
 
 **Query (`pop_for`, SPEC-001 7.13 items 2, 4, 5).** The window is the closed interval
 [`window_start`, `window_end`] (the arrival window [`arrival_typ`, `arrival_safe`]); a period is the
@@ -269,15 +272,27 @@ def _is_full(period: ForecastPeriod) -> bool:
 
 
 def _check_lengths(periods: tuple[ForecastPeriod, ...]) -> None:
-    """SRC-9 (CL-SRC-25 (2)): for the periods of each dataset in one location, in time order, every
-    period is exactly the dataset's length except the first, which may be shorter only when there is
-    a second period and the first ends exactly at its start. Raises ValueError otherwise."""
+    """SRC-9 (CL-SRC-25 (2), CL-SRC-28 (2), CL-SRC-29): `periods` are one location's periods in time
+    order. A period shorter than its dataset's length must be the earliest period of that dataset in
+    the location, and it must have a next period in time order (of any dataset): a next period of the
+    same dataset must start exactly at its end; a next period of another dataset must not overlap it.
+    A short period with no next period is refused. Raises ValueError otherwise."""
     for dataset_id in dict.fromkeys(p.dataset_id for p in periods):
         own = [p for p in periods if p.dataset_id == dataset_id]
         if not all(_is_full(p) for p in own[1:]):
             raise ValueError("forecast: only the first period of a dataset in a location may be shorter")
-        if not _is_full(own[0]) and (len(own) == 1 or own[0].end != own[1].start):
-            raise ValueError("forecast: a shorter first period must end at the start of the second period")
+        first = own[0]
+        if _is_full(first):
+            continue
+        index = next(k for k, p in enumerate(periods) if p is first)
+        if index == len(periods) - 1:
+            raise ValueError("forecast: a shorter period must have a next period")
+        after = periods[index + 1]
+        if after.dataset_id == first.dataset_id:
+            if after.start != first.end:
+                raise ValueError("forecast: a shorter first period must end at the start of the second period")
+        elif after.start < first.end:
+            raise ValueError("forecast: a shorter period must not overlap the next period")
 
 
 def _overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datetime) -> bool:
@@ -289,7 +304,8 @@ def _overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: date
 class ForecastLocation:
     """One forecast location: its `geocode` (digits), its `name` as the forecast writes it, and its
     periods in time order, none overlapping another, with the period lengths of SRC-9 (only the
-    first period of each dataset may be shorter, ending at the start of the second)."""
+    first period of each dataset may be shorter, and it must have a next period: of the same dataset
+    starting at its end, or of the other dataset not overlapping it; CL-SRC-28)."""
 
     geocode: str
     name: str
@@ -498,8 +514,8 @@ def merge(short: ForecastSnapshot, long: ForecastSnapshot) -> ForecastSnapshot:
     from one reply, merged per location. Inside a location's 3-hour coverage only the 3-hour periods
     are used; a 12-hour period that overlaps it is dropped whole; outside it the 12-hour periods are
     used. A location in only one of them keeps its periods. Raises TypeError or ValueError when the
-    two do not fit (wrong period lengths, levels that differ, a geocode with two different names), and
-    ValueError when a kept shorter first 12-hour period loses its second period (module description)."""
+    two do not fit (wrong period lengths, levels that differ, a geocode with two different names). A
+    kept shorter first 12-hour period stays with its actual start and end (CL-SRC-28)."""
     if type(short) is not ForecastSnapshot or type(long) is not ForecastSnapshot:
         raise TypeError("forecast: merge takes two ForecastSnapshot")
     if len(short.sources) != 1 or short.sources[0].hours != SHORT_HOURS:

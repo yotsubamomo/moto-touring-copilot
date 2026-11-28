@@ -1313,20 +1313,76 @@ def test_src9_ac5_short_first_periods_of_both_datasets_merge():
         (h(0), 2, 10), (h(2), 3, 20), (h(5), 3, 30), (h(18), 12, 50)]
 
 
+def _period_edit(index: int, **fields):
+    def edit(doc):
+        doc["locations"][0]["periods"][index].update(fields)
+    return edit
+
+
 @pytest.mark.parametrize("coverage_start", [6, 9, 12])
-def test_src9_ac5_a_kept_short_first_week_period_without_its_second_period_is_refused(coverage_start):
-    """The short first 12-hour period h(0)..h(6) lies wholly before the 3-hour coverage and the period
-    after it (h(6)..h(18)) overlaps the coverage and is dropped: the merged location would have a
-    short 12-hour period without its second period, which the rule refuses, so merge raises (D-70-3;
-    the worklog's C-1 asks the Design Authority to confirm this reading)."""
-    short = short_snapshot(location(A, series(coverage_start, 3, ["10", "20"])))
-    long = week_snapshot(location(A, week(6, ["40", "50", "60"])))
-    with pytest.raises(ValueError):
-        merge(short, long)
-    # the same 12-hour snapshot merges when the period after the short one is kept (coverage after it)
+def test_src9_ac5_a_kept_short_first_week_period_without_its_second_period_is_kept(coverage_start, tmp_path):
+    """CL-SRC-28 (rewritten in the cycle 1 correction; it expected merge to refuse before). The week
+    reply is fetched earlier, so its short first period h(0)..h(6) lies wholly before the 3-hour
+    coverage [h(c), h(c + 6)), and its second period h(6)..h(18) overlaps the coverage and is dropped
+    (DD-SRC-6). The merge succeeds, the short period keeps its actual span and value, a query in a gap
+    is OUT_OF_COVERAGE (UNKNOWN, not filled), and the merged snapshot is read back unchanged."""
+    c = coverage_start
+    short = parse_forecast(encode(reply_doc(location(A, series(c, 3, ["10", "20"])))), dataset_id=SHORT,
+                           fetched_at=FETCHED)
+    long = parse_forecast(encode(reply_doc(location(A, week(6, ["40", "50", "60"]), element=POP12))), dataset_id=LONG,
+                          fetched_at=FETCHED - timedelta(hours=6))  # the week reply is fetched earlier
+    merged = merge(short, long)
+    periods = merged.location(A).periods
+    assert [(p.start, p.end, p.hours, p.pop, p.dataset_id) for p in periods] == [
+        (h(0), h(6), 6, 40, LONG), (h(c), h(c + 3), 3, 10, SHORT), (h(c + 3), h(c + 6), 3, 20, SHORT),
+        (h(18), h(30), 12, 60, LONG)]
+    assert 50 not in {p.pop for p in periods}  # the dropped second period
+    assert pop_for(merged, (A,), h(1), h(2)) == PopResult(40, "OK", ((A, periods[0]),))
+    gaps = [(h(6), h(c))] if c > 6 else []
+    gaps += [(h(c + 6), h(18))] if c + 6 < 18 else []
+    assert gaps == {6: [(h(12), h(18))], 9: [(h(6), h(9)), (h(15), h(18))], 12: [(h(6), h(12))]}[c]
+    for gap_start, gap_end in gaps:
+        middle = gap_start + (gap_end - gap_start) / 2
+        assert pop_for(merged, (A,), middle, middle) == PopResult(None, "OUT_OF_COVERAGE", ())
+    if c > 6:  # a window from the short period into the gap: the short period is used, the gap is not covered
+        assert pop_for(merged, (A,), h(5), h(6.5)) == PopResult(None, "OUT_OF_COVERAGE", ((A, periods[0]),))
+    else:  # adjacent: the short period and the first 3-hour period cover the window together
+        assert pop_for(merged, (A,), h(5), h(7)) == PopResult(40, "OK", ((A, periods[0]), (A, periods[1])))
+    text = snapshot_to_json(merged)
+    assert snapshot_from_json(text.encode("utf-8")) == merged
+    path = tmp_path / f"merged-{c}.json"
+    write_snapshot(merged, path)
+    assert read_snapshot(path) == merged
+    assert json.loads(path.read_text(encoding="utf-8"))["locations"][0]["periods"][0]["hours"] == 6
+    # the same 12-hour snapshot merges with its second period kept when the coverage comes after it
     later = short_snapshot(location(A, series(18, 3, ["10", "20"])))  # coverage h(18)..h(24)
     assert [(p.start, p.hours, p.pop) for p in merge(later, long).location(A).periods] == [
         (h(0), 6, 40), (h(6), 12, 50), (h(18), 3, 10), (h(21), 3, 20)]
+
+
+def _merged_with_a_lone_short_period() -> ForecastSnapshot:
+    """The merged snapshot of the case above with the coverage h(9)..h(15): 12-hour h(0)..h(6) (short),
+    3-hour h(9)..h(12) and h(12)..h(15), 12-hour h(18)..h(30)."""
+    return merge(short_snapshot(location(A, series(9, 3, ["10", "20"]))),
+                 week_snapshot(location(A, week(6, ["40", "50", "60"]))))
+
+
+SRC9_MERGED_FILE_REFUSED = {
+    "the short period overlaps the next 3-hour period": _period_edit(0, end="2031-03-08T16:00:00+08:00", hours=10),
+    "the short period alone in the location": lambda d: d["locations"][0].update(
+        periods=d["locations"][0]["periods"][:1]),
+    "the short period not the earliest of its dataset": _period_edit(-1, end="2031-03-09T18:00:00+08:00", hours=6),
+    "the next period of the same dataset not adjacent": lambda d: d["locations"][0].update(
+        periods=[d["locations"][0]["periods"][0], d["locations"][0]["periods"][-1]]),
+}
+
+
+@pytest.mark.parametrize("label", sorted(SRC9_MERGED_FILE_REFUSED))
+def test_src9_ac6_reading_back_a_merged_snapshot_checks_cl_src_28(label):
+    document = json.loads(snapshot_to_json(_merged_with_a_lone_short_period()))
+    assert snapshot_from_json(encode(document)) == _merged_with_a_lone_short_period()  # the unedited control
+    SRC9_MERGED_FILE_REFUSED[label](document)
+    assert_failure(lambda: snapshot_from_json(encode(document)), "structure")
 
 
 # ---------------------------------------------------------------- AC(6) the snapshot file
@@ -1352,12 +1408,6 @@ def test_src9_ac6_a_short_first_period_is_written_and_read_back(tmp_path):
         "start": "2031-03-08T06:00:00+08:00", "end": "2031-03-08T12:00:00+08:00", "hours": 6, "pop": 40,
         "dataset_id": NANTOU_12H}
     assert [s["resolution_h"] for s in document["sources"]] == [12]
-
-
-def _period_edit(index: int, **fields):
-    def edit(doc):
-        doc["locations"][0]["periods"][index].update(fields)
-    return edit
 
 
 SRC9_FILE_REFUSED = {
@@ -1403,10 +1453,29 @@ def test_src9_types_the_period_length_and_the_position_rule():
             (ForecastPeriod(h(0), h(2), 1, SHORT), ForecastPeriod(h(2), h(5), 1, SHORT), ForecastPeriod(h(5), h(7), 1, SHORT)),
             # a merged location: the 12-hour periods have their own first period, which is short here
             (ForecastPeriod(h(0), h(3), 1, SHORT), ForecastPeriod(h(3), h(9), 2, LONG)),
-            (ForecastPeriod(h(0), h(6), 2, LONG), ForecastPeriod(h(6), h(9), 1, SHORT), ForecastPeriod(h(18), h(30), 2, LONG)),
+            # CL-SRC-28 refusals (cycle 1 correction)
+            # not the earliest of its dataset
+            (ForecastPeriod(h(0), h(3), 1, SHORT), ForecastPeriod(h(3), h(6), 1, SHORT), ForecastPeriod(h(6), h(18), 2, LONG),
+             ForecastPeriod(h(18), h(24), 2, LONG), ForecastPeriod(h(24), h(36), 2, LONG)),
+            # the next period is of the same dataset but does not start at its end
+            (ForecastPeriod(h(0), h(6), 2, LONG), ForecastPeriod(h(18), h(30), 2, LONG)),
+            # it overlaps the next period, of the other dataset
+            (ForecastPeriod(h(0), h(6), 2, LONG), ForecastPeriod(h(5), h(8), 1, SHORT), ForecastPeriod(h(18), h(30), 2, LONG)),
+            # alone in the location; and last, with no next period, after periods of the other dataset
+            (ForecastPeriod(h(3), h(9), 2, LONG),),
+            (ForecastPeriod(h(0), h(3), 1, SHORT), ForecastPeriod(h(3), h(6), 1, SHORT), ForecastPeriod(h(6), h(12), 2, LONG)),
     ):
         with pytest.raises(ValueError):
             ForecastLocation(A, "x", periods)
+    # CL-SRC-28 (rewritten in the cycle 1 correction; this shape was refused before): a short 12-hour
+    # period whose next period is a 3-hour one is accepted, adjacent or with a gap, but never overlapping
+    for periods in (
+            (ForecastPeriod(h(0), h(6), 2, LONG), ForecastPeriod(h(6), h(9), 1, SHORT), ForecastPeriod(h(18), h(30), 2, LONG)),
+            (ForecastPeriod(h(0), h(6), 2, LONG), ForecastPeriod(h(8), h(11), 1, SHORT), ForecastPeriod(h(11), h(14), 1, SHORT),
+             ForecastPeriod(h(18), h(30), 2, LONG)),
+            (ForecastPeriod(h(0), h(6), 2, LONG), ForecastPeriod(h(9), h(12), 1, SHORT)),
+    ):
+        assert ForecastLocation(A, "x", periods).periods == periods
     merged_shape = ForecastLocation(A, "x", (ForecastPeriod(h(0), h(2), 1, SHORT), ForecastPeriod(h(2), h(5), 1, SHORT),
                                              ForecastPeriod(h(6), h(12), 2, LONG), ForecastPeriod(h(12), h(24), 2, LONG)))
     assert [p.hours for p in merged_shape.periods] == [2, 3, 6, 12]
