@@ -1,0 +1,10 @@
+{
+  "version": "E2-PROFILE-v1",
+  "tank_capacity_l": 17,
+  "consumption_l_per_100km": 5.5,
+  "reserve_pct": 20,
+  "refuel_duration_min": 10,
+  "default_break_interval_min": 90,
+  "default_break_duration_min": 10,
+  "start_anchor": null
+}
