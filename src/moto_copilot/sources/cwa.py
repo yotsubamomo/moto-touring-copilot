@@ -1,7 +1,8 @@
 """The Central Weather Administration (CWA) open data client (SPEC-SRC v1 SRC-1, §4.2; DD-SRC-3,
-DD-SRC-4).
+DD-SRC-4; SPEC-SRC v2 SRC-7, §12.3: the closed set of further query parameters).
 
-`CwaClient(api_key, *, opener=None).fetch(dataset_id, *, location_names=(), element_names=())` sends
+`CwaClient(api_key, *, opener=None).fetch(dataset_id, *, location_names=(), element_names=(),
+time_from=None, time_to=None, dates=(), county_names=(), limit=None, offset=None)` sends
 one GET to the fixed endpoint `ENDPOINT + dataset_id` and returns either a `CwaResponse` (the raw
 bytes, the time they were received in +08:00, the dataset id and the rule-B SHA-256 of the bytes) or
 a `CwaFailure` whose `reason` is one of `FAILURE_REASONS`. Parsing the reply is not done here (v2).
@@ -23,11 +24,26 @@ explicit settings as `routing/http_transport.py` (`PROTOCOL_TLS_CLIENT`, certifi
 hostname check on, default trust store; no switch to turn it off). No redirect is followed: any
 3xx reply is the failure `redirected`, whatever its `Location`.
 
-The request (§4.2): the query has `format=JSON`, then `locationName` and `elementName` only when
-given, each a comma-joined list. `dataset_id` must match `[A-Z]-[A-Z][0-9]{4}-[0-9]{3}`; a query value
-must be a non-empty string without a comma or a control character (Unicode category C*). A request
-that breaks these rules raises TypeError or ValueError before anything is sent. Values are
-percent-encoded as UTF-8 with the joining commas kept literal.
+The request (§4.2; SRC-7): the query has `format=JSON`, then, each only when given and in this
+order, `locationName`, `elementName`, `timeFrom`, `timeTo`, `Date`, `CountyName`, `limit` and
+`offset`. These are all the names there are (`QUERY_NAMES`): `fetch` takes exactly the keyword
+parameters above and nothing else, so no other key or value can reach the query. The rules:
+- `dataset_id` must match `[A-Z]-[A-Z][0-9]{4}-[0-9]{3}`;
+- `location_names`, `element_names`, `county_names` (`CountyName`): a tuple of non-empty strings
+  without a comma or a control character (Unicode category C*), comma-joined, each percent-encoded
+  as UTF-8 with the joining commas kept literal;
+- `time_from`, `time_to` (`timeFrom`, `timeTo`): a string `YYYY-MM-DDThh:mm:ss` (ASCII digits, no
+  offset, no fraction) that is a real date and time; when both are given, `time_from` is not later
+  than `time_to`;
+- `dates` (`Date`): a tuple of 1 to `MAX_DATES` (62) strings `YYYY-MM-DD` that are real dates,
+  comma-joined;
+- `limit`: an int from 1 to `MAX_LIMIT` (10,000); `offset`: an int, 0 or more; written in decimal;
+- the time and date values must be exactly `str` and the numbers exactly `int` (not a bool or any
+  other subclass), so nothing but the checked text can be written into the URL;
+- `None` or `()` (the defaults) leave the name out of the query.
+A request that breaks these rules raises TypeError or ValueError before anything is sent; the
+messages are fixed text and never repeat a value. The checked time, date and number values hold
+only ASCII digits, `-`, `T` and `:`, and are written as given (a `:` is allowed in a query).
 
 Failures (H-4): every reply other than a 200 whose body is JSON is a `CwaFailure`, never a partial
 or default value. 401 or 403 is `unauthorized`, 404 `not_found`, any 3xx `redirected`, any other
@@ -54,7 +70,7 @@ import ssl
 import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import quote
 
 from moto_copilot.contracts.freeze_manifest import parse_strict_json, rule_b_sha256
@@ -80,6 +96,12 @@ _FAILURE_MESSAGES = {
 
 TAIPEI = timezone(timedelta(hours=8))
 DATASET_ID = re.compile(r"[A-Z]-[A-Z][0-9]{4}-[0-9]{3}")
+# SRC-7: the closed set of query names, in the order they are written after `format=JSON`.
+QUERY_NAMES = ("locationName", "elementName", "timeFrom", "timeTo", "Date", "CountyName", "limit", "offset")
+MAX_DATES = 62
+MAX_LIMIT = 10_000
+_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}")
+_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _KEY = re.compile(r"[\x21-\x7e]{1,512}")
 # The URLs this module builds: the fixed endpoint, a dataset id and an already encoded query.
 _URL = re.compile(r"https://opendata\.cwa\.gov\.tw(?P<target>/api/v1/rest/datastore/[A-Z]-[A-Z][0-9]{4}-[0-9]{3}"
@@ -138,16 +160,82 @@ def _check_names(names, what: str) -> tuple[str, ...]:
     return names
 
 
-def _request_url(dataset_id: str, location_names: tuple[str, ...] = (), element_names: tuple[str, ...] = ()) -> str:
+def _check_time(value, what: str) -> str | None:
+    """SRC-7: `YYYY-MM-DDThh:mm:ss`, a real date and time; None leaves it out."""
+    if value is None:
+        return None
+    if type(value) is not str:  # exactly str: a subclass could change how it is joined into the URL
+        raise TypeError(f"{what} must be a string or None")
+    if _TIME.fullmatch(value) is None:
+        raise ValueError(f"{what} must be YYYY-MM-DDThh:mm:ss")
+    try:
+        datetime.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"{what} is not a date and time that exists") from None
+    return value
+
+
+def _check_dates(dates) -> tuple[str, ...]:
+    """SRC-7: a tuple of 1 to MAX_DATES real dates `YYYY-MM-DD`; () leaves it out."""
+    if not isinstance(dates, tuple):
+        raise TypeError("dates must be a tuple of strings")
+    if len(dates) > MAX_DATES:
+        raise ValueError(f"dates holds more than {MAX_DATES} values")
+    for value in dates:
+        if type(value) is not str:
+            raise TypeError("dates must be a tuple of strings")
+        if _DATE.fullmatch(value) is None:
+            raise ValueError("a value of dates is not YYYY-MM-DD")
+        try:
+            date.fromisoformat(value)
+        except ValueError:
+            raise ValueError("a value of dates is not a date that exists") from None
+    return dates
+
+
+def _check_count(value, what: str, low: int, high: int | None) -> int | None:
+    """SRC-7: exactly an int from `low` to `high` (no upper bound when None); None leaves it out."""
+    if value is None:
+        return None
+    if type(value) is not int:  # exactly int: not a bool, and no subclass with its own text form
+        raise TypeError(f"{what} must be an int or None")
+    if value < low or (high is not None and value > high):
+        raise ValueError(f"{what} is out of range")
+    return value
+
+
+def _request_url(dataset_id: str, location_names: tuple[str, ...] = (), element_names: tuple[str, ...] = (), *,
+                 time_from: str | None = None, time_to: str | None = None, dates: tuple[str, ...] = (),
+                 county_names: tuple[str, ...] = (), limit: int | None = None, offset: int | None = None) -> str:
     """The URL `fetch` requests (checked as `fetch` checks it; nothing is sent). It never holds the key."""
     dataset_id = _check_dataset_id(dataset_id)
     location_names = _check_names(location_names, "location_names")
     element_names = _check_names(element_names, "element_names")
+    time_from = _check_time(time_from, "time_from")
+    time_to = _check_time(time_to, "time_to")
+    if time_from is not None and time_to is not None and time_from > time_to:  # same format: text order is time order
+        raise ValueError("time_from is later than time_to")
+    dates = _check_dates(dates)
+    county_names = _check_names(county_names, "county_names")
+    limit = _check_count(limit, "limit", 1, MAX_LIMIT)
+    offset = _check_count(offset, "offset", 0, None)
     query = ["format=JSON"]
     if location_names:
         query.append("locationName=" + quote(",".join(location_names), safe=_QUERY_SAFE))
     if element_names:
         query.append("elementName=" + quote(",".join(element_names), safe=_QUERY_SAFE))
+    if time_from is not None:
+        query.append("timeFrom=" + time_from)
+    if time_to is not None:
+        query.append("timeTo=" + time_to)
+    if dates:
+        query.append("Date=" + ",".join(dates))
+    if county_names:
+        query.append("CountyName=" + quote(",".join(county_names), safe=_QUERY_SAFE))
+    if limit is not None:
+        query.append("limit=" + str(limit))
+    if offset is not None:
+        query.append("offset=" + str(offset))
     return ENDPOINT + dataset_id + "?" + "&".join(query)
 
 
@@ -217,9 +305,12 @@ class CwaClient:
     def __reduce_ex__(self, protocol):
         raise TypeError("a CwaClient cannot be pickled or copied")
 
-    def fetch(self, dataset_id: str, *, location_names: tuple[str, ...] = (),
-              element_names: tuple[str, ...] = ()) -> CwaResponse | CwaFailure:
-        url = _request_url(dataset_id, location_names, element_names)
+    def fetch(self, dataset_id: str, *, location_names: tuple[str, ...] = (), element_names: tuple[str, ...] = (),
+              time_from: str | None = None, time_to: str | None = None, dates: tuple[str, ...] = (),
+              county_names: tuple[str, ...] = (), limit: int | None = None,
+              offset: int | None = None) -> CwaResponse | CwaFailure:
+        url = _request_url(dataset_id, location_names, element_names, time_from=time_from, time_to=time_to,
+                           dates=dates, county_names=county_names, limit=limit, offset=offset)
         headers = {"Authorization": self.__api_key}
         try:
             reply = self._opener(url, headers, TIMEOUT_S)

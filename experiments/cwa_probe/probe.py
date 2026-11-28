@@ -1,9 +1,11 @@
 """SRC-2: the CWA open data structure probe (SPEC-SRC v1 §4.3, §5.2; CL-SRC-2, CL-SRC-3, CL-SRC-4;
-DD-SRC-3, DD-SRC-4; H-1, H-3).
+DD-SRC-3, DD-SRC-4; H-1, H-3). SPEC-SRC v2 SRC-7 (§12.3) adds the further query parts of `--request`.
 
     PYTHONPATH=src .venv/Scripts/python.exe experiments/cwa_probe/probe.py \
         --key-env-name <name> \
-        --request '<dataset_id>[;locationName=<name,...>][;elementName=<name,...>]' (1 to 6 times) \
+        --request '<dataset_id>[;locationName=<name,...>][;elementName=<name,...>][;timeFrom=<time>]
+                   [;timeTo=<time>][;Date=<date,...>][;CountyName=<name,...>][;limit=<n>][;offset=<n>]'
+                  (1 to 6 times) \
         --raw-dir <an existing, empty folder outside the repository> \
         --summary-out experiments/cwa_probe/results/<new file>.json
 
@@ -30,6 +32,14 @@ that shows no value, exit code 2):
 1. `--request`: 1 to 6 of them; each is a dataset id (`[A-Z]-[A-Z][0-9]{4}-[0-9]{3}`), then
    optionally `;locationName=` and then optionally `;elementName=`, each a comma-separated list of
    non-empty names without a control character (Unicode category C*), as SRC-1 checks them.
+   SRC-7: after them, optionally and in this order, `;timeFrom=`, `;timeTo=` (`YYYY-MM-DDThh:mm:ss`),
+   `;Date=` (comma-separated `YYYY-MM-DD`, at most 62), `;CountyName=` (comma-separated names, as
+   above), `;limit=` (1 to 10,000) and `;offset=` (0 or more), the numbers in plain decimal (`0` or
+   no leading zero; no sign, space or other digit). These are `REQUEST_PARTS`, the only names there
+   are; each at most once. The values of these further parts are then checked by SRC-1's own check
+   (`cwa._request_url` with the dataset id and them; it sends nothing), so a value SRC-1 refuses (for
+   example a date that does not exist, or `timeFrom` later than `timeTo`) refuses the run before
+   the first request is sent. `locationName` and `elementName` keep the probe's own check above.
 2. `--raw-dir`: an existing, empty directory that is not inside the repository (neither the
    `repo_root` given nor the repository this file is in).
 3. `--summary-out`: a `.json` file directly in `experiments/cwa_probe/results/` of `repo_root`
@@ -83,10 +93,11 @@ from pathlib import Path
 from urllib.parse import quote, quote_plus
 
 from moto_copilot.contracts.freeze_manifest import parse_strict_json
-from moto_copilot.sources.cwa import DATASET_ID, CwaClient, CwaFailure, CwaResponse
+from moto_copilot.sources.cwa import DATASET_ID, CwaClient, CwaFailure, CwaResponse, _request_url
 
 __all__ = [
     "MAX_REQUESTS",
+    "REQUEST_PARTS",
     "Refused",
     "Request",
     "STATEMENT",
@@ -111,6 +122,13 @@ MAX_KEYS = 200           # keys per object in the key tree
 MAX_DEPTH = 40           # depth of the key tree and of the walk
 MAX_LOCATIONS_SHOWN = 5  # §4.3: at most five location names and codes
 MAX_ELEMENTS = 50
+# SRC-7: the `--request` parts, in the only order they may be given, and the `fetch` parameter of each.
+REQUEST_PARTS = ("locationName", "elementName", "timeFrom", "timeTo", "Date", "CountyName", "limit", "offset")
+_SRC7_PARAMETERS = {"timeFrom": "time_from", "timeTo": "time_to", "Date": "dates", "CountyName": "county_names",
+                    "limit": "limit", "offset": "offset"}
+_LIST_PARTS = ("locationName", "elementName", "Date", "CountyName")
+_NUMBER_PARTS = ("limit", "offset")
+_DECIMAL = re.compile(r"0|[1-9][0-9]{0,15}")
 
 TITLE = "氣象署開放資料的結構探測（SRC-2，技術檢查）"
 STATEMENT = ("本摘要只記錄氣象署開放資料回應的結構：鍵與型別、地點的數目與名稱代號、元素名稱、"
@@ -152,21 +170,32 @@ class Refused(Exception):
 
 
 class Request:
-    """One checked `--request`: the dataset id and the two name tuples."""
+    """One checked `--request`: the dataset id, the two name tuples and (SRC-7) `query`, the further
+    parts given, as `CwaClient.fetch` keyword arguments (`time_from`, `dates`, `limit`, ...)."""
 
-    __slots__ = ("dataset_id", "location_names", "element_names")
+    __slots__ = ("dataset_id", "location_names", "element_names", "query")
 
-    def __init__(self, dataset_id: str, location_names: tuple[str, ...], element_names: tuple[str, ...]):
+    def __init__(self, dataset_id: str, location_names: tuple[str, ...], element_names: tuple[str, ...],
+                 query: Mapping | None = None):
         self.dataset_id = dataset_id
         self.location_names = location_names
         self.element_names = element_names
+        self.query = dict(query or {})
 
     def texts(self) -> tuple[str, ...]:
-        return (self.dataset_id,) + self.location_names + self.element_names
+        further = []
+        for value in self.query.values():
+            further.extend(value if isinstance(value, tuple) else (str(value),))
+        return (self.dataset_id,) + self.location_names + self.element_names + tuple(further)
 
     def as_summary(self, index: int) -> dict:
-        return {"index": index, "dataset_id": self.dataset_id, "locationName": list(self.location_names),
-                "elementName": list(self.element_names)}
+        summary = {"index": index, "dataset_id": self.dataset_id, "locationName": list(self.location_names),
+                   "elementName": list(self.element_names)}
+        for part, parameter in _SRC7_PARAMETERS.items():  # SRC-7: only the parts given
+            if parameter in self.query:
+                value = self.query[parameter]
+                summary[part] = list(value) if isinstance(value, tuple) else value
+        return summary
 
 
 # ================================================================ the command line
@@ -184,7 +213,9 @@ def _parser() -> argparse.ArgumentParser:
                                              "not a forecast, not an official warning, not a validation).")
     parser.add_argument("--key-env-name", help="the name of the one variable that holds the CWA key")
     parser.add_argument("--request", action="append", default=None,
-                        help="<dataset_id>[;locationName=<name,...>][;elementName=<name,...>], 1 to 6 times")
+                        help="<dataset_id>[;locationName=<name,...>][;elementName=<name,...>][;timeFrom=<time>]"
+                             "[;timeTo=<time>][;Date=<date,...>][;CountyName=<name,...>][;limit=<n>][;offset=<n>], "
+                             "1 to 6 times")
     parser.add_argument("--raw-dir", help="an existing, empty folder outside the repository")
     parser.add_argument("--summary-out", help="a new .json file in experiments/cwa_probe/results/")
     return parser
@@ -205,7 +236,8 @@ def _names(text: str) -> tuple[str, ...]:
 
 
 def check_requests(texts) -> tuple[Request, ...]:
-    """`--request`: 1 to `MAX_REQUESTS` of `<dataset_id>[;locationName=...][;elementName=...]`."""
+    """`--request`: 1 to `MAX_REQUESTS` of `<dataset_id>[;<part>=<value>]...`, the parts from
+    `REQUEST_PARTS` in that order, each at most once; then SRC-1's check of the further values (SRC-7)."""
     if not texts:
         raise Refused("request", "at least one --request is required")
     if len(texts) > MAX_REQUESTS:
@@ -219,15 +251,30 @@ def check_requests(texts) -> tuple[Request, ...]:
         if DATASET_ID.fullmatch(dataset_id) is None:
             raise Refused("request", f"--request {number}: the dataset id is not [A-Z]-[A-Z][0-9]{{4}}-[0-9]{{3}} "
                                      "(value not shown)")
-        found: dict[str, tuple[str, ...]] = {}
+        found: dict = {}
+        last = -1
         for part in parts[1:]:
             name, sep, value = part.partition("=")
-            allowed = ("locationName", "elementName") if not found else ("elementName",)
-            if not sep or name not in allowed or name in found:
-                raise Refused("request", f"--request {number} is not <dataset_id>[;locationName=<name,...>]"
-                                         "[;elementName=<name,...>] (value not shown)")
-            found[name] = _names(value)
-        requests.append(Request(dataset_id, found.get("locationName", ()), found.get("elementName", ())))
+            if not sep or name not in REQUEST_PARTS or REQUEST_PARTS.index(name) <= last:
+                raise Refused("request", f"--request {number} is not <dataset_id>[;<part>=<value>]... with the parts "
+                                         "in the order of REQUEST_PARTS, each at most once (value not shown)")
+            last = REQUEST_PARTS.index(name)
+            if name in _LIST_PARTS:
+                found[name] = _names(value)
+            elif name in _NUMBER_PARTS:
+                if _DECIMAL.fullmatch(value) is None:
+                    raise Refused("request", f"--request {number}: {name} is not a plain decimal number "
+                                             "(value not shown)")
+                found[name] = int(value)
+            else:
+                found[name] = value
+        query = {_SRC7_PARAMETERS[name]: found[name] for name in REQUEST_PARTS[2:] if name in found}
+        request = Request(dataset_id, found.get("locationName", ()), found.get("elementName", ()), query)
+        try:  # SRC-7: SRC-1's own check of the further values (sends nothing): no failure once sending began
+            _request_url(request.dataset_id, **request.query)
+        except (TypeError, ValueError):
+            raise Refused("request", f"--request {number} has a value SRC-1 refuses (value not shown)") from None
+        requests.append(request)
     return tuple(requests)
 
 
@@ -533,7 +580,7 @@ def _probe(client: CwaClient, requests: tuple[Request, ...], raw_dir: Path, form
         entry: dict = {"request": request.as_summary(index)}
         replies.append(entry)
         result = client.fetch(request.dataset_id, location_names=request.location_names,
-                              element_names=request.element_names)
+                              element_names=request.element_names, **request.query)
         sent += 1
         data = None
         if not isinstance(result, CwaFailure):

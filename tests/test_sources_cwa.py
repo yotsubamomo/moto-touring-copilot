@@ -612,6 +612,9 @@ EXPECTED_CALLS = {
     "self._response.read", "ssl.SSLContext", "timedelta", "timezone", "unicodedata.category",
     "unicodedata.category(char).startswith",
 }
+# SPEC-SRC v2 SRC-7 (Issue #60): the calls its query checks add; the set above is kept as it was.
+EXPECTED_CALLS |= {"_DATE.fullmatch", "_TIME.fullmatch", "_check_count", "_check_dates", "_check_time",
+                   "date.fromisoformat", "datetime.fromisoformat", "str", "type"}
 FORBIDDEN_BUILTIN_CALLS = {"compile", "open", "print", "exec", "eval", "input"}
 
 
@@ -666,7 +669,8 @@ def test_ac5_there_is_no_endpoint_parameter():
     assert list(inspect.signature(CwaClient).parameters) == ["api_key", "opener"]
     assert inspect.signature(CwaClient).parameters["opener"].kind is inspect.Parameter.KEYWORD_ONLY
     fetch = inspect.signature(CwaClient.fetch).parameters
-    assert list(fetch) == ["self", "dataset_id", "location_names", "element_names"]
+    assert list(fetch) == ["self", "dataset_id", "location_names", "element_names",
+                           *SRC7_PARAMETERS]  # SPEC-SRC v2 SRC-7: the closed set of further parameters
     assert fetch["location_names"].default == () and fetch["element_names"].default == ()
     assert fetch["location_names"].kind is fetch["element_names"].kind is inspect.Parameter.KEYWORD_ONLY
     assert list(inspect.signature(cwa._https_get).parameters) == ["url", "headers", "timeout"]
@@ -878,3 +882,303 @@ def test_ac6_the_response_and_the_failure_are_frozen():
 def test_no_network_guard_is_in_effect():
     with pytest.raises(AssertionError):
         socket.create_connection(("opendata.cwa.gov.tw", 443))
+
+
+# === SPEC-SRC v2 SRC-7 (Issue #60): the closed set of further query parameters (§12.3) ============
+#
+# AC(1) each new parameter's URL form, refusal before sending, the key still only in the header;
+# AC(2) the names are closed; AC(5) no network (the autouse guard and stand-ins, as above). The
+# times and dates are synthetic (2031 and 2032); no request is sent and no CWA value is used.
+
+SRC7_PARAMETERS = ("time_from", "time_to", "dates", "county_names", "limit", "offset")
+SRC7_DEFAULTS = {"time_from": None, "time_to": None, "dates": (), "county_names": (), "limit": None, "offset": None}
+QUERY_NAMES = ("locationName", "elementName", "timeFrom", "timeTo", "Date", "CountyName", "limit", "offset")
+T0, T1 = "2031-01-01T00:00:00", "2031-01-02T18:30:59"
+DAYS = ("2031-01-01", "2031-01-02")
+TAICHUNG = "臺中市"  # a public county name
+TAICHUNG_Q = "%E8%87%BA%E4%B8%AD%E5%B8%82"
+ALL_SRC7 = {"time_from": T0, "time_to": T1, "dates": DAYS, "county_names": (NANTOU, TAICHUNG), "limit": 500,
+            "offset": 1000}
+ALL_SRC7_QUERY = (f"format=JSON&timeFrom={T0}&timeTo={T1}&Date=2031-01-01,2031-01-02"
+                  f"&CountyName={NANTOU_Q},{TAICHUNG_Q}&limit=500&offset=1000")
+
+
+class StrSub(str):
+    """A str subclass whose text form differs from its content (refused: exactly str is required)."""
+
+    def __str__(self):
+        return "x&key=injected"
+
+    def __radd__(self, other):
+        return other + "x&key=injected"
+
+
+class IntSub(int):
+    def __str__(self):
+        return "1&key=injected"
+
+
+def all_dates(start: datetime, count: int) -> tuple[str, ...]:
+    return tuple((start + timedelta(days=n)).date().isoformat() for n in range(count))
+
+
+def assert_refused_cleanly(error: BaseException, value=None):
+    """Fixed text: no key, no URL, no repeated value, no chained exception that could show one."""
+    assert_no_key_and_no_url(error)
+    assert error.__cause__ is None
+    assert error.__context__ is None or error.__suppress_context__ is True
+    if isinstance(value, str) and len(value) > 3:
+        for text in texts_of(error):
+            assert value not in text
+
+
+@pytest.mark.parametrize("kwargs, query", [
+    ({"time_from": T0}, f"format=JSON&timeFrom={T0}"),
+    ({"time_to": T1}, f"format=JSON&timeTo={T1}"),
+    ({"time_from": T0, "time_to": T0}, f"format=JSON&timeFrom={T0}&timeTo={T0}"),
+    ({"dates": ("2031-01-01",)}, "format=JSON&Date=2031-01-01"),
+    ({"dates": DAYS}, "format=JSON&Date=2031-01-01,2031-01-02"),
+    ({"dates": ("2032-02-29",)}, "format=JSON&Date=2032-02-29"),
+    ({"county_names": (NANTOU,)}, f"format=JSON&CountyName={NANTOU_Q}"),
+    ({"county_names": (NANTOU, TAICHUNG)}, f"format=JSON&CountyName={NANTOU_Q},{TAICHUNG_Q}"),
+    ({"county_names": ("A B", "x/y&z=1")}, "format=JSON&CountyName=A%20B,x%2Fy%26z%3D1"),
+    ({"limit": 1}, "format=JSON&limit=1"),
+    ({"limit": 10_000}, "format=JSON&limit=10000"),
+    ({"offset": 0}, "format=JSON&offset=0"),
+    ({"offset": 123_456_789}, "format=JSON&offset=123456789"),
+    (ALL_SRC7, ALL_SRC7_QUERY),
+    ({"location_names": (NANTOU,), "element_names": ("Wx",), **ALL_SRC7},
+     ALL_SRC7_QUERY.replace("format=JSON", f"format=JSON&locationName={NANTOU_Q}&elementName=Wx")),
+])
+def test_src7_ac1_each_new_parameter_has_its_url_form(kwargs, query):
+    opener = FakeOpener()
+    assert isinstance(client(opener).fetch(DATASET, **kwargs), CwaResponse)
+    assert len(opener.calls) == 1
+    url, headers, _ = opener.calls[0]
+    assert url == ENDPOINT + DATASET + "?" + query
+    assert url == cwa._request_url(DATASET, **kwargs)
+    parts = urlsplit(url)
+    assert (parts.scheme, parts.netloc, parts.path, parts.fragment) == (
+        "https", CWA_HOST, "/api/v1/rest/datastore/F-D0047-089", "")
+    pairs = parse_qsl(parts.query, keep_blank_values=True, strict_parsing=True)
+    names = [name for name, _ in pairs]
+    assert names[0] == "format" and names[1:] == [n for n in QUERY_NAMES if n in names]  # the fixed order
+    decoded = dict(pairs)
+    expected = {"timeFrom": kwargs.get("time_from"), "timeTo": kwargs.get("time_to"),
+                "Date": ",".join(kwargs.get("dates", ())) or None,
+                "CountyName": ",".join(kwargs.get("county_names", ())) or None,
+                "limit": None if kwargs.get("limit") is None else str(kwargs["limit"]),
+                "offset": None if kwargs.get("offset") is None else str(kwargs["offset"])}
+    assert {name: decoded.get(name) for name in expected} == expected
+    assert headers == {"Authorization": FAKE_KEY} and FAKE_KEY not in url and FAKE_KEY not in unquote(url)
+
+
+def test_src7_ac1_the_defaults_leave_the_names_out():
+    opener = FakeOpener()
+    client(opener).fetch(DATASET, **SRC7_DEFAULTS)
+    assert opener.calls[0][0] == ENDPOINT + DATASET + "?format=JSON"
+    assert cwa._request_url(DATASET, **SRC7_DEFAULTS) == cwa._request_url(DATASET)
+
+
+def test_src7_ac1_on_the_wire_the_key_is_still_only_in_the_authorization_line(wire, capsys):
+    wire["replies"].append(raw_reply(200, "OK"))
+    result = client(None).fetch(DATASET, location_names=(NANTOU,), **ALL_SRC7)
+    assert isinstance(result, CwaResponse)
+    assert len(wire["made"]) == 1 and (wire["made"][0].host, wire["made"][0].port) == (CWA_HOST, 443)
+    request_line, headers, body = parse_sent(wire["socks"][0].sent)
+    query = ALL_SRC7_QUERY.replace("format=JSON", f"format=JSON&locationName={NANTOU_Q}")
+    assert request_line == f"GET /api/v1/rest/datastore/F-D0047-089?{query} HTTP/1.1"
+    assert headers == {"Host": CWA_HOST, "Accept-Encoding": "identity", "Authorization": FAKE_KEY}
+    assert body == b"" and wire["socks"][0].sent.count(FAKE_KEY.encode("ascii")) == 1
+    assert capsys.readouterr() == ("", "")
+
+
+def test_src7_ac1_the_default_opener_accepts_the_new_query_and_nothing_else(conn):
+    conn.answers = [(200, BODY)]
+    assert isinstance(client(None).fetch(DATASET, **ALL_SRC7), CwaResponse)
+    assert conn.made[0].requests == [("GET", f"/api/v1/rest/datastore/F-D0047-089?{ALL_SRC7_QUERY}", None,
+                                      {"Authorization": FAKE_KEY}, {})]
+    assert conn.made[0].host == CWA_HOST and conn.made[0].tunnel is None and conn.made[0].closed is True
+
+
+BAD_TIMES = [
+    "", "2031-01-01", "2031-01-01T00:00", "2031-01-01 00:00:00", "2031-01-01t00:00:00", "2031-01-01T00:00:00Z",
+    "2031-01-01T00:00:00+08:00", "2031-01-01T00:00:00.000", "2031-1-01T00:00:00", "20310101T000000",
+    "2031-02-29T00:00:00", "2031-04-31T00:00:00", "2031-13-01T00:00:00", "2031-00-10T00:00:00",
+    "2031-01-01T24:00:00", "2031-01-01T23:60:00", "2031-01-01T23:59:60", "0000-01-01T00:00:00",
+    "２031-01-01T00:00:00", "2031-01-01T00:00:0٩", "2031-01-01T00:00:00\n", " 2031-01-01T00:00:00",
+    "2031-01-01T00:00:00 ", "2031-01-01T00:00:00&limit=1", "2031-01-01T00:00:00,2031-01-02T00:00:00",
+    "2031-01-01T00:00:00#x", "2031-01-01T00%3A00%3A00",
+]
+
+
+@pytest.mark.parametrize("which", ["time_from", "time_to"])
+@pytest.mark.parametrize("value", BAD_TIMES)
+def test_src7_ac1_a_time_outside_its_form_is_refused_before_sending(which, value):
+    opener = FakeOpener()
+    with pytest.raises(ValueError) as caught:
+        client(opener).fetch(DATASET, **{which: value})
+    assert opener.calls == []
+    assert_refused_cleanly(caught.value, value)
+
+
+@pytest.mark.parametrize("which", ["time_from", "time_to"])
+@pytest.mark.parametrize("value", [datetime(2031, 1, 1), 20310101, b"2031-01-01T00:00:00", (T0,), StrSub(T0)])
+def test_src7_ac1_a_time_that_is_not_exactly_a_string_is_refused_before_sending(which, value):
+    opener = FakeOpener()
+    with pytest.raises(TypeError) as caught:
+        client(opener).fetch(DATASET, **{which: value})
+    assert opener.calls == []
+    assert_refused_cleanly(caught.value)
+
+
+def test_src7_ac1_time_from_later_than_time_to_is_refused_and_equal_is_accepted():
+    opener = FakeOpener()
+    with pytest.raises(ValueError) as caught:
+        client(opener).fetch(DATASET, time_from="2031-01-02T00:00:00", time_to="2031-01-01T23:59:59")
+    assert opener.calls == []
+    assert_refused_cleanly(caught.value)
+    assert isinstance(client(opener).fetch(DATASET, time_from=T1, time_to=T1), CwaResponse)
+    assert len(opener.calls) == 1
+
+
+BAD_DATES = [
+    ("",), ("2031-1-01",), ("2031-01-1",), ("20310101",), ("2031/01/01",), ("2031-01-01T00:00:00",),
+    ("2031-02-29",), ("2031-02-30",), ("2031-13-01",), ("2031-00-01",), ("0000-01-01",), ("２031-01-01",),
+    ("2031-01-01 ",), ("2031-01-01\n",), ("2031-01-01,2031-01-02",), ("2031-01-01&limit=1",),
+    DAYS + ("2031-02-30",), all_dates(datetime(2031, 1, 1), 63),
+]
+
+
+@pytest.mark.parametrize("value", BAD_DATES, ids=[f"bad{n}" for n in range(len(BAD_DATES))])
+def test_src7_ac1_dates_outside_their_form_or_over_62_are_refused_before_sending(value):
+    opener = FakeOpener()
+    with pytest.raises(ValueError) as caught:
+        client(opener).fetch(DATASET, dates=value)
+    assert opener.calls == []
+    assert_refused_cleanly(caught.value, value[-1] if value else None)
+
+
+@pytest.mark.parametrize("value", ["2031-01-01", ["2031-01-01"], (datetime(2031, 1, 1).date(),), (None,),
+                                   (StrSub("2031-01-01"),), {"2031-01-01"}, None])
+def test_src7_ac1_dates_that_are_not_a_tuple_of_exact_strings_are_refused_before_sending(value):
+    opener = FakeOpener()
+    with pytest.raises(TypeError) as caught:
+        client(opener).fetch(DATASET, dates=value)
+    assert opener.calls == []
+    assert_refused_cleanly(caught.value)
+
+
+def test_src7_ac1_sixty_two_dates_are_accepted():
+    days = all_dates(datetime(2031, 12, 1), 62)  # synthetic: 2031-12-01 to 2032-01-31
+    assert days[0] == "2031-12-01" and days[-1] == "2032-01-31" and len(set(days)) == 62
+    opener = FakeOpener()
+    assert isinstance(client(opener).fetch(SUN_DATASET, dates=days), CwaResponse)
+    assert opener.calls[0][0] == ENDPOINT + SUN_DATASET + "?format=JSON&Date=" + ",".join(days)
+
+
+SUN_DATASET = "A-B0062-001"
+
+
+@pytest.mark.parametrize("value, error", BAD_VALUES)
+def test_src7_ac1_a_county_name_with_a_comma_or_a_control_character_is_refused_before_sending(value, error):
+    opener = FakeOpener()
+    with pytest.raises(error) as caught:
+        client(opener).fetch(DATASET, county_names=(NANTOU, value))
+    assert opener.calls == []
+    assert_refused_cleanly(caught.value)
+    assert value not in str(caught.value) or value in ("", ",")
+
+
+@pytest.mark.parametrize("value", [NANTOU, [NANTOU], (1,), (None,), ((NANTOU,),), {NANTOU}, None])
+def test_src7_ac1_county_names_that_are_not_a_tuple_of_strings_are_refused_before_sending(value):
+    opener = FakeOpener()
+    with pytest.raises(TypeError):
+        client(opener).fetch(DATASET, county_names=value)
+    assert opener.calls == []
+
+
+@pytest.mark.parametrize("which, value, error", [
+    ("limit", 0, ValueError), ("limit", -1, ValueError), ("limit", 10_001, ValueError), ("limit", 10**6, ValueError),
+    ("limit", True, TypeError), ("limit", False, TypeError), ("limit", 1.0, TypeError), ("limit", "1", TypeError),
+    ("limit", IntSub(5), TypeError), ("limit", (1,), TypeError),
+    ("offset", -1, ValueError), ("offset", -(10**6), ValueError), ("offset", True, TypeError),
+    ("offset", False, TypeError), ("offset", 0.0, TypeError), ("offset", "0", TypeError), ("offset", IntSub(0), TypeError),
+])
+def test_src7_ac1_limit_and_offset_outside_their_range_or_type_are_refused_before_sending(which, value, error):
+    opener = FakeOpener()
+    with pytest.raises(error) as caught:
+        client(opener).fetch(DATASET, **{which: value})
+    assert opener.calls == []
+    assert_refused_cleanly(caught.value)
+
+
+def test_src7_ac1_a_bad_value_among_good_ones_sends_nothing():
+    for bad in ({"limit": 0}, {"dates": ("2031-02-30",)}, {"time_to": "2030-12-31T23:59:59"},
+                {"county_names": ("a,b",)}, {"offset": -1}):
+        opener = FakeOpener()
+        with pytest.raises((TypeError, ValueError)) as caught:
+            client(opener).fetch(DATASET, location_names=(NANTOU,), **{**ALL_SRC7, **bad})
+        assert opener.calls == [], bad
+        assert_refused_cleanly(caught.value)
+
+
+def test_src7_ac2_fetch_takes_exactly_the_closed_set_of_keyword_parameters():
+    fetch = inspect.signature(CwaClient.fetch).parameters
+    assert list(fetch) == ["self", "dataset_id", "location_names", "element_names", *SRC7_PARAMETERS]
+    for name, default in SRC7_DEFAULTS.items():
+        assert fetch[name].kind is inspect.Parameter.KEYWORD_ONLY and fetch[name].default == default, name
+    assert not any(p.kind in (inspect.Parameter.VAR_KEYWORD, inspect.Parameter.VAR_POSITIONAL) for p in fetch.values())
+    url = inspect.signature(cwa._request_url).parameters
+    assert list(url) == ["dataset_id", "location_names", "element_names", *SRC7_PARAMETERS]
+    assert not any(p.kind in (inspect.Parameter.VAR_KEYWORD, inspect.Parameter.VAR_POSITIONAL) for p in url.values())
+    assert cwa.QUERY_NAMES == QUERY_NAMES and cwa.MAX_DATES == 62 and cwa.MAX_LIMIT == 10_000
+
+
+@pytest.mark.parametrize("name", ["foo", "timeFrom", "timeTo", "Date", "date", "CountyName", "countyName",
+                                  "locationName", "format", "key", "Authorization", "endpoint", "url", "host",
+                                  "query", "params", "extra", "headers", "elementName", "Limit", "page"])
+def test_src7_ac2_any_other_keyword_is_refused_before_sending(name):
+    opener = FakeOpener()
+    with pytest.raises(TypeError):
+        client(opener).fetch(DATASET, **{name: "x"})
+    with pytest.raises(TypeError):
+        cwa._request_url(DATASET, **{name: "x"})
+    assert opener.calls == []
+
+
+def test_src7_ac2_the_new_parameters_cannot_be_given_by_position():
+    with pytest.raises(TypeError):
+        client(FakeOpener()).fetch(DATASET, (), (), T0)  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        cwa._request_url(DATASET, (), (), T0)  # type: ignore[misc]
+
+
+def test_src7_ac2_every_combination_writes_only_the_closed_names_in_order():
+    """All 64 combinations of the six new parameters: the query names are `format` and then a
+    sub-sequence of QUERY_NAMES; each given parameter appears exactly once, the others never."""
+    names_of = {"time_from": "timeFrom", "time_to": "timeTo", "dates": "Date", "county_names": "CountyName",
+                "limit": "limit", "offset": "offset"}
+    for mask in range(64):
+        chosen = {p: ALL_SRC7[p] for bit, p in enumerate(SRC7_PARAMETERS) if mask >> bit & 1}
+        opener = FakeOpener()
+        client(opener).fetch(DATASET, **chosen)
+        names = [name for name, _ in parse_qsl(urlsplit(opener.calls[0][0]).query, keep_blank_values=True)]
+        assert names == ["format"] + [n for n in QUERY_NAMES if n in {names_of[p] for p in chosen}], chosen
+        assert opener.calls[0][1] == {"Authorization": FAKE_KEY}
+
+
+def test_src7_ac5_runtime_no_environment_and_no_file_access_with_the_new_parameters(wire, capsys):
+    wire["replies"].append(raw_reply(200, "OK"))
+    refused = []
+    with spying() as touched:
+        results = [client(FakeOpener()).fetch(DATASET, location_names=(NANTOU,), **ALL_SRC7),
+                   client(None).fetch(DATASET, **ALL_SRC7)]
+        for bad in ({"dates": ("2031-02-30",)}, {"time_from": "2031-02-30T00:00:00"}, {"limit": 0}):
+            try:
+                client(FakeOpener()).fetch(DATASET, **bad)
+            except ValueError as error:
+                refused.append(error)
+    assert touched == []
+    assert [type(r) for r in results] == [CwaResponse, CwaResponse] and len(refused) == 3
+    assert capsys.readouterr() == ("", "")

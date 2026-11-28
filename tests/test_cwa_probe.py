@@ -1055,9 +1055,10 @@ MUTANTS = {
     "H1 the success value not recorded (CL-SRC-2)": (
         '                    entry["success"] = _success_value(data["success"])\n', "",
         check_success_not_true_is_recorded_and_stops),
-    "H1 an order of names not checked": (
-        '            allowed = ("locationName", "elementName") if not found else ("elementName",)\n',
-        '            allowed = ("locationName", "elementName")\n', check_bad_requests_are_refused_before_sending),
+    "H1 an order of names not checked": (  # SPEC-SRC v2 SRC-7: the order check is now over REQUEST_PARTS
+        '            if not sep or name not in REQUEST_PARTS or REQUEST_PARTS.index(name) <= last:\n',
+        '            if not sep or name not in REQUEST_PARTS or name in found:\n',
+        check_bad_requests_are_refused_before_sending),
     "H1 control characters allowed": (
         '        if name == "" or _has_control(name):\n', '        if name == "":\n',
         check_bad_requests_are_refused_before_sending),
@@ -1165,5 +1166,158 @@ def test_mutation_an_unchanged_copy_passes_every_check(tmp_path, monkeypatch):
     try:
         for index, check in enumerate(AC_CHECKS.values()):
             assert not _fails(check, module, tmp_path / f"c{index}", monkeypatch), check.__name__
+    finally:
+        sys.modules.pop(module.__name__, None)
+
+
+# ================================================================ SPEC-SRC v2 SRC-7 (Issue #60)
+#
+# The further `--request` parts (§12.3): `;timeFrom=`, `;timeTo=`, `;Date=`, `;CountyName=`,
+# `;limit=`, `;offset=`, in that order after `locationName` and `elementName`. The checks run on the
+# probe in `test_ac` and on its mutants below (H-1). The times and dates are synthetic (2031).
+
+TA, TB = "2031-01-01T00:00:00", "2031-01-02T00:00:00"
+
+
+def check_src7_parts_are_sent_as_given(module, tmp_path, monkeypatch):
+    requests = (f"{SUN};Date=2031-12-01,2031-12-02;CountyName={COUNTY}",
+                f"{F3H};locationName={COUNTY};elementName=溫度;timeFrom={TA};timeTo={TB};limit=100;offset=0",
+                f"{F12H};timeFrom={TA}", f"{SUN};limit=10000;offset=20", F3H)
+    world = World(tmp_path, module, monkeypatch)
+    outcome = world.run((OK3[0],) * 5, requests=requests)
+    assert outcome.code == 0 and outcome.sent == 5
+    expected = [cwa._request_url(SUN, dates=("2031-12-01", "2031-12-02"), county_names=(COUNTY,)),
+                cwa._request_url(F3H, (COUNTY,), ("溫度",), time_from=TA, time_to=TB, limit=100, offset=0),
+                cwa._request_url(F12H, time_from=TA), cwa._request_url(SUN, limit=10000, offset=20),
+                cwa._request_url(F3H)]
+    assert [call[0] for call in outcome.opener.calls] == expected
+    assert expected[0].endswith("?format=JSON&Date=2031-12-01,2031-12-02&CountyName=%E5%8D%97%E6%8A%95%E7%B8%A3")
+    assert expected[3].endswith("?format=JSON&limit=10000&offset=20")
+    for _, headers, _ in outcome.opener.calls:
+        assert headers == {"Authorization": FAKE_KEY}
+    base = {"locationName": [], "elementName": []}
+    assert [entry["request"] for entry in outcome.summary["replies"]] == [
+        {"index": 1, "dataset_id": SUN, **base, "Date": ["2031-12-01", "2031-12-02"], "CountyName": [COUNTY]},
+        {"index": 2, "dataset_id": F3H, "locationName": [COUNTY], "elementName": ["溫度"], "timeFrom": TA,
+         "timeTo": TB, "limit": 100, "offset": 0},
+        {"index": 3, "dataset_id": F12H, **base, "timeFrom": TA},
+        {"index": 4, "dataset_id": SUN, **base, "limit": 10000, "offset": 20},
+        {"index": 5, "dataset_id": F3H, **base}]
+    assert_no_key_anywhere(outcome)
+
+
+SRC7_BAD_REQUESTS = [
+    # order and repetition
+    f"{SUN};CountyName={COUNTY};Date=2031-12-01", f"{F3H};limit=1;timeFrom={TA}", f"{F3H};timeTo={TB};timeFrom={TA}",
+    f"{F3H};offset=1;limit=1", f"{F3H};timeFrom={TA};elementName=溫度", f"{F3H};Date=2031-12-01;locationName={COUNTY}",
+    f"{SUN};Date=2031-12-01;Date=2031-12-02", f"{F3H};limit=1;limit=2", f"{F3H};timeFrom={TA};timeFrom={TB}",
+    # names: only the closed set, as written
+    f"{SUN};date=2031-12-01", f"{SUN};countyName={COUNTY}", f"{F3H};TimeFrom={TA}", f"{F3H};LIMIT=1",
+    f"{F3H};endpoint=x", f"{F3H};key=x", f"{F3H};format=XML", f"{F3H};Authorization=x", f"{F3H};timeFrom",
+    # empty values
+    f"{F3H};timeFrom=", f"{F3H};timeTo=", f"{SUN};Date=", f"{SUN};CountyName=", f"{F3H};limit=", f"{F3H};offset=",
+    # numbers: plain decimal, in range
+    f"{F3H};limit=0", f"{F3H};limit=10001", f"{F3H};limit=01", f"{F3H};limit=+1", f"{F3H};limit= 1",
+    f"{F3H};limit=1 ", f"{F3H};limit=1_0", f"{F3H};limit=１", f"{F3H};limit=1.0", f"{F3H};limit=-1",
+    f"{F3H};offset=-1", f"{F3H};offset=00", f"{F3H};offset=1e3", f"{F3H};offset=٣", f"{F3H};offset=0x1",
+    # times
+    f"{F3H};timeFrom=2031-01-01 00:00:00", f"{F3H};timeFrom=2031-02-30T00:00:00", f"{F3H};timeTo={TA}Z",
+    f"{F3H};timeFrom={TB};timeTo={TA}", f"{F3H};timeFrom=2031-01-01T00:00", f"{F3H};timeTo=2031-01-01T24:00:00",
+    # dates
+    f"{SUN};Date=2031-02-30", f"{SUN};Date=2031-12-01,", f"{SUN};Date=,2031-12-01", f"{SUN};Date=2031/12/01",
+    f"{SUN};Date=2031-12-01,,2031-12-02", f"{SUN};Date=2031-12-1", f"{SUN};Date=2031-12-01\n",
+    f"{SUN};Date=" + ",".join(f"2031-{m:02d}-{d:02d}" for m in (1, 2, 3) for d in range(1, 22)),
+    # county names
+    f"{SUN};CountyName={COUNTY},", f"{SUN};CountyName=a\x00b", f"{SUN};CountyName=a​b",
+    f"{SUN};CountyName=a\nb",
+]
+
+
+def check_src7_bad_parts_are_refused_before_sending(module, tmp_path, monkeypatch):
+    for number, request in enumerate(SRC7_BAD_REQUESTS):
+        world = World(tmp_path / f"s{number}", module, monkeypatch)
+        environ = RecordingEnviron({KEY_NAME: FAKE_KEY})
+        outcome = world.run(environ=environ, requests=(REQUESTS3[0], request))
+        assert outcome.code == 2 and outcome.sent == 0, repr(request)
+        assert outcome.err.startswith("refused: ") and outcome.summary is None and outcome.raw == {}
+        assert environ.asked == [] and outcome.reads == [], repr(request)  # refused before the key is looked up
+        assert request not in outcome.err and request.split(";", 1)[1] not in outcome.err
+
+
+def check_src7_values_src1_refuses_send_nothing(module, tmp_path, monkeypatch):
+    """A value only SRC-1's own check refuses (a date or time that does not exist, a time order)
+    refuses the run before the first request, not when its own request would be sent."""
+    for number, later in enumerate([f"{SUN};Date=2031-02-29", f"{F3H};timeFrom={TB};timeTo={TA}",
+                                    f"{F3H};timeFrom=2031-04-31T00:00:00", f"{F3H};limit=10001"]):
+        world = World(tmp_path / f"v{number}", module, monkeypatch)
+        outcome = world.run((OK3[0],) * 3, requests=(REQUESTS3[0], REQUESTS3[1], later))
+        assert outcome.code == 2 and outcome.sent == 0, later
+        assert outcome.err.startswith("refused: ") and outcome.raw == {}
+
+
+def check_src7_a_part_holding_the_key_is_refused(module, tmp_path, monkeypatch):
+    for number, request in enumerate([f"{SUN};CountyName={FAKE_KEY}",
+                                      f"{SUN};CountyName={COUNTY},{quote(FAKE_KEY, safe='')}"]):
+        world = World(tmp_path / f"k{number}", module, monkeypatch)
+        outcome = world.run(requests=(request,))
+        assert outcome.code == 2 and outcome.sent == 0
+        assert "holds the key" in outcome.err
+
+
+def check_src7_request_parts_are_the_closed_set(module, tmp_path, monkeypatch):
+    assert module.REQUEST_PARTS == ("locationName", "elementName") + tuple(
+        name for name in cwa.QUERY_NAMES if name not in ("locationName", "elementName"))
+    assert module.REQUEST_PARTS == cwa.QUERY_NAMES
+
+
+SRC7_CHECKS = {
+    "src7 ac1 parts sent as given": check_src7_parts_are_sent_as_given,
+    "src7 ac1 bad parts refused": check_src7_bad_parts_are_refused_before_sending,
+    "src7 ac1 values SRC-1 refuses send nothing": check_src7_values_src1_refuses_send_nothing,
+    "src7 ac1 a part holding the key refused": check_src7_a_part_holding_the_key_is_refused,
+    "src7 ac2 closed set of parts": check_src7_request_parts_are_the_closed_set,
+}
+AC_CHECKS.update(SRC7_CHECKS)  # so that `test_mutation_an_unchanged_copy_passes_every_check` runs them too
+
+SRC7_MUTANTS = {
+    "H1 SRC-7 SRC-1's check skipped before sending": (
+        "            _request_url(request.dataset_id, **request.query)\n", "            pass\n",
+        check_src7_values_src1_refuses_send_nothing),
+    "H1 SRC-7 a number not in plain decimal accepted": (
+        "                if _DECIMAL.fullmatch(value) is None:\n", "                if False:\n",
+        check_src7_bad_parts_are_refused_before_sending),
+    "H1 SRC-7 a repeated part accepted": (
+        "REQUEST_PARTS.index(name) <= last:", "REQUEST_PARTS.index(name) < last:",
+        check_src7_bad_parts_are_refused_before_sending),
+    "H1 SRC-7 any part name accepted": (
+        "            if not sep or name not in REQUEST_PARTS or REQUEST_PARTS.index(name) <= last:\n",
+        "            if not sep or (name in REQUEST_PARTS and REQUEST_PARTS.index(name) <= last):\n",
+        check_src7_bad_parts_are_refused_before_sending),
+    "H1 SRC-7 the further values not scanned for the key": (
+        "            further.extend(value if isinstance(value, tuple) else (str(value),))\n", "            pass\n",
+        check_src7_a_part_holding_the_key_is_refused),
+    "H1 SRC-7 the further parts not passed to fetch": (
+        "element_names=request.element_names, **request.query)", "element_names=request.element_names)",
+        check_src7_parts_are_sent_as_given),
+    "H1 SRC-7 county names not taken as a list of names": (
+        "            if name in _LIST_PARTS:\n", "            if name in _LIST_PARTS[:3]:\n",
+        check_src7_parts_are_sent_as_given),
+    "H3 SRC-7 the given parts not in the summary": (
+        "                summary[part] = list(value) if isinstance(value, tuple) else value\n", "",
+        check_src7_parts_are_sent_as_given),
+}
+
+
+@pytest.mark.parametrize("label", list(SRC7_CHECKS))
+def test_src7_ac(label, tmp_path, monkeypatch):
+    SRC7_CHECKS[label](P, tmp_path, monkeypatch)
+
+
+@pytest.mark.parametrize("label", list(SRC7_MUTANTS))
+def test_src7_mutation_each_mutant_is_caught(label, tmp_path, monkeypatch):
+    old, new, check = SRC7_MUTANTS[label]
+    module = _mutant(tmp_path, label, old, new)
+    try:
+        assert _fails(check, module, tmp_path / "m", monkeypatch), label
     finally:
         sys.modules.pop(module.__name__, None)
