@@ -1,0 +1,99 @@
+{
+  "title": "氣象署開放資料的結構探測（SRC-2，技術檢查）",
+  "statement": "本摘要只記錄氣象署開放資料回應的結構：鍵與型別、地點的數目與名稱代號、元素名稱、時段長度的分布與涵蓋期間、日出日沒資料的欄位名稱與日期範圍。它是結構的技術檢查，不是天氣預報，不含任何預報數值，不是官方警特報，也不是對產品或資料的驗證，不是 E1 Lite 或 E2 的結果；降雨機率 ≥70% 的規則不是官方警特報。",
+  "requests_planned": 1,
+  "requests_sent": 1,
+  "stopped": null,
+  "replies": [
+    {
+      "request": {
+        "index": 1,
+        "dataset_id": "A-B0062-001",
+        "locationName": [
+          "南投縣"
+        ],
+        "elementName": []
+      },
+      "status": "ok",
+      "size_bytes": 834276,
+      "sha256": "2438bcd71576ae5631a8f08ccc67eb99efbe8e078c7bfe5e53bcf6d057b5031d",
+      "key_tree": {
+        "success": "string",
+        "result": {
+          "resource_id": "string",
+          "fields": [
+            {
+              "id": "string",
+              "type": "string"
+            }
+          ]
+        },
+        "records": {
+          "dataid": "string",
+          "note": "string",
+          "locations": {
+            "location": [
+              {
+                "time": [
+                  {
+                    "Date": "string",
+                    "BeginCivilTwilightTime": "string",
+                    "SunRiseTime": "string",
+                    "SunRiseAZ": "string",
+                    "SunTransitTime": "string",
+                    "SunTransitAlt": "string",
+                    "SunSetTime": "string",
+                    "SunSetAZ": "string",
+                    "EndCivilTwilightTime": "string"
+                  }
+                ],
+                "CountyName": "string"
+              }
+            ]
+          }
+        }
+      },
+      "locations": {
+        "count": 22,
+        "first": [
+          {
+            "name": "嘉義縣",
+            "code": null
+          },
+          {
+            "name": "新北市",
+            "code": null
+          },
+          {
+            "name": "嘉義市",
+            "code": null
+          },
+          {
+            "name": "新竹縣",
+            "code": null
+          },
+          {
+            "name": "新竹市",
+            "code": null
+          }
+        ]
+      },
+      "elements": null,
+      "sun": {
+        "fields": [
+          "Date",
+          "BeginCivilTwilightTime",
+          "SunRiseTime",
+          "SunRiseAZ",
+          "SunTransitTime",
+          "SunTransitAlt",
+          "SunSetTime",
+          "SunSetAZ",
+          "EndCivilTwilightTime"
+        ],
+        "date_first": "2025-01-01",
+        "date_last": "2025-06-29"
+      }
+    }
+  ]
+}
