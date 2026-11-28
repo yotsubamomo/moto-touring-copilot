@@ -349,3 +349,51 @@ SHA-256（`git show ad040dc:<path> | sha256sum`，LF）：`types.py` `68f7aa9314
 
 - Correction（受審 subject 的一部分）：`ad040dc`（parent `9d17fd0`），以 `git add -- <四個檔>` 與 `git commit --only -m … -m … -- <四個檔>`；本節（record-only）在之後的 commit，只含本 worklog。沒有 stage 其他 Executor 的檔（`experiments/e2/bank/`、`experiments/e2_data/` 等）或 `docs/review/ui-delta-review-20261120.zip`；沒有 push。
 - Remaining：independent audit（R1，BASE `8242198`，subject `4a70acd`＋`ad040dc`；H-2、H-3、H-4 的最低核對與 R-S9 (a)）由 Orchestrator 派工；之後 WX-5。Push、PR、合併保留給 acceptor（RB-1）。
+
+## 14. Closure（P8，cycle 1）
+
+本節依 Orchestrator 的 P8 指示追加（run record 事件 239 之後，HEAD `3bfcc79`）；上文沒有改動。與檔首「狀態」列或上文不一致時以本節為準。
+
+### 14.1 R1 的結果
+
+- Audit record：`docs/governance/records/audit/issue-67-c1-r1.md`（commit `3af9d13`，SHA-256 `95260d49ab931f87077ec224d3581290d4365f8ceb0eff18effe168de50adc53`）；`primary_reviewer`：agy `gemini-4-neon-medium`（fresh，worktree `ag67r1`，HEAD `568ce4b`，BASE `8242198`）；派工 run record 事件 237，結果事件 239。
+- **Verdict：PASS**；blocking findings 0、non-blocking findings 1。Reviewer 自行執行：受審 commit 與檔案範圍（6 個檔的 LF blob SHA-256 與本 worklog 第 11、13.2 節相同）、CL-WX-14 擴充檔案的隔離（`types.py`、`evaluate.py` 只有 K-1、K-2）、凍結檔案與 FM-6（`manifest_violations` 是 `[]`，16 個檔相同，兩個 `prompts.py` 的 SHA-256 與第一階段紀錄相同）、**R-S9**（自行以 `8242198`、`ad040dc` 的 `git archive` 匯出在 `python -I` 下匯入：3 個 system prompt 與 3 個 `*_OUTPUT_SCHEMA` 的 SHA-256 相同，與本 worklog 第 13.5 節的值一致）、目標測試四檔兩次（`363 passed`，0 skipped／xfailed／xpassed）、xfail／skip 標記掃描（0）、私有資料閘門（0），以及 10 項獨立突變（M1～M10，全部被抓到）。AC(1)～(12)、CL-WX-5、CL-WX-14 K-1～K-4、CL-WX-15 (1)、TI-66-1、TI-70-3 逐項判定符合；H-2、H-3、H-4 的最低核對通過。
+- **R1-67-01**（Low，non-blocking）：`SegmentWeather.__post_init__`（`weather.py`）核對兩個抵達時間同為 `None` 或同為 SC-1 字串，但沒有再核對 `arrival_typ` ≤ `arrival_safe`（V-20 的一致性）。產品路徑的 `_rows` 已拒絕 `eta_safe < eta_typ`，輸出也經 `validate_weather_segments`（V-20），所以沒有產品行為或 H-4 的風險。**Disposition：accept-as-is**（Orchestrator 接受，事件 239）——本 Ticket 不修改程式，記為 TI-67-1。
+- Reviewer 記為 NOT VERIFIED／NOT RUN 的項目：本次派工的 session binding（由派工者核對：事件 239 記錄 Executor `a7d06ca908fe3767b` 單一值）；完整 pytest（agy 中不執行；本 worklog 第 8.4、13.6 節的 `15582 passed`、`15725 passed` 是 Executor 的證據，派工者在 P8 之後另行執行）；真實資料與私有騎乘資料（第 14.4 節）。
+- **最終受審 subject：實作 commit `4a70acd`（`planner/weather.py`、`planner/rule3_provider.py`、兩個測試檔）＋correction commit `ad040dc`（`planner/types.py` K-1、`planner/evaluate.py` K-2、`planner/rule3_provider.py` K-3、`tests/test_planner_rule3_provider.py` K-4）**，BASE `8242198`。R1 之後沒有 correction，subject 不變：`git diff --name-only ad040dc 3bfcc79 -- src/moto_copilot/planner/ tests/test_planner_weather.py tests/test_planner_rule3_provider.py` 是空的；之後的 commit 只有其他 work item 的檔與 `docs/governance/records/` 下的紀錄。
+
+### 14.2 Q-67-1 與 concerns 的最終狀態
+
+| # | 最終狀態 | 依據 |
+| --- | --- | --- |
+| Q-67-1／C-1 | **由 DA 寫定為 CL-WX-14**：採 (A)——`Rule3Context` 加有預設值的 `eta_unknown_detail`，`evaluate._rule3` 傳入規則 1、2 已算出的同一個值；#67 的範圍擴大到 `types.py`、`evaluate.py` 各一處。以 targeted correction `ad040dc`（K-1～K-4）完成，R1 判定符合。ETA 未知時規則 3 是 UNKNOWN `R3_ETA_UNKNOWN`／`UPSTREAM_UNKNOWN`，文字與規則 1、2 逐字相同 | `derivation-spec-wx.md` CL-WX-14（commit `07b38e3`）；本 worklog 第 13 節；`issue-67-c1-r1.md` 第 3 節 |
+| C-2 | **Within contract**（R1 判定）：`forecast_evidence` 必須恰等於 `make_forecast_evidence(snapshot, …)`，fail closed；WX-5 以它產生（TI-67-2） | `issue-67-c1-r1.md` 第 5 節 |
+| C-3 | **Within contract**（R1 判定）：`area_evidence` 另核對 `version`（CL-WX-3）與 `coverage`（DD-WX-13） | 同上 |
+| C-4 | **由 DA 確認為 CL-WX-15 (1)**：`{h}` 是資料集的時段長度（3、12），時刻 `YYYY-MM-DD HH:MM` 當地時間；R1 判定符合 | `derivation-spec-wx.md` CL-WX-15；`issue-67-c1-r1.md` 第 3 節 |
+| C-5 | **Within contract**（R1 判定）：`segment_weather` 另核對 ETA 的 `route_id` 與時間的一致性（H-4） | `issue-67-c1-r1.md` 第 5 節 |
+| C-6 | **由 DA 改判為 CL-WX-15 (2)**：H-2 適用於 WX-4；DD-WX-8 的既有測試即足夠，沒有修改；R1 依 H-2 的最低核對通過 | `derivation-spec-wx.md` CL-WX-15；本 worklog 第 13.7 節；`issue-67-c1-r1.md` 第 4 節 |
+| C-7 | 資訊；已結：`git worktree prune` 只移除了目錄已不存在的 65 個 worktree 的管理資料；之後沒有再執行 | 本 worklog 第 10、13.8 節 |
+| C-8 | 資訊；已結：Reviewer 以派工 pack 所附 Issue #67 內文的 SHA-256（`bfb90785…b123`）核對，與 SPEC-WX §6.0、§6.4 相符 | `issue-67-c1-r1.md` 第 5 節 |
+| C-9 | **NOT VERIFIED**（R1 判定為誠實且正確）：真實資料的端到端行為，見第 14.4 節 | `issue-67-c1-r1.md` 第 5、7 節 |
+| C-10 | **已核對**（R1）：subject 是 `4a70acd`＋`ad040dc`，BASE `8242198`；`types.py` 與 `evaluate.py` 的差異只限 K-1、K-2 | `issue-67-c1-r1.md` 第 2、5 節 |
+
+沒有未解或未處置的 blocking finding；沒有需要 correction 的事項。
+
+### 14.3 Tracked items（不在本 Ticket 執行，owner 如列）
+
+| ID | 內容 | Owner |
+| --- | --- | --- |
+| TI-67-1（R1-67-01） | `SegmentWeather.__post_init__` 可補上 `arrival_typ` ≤ `arrival_safe` 的核對（defense in depth；產品路徑已由 `_rows` 與 V-20 拒絕）。只在之後另有授權修改 `weather.py` 時順帶處理；本 Ticket 不修改 | Orchestrator；之後修改 `weather.py` 的 work item 的 Executor |
+| TI-67-2（C-2、C-3） | **WX-5**：凍結資料檔的 `weather.forecast_evidence` 以 `make_forecast_evidence(snapshot, source_type=…, source=…)` 產生（真實預報 `snapshot`；模擬預報 `simulated` 與自己的出處文字），否則 `build_rule3_input` 會拒絕；`weather.area_evidence` 依 CL-WX-3 建立：`source_type` `snapshot`、`version` ＝ 鄉鎮快照的 SHA-256（＝`SegmentTowns.areas_version`）、`coverage` ＝ `TX_EV_AREA_COVERAGE`。`segment_weather` 要求 ETA 的 `route_id` 等於 `SegmentTowns` 的路線（C-5） | WX-5 的 Executor；W-E2-DATA 的 Executor |
+| TI-67-3（R-S9） | 第二階段（W-E2-FREEZE，在 R-S7 的比較步驟中）照 R-S9 比較送給模型的全部內容；`ad040dc` 修改了 `planner/llm` 匯入閉包中的 `planner/types.py`，本 Ticket 已確認 3 個 system prompt 與 3 個 `*_OUTPUT_SCHEMA` 在 `8242198` 與 `ad040dc` 之間相同（第 13.5 節；R1 自行重現），第二階段以第一階段的 commit 與候選 commit 再比較一次；`planner/weather.py`、`planner/rule3_provider.py`、以及 `types.py`、`evaluate.py` 的差異在 R-S7 中對應到 #67 | W-E2-FREEZE 的 Executor；不同時 DA |
+
+### 14.4 NOT VERIFIED／NOT RUN
+
+- **真實資料（C-9）**：真實的鄉鎮快照、真實的氣象署鄉鎮預報與暮光終回應、真實路線的端到端行為都沒有執行；本 Ticket 的測試全部是合成資料。屬 W-E2-DATA、W-E2-WX、WX-5（真實快照與預報）與 W-APP-WX；**NOT VERIFIED**。
+- **私有騎乘資料**（`data/`、GPX、保留行程）的端到端行為：**NOT VERIFIED**；屬 acceptor（RB-7）。
+- R1 中的完整 pytest 與 `tests/test_app_*.py`：Reviewer 記 NOT RUN；證據是本 worklog 第 8.4 節（`4a70acd`：`15582 passed`）與第 13.6 節（`ad040dc`：`15725 passed`），派工者在 P8 之後另行執行完整套件。
+
+### 14.5 Remaining work
+
+- Executor 的工作已完成。本節沒有修改程式或測試，也沒有執行完整套件。結案（completion checks）由 Orchestrator 依 Bindings 與治理 §3.8 進行；之後是 WX-5。Push、PR、合併保留給 acceptor（RB-1）。
+- 本節的 commit 只含本 worklog。
