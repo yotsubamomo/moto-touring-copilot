@@ -301,3 +301,41 @@ Remaining work：R1（Orchestrator 派工）；C-2、C-3 交 DA。
 - 沒有建立真實的凍結資料、沒有讀任何真實的界線、預報或路線；沒有執行 E2（Pilot 或正式）。
 - 沒有 push、PR、合併；沒有讀或寫 GitHub Issue；沒有修改 run record。
 - 沒有執行 `git worktree prune`。
+
+## 13. Closure（P8，cycle 1）
+
+本節依 Orchestrator 的 P8 指示追加（run record 事件 245 之後，HEAD `1ba749b`）；上文沒有改動。與檔首「狀態」列不一致時以本節為準。
+
+### 13.1 R1 的結果
+
+- Audit record：`docs/governance/records/audit/issue-68-c1-r1.md`（commit `c4bd024`，SHA-256 `2eb731bab9c8e34ee69969fe6e5c020f4f5fd9b1a6affb6374d1f6321edf2cc5`）；`primary_reviewer`：agy（fresh，worktree `ag68r1`，HEAD `5287a91`，BASE `88286d5`；run record 事件 244、245）。
+- **Verdict：PASS**；blocking findings 0、non-blocking findings 1（**R1-68-01**，Low）。Reviewer 自行執行：目標測試兩次（`tests/test_e2_bank.py`、`test_e2_runner.py`、`test_e2_groups.py`、`test_e2_oracle.py`：`1309 passed`，第二次加 `-rxX`，0 skipped／xfailed／xpassed）、xfail／skip 標記掃描（0）、凍結檔與 FM-6 的核對（16 個檔相同、`manifest_violations` 是 `[]`；兩個 `prompts.py` 與 `manifest.py` 的規則 T SHA-256 等於第一階段紀錄）、**R-S9**（以 `88286d5` 與 `cb07ce9` 各自的 `git archive` 匯出比對：產品的三個 system prompt 與三個輸出 schema、A1／A2 的文字與 TI、T1～T6 的定義都相同，只新增 T7 `get_weather`）、`bank`／`oracle`／`tools` 的匯入閉包（`python -I`）、私有資料閘門（0），以及 10 項獨立突變（10 項都被抓到）。
+- R1-68-01：`experiments/e2/runner.py:130` 的匯入註解仍寫「T1 to T6」（純註解，不影響行為）。**Disposition：accept-as-is**（`runner.py` 是 EF-6，不為註解單獨修改）；記為 TI-68-1（第 13.3 節）。本 P8 沒有修改任何程式。
+- Reviewer 記為 NOT VERIFIED／NOT RUN 的項目：本次派工的 session binding（由派工者核對；run record 事件 245 記錄 Executor `a723cda4a8ca285a4` 是單一值）；完整 pytest（agy 的 shell 中不執行；本 worklog 第 8.4 節的 `15785 passed` 是 Executor 的證據）；真實題庫、真實預報快照與真實 API 的 E2 執行（W-E2-DATA、W-E2-BANK、W-E2-FREEZE、W-E2-RUN）；私有騎乘資料（不需要，未授權）。
+- **最終受審 subject：實作 commit `cb07ce9`**（`experiments/e2/bank.py`、`runner.py`、`run_e2.py`、`tools.py`、`tests/test_e2_bank.py`、`tests/test_e2_groups.py`、`tests/test_e2_runner.py`）。R1 之後沒有 correction，subject 不變；`cb07ce9` 之後到 `1ba749b` 的 commit 只有 `docs/governance/records/` 下的紀錄（`git diff --stat cb07ce9 1ba749b -- src tests experiments app` 是空的）。
+
+### 13.2 Concerns 的最終狀態
+
+| # | 最終狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **由 DA 寫定為 CL-WX-16：在契約內**。每一次 `run`（合成的也一樣）都要求每題的凍結資料檔有可用的 `weather`（`check_weather` 在任何 transport 呼叫之前）；合成的執行可使用呼叫者給的合成提供者，`real` 的凍結清單只接受 `product_rule3_input`。比 RN-6 原文嚴格、方向是 fail closed。本 Ticket 不需要 correction | `derivation-spec-wx.md` CL-WX-16（commit `5243a08`） |
+| C-2 | **由 DA 寫定為 CL-S2-8**：不修改 `freeze_e2.py`；凍結之前以 `runner.check_weather` 核對，責任分配給 E2D-2（新增 AC(6)）、W-E2-DATA-RUN、W-E2-BANK (6)、W-E2-FREEZE（不通過就不 commit 並 route 至 DA）。本 Ticket 不需要 correction | `derivation-e2-stage2-data.md` CL-S2-8（commit `5243a08`）；TI-68-2（第 13.3 節） |
+| C-3 | **由 DA 寫定為 CL-S2-9**：`rule3_table` 與凍結的 `weather` 的一致屬 W-E2-BANK（預報取自同一個 `weather.snapshot`、逐一比對；鄉鎮依 CL-S2-1 逐題判定；同一份凍結路線目錄）。本 Ticket 不需要 correction | `derivation-e2-stage2-data.md` CL-S2-9（commit `5243a08`）；TI-68-3（第 13.3 節） |
+| C-4 | **已核對相符，無缺陷**（R1 判定）：`test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes` 在 `tests/test_e2_runner.py`，原文與 `88286d5` 相同 | `issue-68-c1-r1.md` 第 5 節 |
+| C-5 | **Within contract**（R1 判定）：§6.5 (4) 規範的是每段的 7 個欄位；頂層的 `eta_status`、`departure_at`、`breaks` 與 T2／T5 的寫法一致，不輸出 `in_rule3_range` | 同上 |
+| C-6 | **Within contract**（R1 判定）：`pop_class` 原樣輸出 `HIGH_ALERT`，T7 的說明不寫門檻與「警特報」，符合 H-3 的用語規則 | 同上 |
+
+沒有未解或未處置的 blocking finding；沒有需要 correction 的事項。
+
+### 13.3 Tracked items（不在本 Ticket 執行，owner 如列）
+
+| ID | 內容 | Owner |
+| --- | --- | --- |
+| TI-68-1（R1-68-01） | `experiments/e2/runner.py:130` 的匯入註解「T1 to T6」改為「T1 to T7」。`runner.py` 是 EF-6：只在之後另有授權修改 `runner.py` 的 work item（D-9 項目或 DA 的錯誤修正 decision record，R-S2）時順帶更新，不單獨修改 | Orchestrator；之後修改 `runner.py` 的 Executor |
+| TI-68-2（C-2，CL-S2-8） | 凍結之前以 `experiments/e2/runner.py` 的 `check_weather`（對各題與其路線目錄）核對每一個凍結資料檔，`run` 之前不能才發現：**E2D-2** 的 AC(6)（寫出的每個凍結資料檔都通過；只匯入 `check_weather` 與 `product_rule3_input`，不修改它們）；**W-E2-DATA-RUN** 對真實的檔執行同一核對，worklog 記錄每個 `bundle_id` 的結果；**W-E2-BANK (6)** 在凍結前的記憶體核對中呼叫；**W-E2-FREEZE** 在寫出凍結清單之前對全部的題目再執行一次，任何一題不通過就不 commit，route 至 DA | E2D-2、W-E2-DATA-RUN、W-E2-BANK、W-E2-FREEZE 的 Executor；Orchestrator（寫進派工內容） |
+| TI-68-3（C-3，CL-S2-9） | **W-E2-BANK**：每題的 `rule3_table.forecast` 由該題凍結資料檔的 `weather.snapshot` 抽出（記錄其規則 B SHA-256），每個（鄉鎮、時段）的 PoP（含 `null`）以程式逐一與快照比對並記錄筆數；`rule3_table` 的鄉鎮（E2D-1）與 `weather.segment_towns`（WX-1）依 CL-S2-1 逐題判定；兩者屬同一份凍結路線目錄（`catalog_version` 相同）；不成立時該題不出或修正抽出程式後重做。W-E2-BANK 的 audit 核對 | W-E2-BANK 的 Executor；其 Reviewer |
+
+### 13.4 Remaining work
+
+- Executor 的工作已完成。本節沒有修改程式或測試，也沒有執行完整套件（派工指示）。結案（completion checks）由 Orchestrator 依 Bindings 與治理 §3.8 進行；push、PR、合併保留給 acceptor（RB-1）。
+- 本節的 commit 只含本 worklog。
