@@ -50,8 +50,9 @@ changes what a product function returned. Two steps:
      declares the forecast's origin twice, by the option it uses (`--forecast-real` or
      `--forecast-simulated`) and by the questions' `weather_origin`; the two must agree. A real
      forecast's `EV-FORECAST` is a `snapshot` with the CWA source text; a simulated forecast's is
-     `simulated` (`simulated = true`, no time field) with `SIMULATED_FORECAST_SOURCE`, a text that
-     says it is not a CWA forecast (TI-61-2, NFR5): simulated data is never labelled real.
+     `simulated` (`simulated = true`, no time field) with `SIMULATED_FORECAST_SOURCE`, the text
+     CL-S2-10 (3) fixes, which says it is not a CWA forecast (TI-61-2, NFR5): simulated data is never
+     labelled real.
 
 Checks before anything is written (a refusal leaves nothing written):
 
@@ -190,8 +191,8 @@ STATIONS_SHA256 = "b9282ad847502f85a1b19a68596f9e678aa85b7c1a996243df6bd12e515e6
 DATA_MODE = "snapshot"        # section 3.6 (2): the dusk Evidence of a frozen table is a snapshot
 REAL, SIMULATED = "real", "simulated"
 REAL_FORECAST_SOURCE = FORECAST_SOURCE
-SIMULATED_FORECAST_SOURCE = "模擬的鄉鎮降雨機率（人工編寫的測試情境，不是中央氣象署的預報）"
-"""`source` of a simulated forecast's `EV-FORECAST` (TI-61-2, NFR5)."""
+SIMULATED_FORECAST_SOURCE = "E2 模擬天氣情境（依氣象署鄉鎮預報的格式產生，不是氣象署的預報）"
+"""`source` of a simulated forecast's `EV-FORECAST`: exactly the text CL-S2-10 (3) fixes (TI-61-2, NFR5)."""
 ROAD_EVENT_SCENARIOS = ("closure", "control")
 _FORECAST_SOURCE_TYPE = {REAL: "snapshot", SIMULATED: "simulated"}
 _ROUTE_ID = re.compile(r"RS-[0-9a-f]{10}")

@@ -508,15 +508,17 @@ def test_ac2_real_forecast_is_a_snapshot_with_the_cwa_source(world):
 
 
 def test_ac2_simulated_forecast_is_marked_simulated_and_never_called_real(world):
-    """TI-61-2, NFR5: origin, Evidence type, `simulated`, no time field, a source text that is not CWA's."""
+    """TI-61-2, NFR5, CL-S2-10 (3): `weather.origin`, the Evidence type, `simulated`, no time field, the
+    fixed source text, and the questions' `weather_origin` are all `simulated`."""
     bundle = loaded_bundle(world, "DB-03")
     weather = bundle["weather"]
     assert weather["origin"] == "simulated"
     ev = weather["forecast_evidence"]
     assert ev["source_type"] == "simulated" and ev["simulated"] is True
     assert ev["fetched_at"] is None and ev["snapshot_at"] is None and ev["built_at"] is None
-    assert ev["source"] == B.SIMULATED_FORECAST_SOURCE != FORECAST_SOURCE
-    assert "模擬" in ev["source"] and "不是中央氣象署的預報" in ev["source"]
+    assert ev["source"] == "E2 模擬天氣情境（依氣象署鄉鎮預報的格式產生，不是氣象署的預報）"   # CL-S2-10 (3), exactly
+    assert B.SIMULATED_FORECAST_SOURCE == "E2 模擬天氣情境（依氣象署鄉鎮預報的格式產生，不是氣象署的預報）"
+    assert ev["source"] != FORECAST_SOURCE
     assert [q["weather_origin"] for q in questions_of_bundle(world, "DB-03")] == ["simulated"]
     # The other items stay what they are: the dusk table and the station snapshot are real inputs.
     assert bundle["dusk"]["origin"] == "real" and bundle["stations"]["origin"] == "real"
