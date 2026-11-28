@@ -138,3 +138,11 @@ DA 在 `derivation-e2-stage2-data.md` §5（commit `7a23887`）提出 Q-S2-1～Q
 | D-25 | Q-S2-3：研究用配速表的讀取與人工驗算值（RB-7／B-E2-9／G2-12） | 「Authorize; values in git (A) (Recommended)」：授權 W-E2-BANK、W-E2-FREEZE 與之後的正式 E2 讀 `data/private/e1_freeze/frozen/research-01.json` 與 `data/private/e1_freeze/frozen/derived-public-01.json`（先核對 `FM-20261120-01` 記錄的雜湊）；人工驗算值（每題兩個秒數，沒有行程代號、座標或日期）隨標準答案進 git |
 
 Decision (acceptor, 追加): E2 用 D-23 的四條公開路線與 D-24 的一般 Profile；D-25 只授權上列兩個檔、只用於上列三個 work item，其他私有資料（GPX、保留行程、其他 `data/` 下的檔）仍不得讀取。
+
+## 12. 追加：E2 題庫中由 OpenStreetMap 導出的內容的授權（2026-11-28，同一 session）
+
+DA 在 `decision-20261128-doc-lic-qda.md`（commit `5b6b0df`）提出 Q-LIC-1；它涉及公開 repo 中內容的授權，只有 acceptor 能回答，D-19 不適用，主 session 以選項提問（Run 7 事件 269）。回答為原文的選項標籤：
+
+| 編號 | 問題 | 回答與效果 | 時間 |
+| --- | --- | --- | --- |
+| D-29 | Q-LIC-1：題庫與標準答案（`experiments/e2/bank/`，進 git）中由 OpenStreetMap 導出的內容（道路名稱、路線里程、各路段的累計距離）的處理 | 「Commit + ODbL notice (A) (Recommended)」：這些檔照常進 git；W-E2-BANK 在 `experiments/e2/bank/ATTRIBUTION.md` 標示 © OpenStreetMap 貢獻者（ODbL，連到 copyright 頁），並寫明這些檔中由 OpenStreetMap 導出的部分依 ODbL 提供；路線快照與路線目錄等原始資料維持在 repo 外、不公開（TI-LIC-PUBLIC 不變）。push 與 PR #71 的合併仍屬 RB-1 | 2026-11-28，Run 7 事件 269 |
