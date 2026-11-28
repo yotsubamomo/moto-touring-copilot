@@ -122,6 +122,7 @@ Decision (acceptor, 追加): 之後標有建議選項的 acceptor 問題一律�
 | D-21 | `derivation-e2-stage2-data.md` §5 Q-S2-4（W-E2-GEO 的地名查詢） | (A) Agent 向 Nominatim 每個名稱查一次：最多 14 個 GET，只送公開的地標名稱、通用 User-Agent，結果放在 repo 外 | 2026-11-28，Run 7 事件 223 |
 | D-22 | `derivation-e2-stage2-data.md` §5 Q-S2-5（W-E2-ROUTE 的真實路線請求，B-E2-8、SPEC-R1 NV-1） | (A) 授權：只連 `valhalla1.openstreetmap.de`；每條路線最多 4 個請求、不重試；只送公開地標的座標；快照放在 repo 外 | 2026-11-28，Run 7 事件 223 |
 | D-26 | `derivation-e2-stage2-data.md` §11 Q-S2-6（W-E2-ROUTE 每條路線的請求數；取代 D-22 的「每條路線最多 4 個」） | (A) 單向每條最多 3 個、來回每條最多 5 個，合計最多 18 個（已用 3 個）；D-22 的其他條件不變：只連 `valhalla1.openstreetmap.de`、不重試、只送公開地標的座標、快照放在 repo 外 | 2026-11-28，Run 7 事件 233 |
+| D-27 | `decision-20261128-issue73-qda.md` Q-DOC-1（W-DOC-LIC 的網路請求；DOC-6 C-3） | (A) Agent 取得氣象署開放資料、OpenStreetMap（經 Valhalla 與 Nominatim 使用）的公開說明頁各一次：最多 6 個 GET、不重試、不送任何專案資料、座標或憑證；只連該紀錄列出的主機；只記錄條款的名稱、網址、attribution 的要求與使用限制，並核對本專案已有的請求是否符合；原始網頁放在 repo 外 | 2026-11-28，Run 7 事件 262 |
 
 S2-2（條件式：只在 W-SRC-APIDOC 查無鄉鎮層級的預報時才適用）尚未觸發。
 
