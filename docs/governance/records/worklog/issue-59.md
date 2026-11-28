@@ -216,3 +216,50 @@
 - 沒有產生 E2 凍結清單、題庫或任何 E2 的數字；E2 仍是 NOT RUN。
 - 沒有派工 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：C-1 交 Design Authority。
+
+## 13. 結案（orch-default §7 P8；record-only 的附加，2026-11-28）
+
+本節是附加的紀錄；第 1～12 節沒有改寫。**本次只修改本 worklog**：沒有修改計畫、測試、run record、audit record、decision records 或其他檔案（`git diff --quiet 598aef7 HEAD -- experiments/e2/ANALYSIS_PLAN_v3.md tests/test_e2_analysis_plan_v3.py` → exit 0）。沒有呼叫 GitHub，沒有網路、API 或 LLM 請求。派工來源：Orchestrator 的 P8 指示（本附加時的 HEAD 是 `15cbb42`）。
+
+### 13.1 R1
+
+- Record：`docs/governance/records/audit/issue-59-c1-r1.md`（commit `5bdbf63`，SHA-256 `6d0753f56c266c1a93fc892ac1c9cc68f811c51c3917a9aa3311785c04701005`）。`primary_reviewer` agy `gemini-4-neon-medium`，Ticket independent audit，cycle 1 R1（不是 SIA）。Subject BASE `ffb43fd`，HEAD `31e8a51`；**實質受審 subject `598aef7`**（計畫與測試）；`dc8337c` 是 record-only 的本 worklog。
+- **`Verdict: PASS`**：blocking 0、non-blocking 0、routing signal 0。
+- Reviewer 的檢查：三個計畫測試檔兩輪各 `625 passed`（280＋223＋122），沒有 skip／xfail。完整套件 NOT RUN by Reviewer（agy sandbox 的限制）；派工者在 `5bdbf63` 的完整套件由 Orchestrator 記在 run record。本 Executor 在 `598aef7` 的結果是 `13533 passed`（第 8.3 節）。
+- Binding 的核對由 Orchestrator 記錄在 run record，本 worklog 不自述。
+
+### 13.2 R1 前的 clarification
+
+- **CL-E2-26**（Design Authority，commit `2448c7e`，`derivation-spec-e2.md` 第 14 節）：裁決本 worklog 的 C-1～C-3，三者都在契約內，#59 不需要修正。(1) acceptor 的決定日期 2026-11-27 只在逐字轉寫的四段（RT-D1、CL-E2-15 (1)、CL-E2-18 (1)、G2-5～G2-14 一列）出現，屬允許的範圍，測試照現狀；(2) CL-E2-25 (1) 不逐字轉寫、以檔首的陳述表達並由測試核對是正確的處理；(3) EA-3 原句與「E2-1～E2-8」一列保留、緊接其改讀是 DA 要的形式，SIA 的 R2 以這個形式核對。
+- 計畫與測試在 CL-E2-26 之後沒有改變；受審 subject 仍是 `598aef7`。
+
+### 13.3 Concerns 的最終處置
+
+| # | 事項 | 處置 |
+| --- | --- | --- |
+| C-1 | 決定日期 2026-11-27 與 §6.8 AC(7) | **已解決**：CL-E2-26 (1)（Design Authority）；R1 判 within contract。**結束** |
+| C-2 | CL-E2-25 (1) 不逐字轉寫 | **已解決**：CL-E2-26 (2)；R1 判 within contract。**結束** |
+| C-3 | EA-3 原句與 G2-1 改讀列的分層 | **已解決**：CL-E2-26 (3)；R1 判 within contract。**結束** |
+| C-4 | Issue #59 內文雜湊的離線重建 | R1 判 **within contract（資訊）**：實際的引用行比 §6.9 的範本多出 DA 決定與 CL-E2-1～25 的說明，所以範本無法重建；派工 pack 的內文與 run record 第 4 節的雜湊 `a0ec1936…f537` 一致；線上狀態 NOT VERIFIED。**結束** |
+| C-5 | 「警特報屬 Should」的允許片語 | R1 判 **within contract**。**結束** |
+| C-6 | RN-5、RN-6 與 §14 非 clarification 段落不轉寫 | R1 判 **within contract**。**結束** |
+| C-7 | R1-54-01 不在本 Ticket 修正 | R1 判 **within contract**（§6.9 AC(5) 要求 `tests/test_e2_analysis_plan_v2.py` 位元不變）。本 Ticket 的部分**結束**；R1-54-01 本身仍開放（第 13.5 節） |
+
+### 13.4 最終狀態
+
+- Work item E2-10：Executor 的工作、self-verification 與 R1（PASS）都已完成；結案判定由 Orchestrator 依 orch-default §7 P1～P8 進行。
+- 最終 audit subject：**`598aef7`**（`experiments/e2/ANALYSIS_PLAN_v3.md`，規則 T＝blob `c5d7e396c0537452ca313470d7947870a402ad2f4918cb0771b0c94cfe28e608`；`tests/test_e2_analysis_plan_v3.py` `c424b85577dd9138d0dfa4b819f238235977ca2cadb6ef1d8a4d73cfc9e7effd`）；本附加是 record-only（P7）。
+- 不是 SPEC-E2 的 SIA closure、phase acceptance、任何 AB 的 PASS、OC-1 completion 或 release authorization。
+- Binding（自我觀測，不是派工者的正式核對）：agentId `a8bfe65081e255ced`，(model, effort) 集合仍是 {(`claude-opus-5-5`, `high`)}。
+
+### 13.5 Tracked items 與 remaining work
+
+| # | 事項 | 負責 |
+| --- | --- | --- |
+| T-1 | **SPEC-E2 SIA 的 cycle 1 R2**（SIA-E2-01）：範圍限 SIA-E2-01 與 E2-10 所改的檔，依 CL-E2-25 (6)、CL-E2-26 (3) 的形式核對 | Orchestrator（派工）；`primary_reviewer` |
+| T-2 | **第一階段的紀錄**（SPEC-E2 的 DA phase acceptance，12/5 或之前）必須記錄 `E2-AP-v3` 的 `plan_id` 與規則 T 雜湊 `c5d7e396c0537452ca313470d7947870a402ad2f4918cb0771b0c94cfe28e608`（CL-E2-25 (2)） | Design Authority |
+| T-3 | **R1-54-01**（`tests/test_e2_analysis_plan_v2.py` 的兩處 docstring 過時，Low）：**仍開放**，由 Orchestrator 在合法的後續範圍派 Executor | Orchestrator；Executor |
+| T-4 | 派工者在 `5bdbf63` 的完整套件結果 | Orchestrator（run record） |
+| R-2 | Push、PR、合併 | acceptor（RB-1） |
+
+- NOT RUN：E2 的 Pilot 與正式執行；題庫、標準答案與 E2 凍結清單都不存在。
