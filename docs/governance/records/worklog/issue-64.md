@@ -262,3 +262,44 @@
 - 沒有執行 `experiments/` 下的既有腳本；沒有讀取、列出或搜尋 `data/`、`.env`、GPX 或保留行程。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：需要 authority 確認的讀法列在第 10 節。
+
+## 13. Closure（P8，cycle 1）
+
+本節依 Orchestrator 的 P8 指示追加（run record 事件 186 之後，HEAD `45d6f6c`）；上文沒有改動。與檔首「狀態」列不一致時以本節為準。
+
+### 13.1 R1 的結果
+
+- Audit record：`docs/governance/records/audit/issue-64-c1-r1.md`（commit `70003f5`，SHA-256 `c2ed91a622b8621e61d4db5675d41d569e00af3a60779790ac902f2bb3c65666`）；`primary_reviewer`：agy（fresh，worktree `ag64r1`，HEAD `7973fa3`，BASE `2b8a106`）。
+- **Verdict：PASS**；blocking findings 0、non-blocking findings 0。Reviewer 自行執行目標測試兩次（`206 passed`）、xfail／skip 標記檢查（0）、FM-6 與兩個 `prompts.py` 的核對（16 個檔相同，`manifest_violations` 是 `[]`）、私有資料閘門（0）、`python -I` 的匯入閉包檢查（與 CL-WX-6 (1) 一致），以及 16 項獨立的 H-4／H-2 突變（16 項都被抓到）。
+- Reviewer 記為 NOT VERIFIED 的項目：agy 派工與 Executor 的 binding 證據（由派工者核對；run record 事件 186 記錄 Executor `abf16364e4e2acb93` 是單一值）；完整 pytest（agy sandbox 中不執行；本 worklog 第 8.4 節的 `14366 passed` 是 Executor 的證據）；真實界線檔的對應結果與效能（C-7）；私有騎乘資料（WX-1 不需要）。
+- **最終受審 subject：實作 commit `362e6eb`**（`src/moto_copilot/routes/towns.py`、`tests/test_routes_towns.py`、`tests/fixtures/routes_towns/town-areas-synthetic-gallery.json`）。R1 之後沒有 correction，subject 不變；之後的 commit 只有 `docs/governance/records/` 下的紀錄。
+
+### 13.2 Concerns 的最終狀態
+
+| # | 最終狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **由 DA 寫定為 CL-WX-6**：`routes/__init__.py` 帶進的 `routes.*`、`routing.*`（不含 `http_transport`）、`ingest.*`、`contracts.*` 在契約內；`routes/__init__.py` 不匯出 `towns` 是正確的；WX-4 AC(7) 讀作禁止清單；WX-5 的允許匯入連同 `planner.weather` 的閉包一起加入，`validator` 與網路模組仍禁止。WX-1 不需要 correction | `derivation-spec-wx.md` CL-WX-6（commit `8a06498`） |
+| C-2 | **由 DA 寫定為 CL-WX-7**：確認本 Executor 的讀法（D-64-7）——`SegmentTowns` 不保留路線幾何，只保留契約 2 已有的每段 `cum_length_m`、`end_lat`、`end_lon`，只供 `matches` 的核對，不出現在 `repr`、錯誤訊息、log、`SegmentArea` 與 `matches` 的回傳值；DD-WX-8 的第一句依此改讀。R1 核對了 (2) 的條件。WX-1 不需要 correction | `derivation-spec-wx.md` CL-WX-7（commit `8a06498`）；`issue-64-c1-r1.md` 第 3 節 |
+| C-3 | **Within contract**（R1 判定）：`format` 鍵與 `_document` 形式；資訊交 WX-5 的 Executor（`bank.py` 依此格式寫 `weather.segment_towns` 的鍵集合） | `issue-64-c1-r1.md` 第 5 節 |
+| C-4 | **Within contract**（R1 判定）：`source` 恰為 7 個鍵，`layer` 的樣式由 WX-2 核對；資訊交 WX-2 的 Executor | 同上 |
+| C-5 | **Within contract**（R1 判定）：座標只接受 JSON 浮點數 | 同上 |
+| C-6 | **Within contract**（R1 判定；規格的已知限制）：補點不保證找到寬度小於 100 m、路線斜穿的鄉鎮；門檻沒有驗證過 | 同上 |
+| C-7 | **Within contract**（R1 判定）：效能只以合成資料量測；真實資料的耗時 NOT VERIFIED，屬 W-RTE-TOWN-CONVERT 與 W-E2-DATA | 同上 |
+| C-8 | 資訊；已結：Reviewer 以 run record 核對 Issue 內文的雜湊相符 | `issue-64-c1-r1.md` 檔首 |
+| C-9 | 資訊；以第二次完整 pytest（執行期間沒有修改）為準 | 本 worklog 第 8.4 節 |
+
+沒有未解或未處置的 blocking finding；沒有需要 correction 的事項。
+
+### 13.3 Tracked items（不在本 Ticket 執行，owner 如列）
+
+| ID | 內容 | Owner |
+| --- | --- | --- |
+| TI-64-1（C-7） | 以真實的鄉鎮快照執行 `load_town_areas` 與 `map_segments` 的結果與耗時（**NOT VERIFIED**）：W-RTE-TOWN-CONVERT 讀回快照時、W-E2-DATA 對凍結的路線快照對應時記錄 | W-RTE-TOWN-CONVERT、W-E2-DATA 的 Executor；超過門檻或結果不符時 DA |
+| TI-64-2（C-3） | WX-5 的 `bank.py` 以 `moto-segment-towns/1` 的鍵集合核對 `weather.segment_towns`（`format`、`route_id`、`n_segments`、`areas_version`、`segments[]` 的 8 個鍵） | WX-5 的 Executor（資訊） |
+| TI-64-3（C-4） | WX-2 恰好寫出 `source` 的 7 個鍵（`retrieved` 是 `YYYY-MM-DD`，`ignored_layers` 依字典序），座標以浮點數寫出，使 `load_town_areas` 能讀入（WX-2 AC(1)） | WX-2 的 Executor（資訊） |
+| TI-64-4（CL-WX-6 (3)、(4)） | WX-4 AC(7) 以禁止清單核對 `planner/weather.py` 的匯入閉包；WX-5 的允許清單加入 `planner.weather` 的閉包 | WX-4、WX-5 的 Executor |
+
+### 13.4 Remaining work
+
+- Executor 的工作已完成。完整 pytest 由派工者在 P8 之後執行（run record 事件 186）；本節沒有修改程式或測試，也沒有執行完整套件。結案（completion checks）由 Orchestrator 依 Bindings 與治理 §3.8 進行；push、PR、合併保留給 acceptor（RB-1）。
+- 本節的 commit 只含本 worklog。
