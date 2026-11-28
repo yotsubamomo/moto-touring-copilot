@@ -420,3 +420,86 @@ Decision: SPEC-DOC v1 derived — lane Formal（治理 §3.6-C：四個 executio
 | CL-DOC-7 | §6.4 DOC-4 AC(5)、AC(1)、§4.3、§6.0；DOC-4、SIA | AC(5) 的「每一個連結與錨點都指向追蹤中的檔案或存在的標題」只適用於 repo 內的相對連結與錨點。外部 URL（`http://`、`https://`，不含 How to Run 指令中的 `localhost`／`127.0.0.1`，後者由 HR-10 核對）以下列方式滿足 AC(5)：與 BASE 逐字相同或為 AC(1) 所要求保留者；沒有新增外部 URL；可用性記為 NOT VERIFIED。SPEC-DOC 的任何 Ticket 與 SIA 都不得為核對外部 URL 發出網路請求。之後的 work item 若要新增外部連結，須在它自己的 derivation 中定出證據要求 |
 
 新 tracked：**NV-DOC-EXT**（`README.md` 兩個外部連結的可用性與內容 NOT VERIFIED；acceptor 只供知悉，不擋任何工作；見 `decision-20261127-issue46-qda.md` 第 5 節）。
+
+## 15. SPEC-DOC v2：W-DOC-FINAL 第一部分（2026-11-28）
+
+由 Design Authority 依 Run 7 的派工（HEAD `d040f5c`；PR #71 open，合併保留給 acceptor）derive。**SPEC-DOC v2＝v1＋本節**；v1 的條文（特別是 DD-DOC-1～DD-DOC-5、HR-\*、§5.3 的保留文字、§6.0 的共通規則）與 §14 的 CL-DOC-1～7 照用，與本節衝突時以本節為準。v1 已 phase-accepted（`decision-20261127-spec-doc-phase-acceptance.md`）；`DESIGN.md`、`README.md` 從那時起是基線，只經本節的 Tickets 與 audit 修改。
+
+### 15.1 範圍、lane 與分期
+
+- **目的**：把 SPEC-DOC v1 之後（程式基線 `9cc4773` 之後）已經存在、而且**不依賴 E2 結果**的內容寫進兩份必繳文件：E1 Lite 的正式結果、SPEC-SRC、SPEC-WX、SPEC-E2 的程式與它們的現況、新的限制、acceptor 的決定。
+- **Lane：Formal**（三張 Tickets，`DESIGN.md` 的區段分配給不同的 Ticket 才能並行；與 v1 相同的做法）。
+- **分期**：第一部分（本節，DOC-5～DOC-7）現在；**第二部分**（DOC-8，第二階段與正式 E2 之後）加入 E2 的結果與與它相關的限制、README 的結果摘要，然後才做 SPEC-DOC v2 的 SIA 與 phase acceptance（AB-12 在那之後才可能判定）。第一部分的 Tickets 各自經 independent audit 結案，SIA 只做一次（第二部分之後），範圍包含 DOC-5～DOC-8。
+- **現況的依據**（DD-DOC-2 的改讀）：程式基線改為**DOC-5～DOC-7 派工時的 HEAD**（派工內容寫明 commit）；依據的紀錄加上 Run 7 的 run record §8.1、SPEC-E2、SPEC-SRC、SPEC-WX 的 phase acceptance、`decision-20261127-acceptor-authorizations.md`（D-1～D-26）、W-E1-RUN 的 worklog 與 audit（`20261128-e1-run-c1-r1.md`）。
+- **不在本節**：任何 E2 的數字或結論（只寫「NOT RUN」或「尚未執行」，不寫合成的結果）；任何需要私有資料的內容（E1 的公開結果表除外，D-11 已授權它們進 git）；`docs/requirement/`、`docs/proposal/`、`docs/grill/`、`docs/ui/`、`prototype/`（G3 Frozen Baseline）、`docs/spec/`、`docs/cr/` 都不修改。
+
+### 15.2 共通規則（DOC-5～DOC-7 的 Issue 內文都必須含本節與 §6.0 的全文）
+
+- 只修改 `DESIGN.md`、`README.md` 中該 Ticket 分配到的區段（§15.3），以及該 Ticket 的 worklog。
+- **保留的文字照 §5.3（DD-DOC-4）**：Algorithm 1 的程式碼區塊與 §3 的 Mermaid 區塊位元相同；§1、§2 的需求文字、§4.2 的規則定義、§6.1 的定義與算式、§6.2、§6.3 的設計與驗收標準、§9.3、§9.4 的計畫內容、§13.1～§13.5 都不改；只更新狀態陳述或在句後**新增**引用紀錄的句子。acceptor 的決定改變了這些段落所描述的計畫（例如 D-6：E2 不出真實行程題；D-7：兩階段的凍結；D-9）時，不改寫原句，而在該處加一句「依 <決定>（<紀錄路徑>），……」。
+- **用語**（違反任一條就是 audit 的 blocking finding）：`ETA_safe`（保守估計）不稱為 P90 或任何百分位數，也沒有涵蓋保證；不宣稱個人配速比 Google Maps 或一般導航準確，路線引擎的時間不代表 Google Maps；降雨機率 ≥70% 的規則不稱為官方警特報；折返判斷、對應鄉鎮的參數、熟悉度的門檻等啟發式規則不描述為已驗證；隱私說明不宣稱檔案只留在使用者的電腦上；技術檢查、Spike、合成資料的結果不寫成 E1 Lite 或 E2 的結果；設計寫定的功能不等於已完成，現況與預期分開寫。
+- **E1 Lite 的數字**：只取自 `experiments/e1_lite/results/{pace_only,final}/e1-results.{json,md}`（已追蹤的檔），逐字或逐數引用並寫出檔案路徑；不另外計算、不四捨五入成不同的位數、不合併表格成新的指標；小於 3 趟的格只列趟數（AP-9）；配速行程的數字是開發的數字、保留行程的結果是描述性的（結果檔的 Notes），兩者分開寫；H1 的判定只照結果檔與 `E1-AP-v1` 的寫法，不加入結果檔沒有的結論。
+- **How to Run**：列為「已驗證的步驟」的每一個指令，Ticket 都要在派工時的 HEAD 上實際執行並在 worklog 記錄輸出摘要與 exit code（HR-\*）；需要金鑰、私有資料、付費或網路的指令放在「需要授權、本次沒有執行」，不寫成已驗證。
+- **隱私**：文件不含任何座標、行程代號、私有路徑以外的私有內容（私有路徑也只在已有的紀錄中出現時引用，不新增）、騎乘日期時間；E2 的路線只寫公開地標的名稱（D-23）。
+- 不新增圖片、腳本或 tooling；不修改程式、測試或 `docs/governance/`（該 Ticket 的 worklog 除外）。
+- 完整 pytest 不需要（只改文件），但 worklog 記錄 `git diff --name-only` 只含分配到的檔。
+
+### 15.3 Tickets
+
+**DOC-5 Results 與 Limitations（E1 Lite 的結果、新的限制）**
+
+| 項目 | 內容 |
+| --- | --- |
+| 區段 | `DESIGN.md` §11、§12；§13 Change Log 表尾一列 |
+| 範圍 | (1) **§11**：E1 Lite 列改為「已正式執行」並加入結果的摘要（§15.2 的規則）：配速行程的 leave-one-trip-out（開發的數字）與保留行程（描述性）的主要表格（各層的 MAE、MAPE、平均帶符號誤差、樂觀的趟數、比較與不比較的趟數與原因），H1 的判定（照結果檔），路線引擎欄只涵蓋公開地標之間的路段、不是整趟的比較；引用兩個結果檔與 W-E1-RUN 的 worklog 與 audit。E2 列維持「NOT RUN」，加一句「E2 的程式已凍結（第一階段，`decision-20261128-spec-e2-phase-acceptance.md`），題庫與資料在第二階段凍結之後才執行」；不寫任何 E2 的數字。技術檢查的表不改。(2) **§12** 新增的列：TI-SRC-HORIZON（規則 3 只能在預報有值的期間內判定，一次觀測約為取得之後 4 天，之後是 UNKNOWN；不寫成一週）；TI-S2-ROUTE-WORDING（路線長度是路線目錄的累計長度，與路線服務的距離不同；`map_data_date` 是路線服務回報的圖資檔日期，不是 OpenStreetMap 資料的日期）；SPEC-WX 的對應參數（補點 100 m、最近鄉鎮 200 m、邊界 1 m）是本專題自訂、沒有驗證的值；鄉鎮代號與氣象署的對應只在南投縣核對；模擬天氣情境的一般說明（CL-S2-10 的揭露原則：模擬的資料以氣象署的格式產生、標示為模擬、不是氣象署的預報；E2 的實際題數在第二部分寫）；E1 Lite 結果檔 Notes 中的限制（小格、啟發式的熟悉度門檻、開發的數字不是事前的預測）。既有的列不刪改，只更新狀態 |
+| AC | (1) §11 的每個數字都能在兩個結果檔中逐字找到（worklog 列出對照表：文件的位置 → 結果檔的行）。(2) §15.2 的用語全部成立（worklog 列出每一條的核對）。(3) §11 沒有任何 E2 的數字。(4) §12 的新列各有依據（紀錄路徑）。(5) `git diff` 只含 §11、§12 與 Change Log 的一列 |
+| 依賴 | 無 |
+| 高風險類別 | H-3（實驗與宣稱的誠信）、H-2（私有資料：只用公開的結果表） |
+
+**DOC-6 現況、實作對應、How to Run 與 README**
+
+| 項目 | 內容 |
+| --- | --- |
+| 區段 | `DESIGN.md`：檔首的現況區塊（新的現況放在既有現況區塊之前，既有的區塊依 §5.3 的做法標為歷史）、§2、§4.1、§4.2、§5、§6、§7 的狀態陳述、§9.1、§9.2、§9.5、§9.6、§9.7、§10；`README.md` 全文；§13 Change Log 表尾一列 |
+| 範圍 | (1) **§9.7** 以派工時的 HEAD 重寫兩張表（DD-DOC-5 的格式）：新增的模組（`sources` 的 `cwa`、`forecast`、`dusk`、`stations`、`road_events`；`routes.towns`、`routes.boundary_import`；`planner.weather`、`planner.rule3_provider`；`experiments/e2/` 的程式；`experiments/e2_data/` 的資料工具；`experiments/cwa_probe/`）與它們的狀態（以合成資料測試；真實資料只在哪些 work item 用過）；未完成、BLOCKED 與 NOT RUN 的項目（E2 的第二階段與正式執行、Pilot、產品中預報與暮光終的即時取得、介面的天氣顯示、知識庫、正式入口的規劃等），每列寫缺什麼與由誰解決。(2) **§9.1、§9.2**：新模組的對應與依賴（不改「範圍」欄）。(3) **檔首與各節的狀態陳述**：規則 3 的產品判定與逐段天氣由「BLOCKED」改為「已實作（以合成資料測試）；真實預報只在探測與 E2 的資料工作中使用」；氣象署的探測已執行（W-SRC-PROBE、W-SRC-PROBE-2）；加油站快照已轉換並進 git；E1 Lite 已正式執行（結果見 §11）；E2 的程式已凍結、資料進行中；acceptor 的決定（D-6、D-7、D-9、D-23～D-25 等）依 §15.2 的做法加句。(4) **§10 How to Run**：已驗證的步驟（至少：建立環境、`pytest`、示範入口；其他依 HR-\*）與需要授權的步驟（氣象署的探測需要授權碼；E1 Lite 需要私有資料；E2 需要凍結的資料與 API 額度）；每一個「已驗證」的指令都實際執行。(5) **`README.md`**：「目前狀態」的摘要、How to Run 的同步、資料來源與出處（加油站資料、鄉鎮界線、氣象署開放資料的授權與 attribution，取自快照的 `source` 與 CL-WX-3）；不寫任何 E2 的結果 |
+| AC | (1) §9.7 的每一列都有依據（worklog 的變更表，DD-DOC-3）；沒有任何未實作或沒有驗收證據的項目被寫成完成。(2) §15.2 的用語全部成立。(3) How to Run 的每一個「已驗證」指令都有執行紀錄（指令、exit code、輸出摘要）。(4) 出處與授權的文字與快照的 `source` 一致。(5) §5.3 的保留文字位元相同（以 `git diff` 與區塊的雜湊核對）。(6) `git diff` 只含分配到的區段 |
+| 依賴 | 無（與 DOC-5、DOC-7 的區段不重疊） |
+| 高風險類別 | H-3、H-2 |
+
+**DOC-7 Architecture、Flowchart、Pseudocode 與實作的對照**
+
+| 項目 | 內容 |
+| --- | --- |
+| 區段 | `DESIGN.md` §3（Mermaid 區塊以外的文字）、§4.3、§8（Algorithm 1 程式碼區塊以外：逐行對照的表與說明）；§13 Change Log 表尾一列 |
+| 範圍 | 依派工時的 HEAD 更新 Algorithm 1 逐行對照表的「實作」與「狀態」欄（例如第 08 行 PLANNER_ACQUIRE 的工具已存在、由呼叫者注入、即時取得仍未實作；規則 3 已由 `planner.rule3_provider` 實作）；§3 的文字說明新模組在架構中的位置；§4.3 對應課程框架的狀態。Mermaid 區塊與 Algorithm 1 區塊位元相同；兩者與實作不一致的地方寫在說明中（「圖中的 X 目前由 Y 實作」），不修改圖 |
+| AC | (1) 逐行對照表的每一列都有依據（程式的位置或紀錄）。(2) 兩個保留區塊位元相同。(3) §15.2 的用語成立。(4) `git diff` 只含分配到的區段 |
+| 依賴 | 無 |
+| 高風險類別 | H-3 |
+
+**Change Log**：每張 Ticket 在表尾加**一列**，只寫該 Ticket 的變更（DD-DOC-1）。不為 Run 2～7 補寫逐 run 的歷史列：Change Log 記錄的是本文件的變更，各 run 的實作現況由 §9.7 呈現；acceptor 改變設計的決定由 DOC-6 在相關段落加句並在它的那一列列出（D-編號與紀錄路徑）。
+
+### 15.4 第二部分（之後 derive；第二階段與正式 E2 之後）
+
+**DOC-8**：§11 的 E2 結果（只取自正式 E2 的結果檔與 W-E2-RUN 的 worklog 與 audit）、§12 的 E2 限制（模擬題的實際題數與揭露、Oracle 的限制 OR-9、AP2-\* 的揭露、RT-D1、知識庫是否存在）、`README.md` 的結果摘要與 Demo、§9.7 的最後同步；然後 SPEC-DOC v2 的 SIA（DOC-5～DOC-8）與 phase acceptance；AB-12 的判定在那之後。
+
+### 15.5 時程（相對於第二階段，約 12/9～12/11）
+
+| 日期 | Slot A | Slot B |
+| --- | --- | --- |
+| 11/29 | DOC-5 | DOC-6 |
+| 11/30 | DOC-5（R1） | DOC-6（R1）；W-E2-WX 依 CL-SRC-30 的時刻開始 |
+| 12/1～12/2 | DOC-7 與它的 R1（E2 的資料工作空出的 slot） | — |
+| 12/9～12/11 | 第二階段 | — |
+| 12/12～12/15 | DOC-8（正式 E2 之後）、SPEC-DOC v2 的 SIA 與 phase acceptance | — |
+
+M5（12/13～12/20）的報告、簡報與影片依賴第二部分；第一部分不阻擋第二階段。
+
+### 15.6 給 acceptor 的問題
+
+**沒有。** E1 Lite 的公開結果表進 git 已由 D-11、D-16 授權，`DESIGN.md` 引用的是同一份公開內容；PR #71 的合併與任何 push 屬 RB-1，照常由 acceptor 自己決定，不在本節提問。
+
+### 15.7 是否改變 accepted 語義；escalation
+
+不改變：SPEC-DOC v1 的規則照用，§15.2 只是把它們延伸到新的內容；保留的文字不改，acceptor 的決定以加句呈現。**Escalation：沒有。**
+
+Decision: SPEC-DOC v2 第一部分 derived——Formal，DOC-5（§11 E1 Lite 結果與 §12 新的限制）、DOC-6（現況、§9.1／§9.2／§9.7、§10、README、狀態陳述）、DOC-7（§3、§4.3、§8 的對照，保留區塊不變）；區段不重疊可以並行；E2 的結果與 SIA、phase acceptance 在第二部分（DOC-8）；沒有給 acceptor 的問題；不改變 accepted 語義；沒有 escalation。
