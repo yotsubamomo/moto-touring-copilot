@@ -242,3 +242,44 @@ Remaining work：independent audit（Orchestrator）；C-1、C-3 的 DA 裁決�
 ## 12. 沒有做的事
 
 沒有讀取、列出或搜尋 `data/`（含 `data/private/`），沒有對任何名為 `data` 或 `.env` 的路徑執行 `ls`、`test`、`find`、`cat` 或類似指令（只有 `git ls-files` 的計數），沒有讀 `.env`、GPX、保留行程或憑證；沒有在 repo 根目錄執行 `ls`；沒有對外網路、GitHub、API 或 LLM 呼叫；沒有執行 `experiments/` 下的腳本；沒有修改程式、測試、`docs/spec/`、run record 或其他 records；沒有 push、PR 或 merge；沒有派工 `gov-investigator` 以外的 subagent。
+
+## 13. Closure（P8，cycle 1；record-only 的附加，2026-11-28）
+
+本節是 R1 之後的附加；第 0～12 節與 `DESIGN.md`、`README.md` 都沒有改寫。受審 subject 仍是 `a5a138d`（`git diff --quiet a5a138d HEAD -- DESIGN.md README.md` 在本節寫作前的 HEAD 上 exit 0；工作目錄中未 commit 的 `DESIGN.md` 修改屬 DOC-7，本節沒有觸及）。
+
+### 13.1 R1 的結果
+
+- Record：`docs/governance/records/audit/issue-73-c1-r1.md`（commit `97dc4e2`；blob SHA-256 `0f9ddcfc1270c431e5b9859a4b6bc58bf6a0acd7da59b2a4621d9cf0f69ff4de`），`primary_reviewer` agy，cycle 1 R1。
+- 最後一行 `Verdict: PASS`；blocking 0；non-blocking 2（R1-73-01、R1-73-02，都是 Low）。R1 PASS 即 Reviewer closure，不需要 R2。
+- Run record 的紀錄是 commit `2134a57`（Orchestrator；本 Executor 沒有修改 run record）。
+
+### 13.2 Non-blocking findings 的處置
+
+| ID | 內容 | Disposition（R1 record） | Owner |
+| --- | --- | --- | --- |
+| R1-73-01 | §9.7 前言（`a5a138d` 的 `DESIGN.md` 第 1289 行）提到「『真實資料或請求』一欄」，但第一張表沒有這一欄，該內容在「說明」欄 | **Accept-as-is**（不阻擋 DOC-6 結案）；在 DOC-8（W-DOC-FINAL 第二部分）把該句改為指向「說明」欄 | DOC-8 的 Executor（Orchestrator 派工） |
+| R1-73-02 | §9.2 漏列兩個 `src/` 以外的匯入：`experiments/e2_data/build_data.py` → `experiments/e2/runner.py`；`experiments/pln_live/live_check.py` → `app/mtc_demo` | **Accept-as-is**（不阻擋 DOC-6 結案）；在 DOC-8 視需要補齊 | DOC-8 的 Executor（Orchestrator 派工） |
+
+本 cycle 沒有修改 `DESIGN.md`；兩項都交給 DOC-8，不是本 Ticket 的未完成部分。
+
+### 13.3 Concerns 的最終狀態
+
+| ID | 最終狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **在契約內，不需要 correction**（安裝放在「需要網路、本次沒有重新執行」的寫法符合 HR-\* 的目的） | Design Authority：`docs/governance/records/decisions/decision-20261128-issue73-qda.md`（`f055a2f`）第 1 節 |
+| C-2 | **可以接受，不需要之後的指標**（§9.3 是保留文字，節首已有指向 §9.7 的說明） | 同上，第 2 節 |
+| C-3 | **在契約內**；DA 另 derive Lightweight 的 W-DOC-LIC（三個外部服務的使用條款與 attribution）。W-DOC-LIC 已執行（`0efce61`，worklog `docs/governance/records/worklog/20261128-doc-lic.md`），它的結果由 DOC-8 寫入 README 與 `DESIGN.md`；在那之前兩份文件維持 NOT VERIFIED | 同上，第 3 節；run record（Orchestrator 的通知） |
+| C-4 | **Within contract**（URL 是快照原文、以反引號包住，不是新增的可點連結；可用性 NOT VERIFIED 照 CL-DOC-7） | R1 record §3.3 |
+| C-5 | **Within contract**（§10 已寫明使用既有的 `.venv`） | R1 record §3.3 |
+| C-6 | **Within contract**（§11～§12 與 `63335d5` 位元相同，兩列 Change Log 都完整） | R1 record §3.3 |
+| C-7 | **程序偏離，非阻斷，沒有實質影響**（investigator 的搜尋誤含 `docs/handoff/`；不是私有資料，結果沒有被採用，引用的事實都由 Executor 重新核對） | R1 record §3.3 |
+
+沒有未解的 blocking finding，也沒有影響完成的未決 design ambiguity。
+
+### 13.4 最終狀態
+
+- **DOC-6（#73）cycle 1：DONE。** 實作 `a5a138d`；worklog `769ada0` 與本節的 record-only commit；R1 PASS（`97dc4e2`）；C-1～C-3 由 DA 裁決（`f055a2f`），C-4～C-7 由 R1 判定。
+- 本 Ticket 的結案不是 SPEC-DOC v2 的 SIA 或 phase acceptance（在 DOC-8 之後），也不使 AB-12 或 OC-1 的任何 acceptance boundary 成為 PASS。
+- Remaining work（不屬本 Ticket）：DOC-8 處理 R1-73-01、R1-73-02、W-DOC-LIC 的出處與授權、E2 的結果與 §9.7 的最後同步；NV-DOC-EXT（外部連結的可用性）維持原狀。
+- Binding：本節由同一個 Executor（`a08112dae042e3857`，`claude-opus-5-5`／`high`）續做；觀測值記在第 2 節，本節的 commit 前再核對一次（單一值）。
+- 本節沒有讀取 `data/` 或 `.env`，沒有網路、API 或 LLM 呼叫，沒有修改 `DESIGN.md`、`README.md` 或 run record。
