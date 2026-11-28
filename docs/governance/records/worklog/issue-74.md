@@ -302,3 +302,20 @@ Remaining work：independent audit（Orchestrator 依 Bindings 第 3.7 節派工
 
 - Required（Formal：每張 Ticket 一次 independent audit，治理 §4.1；Bindings 第 5 節）。H-3 的最低核對範圍見高風險類別 record 第 5 節。
 - 進度：尚未派工（由 Orchestrator 依 Bindings 第 3.7 節派 R1）。本 worklog 第 8 節是 self-verification，不是 audit。
+
+## 12. 追加：R1 之後的結案（2026-11-28；只追加，上文不改）
+
+- **R1**：`docs/governance/records/audit/issue-74-c1-r1.md`（commit `0809e40`，agy，cycle 1 R1；SHA-256 `fe72577050707e2fbe088e6f3bc9cfb4eba47efcac44779113a900c0689a0f09`）。`Verdict: PASS`，blocking 0。受審 subject 是 `1531dab`（`DESIGN.md`）與本 worklog。R1 是 Reviewer closure；本節不是 audit 的一部分，只轉記結果。
+- **R1-74-01**（Low，non-blocking，Accept-as-is）：第 6.1 節 `PL` 列（第 120 行）寫 `git grep -n "SpendAuthorization(" -- src app experiments` 只有 `experiments/pln_live/live_check.py:480`，漏了一筆。2026-11-28 在 HEAD `7ac49e9` 重新執行同一個指令（`src/`、`app/`、`experiments/` 與 `2141ab4` 的程式相同，只多了 `experiments/cwa_probe/results/ATTRIBUTION.md`）的完整結果：
+
+  ```text
+  experiments/e2/run_e2.py:158:    return SpendAuthorization(cap, path.resolve().relative_to(Path(REPO_ROOT).resolve()).as_posix())
+  experiments/pln_live/live_check.py:480:    authorization = SpendAuthorization(cap, reference)    # the one object of this run (R-37-LIVE-1)
+  src/moto_copilot/planner/llm/budget.py:4:`SpendAuthorization(cap_usd, reference)` is the only way to allow paid calls: `cap_usd` is the
+  src/moto_copilot/planner/llm/budget.py:129:        return f"SpendAuthorization(cap_usd={self.cap_usd!r})"
+  ```
+
+  建立 `SpendAuthorization` 的位置是兩個實驗與技術檢查的命令列：`experiments/e2/run_e2.py:158`（E2 的 Runner，正式 E2 與 Pilot 都 NOT RUN）與 `experiments/pln_live/live_check.py:480`（W-PLN-LIVE-1）；`budget.py` 的兩筆是說明與 `repr`；`app/` 沒有任何一筆。`DESIGN.md` 的寫法（「沒有任何產品入口建立 `SpendAuthorization`；W-PLN-LIVE-1 的 `SpendAuthorization` 由技術檢查的腳本 `experiments/pln_live/live_check.py` 建立」）不受影響，所以不修改 `DESIGN.md`；第 6.1 節的那一句以本節為準。
+- **C-1～C-3**：R1 第 3.3 節逐項判為 within contract（C-1、C-3 是資訊；C-2：六大能力一段沒有現況，在契約內，§4.3 的狀態由六步 Workflow 的現況滿足）。沒有交 Design Authority 的事項，沒有 routing signal。
+- **之後的修改**：R1 之後沒有修改 `DESIGN.md`、`README.md` 或任何程式；本節是 record-only 的變更（Bindings 第 7 節）。
+- **最終狀態：DONE**（cycle 1）。Remaining work：DOC-8 在第二階段與正式 E2 之後的再同步（§15.4，含 C-3）；SPEC-DOC v2 的 SIA 與 phase acceptance 在 DOC-8 之後。
