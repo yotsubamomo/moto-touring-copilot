@@ -1,8 +1,10 @@
-"""E2 question bank, answer key and frozen data formats (SPEC-E2 v1 BK-1 to BK-7, CL-E2-4; E2-2).
+"""E2 question bank, answer key and frozen data formats (SPEC-E2 v2 BK-1 to BK-7, CL-E2-4; E2-2;
+SPEC-WX v1 WX-5 scope (1): the BK-5 `weather`).
 
 The SPEC is `docs/governance/records/decisions/derivation-spec-e2.md` (section 5.3, the Ticket in
-section 6.2 and the clarification CL-E2-4 in section 14). This module defines the files of BK-1 and
-checks their structure; it does not decide any expected result.
+section 6.2 and the clarification CL-E2-4 in section 14); SPEC-E2 v2 adds section 6.5 (WX-5) of
+`derivation-spec-wx.md`. This module defines the files of BK-1 and checks their structure;
+it does not decide any expected result.
 
 What it provides:
 
@@ -12,7 +14,8 @@ What it provides:
   `question_violations`, `bank_violations`, `answer_violations`, `answer_key_violations`,
   `pilot_violations`, `profile_violations`, `vocabulary_violations`, `bundle_violations`,
   `catalog_violations`, and the cross-file checks `bank_key_violations` (BK-3 with the key) and
-  `bank_data_violations` / `pilot_data_violations` (BK-5, BK-6 with the frozen data).
+  `bank_data_violations` / `pilot_data_violations` (BK-3's weather origin, BK-5, BK-6 with the
+  frozen data).
 - `counts` (the `counts` section of EM-4, computed from the bank and the key, never given by a
   caller) and `n_values` (`N_total`, `N_weather_real`, `N_weather_sim`).
 - Readers (`read_bank`, `read_answer_key`, `read_pilot`, `read_profile`, `read_vocabulary`,
@@ -25,6 +28,20 @@ What it provides:
 - `requires_refuel`: whether a question needs a refuel stop by the distance part of rule 2 (no
   refuel, so the fuel at the route end is the lowest), the condition under which BK-5 limits the
   opening hours of the route's stations.
+
+The BK-5 `weather` (SPEC-WX WX-5 scope (1)): null (the bundle has no weather; the Runner's `run`
+refuses such a bundle, RN-6) or `{origin, snapshot, segment_towns, forecast_evidence,
+area_evidence}`: `snapshot` is the JSON object of SRC-4's serialized forecast snapshot
+(`moto-forecast-snapshot/1`) and its `level` must be `township` (DD-WX-9, DD-SRC-5); `segment_towns`
+is the JSON object of WX-1's `SegmentTowns` (`moto-segment-towns/1`); `forecast_evidence` is
+`EV-FORECAST` and `area_evidence` is `EV-AREA` with `source_type` `snapshot` (CL-WX-10); `origin` is
+`real` or `simulated`, a simulated forecast has a simulated `EV-FORECAST` and a real one a snapshot
+(NFR5, SPEC-001 section 6). BK-3: a question's `weather_origin` must be its bundle's
+`weather.origin`. Only the structure is checked here (keys, types, `level`, the format names, the
+Evidence fields), with the standard library: the content is read and checked by the product readers
+in the Runner (`sources.forecast`, `routes.towns`, `planner.rule3_provider`), which this module may
+not import (DD-E2-5(1): the Oracle imports this module). The format names are kept as constants here;
+a test compares them with the product's.
 
 What it does not do (SPEC-E2 section 6.2 exclusions and DD-E2-5): it does not call `planner.guard`
 or `planner.llm.privacy.outgoing_problem` on the question texts (E2-3's freeze script does), does
@@ -116,6 +133,13 @@ RESERVED_REF_ID = "turnaround"                          # CL-PLN-12
 
 # --- BK-5 data bundles ------------------------------------------------------------------------
 BUNDLE_KEYS = ("bundle_id", "dusk", "stations", "road_events", "weather")
+WEATHER_KEYS = ("origin", "snapshot", "segment_towns", "forecast_evidence", "area_evidence")  # WX-5 (1)
+FORECAST_SNAPSHOT_KEYS = ("format", "note", "level", "sources", "locations")  # SRC-4's snapshot file
+FORECAST_SNAPSHOT_FORMAT = "moto-forecast-snapshot/1"    # sources.forecast.SNAPSHOT_FORMAT
+WEATHER_LEVEL = "township"                               # DD-WX-9, DD-SRC-5: no county snapshot
+SEGMENT_TOWNS_KEYS = ("format", "route_id", "n_segments", "areas_version", "segments")  # WX-1
+SEGMENT_TOWNS_FORMAT = "moto-segment-towns/1"            # routes.towns.SEGMENT_TOWNS_FORMAT
+AREA_SOURCE_TYPE = "snapshot"                            # CL-WX-10: EV-AREA is a snapshot
 DUSK_KEYS = ("civil_dusk", "unknown_class", "evidence", "origin")       # TL-1 + origin
 DUSK_UNKNOWN_CLASSES = ("SOURCE_ERROR", "NO_SOURCE")
 STATIONS_KEYS = ("stations", "station_snapshot_version", "hours", "evidence", "origin")  # TL-2
@@ -1014,10 +1038,70 @@ def _road_events_violations(label: str, item: Any) -> list[str]:
     return out + _origin_violations(label, item, "EV-ROAD")
 
 
+def _weather_violations(label: str, weather: Any) -> list[str]:
+    """WX-5 scope (1): the structure of a bundle's `weather` (see the module text); null is no
+    weather (the Runner refuses it, RN-6)."""
+    if weather is None:
+        return []
+    out = _keys(label, weather, WEATHER_KEYS)
+    if type(weather) is not dict:
+        return out
+    if "origin" in weather:
+        out += _enum(f"{label}.origin", weather["origin"], ORIGINS)
+    if "snapshot" in weather:
+        snapshot, where = weather["snapshot"], f"{label}.snapshot"
+        out += _keys(where, snapshot, FORECAST_SNAPSHOT_KEYS)
+        if type(snapshot) is dict:
+            if "format" in snapshot and snapshot["format"] != FORECAST_SNAPSHOT_FORMAT:
+                out.append(f"{where}.format is not {FORECAST_SNAPSHOT_FORMAT}")
+            if "level" in snapshot and snapshot["level"] != WEATHER_LEVEL:
+                out.append(f"{where}.level is not township (DD-WX-9, DD-SRC-5)")
+            if "note" in snapshot and not _is_text(snapshot["note"]):
+                out.append(f"{where}.note is not a non-empty string")
+            for name in ("sources", "locations"):
+                if name in snapshot and not (type(snapshot[name]) is list and snapshot[name]):
+                    out.append(f"{where}.{name} is not a non-empty list")
+    if "segment_towns" in weather:
+        towns, where = weather["segment_towns"], f"{label}.segment_towns"
+        out += _keys(where, towns, SEGMENT_TOWNS_KEYS)
+        if type(towns) is dict:
+            if "format" in towns and towns["format"] != SEGMENT_TOWNS_FORMAT:
+                out.append(f"{where}.format is not {SEGMENT_TOWNS_FORMAT}")
+            if "route_id" in towns and not _matches(_ROUTE_ID, towns["route_id"]):
+                out.append(f"{where}.route_id is not RS- and 10 lowercase hex digits")
+            if "areas_version" in towns and not _matches(_HEX64, towns["areas_version"]):
+                out.append(f"{where}.areas_version is not 64 lowercase hex digits")
+            n = towns.get("n_segments")
+            if "n_segments" in towns and not (_is_int(n) and n >= 1):
+                out.append(f"{where}.n_segments is not a whole number of at least 1")
+            if "segments" in towns:
+                segments = towns["segments"]
+                if type(segments) is not list or not all(type(x) is dict for x in segments):
+                    out.append(f"{where}.segments is not a list of objects")
+                elif _is_int(n) and len(segments) != n:
+                    out.append(f"{where}.segments does not have n_segments rows")
+    evidence = {}
+    for name, evidence_id in (("forecast_evidence", "EV-FORECAST"), ("area_evidence", "EV-AREA")):
+        if name in weather:
+            evidence[name] = weather[name]
+            out += _evidence_violations(f"{label}.{name}", weather[name], evidence_id)
+    area = evidence.get("area_evidence")
+    if type(area) is dict and area.get("source_type") != AREA_SOURCE_TYPE:
+        out.append(f"{label}.area_evidence is not a snapshot (CL-WX-10)")
+    forecast = evidence.get("forecast_evidence")
+    source_type = forecast.get("source_type") if type(forecast) is dict else None
+    if weather.get("origin") == "simulated" and source_type != SIMULATED_SOURCE_TYPE:
+        out.append(f"{label}: a simulated forecast needs a simulated EV-FORECAST (NFR5)")
+    if weather.get("origin") == "real" and source_type != REAL_SOURCE_TYPE:
+        out.append(f"{label}: a real forecast's EV-FORECAST is a snapshot")
+    return out
+
+
 def bundle_violations(bundle: Any) -> list[str]:
     """BK-5 for one data bundle: `dusk` (TL-1), `stations` (TL-2 with the FP-1 station list and the
-    FU-6 hours), `road_events` (TL-3), each with its `origin` and Evidence; `weather` is null (the
-    reserved field until W-CON-WX defines it)."""
+    FU-6 hours), `road_events` (TL-3), each with its `origin` and Evidence; `weather` is null (no
+    weather, which the Runner refuses: RN-6) or the structure of `_weather_violations` (SPEC-WX WX-5
+    scope (1))."""
     out = _keys("bundle", bundle, BUNDLE_KEYS)
     if type(bundle) is not dict:
         return out
@@ -1029,8 +1113,8 @@ def bundle_violations(bundle: Any) -> list[str]:
         out += _stations_violations("bundle.stations", bundle["stations"])
     if "road_events" in bundle:
         out += _road_events_violations("bundle.road_events", bundle["road_events"])
-    if "weather" in bundle and bundle["weather"] is not None:
-        out.append("bundle.weather is not null (reserved until W-CON-WX)")
+    if "weather" in bundle:
+        out += _weather_violations("bundle.weather", bundle["weather"])
     return out
 
 
@@ -1138,6 +1222,10 @@ def _data_violations(label: str, questions: list, answers: list, profile: Any, b
         route = catalog["route"]
         if route["trip_type"] != q["trip_type"]:
             out.append(f"{where}.trip_type is not the trip type of its frozen route")
+        # BK-3 (SPEC-WX WX-5 scope (1)): the question's weather origin is its bundle's.
+        weather = bundle["weather"]
+        if weather is not None and weather["origin"] != q["weather_origin"]:
+            out.append(f"{where}.weather_origin is not its data bundle's weather.origin (BK-3)")
         # BK-5 road events.
         scenario, road = set(q["scenario"]), bundle["road_events"]
         event_kinds = {kind for _, kind in road["events"]}
@@ -1196,7 +1284,8 @@ def bank_data_violations(bank: Any, key: Any, profile: Any, bundles: Any, catalo
     for a question that `requires_refuel`, each station of the route has no opening hours or one
     interval covering the whole window); BK-6 (one station list per route, the catalog's station
     snapshot version, the catalog's stations in the list); `rule3_table` rows equal to the catalog's
-    segments and turnaround. `bundles` and `catalogs` are lists of records."""
+    segments and turnaround; BK-3: a bundle with `weather` has the question's `weather_origin` as its
+    `weather.origin` (SPEC-WX WX-5 scope (1)). `bundles` and `catalogs` are lists of records."""
     out = bank_key_violations(bank, key)
     if out:
         return out

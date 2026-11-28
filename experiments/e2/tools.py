@@ -1,9 +1,10 @@
-"""A2's tools T1 to T6 (SPEC-E2 v1 GR-4, GR-5, DD-E2-5(3), CL-E2-16; E2-6; H-2).
+"""A2's tools T1 to T7 (SPEC-E2 v2 GR-4, GR-5, DD-E2-5(3), CL-E2-16, TI-E2-T7; E2-6; SPEC-WX v1 WX-5
+scope (4), CL-WX-6 (4); H-2, H-3, H-4).
 
-The SPEC is `docs/governance/records/decisions/derivation-spec-e2.md` (section 5.2, the Ticket in
-section 6.6 and CL-E2-16 in section 14). A `Toolbox` holds the frozen inputs of one question and
-gives the tool definitions (sent only through the API's `tools` parameter, CL-E2-16 (3)) and runs
-a tool call:
+The SPECs are `docs/governance/records/decisions/derivation-spec-e2.md` (section 5.2, the Ticket in
+section 6.6 and CL-E2-16 in section 14) and, for T7, `derivation-spec-wx.md` (SPEC-E2 v2 = SPEC-E2
+v1 + its section 6.5, WX-5). A `Toolbox` holds the frozen inputs of one question and gives the tool
+definitions (sent only through the API's `tools` parameter, CL-E2-16 (3)) and runs a tool call:
 
 | GR-4 | name | input | output |
 | --- | --- | --- | --- |
@@ -13,10 +14,11 @@ a tool call:
 | T4 stations and hours | `get_fuel_stations` | none | TL-2: each fuel-station checkpoint with its name and opening hours (or null) |
 | T5 fuel | `compute_fuel` | departure, rest breaks, planned refuel checkpoints | `sources.fuel.compute_fuel_plan` from the question's starting fuel: fuel on arrival at each listed checkpoint, the reserve, the stations' status |
 | T6 road events | `get_road_events` | none | TL-3: whether there is a source and its events |
+| T7 weather | `get_weather` | the input of T2 | `planner.weather.segment_weather` on the same ETA as T2: per segment the rain probability of the township forecast for its arrival window, its class, the forecast period used, or null with the reason |
 
-T7 (weather) and T8 (knowledge base) are only reserved places (`RESERVED_TOOLS`): their interfaces
-belong to W-CON-WX and G-KB (TI-E2-T7, TI-E2-T8, CL-E2-16 (1)); they will be added here as tool
-definitions only, never in the prompts.
+T8 (knowledge base) is the only reserved place left (`RESERVED_TOOLS`): its interface belongs to
+G-KB (TI-E2-T8, CL-E2-16 (1)); it will be added here as a tool definition only, never in the
+prompts. T7 was added the same way (TI-E2-T7): only as a tool definition, `prompts.py` is unchanged.
 
 Rules of the tools (the HOW chosen inside GR-4):
 
@@ -31,21 +33,48 @@ Rules of the tools (the HOW chosen inside GR-4):
   to the minute, closing times and the civil dusk down to the minute: a rounded value is never
   more favourable to the plan than the computed one.
 - Lengths are given in km with three decimals; fuel values are the FuelPlan's one-decimal values.
+- T7 takes T2's input and computes T2's ETA (the same breaks and refuel stops), then
+  `segment_weather(eta_header, eta_rows, segment_towns, snapshot)` (DD-WX-4 to DD-WX-6) with the
+  question's frozen township forecast snapshot and the route's `SegmentTowns`. Each segment gives
+  `seg_index`, `pop_pct`, `pop_class`, `forecast_period_start`, `forecast_period_end`,
+  `forecast_resolution_h` and `null_reason` as `segment_weather` gave them; the period start is
+  written rounded down and the end rounded up to the minute (the period is never shown shorter than
+  it is; forecast periods begin and end on the hour, so the values are the same). A missing rain
+  probability is null with its reason (`ETA_UNKNOWN`, `FORECAST_UNAVAILABLE`, `OUT_OF_COVERAGE`,
+  `AREA_UNMAPPED`), never a default value (H-4). Rule 3's range (`in_rule3_range`) is not given:
+  it is the validator's, and A2 has no deterministic validation (DD-E2-5(3)). The class
+  `HIGH_ALERT` (70% or more) is this project's own rule 3 class, not a warning issued by the
+  Central Weather Administration.
 - A tool input that does not fit its schema or these rules is answered with `is_error` and a fixed
   message that repeats nothing of the input. A failure of the product function on a well-formed
   input is also `is_error` with a fixed message.
 
-Privacy (GR-5, H-2): an output never holds a coordinate, a polyline, a track, a file name, a path,
-a trip ID or a ride date or time. The catalog's segment end points, the stations' positions and
-the pace table's header (with its trip IDs) are read but never put into an output; the only times
-are the question's plan date and times computed for it. `groups.py` checks every output again with
-`planner.llm.privacy.outgoing_problem` before it is sent.
+The weather inputs (`weather_inputs(bundle)`, WX-5 scope (1)): the BK-5 `weather` of the
+question's data bundle, `{origin, snapshot, segment_towns, forecast_evidence, area_evidence}`, read
+with the product readers (`sources.forecast.snapshot_from_json` with every check of the snapshot
+types; `routes.towns.segment_towns_from_document`). Only a `township` snapshot is taken (DD-WX-9,
+DD-SRC-5); a bundle without `weather` (null), a `county` snapshot or anything that does not read is
+ValueError with a fixed message: there is no weather without the frozen data (RN-6). The Runner
+gives the same inputs to A3's product rule 3 provider (`planner.rule3_provider.build_rule3_input`),
+so T7 and A3 compute the same per-segment values (SWX-AC2). The `Toolbox` refuses `SegmentTowns`
+that are not for the question's frozen catalog route (`routes.towns.matches`, DD-WX-7) and a weather
+`origin` that is not the question's `weather_origin` (BK-3): a frozen defect, ValueError.
 
-Imports (DD-E2-5(3)): `pace.compute_eta`, `sources.fuel.compute_fuel_plan` and the TL types of
-`planner.types`; no `validator`, and nothing of `planner.evaluate`, `planner.replan`,
-`planner.assemble` (A2 has no deterministic validation or ranking). No `anthropic`. No network, no
-file, no environment variable, no log. Synthetic inputs give synthetic outputs; no output of this
-module on synthetic data is an E2 result.
+Privacy (GR-5, H-2, DD-WX-8): an output never holds a coordinate, a polyline, a track, a file name,
+a path, a trip ID, a ride date or time, or a township or county code or name. The catalog's segment
+end points, the stations' positions, the pace table's header (with its trip IDs), the forecast
+locations and the segment towns (their codes and end points) are read but never put into an output;
+the only times are the question's plan date and times computed for it, and the forecast periods
+that cover them. `groups.py` checks every output again with `planner.llm.privacy.outgoing_problem`
+before it is sent.
+
+Imports (DD-E2-5(3), CL-WX-6 (4)): `pace.compute_eta`, `sources.fuel.compute_fuel_plan`, the TL
+types of `planner.types`, `planner.weather.segment_weather` (with its import closure:
+`routes.towns`, `sources.forecast`, `sources.dusk` and what their packages load), and the readers of
+`sources.forecast` and `routes.towns`; no `validator`, and nothing of `planner.evaluate`,
+`planner.replan`, `planner.assemble` (A2 has no deterministic validation or ranking). No
+`anthropic`. No network, no file, no environment variable, no log. Synthetic inputs give synthetic
+outputs; no output of this module on synthetic data is an E2 result.
 """
 from __future__ import annotations
 
@@ -59,24 +88,38 @@ from typing import NamedTuple
 
 from moto_copilot.pace import compute_eta
 from moto_copilot.planner.types import DuskInput, RoadEventsInput, StationInputs
+from moto_copilot.planner.weather import segment_weather
+from moto_copilot.routes.towns import SegmentTowns, matches, segment_towns_from_document
+from moto_copilot.sources.forecast import ForecastSnapshot, snapshot_from_json
 from moto_copilot.sources.fuel import compute_fuel_plan
 
 __all__ = [
     "RESERVED_TOOLS",
     "RESTABLE_KINDS",
+    "T7_SEGMENT_FIELDS",
     "TOOL_NAMES",
+    "WEATHER_KEYS",
     "ToolOutput",
     "Toolbox",
+    "WeatherInputs",
     "output_text",
     "tl_inputs",
+    "weather_inputs",
 ]
 
 TOOL_NAMES = ("get_route_catalog", "compute_eta", "get_civil_dusk", "get_fuel_stations", "compute_fuel",
-              "get_road_events")
-"""GR-4: T1 to T6, in this order."""
+              "get_road_events", "get_weather")
+"""GR-4: T1 to T6, then T7 (SPEC-E2 v2, TI-E2-T7), in this order."""
 
-RESERVED_TOOLS = ("T7", "T8")
-"""GR-4: weather (W-CON-WX) and knowledge base (G-KB); no definition in v1."""
+RESERVED_TOOLS = ("T8",)
+"""GR-4: the knowledge base (G-KB); no definition yet."""
+
+WEATHER_KEYS = ("origin", "snapshot", "segment_towns", "forecast_evidence", "area_evidence")
+"""BK-5 `weather` (SPEC-WX WX-5 scope (1)); `bank.WEATHER_KEYS` is the same tuple (a test compares)."""
+
+T7_SEGMENT_FIELDS = ("seg_index", "pop_pct", "pop_class", "forecast_period_start", "forecast_period_end",
+                     "forecast_resolution_h", "null_reason")
+"""WX-5 scope (4): the per-segment fields of T7's output, in this order."""
 
 RESTABLE_KINDS = ("waypoint", "fuel_station", "turnaround")
 """The checkpoint kinds after which a break can be arranged (`planner.breaks.RESTABLE_KINDS`)."""
@@ -147,6 +190,11 @@ _DEFINITIONS = (
     {"name": "get_road_events",
      "description": "路況事件：是否有可用的事件來源，以及路線上的封閉或管制事件。",
      "input_schema": _NO_INPUT},
+    {"name": "get_weather",
+     "description": "逐段的降雨機率：給出發時刻、休息與計畫加油的檢查點（與抵達時刻的計算相同），依各路段的抵達時段查鄉鎮預報，"
+                    "回傳每個路段的降雨機率、分級（LOW、MEDIUM、HIGH_ALERT）與所用預報時段的起訖與長度；"
+                    "取不到降雨機率時是 null，並說明原因的類別。",
+     "input_schema": _PLAN_INPUT},
 )
 
 
@@ -192,23 +240,82 @@ def tl_inputs(bundle: Mapping) -> tuple[DuskInput, StationInputs, RoadEventsInpu
             RoadEventsInput(road["source_available"], [tuple(e) for e in road["events"]], road["evidence"]))
 
 
+class WeatherInputs(NamedTuple):
+    """The BK-5 `weather` of one data bundle, read with the product readers (`weather_inputs`):
+    the `origin` (`real` or `simulated`), the `township` forecast snapshot, the route's
+    `SegmentTowns` and the two Evidence objects (`EV-FORECAST`, `EV-AREA`) as frozen."""
+
+    origin: str
+    snapshot: ForecastSnapshot
+    segment_towns: SegmentTowns
+    forecast_evidence: dict
+    area_evidence: dict
+
+    def __repr__(self) -> str:  # counts only (DD-WX-8): no code, name or coordinate
+        return f"WeatherInputs(origin={self.origin!r}, n_segments={self.segment_towns.n_segments})"
+
+
+_NO_WEATHER = "the data bundle has no weather (RN-6)"
+_BAD_WEATHER = "the data bundle's weather is not a township forecast snapshot with its segment towns"
+
+
+def weather_inputs(bundle: Mapping) -> WeatherInputs:
+    """The `WeatherInputs` of one BK-5 data bundle (already checked by `bank.read_bundle`). A bundle
+    whose `weather` is null has no weather (RN-6); a `weather` that does not read with the product
+    readers, or whose snapshot is not `township` (DD-WX-9), is not usable. Both raise ValueError with
+    a fixed message (nothing of the bundle in it); nothing is returned then."""
+    weather = bundle.get("weather") if isinstance(bundle, Mapping) else None
+    if weather is None:
+        raise ValueError(_NO_WEATHER)
+    inputs, readable = None, True
+    try:
+        if not isinstance(weather, Mapping) or tuple(sorted(weather)) != tuple(sorted(WEATHER_KEYS)):
+            raise ValueError(_BAD_WEATHER)
+        origin = weather["origin"]
+        if type(origin) is not str or origin not in ("real", "simulated"):
+            raise ValueError(_BAD_WEATHER)
+        if not (isinstance(weather["forecast_evidence"], Mapping) and isinstance(weather["area_evidence"], Mapping)):
+            raise ValueError(_BAD_WEATHER)
+        text = json.dumps(weather["snapshot"], ensure_ascii=False, allow_nan=False)
+        snapshot = snapshot_from_json(text.encode("utf-8"))
+        if not snapshot.for_rule3:
+            raise ValueError(_BAD_WEATHER)
+        inputs = WeatherInputs(origin, snapshot, segment_towns_from_document(copy.deepcopy(weather["segment_towns"])),
+                               copy.deepcopy(dict(weather["forecast_evidence"])),
+                               copy.deepcopy(dict(weather["area_evidence"])))
+    except (TypeError, ValueError, KeyError):  # ForecastError and TownsError are ValueErrors
+        readable = False
+    if not readable:  # raised outside the except block: no chained exception, no value
+        raise ValueError(_BAD_WEATHER)
+    return inputs
+
+
 class Toolbox:
     """The tools of one question. `question` is the BK-2 question, `catalog` its frozen route
     catalog record (BK-6: `route`, `route_segments`, `checkpoints`, `station_snapshot_version`),
     `profile` the frozen Rider Profile, `pace_header` and `pace_categories` the research pace
     table, `dusk`, `stations` and `road_events` the TL-1 to TL-3 inputs of the question's data
-    bundle. A catalog of another route or trip type is a frozen defect: ValueError."""
+    bundle and `weather` its `WeatherInputs` (T7). A catalog of another route or trip type, segment
+    towns of another route (DD-WX-7) or a weather origin that is not the question's (BK-3) is a
+    frozen defect: ValueError."""
 
     __slots__ = ("_question", "_route", "_segments", "_checkpoints", "_profile", "_pace_header",
-                 "_pace_categories", "_dusk", "_stations", "_road_events", "_plan_date")
+                 "_pace_categories", "_dusk", "_stations", "_road_events", "_plan_date", "_weather")
 
     def __init__(self, *, question: Mapping, catalog: Mapping, profile: Mapping, pace_header: Mapping,
-                 pace_categories, dusk: DuskInput, stations: StationInputs, road_events: RoadEventsInput) -> None:
+                 pace_categories, dusk: DuskInput, stations: StationInputs, road_events: RoadEventsInput,
+                 weather: WeatherInputs) -> None:
         if type(dusk) is not DuskInput or type(stations) is not StationInputs or type(road_events) is not RoadEventsInput:
             raise TypeError("Toolbox takes the TL-1 to TL-3 inputs")
+        if type(weather) is not WeatherInputs:
+            raise TypeError("Toolbox takes the WeatherInputs of the question's data bundle")
         route = catalog["route"]
         if route["route_id"] != question["route_id"] or route["trip_type"] != question["trip_type"]:
             raise ValueError("the route catalog is not the question's route")
+        if not matches(weather.segment_towns, dict(route), list(catalog["route_segments"])):
+            raise ValueError("the segment towns are not for the question's route (DD-WX-7)")
+        if weather.origin != question["weather_origin"]:
+            raise ValueError("the weather origin is not the question's weather_origin (BK-3)")
         self._question = copy.deepcopy(dict(question))
         self._route = copy.deepcopy(dict(route))
         self._segments = sorted(copy.deepcopy(list(catalog["route_segments"])), key=lambda s: s["seg_index"])
@@ -218,18 +325,19 @@ class Toolbox:
         self._pace_header = copy.deepcopy(dict(pace_header))
         self._pace_categories = copy.deepcopy(list(pace_categories))
         self._dusk, self._stations, self._road_events = dusk, stations, road_events
+        self._weather = weather
         self._plan_date = dt.date.fromisoformat(question["plan_date"])
 
     @staticmethod
     def definitions() -> list[dict]:
-        """T1 to T6 (fresh copies), in `TOOL_NAMES` order."""
+        """T1 to T7 (fresh copies), in `TOOL_NAMES` order."""
         return copy.deepcopy(list(_DEFINITIONS))
 
     def run(self, name, tool_input) -> ToolOutput:
         """One tool call. An unknown tool or an input that does not fit gives `is_error`."""
         handlers = {"get_route_catalog": self._route_catalog, "compute_eta": self._eta,
                     "get_civil_dusk": self._civil_dusk, "get_fuel_stations": self._fuel_stations,
-                    "compute_fuel": self._fuel, "get_road_events": self._road}
+                    "compute_fuel": self._fuel, "get_road_events": self._road, "get_weather": self._weather_tool}
         if type(name) is not str or name not in handlers:
             return ToolOutput({"error": "there is no tool of that name"}, True)
         if not isinstance(tool_input, dict):
@@ -401,6 +509,27 @@ class Toolbox:
             "below_reserve": list(result.below_reserve),
             "closed": list(result.closed),
             "hours_unknown": list(result.hours_unknown),
+            "breaks": shown,
+        }
+
+    # ------------------------------------------------------------ T7
+
+    def _weather_tool(self, tool_input: dict) -> dict:
+        departure, breaks, _, shown = self._plan_input(tool_input)
+        header, rows = self._compute(departure, breaks)
+        segments = segment_weather(header, rows, self._weather.segment_towns, self._weather.snapshot)
+
+        def moment(text, rounding) -> str | None:
+            return None if text is None else _fmt(rounding(_iso(text)))
+
+        return {
+            "eta_status": header["status"],
+            "departure_at": _fmt(departure),
+            "segments": [{"seg_index": s.seg_index, "pop_pct": s.pop_pct, "pop_class": s.pop_class,
+                          "forecast_period_start": moment(s.forecast_period_start, _floor_minute),
+                          "forecast_period_end": moment(s.forecast_period_end, _ceil_minute),
+                          "forecast_resolution_h": s.forecast_resolution_h, "null_reason": s.null_reason}
+                         for s in segments],
             "breaks": shown,
         }
 

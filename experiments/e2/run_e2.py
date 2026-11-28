@@ -1,4 +1,4 @@
-"""E2 Runner command line (SPEC-E2 v1 RN-1 to RN-8; E2-7; H-1 to H-4).
+"""E2 Runner command line (SPEC-E2 v2 RN-1 to RN-8; E2-7; SPEC-WX v1 WX-5 scope (3); H-1 to H-4).
 
     PYTHONPATH=src python experiments/e2/run_e2.py verify <frozen set>
     PYTHONPATH=src python experiments/e2/run_e2.py run --set formal|pilot <frozen set> \
@@ -26,8 +26,10 @@ made and `run` is refused. The three transports (`transport.a1_transport`, `a2_t
 product `AnthropicTransport` under A3's TI wrapper) are made with that one object, so they share its
 one ledger (GR-4, CL-PLN-20); `--cap-usd` is that ledger's cap (CL-E2-18: the work item's
 sub-amount rule is the executing session's). Running `run` is the acceptor's decision (RB-4, OC-1
-section 4.2): W-E2-PILOT and W-E2-RUN are BLOCKED, and in v1 `run` refuses every `real` manifest
-(RN-6: no product rule 3 provider, `RULE3_PROVIDER` is None until W-VAL-R3 and TI-E2-R3).
+section 4.2): W-E2-PILOT and W-E2-RUN are BLOCKED. A3's rule 3 provider is the product's
+(`RULE3_PROVIDER` = `runner.product_rule3_input`, TI-E2-R3: `planner.rule3_provider.build_rule3_input`
+on each question's frozen `weather`); `run` refuses a manifest whose frozen data has no usable
+`weather` (RN-6, WX-5 scope (3); `runner.check_weather`), before any transport is called.
 
 Standard output: counts and SHA-256 only (RN-1). A refusal or a stop is printed on standard error
 by its rule, never with a value; the budget reminder (80% of the cap, AP2-8) is printed there too.
@@ -51,8 +53,9 @@ from moto_copilot.planner.llm.budget import SpendAuthorization, ledger_for
 REPO_ROOT = runner.REPO_ROOT
 AUTHORIZATION_DIRECTORY = "docs/governance/records"
 """RN-7: `--authorization-ref` names a file below this folder of the repository."""
-RULE3_PROVIDER = None
-"""RN-6, TI-E2-R3: the product's rule 3 provider for A3. W-VAL-R3 is not built, so there is none."""
+RULE3_PROVIDER = runner.product_rule3_input
+"""RN-6, TI-E2-R3 (WX-5 scope (3)): the product's rule 3 provider for A3, built from each question's
+frozen `weather` (`planner.rule3_provider.build_rule3_input`)."""
 PROG = "run_e2.py"  # fixed: argparse would otherwise derive it from sys.argv[0], which may hold a path
 _ARGUMENT_ERROR = re.compile(r"argument ([^:]+): .*", re.DOTALL)
 _REQUIRED_ERROR = "the following arguments are required: "

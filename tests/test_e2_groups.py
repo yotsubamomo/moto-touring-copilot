@@ -41,6 +41,17 @@ from moto_copilot.planner.llm.budget import SpendAuthorization, ledger_for, wors
 from moto_copilot.planner.llm.privacy import FORBIDDEN_KEYS, outgoing_problem, serialized_problem, text_problem
 from moto_copilot.planner.llm.steps import LlmPlanner
 from moto_copilot.planner.llm.transport import TransportFailure
+from moto_copilot.planner.rule3_provider import make_forecast_evidence
+from moto_copilot.planner.weather import segment_weather
+from moto_copilot.plan.texts import TX_EV_AREA_COVERAGE
+from moto_copilot.routes.towns import SEGMENT_TOWNS_FORMAT, segment_towns_from_document
+from moto_copilot.sources.forecast import (
+    ForecastLocation,
+    ForecastPeriod,
+    ForecastSnapshot,
+    ForecastSource,
+    snapshot_to_json,
+)
 from moto_copilot.sources.fuel import compute_fuel_plan
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,11 +100,79 @@ PACE_CATEGORIES = [{"pace_version": "research-90", "seg_category": c, "speed_kmh
                     "n_segments": 3} for c, v, r in (("C1", 60.0, 0.1), ("C2", 45.0, 0.05), ("C3", 30.0, 0.0))]
 
 
-def toolbox(question=Q1, pace_categories=PACE_CATEGORIES, profile=PROFILE, bundle=None):
+# ---------------------------------------------------------------- synthetic weather (WX-5, T7)
+# The E2-2 fixture bundles have `weather` null (read only), so T7's frozen weather is made here: an
+# invented township forecast snapshot (dataset id of the closed table, invented geocodes 999000xx and
+# names 合成…鄉, invented reply hashes) and `SegmentTowns` documents for the fixture catalogs' own
+# contract 2 segment ends (0.1x N, 0.5x E: open ocean, from the E2-2 fixtures). None of it is a real
+# boundary, station, coordinate or forecast value.
+SYN_TOWN_A, SYN_TOWN_B, SYN_TOWN_GONE = "99900001", "99900002", "99900009"
+SYN_NAMES = {SYN_TOWN_A: "合成甲鄉", SYN_TOWN_B: "合成乙鄉"}
+SYN_COUNTY = "99900"
+AREAS_VERSION = "a1" * 32
+FORECAST_SET = "F-D0047-021"        # a 3-hour township dataset of the closed table (sources.forecast)
+TAIPEI = dt.timezone(dt.timedelta(hours=8))
+
+
+def _hour(day: str, h: int) -> dt.datetime:
+    return dt.datetime.fromisoformat(f"{day}T00:00:00+08:00") + dt.timedelta(hours=h)
+
+
+def synthetic_snapshot(pops=None, *, day="2026-12-10", hours=24, level="township") -> ForecastSnapshot:
+    """3-hour periods from 00:00 of `day` for `hours` hours; `pops[code]` is a function of the start
+    hour giving the rain probability (or None for a blank value)."""
+    pops = pops or {SYN_TOWN_A: lambda h: 20, SYN_TOWN_B: lambda h: 30}
+    dataset = FORECAST_SET if level == "township" else "F-D0047-089"
+    locations = []
+    for code in sorted(pops):
+        periods = tuple(ForecastPeriod(_hour(day, h), _hour(day, h + 3), pops[code](h), dataset)
+                        for h in range(0, hours, 3))
+        locations.append(ForecastLocation(code, SYN_NAMES.get(code, "合成丙鄉"), periods))
+    source = ForecastSource(dataset, dt.datetime(2026, 12, 9, 5, 0, tzinfo=TAIPEI), "b2" * 32)
+    return ForecastSnapshot(level, (source,), tuple(locations))
+
+
+def segment_towns_document(catalog, towns=None, partial=()) -> dict:
+    """`towns[seg_index]` is the segment's township codes (default: SYN_TOWN_A; [] is unmapped);
+    the segments in `partial` have some unmapped test points."""
+    rows = []
+    for s in catalog["route_segments"]:
+        codes = sorted((towns or {}).get(s["seg_index"], [SYN_TOWN_A]))
+        unmapped = 11 if not codes else (4 if s["seg_index"] in partial else 0)
+        rows.append({"seg_index": s["seg_index"], "cum_length_m": s["cum_length_m"], "end_lat": s["end_lat"],
+                     "end_lon": s["end_lon"], "town_codes": codes, "county_codes": [SYN_COUNTY] if codes else [],
+                     "tested_points": 11, "unmapped_points": unmapped})
+    return {"format": SEGMENT_TOWNS_FORMAT, "route_id": catalog["route"]["route_id"], "n_segments": len(rows),
+            "areas_version": AREAS_VERSION, "segments": rows}
+
+
+def area_evidence() -> dict:
+    return {"evidence_id": "EV-AREA", "source": "合成的鄉鎮界線（測試用）", "source_type": "snapshot",
+            "fetched_at": None, "snapshot_at": "2026-11-28T00:00:00+08:00", "built_at": None,
+            "version": AREAS_VERSION, "coverage": TX_EV_AREA_COVERAGE, "simulated": False}
+
+
+def weather_document(question, *, snapshot=None, towns=None, partial=(), catalog=None) -> dict:
+    """The BK-5 `weather` of a question (its own origin), made of the pieces above."""
+    catalog = catalog or fixture(f"catalog-{question['route_id']}.json")
+    snapshot = snapshot or synthetic_snapshot()
+    origin = question["weather_origin"]
+    evidence = make_forecast_evidence(snapshot, source_type="simulated" if origin == "simulated" else "snapshot")
+    return {"origin": origin, "snapshot": json.loads(snapshot_to_json(snapshot)),
+            "segment_towns": segment_towns_document(catalog, towns, partial),
+            "forecast_evidence": evidence, "area_evidence": area_evidence()}
+
+
+def weather_for(question, **kw):
+    return T.weather_inputs({"weather": weather_document(question, **kw)})
+
+
+def toolbox(question=Q1, pace_categories=PACE_CATEGORIES, profile=PROFILE, bundle=None, weather=None):
     catalog = fixture(f"catalog-{question['route_id']}.json")
     dusk, stations, road = T.tl_inputs(fixture(f"bundle-{bundle or question['bundle_id']}.json"))
     return T.Toolbox(question=question, catalog=catalog, profile=profile, pace_header=PACE_HEADER,
-                     pace_categories=pace_categories, dusk=dusk, stations=stations, road_events=road)
+                     pace_categories=pace_categories, dusk=dusk, stations=stations, road_events=road,
+                     weather=weather or weather_for(question))
 
 
 # ================================================================ E-4: no network, no client
@@ -553,15 +632,20 @@ def test_ac2_the_a1_path_imports_no_tools_pace_sources_routing_or_routes():
 
 # ================================================================ AC(3): A2's tools
 
-def test_ac3_the_tool_definitions_are_exactly_t1_to_t6():
+def test_ac3_the_tool_definitions_are_exactly_t1_to_t7():
+    """E2-6 AC(3) with SPEC-E2 v2 (WX-5 scope (4)): T1 to T6 unchanged, then T7 `get_weather`; only
+    T8 is still reserved."""
     definitions = T.Toolbox.definitions()
-    assert [d["name"] for d in definitions] == list(T.TOOL_NAMES) and len(definitions) == 6
+    assert [d["name"] for d in definitions] == list(T.TOOL_NAMES) and len(definitions) == 7
+    assert T.TOOL_NAMES[:6] == ("get_route_catalog", "compute_eta", "get_civil_dusk", "get_fuel_stations",
+                                "compute_fuel", "get_road_events")
+    assert T.TOOL_NAMES[6] == "get_weather"
     for d in definitions:
         assert set(d) == {"name", "description", "input_schema"}
         schema = d["input_schema"]
         assert schema["type"] == "object" and schema["additionalProperties"] is False
-    assert T.RESERVED_TOOLS == ("T7", "T8")
-    assert not any(n.lower().startswith(("weather", "knowledge", "get_weather", "search")) for n in T.TOOL_NAMES)
+    assert T.RESERVED_TOOLS == ("T8",)
+    assert not any(n.lower().startswith(("knowledge", "search", "get_knowledge")) for n in T.TOOL_NAMES)
     assert T.Toolbox.definitions() is not T.Toolbox.definitions()
 
 
@@ -605,8 +689,9 @@ def test_ac3_no_tool_output_holds_a_coordinate_polyline_file_name_trip_id_or_rid
         coordinates = {str(s["end_lat"]) for s in catalog["route_segments"]} | {str(s["end_lon"]) for s in catalog["route_segments"]}
         coordinates |= {str(s[k]) for s in bundle["stations"]["stations"] for k in ("lat", "lon")}
         box = toolbox(question)
-        outputs = [box.run(n, {}) for n in T.TOOL_NAMES if n not in ("compute_eta", "compute_fuel")]
-        outputs += [box.run(n, inp) for n in ("compute_eta", "compute_fuel") for inp in inputs]
+        planned = ("compute_eta", "compute_fuel", "get_weather")
+        outputs = [box.run(n, {}) for n in T.TOOL_NAMES if n not in planned]
+        outputs += [box.run(n, inp) for n in planned for inp in inputs]
         for out in outputs:
             assert out.is_error is False
             text = T.output_text(out.content)
@@ -617,8 +702,10 @@ def test_ac3_no_tool_output_holds_a_coordinate_polyline_file_name_trip_id_or_rid
             assert not re.search(r"T9[0-9]{2}|\.gpx|polyline|[A-Za-z]:\\\\|/", text)
             dates = set(re.findall(r"([0-9]{4}-[0-9]{2}-[0-9]{2})T", text))
             assert dates <= {question["plan_date"]}
+            for value in (SYN_TOWN_A, SYN_TOWN_B, SYN_COUNTY, *SYN_NAMES.values(), AREAS_VERSION, "b2" * 32):
+                assert value not in text                    # DD-WX-8: no township, county or snapshot id
             seen += 1
-    assert seen == 12 * 10
+    assert seen == 12 * 13
 
 
 def test_ac3_the_a2_path_imports_no_validator_and_uses_no_evaluate_replan_assemble():
@@ -738,7 +825,7 @@ def test_ac3_unknown_pace_gives_no_time():
 ])
 def test_ac3_a_tool_input_that_does_not_fit_is_an_error_that_echoes_nothing(bad):
     box = toolbox()
-    for name in ("compute_eta", "compute_fuel"):
+    for name in ("compute_eta", "compute_fuel", "get_weather"):
         out = box.run(name, copy.deepcopy(bad))
         assert out.is_error is True and set(out.content) == {"error"}
         text = out.content["error"]
@@ -757,14 +844,17 @@ def test_ac3_no_break_or_refuel_at_the_start_or_the_end_of_the_route():
             cp["after_seg_count"] = 0                   # a station at the start position
     dusk, stations, road = T.tl_inputs(fixture("bundle-DB-01.json"))
     box = T.Toolbox(question=Q1, catalog=catalog, profile=PROFILE, pace_header=PACE_HEADER,
-                    pace_categories=PACE_CATEGORIES, dusk=dusk, stations=stations, road_events=road)
+                    pace_categories=PACE_CATEGORIES, dusk=dusk, stations=stations, road_events=road,
+                    weather=weather_for(Q1))
     base = {"departure_at": "2026-12-10T08:00:00+08:00", "rest_breaks": [], "refuel_checkpoint_ids": []}
     refuel = dict(base, refuel_checkpoint_ids=["RS-0a1b2c3d4e-CP02"])
     rest = dict(base, rest_breaks=[{"checkpoint_id": "RS-0a1b2c3d4e-CP02", "duration_min": 10}])
     end_rest = dict(base, rest_breaks=[{"checkpoint_id": "RS-0a1b2c3d4e-CP03", "duration_min": 10}])
     for inp in (refuel, rest, end_rest):
         assert box.run("compute_eta", inp).is_error is True
+        assert box.run("get_weather", inp).is_error is True
     assert box.run("compute_eta", base).is_error is False
+    assert box.run("get_weather", base).is_error is False
 
 
 def test_ac3_a_catalog_of_another_route_is_refused():
@@ -1245,3 +1335,227 @@ def test_e7_the_user_text_writes_the_starting_fuel_as_given():
     assert "油箱的 80%" in P.question_user_text(Q1)
     assert "油箱的 12.5%" in P.question_user_text(dict(Q1, start_fuel_pct=12.5))
     assert "油箱的 80%" in P.question_user_text(dict(Q1, start_fuel_pct=80.0))
+
+
+# ================================================================ SPEC-WX WX-5 scope (4): T7 `get_weather`
+# AC(2) (T7 gives the values of `planner.weather.segment_weather` on T2's ETA), AC(1) (no tool name
+# in the prompts: test_ac11_* above, which now cover T7), H-2 (no township, county, code or
+# coordinate in T7's output), H-4 (a missing rain probability is null with its reason, never LOW).
+
+def _t2_eta(question, inp):
+    """T2's ETA for `inp`, computed here with `pace.compute_eta` (the breaks T2 shows)."""
+    box = toolbox(question)
+    shown = box.run("compute_eta", inp).content["breaks"]
+    catalog = fixture(f"catalog-{question['route_id']}.json")
+    departure = dt.datetime.fromisoformat(inp["departure_at"])
+    breaks = [{"after_checkpoint_id": b["checkpoint_id"], "duration_s": b["duration_min"] * 60} for b in shown]
+    return compute_eta(catalog["route"], catalog["route_segments"], catalog["checkpoints"], PACE_HEADER,
+                       PACE_CATEGORIES, plan_id="x", departure_time=departure, breaks=breaks, computed_at=departure)
+
+
+def _expected_t7(question, inp, **weather):
+    inputs = weather_for(question, **weather)
+    header, rows = _t2_eta(question, inp)
+    return [{"seg_index": s.seg_index, "pop_pct": s.pop_pct, "pop_class": s.pop_class,
+             "forecast_period_start": s.forecast_period_start, "forecast_period_end": s.forecast_period_end,
+             "forecast_resolution_h": s.forecast_resolution_h, "null_reason": s.null_reason}
+            for s in segment_weather(header, rows, inputs.segment_towns, inputs.snapshot)]
+
+
+def test_wx5_ac2_t7_gives_segment_weather_on_t2s_eta_for_every_question_and_input():
+    checked = 0
+    for question in QUESTIONS.values():
+        _, inputs = _inputs_for(question)
+        box = toolbox(question)
+        for inp in inputs:
+            out = box.run("get_weather", inp)
+            assert out.is_error is False
+            assert set(out.content) == {"eta_status", "departure_at", "segments", "breaks"}
+            assert out.content["breaks"] == box.run("compute_eta", inp).content["breaks"]
+            assert out.content["eta_status"] == box.run("compute_eta", inp).content["status"] == "ok"
+            assert out.content["departure_at"] == inp["departure_at"]
+            assert [tuple(s) for s in out.content["segments"]] == [T.T7_SEGMENT_FIELDS] * len(out.content["segments"])
+            assert out.content["segments"] == _expected_t7(question, inp)
+            checked += 1
+    assert checked == 12 * 3
+
+
+def test_wx5_ac2_t7_follows_the_arrival_window_of_t2_across_periods_and_townships():
+    """Different townships, values that change by period and a high value after the turnaround: T7
+    equals `segment_weather` for the same ETA (the window is T2's arrival window)."""
+    snapshot = synthetic_snapshot({SYN_TOWN_A: lambda h: 10 + h, SYN_TOWN_B: lambda h: 80 if h >= 9 else 50})
+    towns = {0: [SYN_TOWN_A], 1: [SYN_TOWN_A, SYN_TOWN_B], 2: [SYN_TOWN_B], 3: [SYN_TOWN_B], 4: [SYN_TOWN_A],
+             5: [SYN_TOWN_B]}
+    _, inputs = _inputs_for(Q7)
+    for inp in inputs:
+        box = toolbox(Q7, weather=weather_for(Q7, snapshot=snapshot, towns=towns))
+        got = box.run("get_weather", inp).content["segments"]
+        assert got == _expected_t7(Q7, inp, snapshot=snapshot, towns=towns)
+        assert {s["pop_class"] for s in got} <= {"LOW", "MEDIUM", "HIGH_ALERT"}
+    late = dict(inputs[0], departure_at="2026-12-10T09:30:00+08:00")
+    got = toolbox(Q7, weather=weather_for(Q7, snapshot=snapshot, towns=towns)).run("get_weather", late).content
+    assert any(s["pop_class"] == "HIGH_ALERT" and s["pop_pct"] == 80 for s in got["segments"])
+    assert all(s["forecast_resolution_h"] == 3 for s in got["segments"])
+
+
+def test_wx5_h4_every_missing_rain_probability_is_null_with_its_reason_and_never_low():
+    snapshot = synthetic_snapshot({SYN_TOWN_A: lambda h: 20, SYN_TOWN_B: lambda h: None})
+    towns = {0: [SYN_TOWN_GONE], 1: [SYN_TOWN_B], 2: [SYN_TOWN_A], 3: []}
+    box = toolbox(Q1, weather=weather_for(Q1, snapshot=snapshot, towns=towns, partial=(2,)))
+    segments = box.run("get_weather", PLAN_INPUTS[0]).content["segments"]
+    assert [(s["pop_pct"], s["pop_class"], s["null_reason"]) for s in segments] == [
+        (None, None, "AREA_UNMAPPED"),             # the township is not in the forecast
+        (None, None, "FORECAST_UNAVAILABLE"),      # a blank value
+        (None, None, "AREA_UNMAPPED"),             # partly unmapped, no high value
+        (None, None, "AREA_UNMAPPED")]             # no township at all
+    for s in segments:
+        assert (s["forecast_period_start"], s["forecast_period_end"], s["forecast_resolution_h"]) == (None, None, None)
+    assert segments == _expected_t7(Q1, PLAN_INPUTS[0], snapshot=snapshot, towns=towns, partial=(2,))
+    # FAIL priority (SD-11): a high value wins over the unmapped part of the same segment.
+    high = synthetic_snapshot({SYN_TOWN_A: lambda h: 90})
+    got = toolbox(Q1, weather=weather_for(Q1, snapshot=high, partial=(1,))).run("get_weather", PLAN_INPUTS[0])
+    assert got.content["segments"][1]["pop_class"] == "HIGH_ALERT" and got.content["segments"][1]["pop_pct"] == 90
+
+
+def test_wx5_h4_an_arrival_after_the_forecast_coverage_is_out_of_coverage():
+    short = synthetic_snapshot(hours=9)                       # 00:00 to 09:00 only
+    inp = dict(PLAN_INPUTS[0], departure_at="2026-12-10T08:30:00+08:00")
+    segments = toolbox(Q1, weather=weather_for(Q1, snapshot=short)).run("get_weather", inp).content["segments"]
+    reasons = [s["null_reason"] for s in segments]
+    assert "OUT_OF_COVERAGE" in reasons and all(s["pop_class"] is None for s in segments if s["null_reason"])
+    assert segments == _expected_t7(Q1, inp, snapshot=short)
+
+
+def test_wx5_h4_an_unknown_eta_gives_every_segment_eta_unknown():
+    categories = [dict(c, speed_kmh=None, stop_ratio=None, n_segments=1) if c["seg_category"] == "C2" else c
+                  for c in PACE_CATEGORIES]
+    out = toolbox(pace_categories=categories).run("get_weather", PLAN_INPUTS[0]).content
+    assert out["eta_status"] == "unknown"
+    assert [(s["pop_pct"], s["pop_class"], s["null_reason"]) for s in out["segments"]] == \
+        [(None, None, "ETA_UNKNOWN")] * 4
+
+
+def test_wx5_t7_takes_t2s_input_and_its_definition_is_t2s_schema():
+    by_name = {d["name"]: d for d in T.Toolbox.definitions()}
+    assert by_name["get_weather"]["input_schema"] == by_name["compute_eta"]["input_schema"]
+    text = by_name["get_weather"]["description"]
+    assert not outgoing_problem({"tools": [by_name["get_weather"]]}) and not text_problem(text)
+    for word in ("警特報", "官方", "in_rule3_range", "鄉鎮代號", "座標"):
+        assert word not in text
+    assert "in_rule3_range" not in json.dumps(toolbox().run("get_weather", PLAN_INPUTS[0]).content)
+
+
+def test_wx5_h2_t7_output_holds_no_township_county_code_name_or_coordinate():
+    catalog = fixture("catalog-RS-0a1b2c3d4e.json")
+    out = toolbox(Q1, weather=weather_for(Q1, towns={1: [SYN_TOWN_A, SYN_TOWN_B]})).run("get_weather", PLAN_INPUTS[1])
+    text = T.output_text(out.content)
+    assert not outgoing_problem(out.content) and not serialized_problem(text)
+    for value in (SYN_TOWN_A, SYN_TOWN_B, SYN_COUNTY, *SYN_NAMES.values(), "合成丙鄉", AREAS_VERSION, "b2" * 32,
+                  FORECAST_SET, *(str(s[k]) for s in catalog["route_segments"] for k in ("end_lat", "end_lon"))):
+        assert value not in text
+    assert not (set(_keys_of(out.content)) & (_KEY_WORDS | {"town_codes", "county_codes", "geocode", "name"}))
+
+
+def test_wx5_weather_inputs_refuse_no_weather_a_county_snapshot_and_unreadable_weather():
+    good = weather_document(Q1)
+    assert type(T.weather_inputs({"weather": good})).__name__ == "WeatherInputs"
+    assert "99900001" not in repr(T.weather_inputs({"weather": good}))
+    county = dict(good, snapshot=json.loads(snapshot_to_json(synthetic_snapshot(level="county"))))
+    broken_towns = copy.deepcopy(good)
+    broken_towns["segment_towns"]["segments"][0]["town_codes"] = ["99900002", "99900001"]   # not sorted
+    broken_snapshot = copy.deepcopy(good)
+    broken_snapshot["snapshot"]["locations"][0]["periods"][0]["hours"] = 4
+    cases = {"no_weather": {"weather": None}, "missing": {}, "county": {"weather": county},
+             "towns": {"weather": broken_towns}, "snapshot": {"weather": broken_snapshot},
+             "origin": {"weather": dict(good, origin="mixed")}, "keys": {"weather": dict(good, extra=1)},
+             "evidence": {"weather": dict(good, area_evidence=None)}, "not_object": {"weather": []}}
+    for name, bundle in cases.items():
+        with pytest.raises(ValueError) as error:
+            T.weather_inputs(bundle)
+        message = str(error.value)
+        assert error.value.__cause__ is None and error.value.__context__ is None or name == "no_weather"
+        assert ("no weather" in message) == (name in ("no_weather", "missing")), name
+        for value in ("99900001", "合成甲鄉", "0.11", "0.51"):
+            assert value not in message
+
+
+def test_wx5_the_toolbox_refuses_segment_towns_of_another_route_and_another_weather_origin():
+    catalog = fixture("catalog-RS-0a1b2c3d4e.json")
+    for change in ("cum_length_m", "end_lat", "end_lon", "route_id", "n_segments"):
+        document = weather_document(Q1)
+        towns = document["segment_towns"]
+        if change == "route_id":
+            towns["route_id"] = "RS-5f6e7d8c9b"
+        elif change == "n_segments":
+            towns["segments"] = towns["segments"][:3]
+            towns["n_segments"] = 3
+        else:
+            towns["segments"][2][change] += 0.001
+        with pytest.raises(ValueError, match="segment towns"):
+            toolbox(Q1, weather=T.weather_inputs({"weather": document}))
+    other_route = weather_for(Q7)
+    with pytest.raises(ValueError, match="segment towns"):
+        toolbox(Q1, weather=other_route)
+    with pytest.raises(ValueError, match="weather origin"):
+        toolbox(QUESTIONS["Q07"], weather=weather_for(dict(QUESTIONS["Q07"], weather_origin="real")))
+    with pytest.raises(TypeError):
+        dusk, stations, road = T.tl_inputs(fixture("bundle-DB-01.json"))
+        T.Toolbox(question=Q1, catalog=catalog, profile=PROFILE, pace_header=PACE_HEADER,
+                  pace_categories=PACE_CATEGORIES, dusk=dusk, stations=stations, road_events=road,
+                  weather=weather_document(Q1))
+
+
+def test_wx5_ac2_a2_calls_t7_and_sends_segment_weather_back_as_its_tool_result():
+    transport = ScriptedToolTransport(turn_tools(("get_weather", dict(PLAN_INPUTS[0]))), turn_final(js(plan_reply())))
+    result = G.run_a2(Q1, transport, toolbox())
+    assert result.answer["outcome"] == "plan"
+    (record,) = result.trace[0]["tool_calls"]
+    assert record["name"] == "get_weather" and record["is_error"] is False
+    assert record["output"]["segments"] == _expected_t7(Q1, PLAN_INPUTS[0])
+    sent = transport.sent[1][1][-1]["content"][0]
+    assert sent["type"] == "tool_result" and json.loads(sent["content"]) == record["output"]
+
+
+CL_WX_6_FORBIDDEN = ("moto_copilot.validator", "moto_copilot.planner.llm", "moto_copilot.planner.evaluate",
+                     "moto_copilot.planner.replan", "moto_copilot.planner.assemble", "moto_copilot.planner.run",
+                     "moto_copilot.sources.cwa", "moto_copilot.routing.http_transport", "anthropic", "http.client",
+                     "urllib.request", "socket", "ssl")
+
+
+def test_wx5_cl_wx_6_the_tools_closure_has_planner_weather_and_none_of_the_deny_list():
+    """DD-E2-5(3) with CL-WX-6 (3), (4): `tools` may load `planner.weather` with its closure
+    (`routes.towns`, `sources.forecast`, `sources.dusk`, the packages' modules); the deny list holds."""
+    loaded = _fresh_import("tools")
+    assert {"moto_copilot.planner.weather", "moto_copilot.routes.towns", "moto_copilot.sources.forecast"} <= loaded
+    assert not _hits(loaded, CL_WX_6_FORBIDDEN)
+    assert {"moto_copilot.planner.weather", "moto_copilot.routes.towns", "moto_copilot.sources.forecast"} <= \
+        _imports(E2_DIR / "tools.py")
+
+
+def test_wx5_the_weather_keys_are_banks():
+    sys.path.insert(0, str(E2_DIR))
+    try:
+        bank = _load("bank", "e2_bank_for_wx5")
+    finally:
+        sys.path.remove(str(E2_DIR))
+    assert T.WEATHER_KEYS == bank.WEATHER_KEYS
+
+
+def test_wx5_t7_writes_the_period_start_rounded_down_and_the_end_rounded_up():
+    """The period is never shown shorter than the forecast's: with (invented) periods that start 30
+    seconds after the minute, T7's start is the minute before and its end the minute after."""
+    start = dt.datetime.fromisoformat("2026-12-10T00:00:30+08:00")
+    periods = tuple(ForecastPeriod(start + dt.timedelta(hours=h), start + dt.timedelta(hours=h + 3), 20, FORECAST_SET)
+                    for h in range(0, 24, 3))
+    source = ForecastSource(FORECAST_SET, dt.datetime(2026, 12, 9, 5, 0, tzinfo=TAIPEI), "b2" * 32)
+    odd = ForecastSnapshot("township", (source,), (ForecastLocation(SYN_TOWN_A, "合成甲鄉", periods),))
+    got = toolbox(Q1, weather=weather_for(Q1, snapshot=odd)).run("get_weather", PLAN_INPUTS[0]).content["segments"]
+    expected = _expected_t7(Q1, PLAN_INPUTS[0], snapshot=odd)
+    for g, e in zip(got, expected, strict=True):
+        assert g["forecast_period_start"].endswith(":00+08:00") and g["forecast_period_end"].endswith(":00+08:00")
+        start_g, start_e = dt.datetime.fromisoformat(g["forecast_period_start"]), dt.datetime.fromisoformat(e["forecast_period_start"])
+        end_g, end_e = dt.datetime.fromisoformat(g["forecast_period_end"]), dt.datetime.fromisoformat(e["forecast_period_end"])
+        assert start_e - dt.timedelta(minutes=1) < start_g <= start_e and end_e <= end_g < end_e + dt.timedelta(minutes=1)
+        assert start_g != start_e and end_g != end_e
+        assert (g["pop_pct"], g["pop_class"], g["forecast_resolution_h"]) == (e["pop_pct"], e["pop_class"],
+                                                                                e["forecast_resolution_h"])

@@ -466,11 +466,153 @@ def test_ac4_a_closure_or_control_scenario_needs_its_simulated_event(s, scenario
     assert everything(s)
 
 
-def test_ac4_weather_not_null_is_refused(s):
-    bundle_of(s, "DB-01")["weather"] = {}
-    assert has(everything(s), "weather is not null")
-    bundle_of(s, "DB-01")["weather"] = []
-    assert has(bank.bundle_violations(bundle_of(s, "DB-01")), "weather is not null")
+# ---------------------------------------------------------------- SPEC-WX WX-5 scope (1): BK-5 `weather`
+# The weather is made here with the product's types (invented geocodes 999000xx, names 合成…鄉, reply
+# hashes and areas version; the segment ends are the E2-2 fixture catalog's own 0.1x N, 0.5x E values).
+# `bank.py` itself never imports these modules (AC(7) above).
+
+def _weather(catalog: dict, origin: str = "real", level: str = "township") -> dict:
+    import datetime as _dt
+
+    from moto_copilot.planner.rule3_provider import make_forecast_evidence
+    from moto_copilot.plan.texts import TX_EV_AREA_COVERAGE
+    from moto_copilot.routes.towns import SEGMENT_TOWNS_FORMAT
+    from moto_copilot.sources.forecast import (ForecastLocation, ForecastPeriod, ForecastSnapshot, ForecastSource,
+                                               snapshot_to_json)
+    tz = _dt.timezone(_dt.timedelta(hours=8))
+    day = _dt.datetime(2026, 12, 10, tzinfo=tz)
+    dataset = "F-D0047-021" if level == "township" else "F-D0047-089"
+    periods = tuple(ForecastPeriod(day + _dt.timedelta(hours=h), day + _dt.timedelta(hours=h + 3), 20, dataset)
+                    for h in range(0, 24, 3))
+    snapshot = ForecastSnapshot(level, (ForecastSource(dataset, _dt.datetime(2026, 12, 9, 5, tzinfo=tz), "b2" * 32),),
+                                (ForecastLocation("99900001", "合成甲鄉", periods),))
+    if level == "township":
+        forecast = make_forecast_evidence(snapshot, source_type="simulated" if origin == "simulated" else "snapshot")
+    else:
+        forecast = _ev("EV-FORECAST", "simulated" if origin == "simulated" else "snapshot")
+    rows = [{"seg_index": x["seg_index"], "cum_length_m": x["cum_length_m"], "end_lat": x["end_lat"],
+             "end_lon": x["end_lon"], "town_codes": ["99900001"], "county_codes": ["99900"], "tested_points": 11,
+             "unmapped_points": 0} for x in catalog["route_segments"]]
+    return {"origin": origin, "snapshot": json.loads(snapshot_to_json(snapshot)),
+            "segment_towns": {"format": SEGMENT_TOWNS_FORMAT, "route_id": catalog["route"]["route_id"],
+                              "n_segments": len(rows), "areas_version": "a1" * 32, "segments": rows},
+            "forecast_evidence": forecast,
+            "area_evidence": {"evidence_id": "EV-AREA", "source": "合成的鄉鎮界線（測試用）", "source_type": "snapshot",
+                              "fetched_at": None, "snapshot_at": "2026-11-28T00:00:00+08:00", "built_at": None,
+                              "version": "a1" * 32, "coverage": TX_EV_AREA_COVERAGE, "simulated": False}}
+
+
+def _ev(evidence_id: str, source_type: str) -> dict:
+    row = {"evidence_id": evidence_id, "source": "合成的來源", "source_type": source_type, "fetched_at": None,
+           "snapshot_at": None, "built_at": None, "version": "synthetic-1", "coverage": "合成的涵蓋範圍",
+           "simulated": source_type == "simulated"}
+    if source_type == "snapshot":
+        row["snapshot_at"] = "2026-12-01T09:00:00+08:00"
+    return row
+
+
+def test_wx5_ac3_a_bundle_without_weather_is_still_a_valid_format(s):
+    """`weather` null is the structure of no weather: the format accepts it and the Runner's `run`
+    refuses it (RN-6, tests/test_e2_runner.py); the E2-2 fixtures all have it."""
+    assert all(b["weather"] is None for b in s["bundles"])
+    assert everything(s) == []
+
+
+def test_wx5_a_township_weather_of_the_questions_origin_is_accepted(s):
+    bundle_of(s, "DB-01")["weather"] = _weather(catalog_of(s, R1), "real")
+    assert everything(s) == []
+    assert bank.bundle_violations(bundle_of(s, "DB-01")) == []
+
+
+def test_wx5_a_simulated_weather_needs_a_simulated_forecast_evidence(s):
+    weather = _weather(catalog_of(s, R1), "simulated")
+    assert bank.bundle_violations(dict(bundle_of(s, "DB-01"), weather=weather)) == []
+    weather["forecast_evidence"] = _ev("EV-FORECAST", "snapshot")
+    assert has(bank.bundle_violations(dict(bundle_of(s, "DB-01"), weather=weather)), "simulated EV-FORECAST")
+    real = _weather(catalog_of(s, R1), "real")
+    real["forecast_evidence"] = _ev("EV-FORECAST", "simulated")
+    assert has(bank.bundle_violations(dict(bundle_of(s, "DB-01"), weather=real)), "is a snapshot")
+
+
+def test_wx5_bk3_the_question_weather_origin_must_be_its_bundles(s):
+    bundle_of(s, "DB-01")["weather"] = _weather(catalog_of(s, R1), "simulated")   # Q01 etc. are real
+    assert has(everything(s), "weather_origin is not its data bundle's weather.origin (BK-3)")
+    assert has(bank.pilot_data_violations(s["pilot"], s["profile"], s["bundles"], s["catalogs"]), "(BK-3)")
+
+
+WEATHER_BREAKS = [
+    ("not an object", lambda w: [], "bundle.weather must be an object"),
+    ("missing key", lambda w: w.pop("area_evidence"), "missing key area_evidence"),
+    ("extra key", lambda w: w.__setitem__("extra", 1), "closed key set"),
+    ("origin", lambda w: w.__setitem__("origin", "mixed"), "origin is not one of"),
+    ("snapshot not object", lambda w: w.__setitem__("snapshot", "x"), "snapshot must be an object"),
+    ("snapshot key", lambda w: w["snapshot"].pop("note"), "snapshot: missing key note"),
+    ("snapshot format", lambda w: w["snapshot"].__setitem__("format", "other/1"), "snapshot.format is not"),
+    ("snapshot county", lambda w: w["snapshot"].__setitem__("level", "county"), "level is not township"),
+    ("snapshot sources", lambda w: w["snapshot"].__setitem__("sources", []), "sources is not a non-empty list"),
+    ("snapshot locations", lambda w: w["snapshot"].__setitem__("locations", {}), "locations is not a non-empty list"),
+    ("towns not object", lambda w: w.__setitem__("segment_towns", None), "segment_towns must be an object"),
+    ("towns format", lambda w: w["segment_towns"].__setitem__("format", "x"), "segment_towns.format is not"),
+    ("towns route", lambda w: w["segment_towns"].__setitem__("route_id", "RS-1"), "route_id is not RS-"),
+    ("towns n", lambda w: w["segment_towns"].__setitem__("n_segments", 0), "n_segments is not a whole number"),
+    ("towns n bool", lambda w: w["segment_towns"].__setitem__("n_segments", True), "n_segments is not a whole number"),
+    ("towns version", lambda w: w["segment_towns"].__setitem__("areas_version", "A1" * 32), "areas_version is not"),
+    ("towns rows", lambda w: w["segment_towns"]["segments"].pop(), "does not have n_segments rows"),
+    ("towns row kind", lambda w: w["segment_towns"]["segments"].__setitem__(0, 1), "segments is not a list of objects"),
+    ("forecast id", lambda w: w["forecast_evidence"].__setitem__("evidence_id", "EV-AREA"), "not the code of this item"),
+    ("forecast fields", lambda w: w["forecast_evidence"].pop("coverage"), "forecast_evidence: missing key coverage"),
+    ("area id", lambda w: w["area_evidence"].__setitem__("evidence_id", "EV-FORECAST"), "not the code of this item"),
+    ("area live", lambda w: w.__setitem__("area_evidence", _ev("EV-AREA", "live_api") | {"fetched_at": "2026-12-01T09:00:00+08:00"}),
+     "area_evidence is not a snapshot (CL-WX-10)"),
+    ("area simulated", lambda w: w.__setitem__("area_evidence", _ev("EV-AREA", "simulated")), "not a snapshot (CL-WX-10)"),
+]
+
+
+@pytest.mark.parametrize("name,change,message", WEATHER_BREAKS, ids=[b[0] for b in WEATHER_BREAKS])
+def test_wx5_each_weather_structure_error_is_refused_without_a_value(s, name, change, message):
+    weather = _weather(catalog_of(s, R1), "real")
+    result = change(weather)
+    if name == "not an object":
+        weather = result
+    bundle = bundle_of(s, "DB-01")
+    bundle["weather"] = weather
+    found = bank.bundle_violations(bundle)
+    assert has(found, message), found
+    assert has(everything(s), message)
+    for text in found:
+        for value in ("99900001", "合成甲鄉", "0.11", "0.51", "a1a1", "b2b2", "RS-1", "mixed", "other/1"):
+            assert value not in text
+
+
+def test_wx5_a_bundle_file_with_weather_reads_back(tmp_path, s):
+    bundle = bundle_of(s, "DB-01")
+    bundle["weather"] = _weather(catalog_of(s, R1), "real")
+    path = tmp_path / "bundle-DB-01.json"
+    path.write_bytes((json.dumps(bundle, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    loaded = bank.read_bundle(path)
+    assert loaded.content == bundle
+    bundle["weather"]["snapshot"]["level"] = "county"
+    path.unlink()
+    path.write_bytes((json.dumps(bundle, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    with pytest.raises(bank.BankFormatError) as error:
+        bank.read_bundle(path)
+    assert has(list(error.value.violations), "level is not township")
+
+
+def test_wx5_the_format_names_and_keys_are_the_products():
+    from moto_copilot.routes import towns
+    from moto_copilot.sources import forecast
+    weather = _weather(_VALID["catalogs"][0])
+    assert bank.FORECAST_SNAPSHOT_FORMAT == forecast.SNAPSHOT_FORMAT
+    assert set(bank.FORECAST_SNAPSHOT_KEYS) == set(weather["snapshot"])
+    assert bank.SEGMENT_TOWNS_FORMAT == towns.SEGMENT_TOWNS_FORMAT
+    assert set(bank.SEGMENT_TOWNS_KEYS) == set(weather["segment_towns"])
+    assert bank.WEATHER_LEVEL == "township" and bank.WEATHER_LEVEL in forecast.LEVELS
+    assert set(bank.WEATHER_KEYS) == set(weather)
+    assert bank.AREA_SOURCE_TYPE == "snapshot"
+    # The product reads what the format accepts (the Runner's check, tests/test_e2_runner.py).
+    towns.segment_towns_from_document(weather["segment_towns"])
+    forecast.snapshot_from_json(json.dumps(weather["snapshot"], ensure_ascii=False).encode("utf-8"))
 
 
 @pytest.mark.parametrize("item", ["dusk", "stations", "road_events"])

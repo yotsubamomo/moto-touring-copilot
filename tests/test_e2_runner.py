@@ -17,7 +17,11 @@ The synthetic world (`make_world`) is built in pytest's temporary directory:
   a 12-question bank with its hand-worked key, the E2-2 fixture Profile and vocabulary and the E2-4
   confirmation cases (read only); then `freeze_e2.py`'s freeze, which writes the E2 manifest;
 - the three groups run over scripted transports of this file, and A3's rule 3 is a synthetic
-  provider (W-VAL-R3 is not built).
+  provider (most tests) or the product's (`runner.product_rule3_input`, the SPEC-WX WX-5 tests);
+- every data bundle has a `weather` (SPEC-WX WX-5 scope (1)): an invented township forecast
+  snapshot (geocodes 999000xx, names 合成…鄉, 3-hour periods of the plan day) and the `SegmentTowns`
+  of its route mapped with `routes.towns.map_segments` onto two invented townships (a strip south
+  and a strip north of y = 15 m, near 0 deg N, 0 deg E); A2's T7 and A3's product provider read it.
 
 Names, ids, dates and values are invented. No test opens a network connection or makes an
 `anthropic` client (the module is replaced by a counting fake), no test makes a
@@ -55,8 +59,19 @@ from moto_copilot.planner import run as PR
 from moto_copilot.planner.llm import prompts as PP
 from moto_copilot.planner.llm.transport import TransportFailure
 from moto_copilot.planner.profile import RiderProfile
-from moto_copilot.planner.types import Rule3Input
+from moto_copilot.planner.rule3_provider import make_forecast_evidence
+from moto_copilot.planner.types import Rule3Context, Rule3Input
+from moto_copilot.planner.weather import segment_weather
+from moto_copilot.routes.segmenting import segment_route
+from moto_copilot.routes.towns import load_town_areas, map_segments, segment_towns_to_document
 from moto_copilot.routing import SnapshotStore, build_snapshot
+from moto_copilot.sources.forecast import (
+    ForecastLocation,
+    ForecastPeriod,
+    ForecastSnapshot,
+    ForecastSource,
+    snapshot_to_json,
+)
 from moto_copilot.routing.adoption import FREEWAY_CHECK_METHOD
 from moto_copilot.validator import make_rule_result
 
@@ -252,12 +267,12 @@ QUESTIONS = [
     ("Q03", "A", "DB-01", "one_way", [], "real", "low", "CONDITIONAL", ["PASS", "PASS", "PASS", "UNKNOWN"], []),
     ("Q04", "A", "DB-01", "one_way", [], "real", "low", "CONDITIONAL", ["PASS", "PASS", "PASS", "UNKNOWN"], []),
     ("Q05", "A", "DB-02", "one_way", ["closure"], "real", "low", "INFEASIBLE", ["PASS", "PASS", "PASS", "FAIL"], []),
-    ("Q06", "A", "DB-01", "one_way", [], "simulated", "low", "CONDITIONAL", ["PASS", "PASS", "PASS", "UNKNOWN"], []),
+    ("Q06", "A", "DB-03", "one_way", [], "simulated", "low", "CONDITIONAL", ["PASS", "PASS", "PASS", "UNKNOWN"], []),
     ("Q07", "B", "DB-05", "round_trip", [], "real", "low", "CONDITIONAL", ["PASS", "PASS", "PASS", "UNKNOWN"], []),
-    ("Q08", "B", "DB-05", "round_trip", [], "simulated", "low", "CONDITIONAL", ["PASS", "PASS", "PASS", "UNKNOWN"], []),
-    ("Q09", "B", "DB-05", "round_trip", ["rule3_alert"], "real", "high", "INFEASIBLE",
+    ("Q08", "B", "DB-04", "round_trip", [], "simulated", "low", "CONDITIONAL", ["PASS", "PASS", "PASS", "UNKNOWN"], []),
+    ("Q09", "B", "DB-06", "round_trip", ["rule3_alert"], "real", "high", "INFEASIBLE",
      ["PASS", "PASS", "FAIL", "UNKNOWN"], []),
-    ("Q10", "B", "DB-05", "round_trip", ["missing_forecast"], "real", "null", "CONDITIONAL",
+    ("Q10", "B", "DB-07", "round_trip", ["missing_forecast"], "real", "null", "CONDITIONAL",
      ["PASS", "PASS", "UNKNOWN", "UNKNOWN"], ["forecast"]),
     ("Q11", "A", "DB-01", "one_way", [], "real", "low", "CONDITIONAL", ["PASS", "PASS", "PASS", "UNKNOWN"], []),
     ("Q12", "B", "DB-05", "round_trip", [], "real", "low", "CONDITIONAL", ["PASS", "PASS", "PASS", "UNKNOWN"], []),
@@ -265,7 +280,67 @@ QUESTIONS = [
 INFEASIBLE_IDS = {"Q05", "Q09", "P2"}
 HAND = {"safe_duration_s": 3600, "typ_duration_s": 3000, "safe_duration_norest_s": 3000, "typ_duration_norest_s": 2500}
 STATIONS = {"A": [station("ST-A1", "合成加油站甲", 2000, 15)], "B": [station("ST-B1", "合成加油站乙", 1000, 15)]}
-BUNDLES = {"DB-01": ("A", "bundle-DB-01.json"), "DB-02": ("A", "bundle-DB-02.json"), "DB-05": ("B", "bundle-DB-05.json")}
+# bundle id -> (route, E2-2 fixture template, weather origin, rule 3 variant of its forecast). SPEC-WX WX-5:
+# BK-3 makes a bundle's weather origin its questions' `weather_origin`, and a bundle's forecast gives
+# one rule 3 result, so the simulated questions and Q09 / Q10 have their own bundles.
+BUNDLES = {"DB-01": ("A", "bundle-DB-01.json", "real", "low"), "DB-02": ("A", "bundle-DB-02.json", "real", "low"),
+           "DB-03": ("A", "bundle-DB-01.json", "simulated", "low"),
+           "DB-04": ("B", "bundle-DB-05.json", "simulated", "low"), "DB-05": ("B", "bundle-DB-05.json", "real", "low"),
+           "DB-06": ("B", "bundle-DB-05.json", "real", "high"), "DB-07": ("B", "bundle-DB-05.json", "real", "null")}
+
+# ---------------------------------------------------------------- the synthetic weather (SPEC-WX WX-5)
+SYN_SOUTH, SYN_NORTH, SYN_COUNTY = "99900001", "99900002", "99900"
+SYN_TOWN_NAMES = {SYN_SOUTH: "合成南鄉", SYN_NORTH: "合成北鄉"}
+FORECAST_SET = "F-D0047-021"       # a 3-hour township dataset id of the closed table (sources.forecast)
+POPS = {"low": {SYN_SOUTH: 20, SYN_NORTH: 30}, "high": {SYN_SOUTH: 20, SYN_NORTH: 80},
+        "null": {SYN_SOUTH: 20, SYN_NORTH: None}}
+"""Rule 3 by the variant: route A stays in the south township; route B goes out in the south and
+returns in the north (after the turnaround, rule 3's range for a round trip): `high` gives FAIL and
+`null` UNKNOWN (`R3_FORECAST_UNAVAILABLE`), as RULE3_CODES of the synthetic provider."""
+
+
+def town_areas_bytes() -> bytes:
+    """Two invented townships (`moto-town-areas/1`): a strip south and a strip north of y = 15 m,
+    from x = -2 km to 8 km (metres east and north of 0 deg N, 0 deg E: open ocean)."""
+    def ring(y0, y1):
+        corners = [at(-2000, y0), at(8000, y0), at(8000, y1), at(-2000, y1), at(-2000, y0)]
+        return [[lon, lat] for lat, lon in corners]
+    towns = [{"town_code": SYN_SOUTH, "town_name": SYN_TOWN_NAMES[SYN_SOUTH], "county_code": SYN_COUNTY,
+              "county_name": "合成縣", "polygons": [[ring(-2000, 15)]]},
+             {"town_code": SYN_NORTH, "town_name": SYN_TOWN_NAMES[SYN_NORTH], "county_code": SYN_COUNTY,
+              "county_name": "合成縣", "polygons": [[ring(15, 2000)]]}]
+    source = {"dataset": "SYNTHETIC test townships", "resource_url": "SYNTHETIC", "raw_sha256": "c3" * 32,
+              "retrieved": "2026-11-28", "license": "SYNTHETIC", "layer": "SYNTHETIC", "ignored_layers": []}
+    return json.dumps({"format": "moto-town-areas/1", "source": source, "towns": towns}).encode("utf-8")
+
+
+TOWN_AREAS = load_town_areas(town_areas_bytes())
+
+
+def forecast_snapshot(variant: str) -> ForecastSnapshot:
+    start = dt.datetime.fromisoformat(f"{DAY}T00:00:00+08:00")
+    locations = []
+    for code, pop in sorted(POPS[variant].items()):
+        periods = tuple(ForecastPeriod(start + dt.timedelta(hours=h), start + dt.timedelta(hours=h + 3), pop,
+                                       FORECAST_SET) for h in range(0, 24, 3))
+        locations.append(ForecastLocation(code, SYN_TOWN_NAMES[code], periods))
+    source = ForecastSource(FORECAST_SET, dt.datetime(2026, 12, 9, 5, 0, tzinfo=TAIPEI), "d4" * 32)
+    return ForecastSnapshot("township", (source,), tuple(locations))
+
+
+def weather_of(route_snapshot: dict, origin: str, variant: str, scheme: str) -> dict:
+    """The BK-5 `weather` of a bundle: the route's `SegmentTowns` (the product's `segment_route` of the
+    adopted route with the E1 research table's category scheme `scheme`, then `map_segments`), the forecast
+    snapshot of the variant and the two Evidence objects (EV-FORECAST of the product, EV-AREA)."""
+    segmented = segment_route(fz.adopted_route(route_snapshot), scheme)
+    towns = map_segments(segmented, TOWN_AREAS)
+    snap = forecast_snapshot(variant)
+    forecast = make_forecast_evidence(snap, source_type="simulated" if origin == "simulated" else "snapshot")
+    area = {"evidence_id": "EV-AREA", "source": "合成的鄉鎮界線（測試用）", "source_type": "snapshot", "fetched_at": None,
+            "snapshot_at": "2026-11-28T00:00:00+08:00", "built_at": None, "version": TOWN_AREAS.version,
+            "coverage": texts.TX_EV_AREA_COVERAGE, "simulated": False}
+    return {"origin": origin, "snapshot": json.loads(snapshot_to_json(snap)),
+            "segment_towns": segment_towns_to_document(towns), "forecast_evidence": forecast, "area_evidence": area}
 
 
 def rule3_table(catalog: dict, variant: str) -> dict:
@@ -335,13 +410,16 @@ def make_world(base: Path, *, origin: str = "synthetic") -> SimpleNamespace:
     _write_e1(w, origin)
 
     store = SnapshotStore(w.snapshots)
-    w.routes = {}
+    w.routes, route_snapshots = {}, {}
+    scheme = json.loads(w.e1.read_text(encoding="utf-8"))["research_pace"]["category_scheme"]
     for key, trip in (("A", "one_way"), ("B", "round_trip")):
-        w.routes[key] = store.put(snapshot(f"synthetic route {key}", trip)).route_id
-    for bundle_id, (route_key, template) in BUNDLES.items():
+        route_snapshots[key] = snapshot(f"synthetic route {key}", trip)
+        w.routes[key] = store.put(route_snapshots[key]).route_id
+    for bundle_id, (route_key, template, weather_origin, variant) in BUNDLES.items():
         b = _load(template)
         b["bundle_id"] = bundle_id
         b["stations"]["stations"] = copy.deepcopy(STATIONS[route_key])
+        b["weather"] = weather_of(route_snapshots[route_key], weather_origin, variant, scheme)
         dump(w.data / f"bundle-{bundle_id}.json", b)
     for key in ("A", "B"):
         fz.write_catalog(e1_manifest_path=w.e1, e1_manifest_sha256=w.e1_sha256, snapshot_dir=w.snapshots,
@@ -723,7 +801,7 @@ def test_ac1_freeze_verify_run_oracle_report_go_through_every_step(formal_world,
     assert (code, err) == (0, "")
     shown = printed(out)
     assert shown["questions"] == "12" and shown["E2 freeze manifest sha256"] == w.manifest_sha256
-    assert (shown["route snapshots"], shown["route catalogs"], shown["data bundles"]) == ("2", "2", "3")
+    assert (shown["route snapshots"], shown["route catalogs"], shown["data bundles"]) == ("2", "2", "7")
 
     run_dir = new_dir(tmp_path)
     code, out, err = cli("run", "--set", "formal", *frozen_args(w), "--out-dir", run_dir, "--cap-usd", "2.5",
@@ -1375,8 +1453,10 @@ def test_ac5_a_synthetic_run_without_a_rule3_provider_is_refused_before_any_call
                             "no_rule3_provider", log, run_dir)
 
 
-def test_ac5_the_command_line_has_no_rule3_provider_in_v1():
-    assert CLI.RULE3_PROVIDER is None
+def test_ac5_wx5_the_command_line_uses_the_product_rule3_provider():
+    """SPEC-WX WX-5 scope (3) (replaces E2-7's "no rule 3 provider in v1"): `RULE3_PROVIDER` is the
+    product provider built from the frozen weather."""
+    assert CLI.RULE3_PROVIDER is R.product_rule3_input
 
 
 def score_and_report(w, run_dir, run_sha, tmp_path):
@@ -2092,3 +2172,327 @@ def test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes():
         "d0224234602246a5f924b2d163d33f1fc4aeb25493898e381a3085d5cc5f5c7c"
     assert fm.rule_t_file_sha256(ROOT / "src" / "moto_copilot" / "planner" / "llm" / "prompts.py") == \
         "de316c502aa1362cf537c1d212bc6c8d86a501d7b50c353340a73bf429e2c1b3"
+
+
+# ================================================================ SPEC-WX WX-5 (SPEC-E2 v2: TI-E2-T7, TI-E2-R3)
+# AC(2): the end-to-end synthetic run with A3 on the product rule 3 provider and A2 calling T7;
+# AC(3): RN-6 for a missing weather, a county snapshot and SegmentTowns that do not match;
+# AC(4): the Oracle's import closure and inputs; AC(5): manifest.py unchanged; AC(6): no API call
+# (the E-4 guards of this file are autouse; no SpendAuthorization is made). All values synthetic.
+
+class A2WeatherScript(A2Script):
+    """A2: one turn with T1 and T7 (departure 08:00, no breaks), then the final answer."""
+
+    T7_INPUT = {"departure_at": t("08:00"), "rest_breaks": [], "refuel_checkpoint_ids": []}
+
+    def send_turn(self, system, messages, tools):
+        if len(messages) != 1:
+            return super().send_turn(system, messages, tools)
+        qid = QID.search(messages[0]["content"]).group(1)
+        self.sent.append((system, copy.deepcopy(messages), copy.deepcopy(tools)))
+        self.log.append(("A2", qid))
+        calls = (X.ToolCall("toolu_1", "get_route_catalog", {}), X.ToolCall("toolu_2", "get_weather", dict(self.T7_INPUT)))
+        content = tuple({"type": "tool_use", "id": c.id, "name": c.name, "input": c.input} for c in calls)
+        return X.ToolTurn("tool_use", "", calls, content)
+
+
+def _t7_expected(v, question, inp):
+    """`segment_weather` on T2's ETA for `inp` (no breaks), computed here from the frozen files."""
+    bundle = bundle_of(v, question["bundle_id"])
+    catalog = next(c for c in v.files.catalogs if c["route"]["route_id"] == question["route_id"])
+    weather = R.tools.weather_inputs(bundle)
+    departure = dt.datetime.fromisoformat(inp["departure_at"])
+    header, rows = R.tools.compute_eta(catalog["route"], catalog["route_segments"], catalog["checkpoints"],
+                                       v.pace_header, list(v.pace_categories), plan_id="x", departure_time=departure,
+                                       breaks=[], computed_at=departure)
+    return header, rows, catalog, weather, segment_weather(header, rows, weather.segment_towns, weather.snapshot)
+
+
+def _weather_check(candidate_weather, question, v):
+    """A3's WeatherSegments equal `segment_weather` for their own arrival times (the frozen weather)."""
+    weather = R.tools.weather_inputs(bundle_of(v, question["bundle_id"]))
+    unknown = all(w["arrival_typ"] is None for w in candidate_weather)
+    header = {"status": "unknown" if unknown else "ok", "route_id": question["route_id"]}
+    rows = [{"seg_index": w["seg_index"], "eta_typ": w["arrival_typ"], "eta_safe": w["arrival_safe"]}
+            for w in candidate_weather]
+    expected = segment_weather(header, rows, weather.segment_towns, weather.snapshot)
+    assert [(w["pop_pct"], w["pop_class"], w["forecast_period_start"], w["forecast_period_end"],
+             w["forecast_resolution_h"], w["evidence_id"]) for w in candidate_weather] == \
+        [(e.pop_pct, e.pop_class, e.forecast_period_start, e.forecast_period_end, e.forecast_resolution_h,
+          e.evidence_id) for e in expected]
+
+
+def test_wx5_ac2_freeze_verify_run_oracle_report_with_the_product_provider_and_t7(formal_world, verified, tmp_path,
+                                                                                    cli_fakes, monkeypatch):
+    """WX-5 AC(2), SWX-AC2: the command line's own provider (the product's, from the frozen weather) for
+    A3 and a scripted A2 that calls T7; then the Oracle and the report steps."""
+    w = formal_world
+    cli_fakes.use(w)
+    monkeypatch.setattr(CLI, "RULE3_PROVIDER", R.product_rule3_input)
+    log, transports = scripts()
+    transports = transports._replace(a2=A2WeatherScript(log))
+    monkeypatch.setattr(CLI, "make_transports", lambda spend: transports)
+    monkeypatch.setattr(CLI, "ledger_for", lambda spend: FakeLedger(log))
+    built = []
+    real_build = R.build_rule3_input
+
+    def spy(*args, **kwargs):
+        built.append(1)
+        return real_build(*args, **kwargs)
+    monkeypatch.setattr(R, "build_rule3_input", spy)
+    run_dir = new_dir(tmp_path)
+    code, out, err = cli("run", "--set", "formal", *frozen_args(w), "--out-dir", run_dir, "--cap-usd", "2.5",
+                         "--authorization-ref", AUTH_REF)
+    assert (code, err) == (0, ""), err
+    shown = printed(out)
+    assert (shown["questions planned"], shown["questions completed"], shown["answers retained"]) == ("12", "12", "36")
+    assert len(built) == 12 + 12                    # check_weather once per question, then A3 once per question
+    kept = records(run_dir)
+    questions = {q["question_id"]: q for q in verified.frozen.questions}
+    expected_rule3 = {qid: rules[2] for qid, _, _, _, _, _, _, _, rules, _ in QUESTIONS}
+    for qid, question in questions.items():
+        a2 = kept[f"{qid}-A2.json"]["trace"]["calls"][0]["tool_calls"]
+        (t7,) = [c for c in a2 if c["name"] == "get_weather"]
+        _, _, _, _, expected = _t7_expected(verified, question, A2WeatherScript.T7_INPUT)
+        assert t7["is_error"] is False
+        assert t7["output"]["segments"] == [{"seg_index": e.seg_index, "pop_pct": e.pop_pct, "pop_class": e.pop_class,
+                                             "forecast_period_start": e.forecast_period_start,
+                                             "forecast_period_end": e.forecast_period_end,
+                                             "forecast_resolution_h": e.forecast_resolution_h,
+                                             "null_reason": e.null_reason} for e in expected]
+        a3 = kept[f"{qid}-A3.json"]
+        assert a3["answer"]["rule_results"]["3"] == expected_rule3[qid], qid
+        result = a3["trace"]["outcome"]["plan_result"]
+        assert any(e["evidence_id"] == "EV-AREA" for e in result["evidence"])
+        assert result["candidates"]
+        for candidate in result["candidates"]:
+            assert len(candidate["weather"]) == len(t7["output"]["segments"])
+            _weather_check(candidate["weather"], question, verified)
+    for qid in ("Q09", "Q10"):
+        rule3 = recommended_or_representative(kept[f"{qid}-A3.json"]["trace"]["outcome"]["plan_result"])
+        assert rule3["reason_code"] == {"Q09": "R3_ALERT_IN_RANGE", "Q10": "R3_FORECAST_UNAVAILABLE"}[qid]
+        assert rule3["evidence_ids"] == ["EV-FORECAST", "EV-AREA"]
+    run_sha = shown["run record sha256"]
+    judgements = tmp_path / "judgements.json"
+    code, out, err = cli("oracle", *frozen_args(w, research=False), "--run-dir", run_dir, "--run-sha256", run_sha,
+                         "--out", judgements)
+    assert (code, err) == (0, "") and printed(out)["answers judged"] == "36"
+    code, out, err = cli("report", *frozen_args(w, research=False), "--run-dir", run_dir, "--run-sha256", run_sha,
+                         "--judgements", judgements, "--judgements-sha256", printed(out)["judgements sha256"],
+                         "--json-out", tmp_path / "r.json", "--markdown-out", tmp_path / "r.md")
+    assert (code, err) == (0, "") and printed(out)["questions completed"] == "12"
+    assert json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))["labels"] == [report.SYNTHETIC_LABEL]
+    text = all_text(run_dir)
+    for value in (SYN_SOUTH, SYN_NORTH, *SYN_TOWN_NAMES.values(), "合成縣"):
+        assert value not in text                     # DD-WX-8: no township or county in what was retained
+
+
+def recommended_or_representative(result) -> dict:
+    """Rule 3's RuleResult of the recommended candidate, or of the infeasible report's representative."""
+    plan_id = result["recommended_plan_id"] or result["infeasibility_report"]["representative"]["plan_id"]
+    candidate = next(c for c in result["candidates"] if c["plan_id"] == plan_id)
+    return next(r for r in candidate["rule_results"] if r["rule_id"] == 3)
+
+
+def test_wx5_swx_ac2_t7_and_the_a3_provider_give_the_same_values_for_the_same_eta(verified):
+    """SWX-AC2: for every question, T7 (A2) and the product provider's `weather` (A3) on one ETA give
+    the same per-segment values; the product provider is the one the Runner builds."""
+    inp = {"departure_at": t("09:00"), "rest_breaks": [], "refuel_checkpoint_ids": []}
+    for question in verified.frozen.questions:
+        header, rows, catalog, weather, _ = _t7_expected(verified, question, inp)
+        bundle = bundle_of(verified, question["bundle_id"])
+        dusk, stations, road = R.tools.tl_inputs(bundle)
+        box = R.tools.Toolbox(question=question, catalog=catalog, profile=verified.files.profile,
+                              pace_header=verified.pace_header, pace_categories=verified.pace_categories, dusk=dusk,
+                              stations=stations, road_events=road, weather=weather)
+        t7 = box.run("get_weather", inp).content["segments"]
+        rule3 = R.product_rule3_input(question, bundle)
+        context = Rule3Context(catalog["route"], catalog["route_segments"], catalog["checkpoints"], header, rows,
+                               question["trip_type"], dt.date.fromisoformat(question["plan_date"]))
+        a3 = rule3.weather(context)
+        assert [(s["seg_index"], s["pop_pct"], s["pop_class"], s["forecast_period_start"], s["forecast_period_end"],
+                 s["forecast_resolution_h"]) for s in t7] == \
+            [(s["seg_index"], s["pop_pct"], s["pop_class"], s["forecast_period_start"], s["forecast_period_end"],
+              s["forecast_resolution_h"]) for s in a3]
+        assert rule3.evidence == bundle["weather"]["forecast_evidence"]
+        assert rule3.area_evidence == bundle["weather"]["area_evidence"]
+        assert rule3.evaluate(context)["rule_id"] == 3
+
+
+def _refrozen(world, change, manifest_id="E2FM-20261205-03"):
+    """`change(bundles)` edits the bundle files of a cloned world, which is then frozen again."""
+    bundles = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in world.data.glob("bundle-*.json")}
+    change(bundles)
+    for name, bundle in bundles.items():
+        (world.data / name).unlink()
+        dump(world.data / name, bundle)
+    result = freeze(world, manifest_id=manifest_id)
+    return world.out / f"{manifest_id}.json", result.manifest_sha256
+
+
+def _set(bundle_name, path, value):
+    def change(bundles):
+        target = bundles[bundle_name]
+        for key in path[:-1]:
+            target = target[key]
+        target[path[-1]] = value
+    return change
+
+
+def test_wx5_ac3_rn6_a_bundle_without_weather_stops_run_before_any_call(world, tmp_path):
+    manifest, sha = _refrozen(world, _set("bundle-DB-06.json", ["weather"], None))
+    for provider in (Rule3Provider(), R.product_rule3_input):
+        log, transports = scripts()
+        run_dir = new_dir(tmp_path, f"run-{len(str(provider))}")
+        error = refused_before_any_call(lambda: R.run(**run_args(world, run_dir, transports, manifest_path=manifest,
+                                                                 manifest_sha256=sha, rule3_provider=provider)),
+                                        "no_weather", log, run_dir)
+        assert "DB-06" not in str(error) and "Q09" not in str(error)
+
+
+@pytest.mark.parametrize("field", ["end_lat", "end_lon", "cum_length_m"])
+def test_wx5_ac3_rn6_segment_towns_that_do_not_match_the_catalog_stop_run_before_any_call(world, tmp_path, field):
+    def change(bundles):
+        row = bundles["bundle-DB-05.json"]["weather"]["segment_towns"]["segments"][1]
+        row[field] = row[field] + 0.0001
+    manifest, sha = _refrozen(world, change)
+    log, transports = scripts()
+    run_dir = new_dir(tmp_path)
+    error = refused_before_any_call(lambda: R.run(**run_args(world, run_dir, transports, manifest_path=manifest,
+                                                             manifest_sha256=sha)), "weather", log, run_dir)
+    assert not re.search(r"[0-9]+\.[0-9]{3,}", str(error))
+
+
+@pytest.mark.parametrize("case", ["route_id", "forecast_evidence", "area_version", "unreadable_snapshot"])
+def test_wx5_ac3_rn6_frozen_weather_the_product_refuses_stops_run_before_any_call(world, tmp_path, case):
+    other = None
+
+    def change(bundles):
+        nonlocal other
+        weather = bundles["bundle-DB-01.json"]["weather"]
+        if case == "route_id":
+            weather["segment_towns"]["route_id"] = world.routes["B"]
+        elif case == "forecast_evidence":
+            weather["forecast_evidence"]["coverage"] = "合成的另一段涵蓋說明。"
+        elif case == "area_version":
+            weather["area_evidence"]["version"] = "e5" * 32
+        else:
+            weather["snapshot"]["locations"][0]["periods"][0]["pop"] = 101
+    manifest, sha = _refrozen(world, change)
+    log, transports = scripts()
+    run_dir = new_dir(tmp_path)
+    refused_before_any_call(lambda: R.run(**run_args(world, run_dir, transports, manifest_path=manifest,
+                                                     manifest_sha256=sha)), "weather", log, run_dir)
+
+
+def test_wx5_ac3_a_county_snapshot_is_refused_by_the_freeze_and_by_the_runner(world, verified):
+    south = forecast_snapshot("low").locations[0]
+    periods = tuple(ForecastPeriod(p.start, p.end, p.pop, "F-D0047-089") for p in south.periods)   # a county dataset
+    source = ForecastSource("F-D0047-089", dt.datetime(2026, 12, 9, 5, tzinfo=TAIPEI), "d4" * 32)
+    county = json.loads(snapshot_to_json(ForecastSnapshot("county", (source,), (ForecastLocation(SYN_SOUTH, "合成南鄉",
+                                                                                                 periods),))))
+    with pytest.raises(fz.FreezeRefused) as refused:
+        _refrozen(world, _set("bundle-DB-01.json", ["weather", "snapshot"], county))
+    assert refused.value.reason == "frozen_data"
+    found = fz.bank.bundle_violations(json.loads((world.data / "bundle-DB-01.json").read_text(encoding="utf-8")))
+    assert found == ["bundle.weather.snapshot.level is not township (DD-WX-9, DD-SRC-5)"]
+    question = next(q for q in verified.frozen.questions if q["question_id"] == "Q01")
+    bundle = bundle_of(verified, "DB-01")
+    bundle["weather"]["snapshot"] = county           # past the format check: the Runner still refuses it
+    with pytest.raises(ValueError):
+        R.product_rule3_input(question, bundle)
+    with pytest.raises(ValueError):
+        R.tools.weather_inputs(bundle)
+    bundles = {b["bundle_id"]: b for b in verified.files.bundles}
+    bundles["DB-01"] = bundle
+    catalogs = {c["route"]["route_id"]: c for c in verified.files.catalogs}
+    with pytest.raises(R.RunnerRefused) as error:
+        R.check_weather([question], bundles, catalogs)
+    assert error.value.reason == "weather"
+
+
+def test_wx5_bk3_a_weather_origin_that_is_not_the_questions_is_refused(verified):
+    question = next(q for q in verified.frozen.questions if q["question_id"] == "Q06")      # simulated, DB-03
+    bundles = {b["bundle_id"]: b for b in verified.files.bundles}
+    catalogs = {c["route"]["route_id"]: c for c in verified.files.catalogs}
+    R.check_weather([question], bundles, catalogs)
+    wrong = dict(question, weather_origin="real")
+    with pytest.raises(ValueError):
+        R.product_rule3_input(wrong, bundles["DB-03"])
+    with pytest.raises(R.RunnerRefused) as error:
+        R.check_weather([wrong], bundles, catalogs)
+    assert error.value.reason == "weather"
+    assert bundles["DB-03"]["weather"]["forecast_evidence"]["source_type"] == "simulated"   # NFR5
+
+
+def test_wx5_rn6_a_real_manifest_runs_only_with_the_product_provider(tmp_path):
+    """RN-6 (WX-5 scope (3)): a `real` manifest (synthetic data in pytest's folder, labelled real only
+    to test the rule) is refused with a synthetic provider and is not refused with the product's."""
+    w = make_world(tmp_path / "real", origin="real")
+    log, transports = scripts()
+    run_dir = new_dir(tmp_path)
+    refused_before_any_call(lambda: R.run(**run_args(w, run_dir, transports)), "no_rule3_provider", log, run_dir)
+    run_dir = new_dir(tmp_path, "run-product")
+    result = R.run(**run_args(w, run_dir, transports, rule3_provider=R.product_rule3_input))
+    assert result.stop is None and result.n_completed == 12 and log
+
+
+def test_wx5_ac4_the_oracle_import_closure_and_inputs_are_unchanged():
+    code = ("import sys\n"
+            f"sys.path.insert(0, {str(ROOT / 'src')!r})\n"
+            f"sys.path.insert(0, {str(E2_DIR)!r})\n"
+            "import oracle\n"
+            "print(' '.join(sorted(n for n in sys.modules if n.startswith('moto_copilot') or n == 'anthropic')))\n")
+    env = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")}
+    loaded = set(subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, env=env,
+                                cwd=str(ROOT), check=True).stdout.split())
+    assert loaded and all(n == "moto_copilot" or n.startswith("moto_copilot.contracts") for n in loaded)
+    for name in ("moto_copilot.planner.weather", "moto_copilot.routes.towns", "moto_copilot.sources.forecast",
+                 "moto_copilot.planner.rule3_provider"):
+        assert name not in loaded
+    text = (E2_DIR / "oracle.py").read_text(encoding="utf-8")
+    assert not re.search(r"[\"']weather[\"']", text)          # the Oracle never reads the bundle's weather
+    assert "rule3_table" in text
+
+
+def test_wx5_ac4_the_oracle_judges_the_same_whatever_the_frozen_weather(world, verified, tmp_path):
+    """OR-3 reads `rule3_table`: the same answers get the same judgements with another frozen weather."""
+    manifest, sha = _refrozen(world, _set("bundle-DB-06.json", ["weather", "snapshot", "locations", 1, "periods", 3,
+                                                                "pop"], 10))
+    w2 = R.verify(manifest_path=manifest, manifest_sha256=sha, tracked_dir=world.tracked, data_dir=world.data,
+                  snapshot_dir=world.snapshots, research_dir=world.research, repo_root=world.repo)
+    answers = [G.complete_answer(json.loads(default_reply(q["question_id"])), "A1") for q in verified.frozen.questions]
+    before = [oracle.judge(verified.frozen, a) for a in answers]
+    after = [oracle.judge(w2.frozen, a) for a in answers]
+    assert before == after
+
+
+def test_wx5_ac5_manifest_py_is_the_first_stage_bytes():
+    assert fm.rule_t_file_sha256(E2_DIR / "manifest.py") == \
+        "3b652f261dd0b4331ae2fb1e8bd83f8dbf0631417932f365da591e207aec58d8"
+
+
+def test_wx5_ac5_the_bundles_with_weather_are_recorded_as_data_bundles_by_rule_b(formal_world):
+    manifest = e2m.read_manifest(formal_world.manifest).manifest
+    names = sorted(i["file"] for i in manifest["data_bundles"])
+    assert names == sorted(f"bundle-{b}.json" for b in BUNDLES)
+    for item in manifest["data_bundles"]:
+        assert item["sha256"] == fm.rule_b_file_sha256(formal_world.data / item["file"])
+
+
+def test_wx5_r1_53_01_frozen_rebuild_and_the_new_names_are_exported():
+    assert {"frozen_rebuild", "product_rule3_input", "check_weather"} <= set(R.__all__)
+    assert all(hasattr(R, name) for name in R.__all__)
+
+
+def test_wx5_ac6_the_runner_and_the_command_line_load_no_anthropic_or_http_client():
+    code = ("import sys\n"
+            f"sys.path.insert(0, {str(ROOT / 'src')!r})\n"
+            f"sys.path.insert(0, {str(E2_DIR)!r})\n"
+            "import run_e2\n"
+            "print(' '.join(sorted(sys.modules)))\n")
+    env = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")}
+    loaded = set(subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, env=env,
+                                cwd=str(ROOT), check=True).stdout.split())
+    assert "moto_copilot.planner.rule3_provider" in loaded and "moto_copilot.planner.weather" in loaded
+    assert not {n for n in loaded for f in FORBIDDEN_MODULES if n == f or n.startswith(f + ".")}

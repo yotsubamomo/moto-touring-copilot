@@ -1,8 +1,9 @@
-"""E2 Runner (SPEC-E2 v1 RN-1 to RN-8, EA-1 to EA-3, AP2-8 with CL-E2-3, CL-E2-11, CL-E2-12,
-CL-E2-13 and CL-E2-18; E2-7; H-1 to H-4).
+"""E2 Runner (SPEC-E2 v2 RN-1 to RN-8, EA-1 to EA-3, AP2-8 with CL-E2-3, CL-E2-11, CL-E2-12,
+CL-E2-13 and CL-E2-18; E2-7; SPEC-WX v1 WX-5 scope (2), TI-E2-R3; H-1 to H-4).
 
 The SPEC is `docs/governance/records/decisions/derivation-spec-e2.md` (section 5.7, the Ticket in
-section 6.7 and the clarifications in section 14); the rulings behind the clarifications named
+section 6.7 and the clarifications in section 14); SPEC-E2 v2 adds section 6.5 (WX-5) of
+`derivation-spec-wx.md` (A3's product rule 3 provider, A2's T7). The rulings behind the clarifications named
 here are `decision-20261127-e2-obs-nc-qda.md` (CL-E2-3), `decision-20261127-issue50-rs-qda.md`
 (CL-E2-11) and `decision-20261127-issue49-qda.md` (CL-E2-12, CL-E2-13) in the same folder. The
 command line is `run_e2.py`; this module holds the four steps it runs:
@@ -16,9 +17,13 @@ command line is `run_e2.py`; this module holds the four steps it runs:
   refuse a place name equal to a fixed option text, CL-PLN-13 (3); #49 C-9). Any mismatch raises
   `RunnerRefused`; nothing is returned and nothing falls back.
 - `run` (RN-2 to RN-8, AP2-8): `verify` first, then `--set` against the manifest's `purpose`
-  (CL-E2-12), then RN-6 (a `real` manifest is refused: the product's rule 3 provider W-VAL-R3 and
-  the weather tool W-CON-WX do not exist; a synthetic run needs a rule 3 provider from the caller),
-  then every route snapshot of the manifest read with `routing.store.select_strict` from the
+  (CL-E2-12), then RN-6 (WX-5 scope (3)): the run is refused when there is no rule 3 provider, when
+  a `real` manifest is given any provider other than the product's (`product_rule3_input`; a
+  synthetic run may use a synthetic provider), or when the frozen data of a question has no usable
+  `weather` (`check_weather`: the bundle's `weather` is null, it does not read with the product
+  readers, its snapshot is not `township`, its `SegmentTowns` do not match the frozen route catalog
+  (DD-WX-7), its origin is not the question's `weather_origin` (BK-3), or the product refuses to
+  build the rule 3 input from it); then every route snapshot of the manifest read with `routing.store.select_strict` from the
   manifest's own `FrozenEntry` list (RN-3: no other snapshot, no route engine). Only then is any
   transport called. The questions run in `run_order`, each with A1 -> A2 -> A3 before the next
   question (AP2-8, EM-5). Every answer and every request, reply, tool call and tool output is
@@ -43,7 +48,11 @@ A3, one question (RN-4, EA-3, RN-5, CL-E2-3, CL-E2-11 (d), CL-E2-13):
   with, CL-E2-13) and does not read the trip description; `pace` the verified research table with
   no tracks; `dusk`, `stations`, `road_events` from the question's data bundle (`tools.tl_inputs`;
   a missing value stays the TL UNKNOWN form, no default is added, H-4); `rule3` from the caller's
-  provider (TL-4). The form: `data_mode = snapshot`, the question text as `free_text`, the other
+  provider (TL-4): for the command line the product's, `product_rule3_input(question, bundle)`, which
+  builds `planner.rule3_provider.build_rule3_input` from the bundle's frozen `weather`
+  (`tools.weather_inputs`: the township snapshot, the `SegmentTowns`, `EV-FORECAST`, `EV-AREA`), so A3
+  gets rule 3's product result and the per-segment weather. A2's T7 is given the same
+  `WeatherInputs` (SWX-AC2). The form: `data_mode = snapshot`, the question text as `free_text`, the other
   fields from the question's conditions. A clarification is not answered (`continue_plan` is never
   called).
 - The projection copies, it never recomputes or rewrites a status (EA-3, H-4). The table:
@@ -96,7 +105,8 @@ module on synthetic data is an E2 result. The settings (the 10 model calls of A2
 settings, not validated.
 
 Imports: the E2 modules of this folder and the product modules DD-E2-5(4) allows the Runner
-(`planner`, `routing`, `contracts`); `anthropic` is never imported here (the default client factory
+(`planner`, `routing`, `routes`, `contracts`; `planner.rule3_provider` for A3's rule 3, `routes.towns.matches`
+for DD-WX-7); `anthropic` is never imported here (the default client factory
 of `transport.py` imports it only when a real client is made). No network of its own, no
 environment variable, no log.
 """
@@ -126,7 +136,9 @@ from moto_copilot.planner.form import PlanForm
 from moto_copilot.planner.llm.steps import LlmPlanner
 from moto_copilot.planner.llm.transport import TransportFailure
 from moto_copilot.planner.profile import PlaceOption, PlaceVocabulary, RiderProfile, check_vocabulary_for_profile
+from moto_copilot.planner.rule3_provider import build_rule3_input
 from moto_copilot.planner.types import PaceInputs, ResolvedRoute, Rule3Input, StepFailure
+from moto_copilot.routes.towns import matches as segment_towns_match
 from moto_copilot.routing import FrozenEntry, SnapshotStore, SnapshotStoreError, StrictModeStop, select_strict
 from moto_copilot.routing.adoption import FREEWAY_CHECK_METHOD
 
@@ -142,10 +154,13 @@ __all__ = [
     "StrictRoute",
     "Transports",
     "Verified",
+    "check_weather",
+    "frozen_rebuild",
     "load_routes",
     "make_report",
     "metrics_stop_reason",
     "plan_form",
+    "product_rule3_input",
     "profile_object",
     "project_a3",
     "read_run",
@@ -775,6 +790,49 @@ def frozen_rebuild(route: StrictRoute, category_scheme: str, bundle: Mapping):
     return rebuild
 
 
+# ================================================================ A3's rule 3 and the frozen weather (WX-5)
+
+def product_rule3_input(question: Mapping, bundle: Mapping) -> Rule3Input:
+    """TI-E2-R3, WX-5 scope (2): A3's product rule 3 provider for one question, built with
+    `planner.rule3_provider.build_rule3_input` from the frozen `weather` of the question's data bundle
+    (`tools.weather_inputs`): the township forecast snapshot, the route's `SegmentTowns`, `EV-FORECAST`
+    and `EV-AREA` exactly as frozen. A bundle without weather, weather that does not read or is not
+    `township`, a weather origin that is not the question's `weather_origin` (BK-3), or inputs the
+    product refuses raise ValueError or TypeError with a fixed message; nothing is built then."""
+    weather = tools.weather_inputs(bundle)
+    if weather.origin != question["weather_origin"]:
+        raise ValueError("the weather origin is not the question's weather_origin (BK-3)")
+    return build_rule3_input(weather.snapshot, weather.segment_towns, forecast_evidence=weather.forecast_evidence,
+                             area_evidence=weather.area_evidence)
+
+
+def check_weather(questions, bundles: Mapping, catalogs: Mapping) -> None:
+    """RN-6 (WX-5 scope (3)), before any transport call: every question's data bundle has `weather`
+    (`no_weather` otherwise), and it is usable by A2's T7 and A3's product provider (`weather`
+    otherwise): it reads with the product readers, its snapshot is `township`, its `SegmentTowns`
+    match the question's frozen route catalog (`routes.towns.matches`, DD-WX-7), its origin is the
+    question's `weather_origin`, and `product_rule3_input` builds from it. Raises RunnerRefused; the
+    message names the rule only."""
+    for question in questions:
+        bundle = bundles[question["bundle_id"]]
+        if bundle.get("weather") is None:
+            raise RunnerRefused("no_weather", "a question's data bundle has no weather: A2's weather tool and "
+                                "A3's rule 3 provider have no input (RN-6)")
+        catalog = catalogs[question["route_id"]]
+        usable = True
+        try:
+            weather = tools.weather_inputs(bundle)
+            if not segment_towns_match(weather.segment_towns, catalog["route"], catalog["route_segments"]):
+                usable = False
+            else:
+                product_rule3_input(question, bundle)
+        except (TypeError, ValueError):
+            usable = False
+        if not usable:
+            raise RunnerRefused("weather", "a question's frozen weather is not a township forecast for its route "
+                                "that A2 and A3 can use (DD-WX-7, DD-WX-9, BK-3, RN-6)")
+
+
 def run_a3(question: Mapping, *, route: StrictRoute, bundle: Mapping, profile: RiderProfile,
            vocabulary: PlaceVocabulary, pace: PaceInputs, rule3: Rule3Input, transport, now: dt.datetime,
            waypoints=_NO_WAYPOINTS, category_scheme: str | None = None) -> GroupOutcome:
@@ -856,15 +914,16 @@ def run(*, set_name: str, manifest_path, manifest_sha256, tracked_dir, data_dir,
     manifest = v.manifest
     if manifest["purpose"] != set_name:
         raise RunnerRefused("set_mismatch", "--set is not the manifest's purpose (RN-1, CL-E2-12)")
-    if manifest["data_origin"] == "real":
-        raise RunnerRefused("no_rule3_provider", "a real manifest is not run: the product's rule 3 provider "
-                            "(W-VAL-R3) and weather tool (W-CON-WX) do not exist (RN-6)")
     if not callable(rule3_provider):
         raise RunnerRefused("no_rule3_provider", "A3 needs a rule 3 provider (TL-4, RN-6)")
-    routes = load_routes(manifest, snapshot_dir)          # RN-3, before any call
+    if manifest["data_origin"] == "real" and rule3_provider is not product_rule3_input:
+        raise RunnerRefused("no_rule3_provider", "a real manifest is run only with the product's rule 3 provider "
+                            "(W-VAL-R3, TI-E2-R3, RN-6)")
     questions = {q["question_id"]: q for q in v.frozen.questions}
     bundles = {b["bundle_id"]: b for b in v.files.bundles}
     catalogs = {c["route"]["route_id"]: c for c in v.files.catalogs}
+    check_weather([questions[qid] for qid in manifest["run_order"]], bundles, catalogs)   # RN-6, before any call
+    routes = load_routes(manifest, snapshot_dir)          # RN-3, before any call
     pace = PaceInputs(v.pace_header, v.pace_categories, {})
     labels = _labels(manifest)
     moment = now.astimezone(TAIPEI)
@@ -882,7 +941,7 @@ def run(*, set_name: str, manifest_path, manifest_sha256, tracked_dir, data_dir,
                     toolbox = tools.Toolbox(question=question, catalog=catalogs[question["route_id"]],
                                             profile=v.files.profile, pace_header=v.pace_header,
                                             pace_categories=v.pace_categories, dusk=dusk, stations=stations,
-                                            road_events=road_events)
+                                            road_events=road_events, weather=tools.weather_inputs(bundle))
                     done = _run_a2(question, transports.a2, toolbox)
                 else:
                     rule3 = None
