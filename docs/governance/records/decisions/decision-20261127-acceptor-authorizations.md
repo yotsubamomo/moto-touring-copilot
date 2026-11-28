@@ -123,3 +123,15 @@ Decision (acceptor, 追加): 之後標有建議選項的 acceptor 問題一律�
 | D-22 | `derivation-e2-stage2-data.md` §5 Q-S2-5（W-E2-ROUTE 的真實路線請求，B-E2-8、SPEC-R1 NV-1） | (A) 授權：只連 `valhalla1.openstreetmap.de`；每條路線最多 4 個請求、不重試；只送公開地標的座標；快照放在 repo 外 | 2026-11-28，Run 7 事件 223 |
 
 S2-2（條件式：只在 W-SRC-APIDOC 查無鄉鎮層級的預報時才適用）尚未觸發。
+
+## 11. 追加：E2 第二階段資料的路線、Rider Profile 與研究用配速表（2026-11-28，同一 session）
+
+DA 在 `derivation-e2-stage2-data.md` §5（commit `7a23887`）提出 Q-S2-1～Q-S2-3；三題是 acceptor 才能回答的（D-5 的審核、acceptor 提供的值、RB-7 的私有資料），D-19 不適用，主 session 以選項提問（Run 7 事件 224）。回答為原文的選項標籤：
+
+| # | 主題 | acceptor 的回答 |
+| --- | --- | --- |
+| D-23 | Q-S2-1：E2 的路線與地標（D-5／B-E2-7／G2-5） | 「Four routes (A) (Recommended)」：埔里酒廠 ↔ 武嶺（來回）、埔里酒廠 → 武嶺（單向）、東勢區公所 ↔ 谷關（來回）、嘉義車站 ↔ 阿里山車站（來回）；地標名稱照列；都是 CR-01 時寫定的公開路線與地標，不是 acceptor 的出發錨點 |
+| D-24 | Q-S2-2：E2 的 Rider Profile（B-E2-11／G2-13） | 「Generic values (A) (Recommended)」：`tank_capacity_l` 17、`consumption_l_per_100km` 5.5、`reserve_pct` 20、`refuel_duration_min` 10、`default_break_interval_min` 90、`default_break_duration_min` 10（一般的重型機車，不是 acceptor 的車） |
+| D-25 | Q-S2-3：研究用配速表的讀取與人工驗算值（RB-7／B-E2-9／G2-12） | 「Authorize; values in git (A) (Recommended)」：授權 W-E2-BANK、W-E2-FREEZE 與之後的正式 E2 讀 `data/private/e1_freeze/frozen/research-01.json` 與 `data/private/e1_freeze/frozen/derived-public-01.json`（先核對 `FM-20261120-01` 記錄的雜湊）；人工驗算值（每題兩個秒數，沒有行程代號、座標或日期）隨標準答案進 git |
+
+Decision (acceptor, 追加): E2 用 D-23 的四條公開路線與 D-24 的一般 Profile；D-25 只授權上列兩個檔、只用於上列三個 work item，其他私有資料（GPX、保留行程、其他 `data/` 下的檔）仍不得讀取。
