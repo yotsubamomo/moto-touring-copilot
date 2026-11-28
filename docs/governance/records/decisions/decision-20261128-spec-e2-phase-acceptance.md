@@ -300,3 +300,11 @@ LF 的結果等於派工者在 `5bdbf63` 的 `pt59`（`13533 passed`）；`5bdbf
 - 本 record 只新增 `docs/governance/records/decisions/decision-20261128-spec-e2-phase-acceptance.md`，以 `git commit --only` 提交；沒有修改 run record。
 
 Decision: SPEC-E2 v1 phase acceptance — ACCEPT（無附加條件；引用 SIA closure `audit/spec-SPEC-E2-c1-r2.md`，cycle 1 R2，agy，`Verdict: PASS`，SHA-256 `a5d6f463…8108`）。E2 第一階段凍結的紀錄（SPEC-E2 的整合 subject `7710d4a`）：`E2-AP-v3` 規則 T `c5d7e396…e608`；`experiments/e2/prompts.py` `d0224234…5c7c`、`planner/llm/prompts.py` `de316c50…c1b3`；`SETTINGS`、`MODEL` `claude-sonnet-5-5`、`MAX_TOKENS` 4096、`EFFORT` `medium`；EF-6 76 個檔（彙總 `fbd546bc…4a9d`；其中 `sources/cwa.py`、`sources/forecast.py` 是 audit 未完成的 D-9 檔），父 commit `e08a759`。兩階段之間只允許有 independent audit 的錯誤修正與 D-9 項目；提示與設定不變。Pilot、正式 E2、真實題庫與資料、T7／T8／規則 3 的接線仍是 BLOCKED 或未實作；AB-11、AB-10、AB-13 不記為 PASS；沒有 escalation。
+
+## 追加（2026-11-28）：R-S9 送給模型的內容
+
+由 Design Authority 依 WX-3（#66）的 C-2 追加（`derivation-spec-wx.md` 的 CL-WX-9）。本節只追加一條規則，第 1～13 節與第 4 節的雜湊不變。
+
+| ID | 規則 |
+| --- | --- |
+| R-S9 | **送給模型的內容不變。** R-S1 的位元組核對之外，第二階段（W-E2-FREEZE，在 R-S7 的比較步驟中）另核對：以第一階段的 commit 與第二階段的候選 commit 各自的 `git archive` 匯出（`src/` 與 `experiments/e2/`），在 `python -I` 下匯入，比較 (a) `moto_copilot.planner.llm.prompts` 的三個 system prompt 字串與三個 `*_OUTPUT_SCHEMA` 的 canonical JSON、(b) E2 送給 A1、A2 的 system 文字與任務說明（`experiments/e2/prompts.py` 中組成它們的常數），每一項的 SHA-256 都必須相同；工具定義（經 API 的 `tools` 參數）只允許 D-9 項目所加的 T7、T8，T1～T6 的定義必須相同。本機的 `*_INPUT_SCHEMA` 不在比較之內（它們不送給模型，可以隨 D-9 的表而變，例如 WX-3 加入的 `R3_AREA_UNMAPPED`）。任一項不同：不 commit，route 至 DA。修改 `plan/schema.py`、`plan/tables.py`、`planner/types.py` 或 `planner/llm/` 匯入的其他模組的 D-9 Ticket，它的 R1 也以同一做法核對 (a) |
