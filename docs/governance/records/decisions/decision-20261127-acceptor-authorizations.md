@@ -87,3 +87,13 @@ DA 在 `derivation-spec-src.md` §11 CL-SRC-11（commit `c142c4f`）提出問題
 | D-17 | 日出日沒請求（氣象署 `A-B0062-001`） | 程式只能以 `locationName=南投縣` 限定縣市，該資料集是否接受此參數沒有驗證；若無效，回應可能涵蓋全台各縣市（公開資料；原始檔留在 repo 之外、不進 git；摘要最多列 5 個地點名稱）；只送一次、不重試，是 D-13 之外的第二次執行（同一授權碼，網路仍只到 `opendata.cwa.gov.tw`） | 「Yes, send once (Recommended)」：送一次，接受回應可能涵蓋全台各縣市（對應 CL-SRC-11 問題的 (A)） |
 
 Decision (acceptor, 追加): W-SRC-PROBE 的第二次執行送出 `A-B0062-001;locationName=南投縣` 一次，接受回應可能涵蓋全台各縣市。
+
+## 8. 追加：氣象署原始回應的保存（2026-11-28，同一 session）
+
+DA 在 `derivation-spec-src.md` §11 CL-SRC-12（commit `2448c7e`）提出問題，並要求告知 acceptor：第一次執行的兩個預報請求中 `locationName=南投縣,仁愛鄉` 沒有作用，回應涵蓋全台 22 個縣市，超出先前確認的「只查南投縣」；日出日沒的回應也涵蓋全部縣市（D-17 已事先接受）。主 session 以選項提問並告知上述情形。
+
+| # | 主題 | acceptor 的回答 |
+| --- | --- | --- |
+| D-18 | 原始回應（三個，公開資料）的保存方式 | 「../cwa-probe-raw/ (Recommended)」：保存在 repo 之外、與 repo 同一層的資料夾 `../cwa-probe-raw/`（不進 git；日出日沒的回應也放這裡）。acceptor 已被告知預報回應涵蓋全部縣市 |
+
+Decision (acceptor, 追加): 氣象署探測的原始回應保存在 `../cwa-probe-raw/`，不進 git。
