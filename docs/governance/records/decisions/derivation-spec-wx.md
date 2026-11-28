@@ -275,3 +275,52 @@ Decision: CL-WX-14（Q-67-1 採 (A)：`Rule3Context` 加有預設值的 `eta_unk
 | ID | 適用 | 內容 |
 | --- | --- | --- |
 | CL-WX-16 | SPEC-E2 RN-6；WX-5 範圍 (2)、(3) 與 AC(3) | **RN-6 的讀法（C-1）：在契約內。** 每一次 `run`（合成的也一樣）都要求每題的凍結資料檔有可用的 `weather`（`check_weather` 在任何 transport 呼叫之前），因為 A2 的 T7 與 A3 的提供者都讀它；合成的執行仍可使用呼叫者給的合成提供者，`real` 的凍結清單只接受 `product_rule3_input`。這比 RN-6 的原文（「沒有產品提供者時拒絕 `real`」）嚴格，方向是 fail closed，不改變 A1、A2、A3 的公平（三組讀同一個凍結資料檔）。合成的端到端測試因此必須帶合成的 `weather`，這是 WX-5 AC(2) 的範圍 |
+
+## 16. SPEC-WX 的 Spec 層級驗收：補充與 SIA 的指示（2026-11-28）
+
+由 Design Authority 在 SPEC-WX 的 SIA 之前寫定。第 9 節的 SWX-AC1～AC6 是 CL-WX-1～CL-WX-16 之前寫的：它們仍然適用，但不涵蓋 CL-WX-5 移入 WX-4 的暮光終縣市、CL-WX-14 擴大到 `planner/types.py`、`planner/evaluate.py` 的變更、WX-2 與兩個 Lightweight 項目的轉換紀錄，以及 R-S9。本節加上 SWX-AC7～AC14，並更正兩處讀法；不改變任何 Ticket 的 AC，也不改變 accepted 語義。**SPEC-WX 的 SIA 範圍＝SWX-AC1～AC14**。
+
+### 16.1 第 9 節的讀法
+
+- **SWX-AC4** 的「EF-6 的每個差異都在第 4 節第 4 項的清單中」讀作：該清單**加上** CL-WX-14 所加的 `src/moto_copilot/planner/types.py`、`src/moto_copilot/planner/evaluate.py`（#67），以及 CL-WX-6 的模組邊界；第 4 節第 4 項本身不改。
+- **SWX-AC2** 的「同一組輸入在 E2 的 A3 與 A2 的 T7 得到相同的逐段值」以 WX-5 的合成端到端測試核對（WX-5 AC(2)），不以真實資料核對。
+
+### 16.2 增加的 Spec 層級 AC
+
+| 編號 | 條件 | 證據 |
+| --- | --- | --- |
+| SWX-AC7 | **暮光終的縣市**（CL-WX-5）：`dusk_county_names` 以 WX-1 的 `locate` 定位路線終點，`dusk_for_route` 接到 SPEC-SRC 的 `dusk_for`；邊界上多個縣市取最早、任一沒有值是 UNKNOWN、對應失敗是 `NO_SOURCE`，規則 1 因此是 UNKNOWN 而不是 PASS | 測試（WX-4 AC(9)～(11)） |
+| SWX-AC8 | **ETA 不明的細節**（CL-WX-14）：`Rule3Context.eta_unknown_detail` 由 `evaluate._rule3` 傳入規則 1、2 已算出的同一個值；規則 3 的 `R3_ETA_UNKNOWN` 文字與規則 1 的細節逐字相同；細節是 `None` 時提供者拒絕；既有的 `Rule3Context` 建立方式不變 | 測試；diff |
+| SWX-AC9 | **Schema 與評估**（WX-3、CL-WX-8～10）：WeatherSegment 的十個欄位與檢查；`R3_AREA_UNMAPPED` 與 `EV-AREA` 在表中；評估的交叉核對（範圍、狀態、抵達時間）不一致時不輸出候選；`EV-AREA` 由 WX-4 只接受 `snapshot` | 測試 |
+| SWX-AC10 | **界線檔的轉換**（WX-2、CL-WX-1～4、CL-WX-11～13）：只讀一組 `TOWN_MOI_[0-9]{7}`，其他組記在 `source.ignored_layers`；代號欄位與語法；自己的 `.cpg` 只接受 UTF-8；`.prj` 的判定；座標的範圍只有經緯度的界限；`raw_sha256` 由輸入計算；`source` 的字串（含 `license`） | 測試；程式閱讀 |
+| SWX-AC11 | **真實資料的紀錄**（W-RTE-TOWN-FETCH、W-RTE-TOWN-CONVERT）：下載的檔（SHA-256 `c5dc6c0f…d9dd`）與快照（`town-areas-20261128.json`，SHA-256 `4cb2270d…fb77`，repo 外）的紀錄一致；CL-WX-1 (4)、CL-WX-2 (4)（含南投縣的鄉鎮代號核對）、CL-WX-4 (4)、CL-WX-5 (4)、CL-WX-12 (3) 的核對都有紀錄；紀錄中沒有座標、代號或名稱以外的禁止內容 | worklogs；audit records |
+| SWX-AC12 | **E2 的接線**（WX-5、CL-WX-16）：T7 只以 `tools.py` 的工具定義加入；`RESERVED_TOOLS` 只剩 `T8`；`bank.py` 以標準函式庫核對 `weather` 的結構、不匯入產品的模組；`check_weather` 在任何 transport 呼叫之前；`real` 的凍結清單只接受 `product_rule3_input`；Oracle 的匯入閉包不變 | 測試；AST |
+| SWX-AC13 | **第一階段的凍結**（R-S1、R-S2、R-S9）：兩個 `prompts.py`、`budget.py`、`planner/llm/transport.py`、`experiments/e2/manifest.py` 自 `7519dff` 起不變；`7519dff..<subject>` 中 SPEC-WX 的 EF-6 差異都對應到 WX-1～WX-5；R-S9 的比較在 `7519dff` 與 subject 之間成立（產品的三個 system prompt 與三個 `*_OUTPUT_SCHEMA`、A1／A2 的 system 文字與任務說明、T1～T6 的工具定義相同；只多了 T7） | diff；`git archive` 匯出的比較 |
+| SWX-AC14 | **隱私**（DD-WX-8、CL-WX-7、CL-WX-15 的 H-2）：WeatherSegment、RuleResult、Evidence、T7 的輸出、錯誤訊息、`repr` 與 log 沒有座標、鄉鎮或縣市（`EV-DUSK` 的縣市名稱依 CL-WX-5 (6) 允許）；`SegmentTowns` 只保留契約 2 的端點並只用於核對 | 測試；程式閱讀 |
+
+### 16.3 已知不涵蓋、SIA 不得記為已涵蓋
+
+- **E2 的任何真實資料的結果**：W-E2-WX、W-E2-DATA-RUN、W-E2-TOWN-RUN、W-E2-BANK、W-E2-FREEZE（尚未完成）；**CL-S2-8 在 W-E2-FREEZE 時的 `check_weather` 核對**與 CL-S2-9 的 `rule3_table` 一致性核對（屬第二階段）。
+- 產品中以真實預報與真實路線的端到端判定、Live Mode、介面的天氣顯示與 `app` 的提供者接線（TI-WX-APP、W-APP-WX）；AB-1、AB-5 的 PASS。
+- 對應的參數沒有驗證：補點 100 m、最近鄉鎮 200 m、邊界 1 m 都是本專題自訂的值（DD-WX-1、DD-WX-2）。
+- 鄉鎮代號與氣象署 `Geocode` 的對應只在南投縣核對（CL-WX-2 (4)(c)）；臺中市、嘉義縣、嘉義市在 W-E2-WX 時才核對。
+- 被忽略的 `Town_Majia_Sanhe` 區域的影響以 CL-WX-1 (4) 的計數記錄；之後是否合併（TI-WX-LAYER）不在本 Spec。
+- 鄉鎮快照是否進 git（TI-WX-GIT）；真實界線檔上的耗時（TI-WX-PERF、TI-64-1）只有紀錄。
+- 可判定規則 3 的預報期間（CL-SRC-30、TI-SRC-HORIZON，屬 SPEC-SRC 與 W-DOC-FINAL）。
+- 降雨機率的準確度；規則 3 的門檻是否合適（它是本專題的策略，不是被驗證的事實）。
+
+### 16.4 給 SIA reviewer 的指示
+
+| ID | 指示 |
+| --- | --- |
+| D1 | 以 run record §8.1 與每張 Ticket 的 audit record 核對 SWX-AC1（#64～#68，含 #67 的 correction 與 CL-WX-14 的範圍擴大）；Ticket 的 R1 已審的範圍不重開，除非有新的整合層級證據 |
+| D2 | **CL 的落實**：逐條核對 CL-WX-1～CL-WX-16 中要求程式行為的條文在最終 subject 上成立；只要求紀錄的條文（例如 CL-WX-1 (4)、CL-WX-2 (4)、CL-WX-5 (4)、CL-WX-12 (3)）核對紀錄存在 |
+| D3 | **整合**：在合成資料上跑一次完整的鏈：合成路線 → `segment_route` → `map_segments` → `build_rule3_input` → `evaluate_round`（含 ETA unknown 與 `AREA_UNMAPPED` 的路徑）→ PlanResult 的 Schema；同一組輸入經 WX-5 的 `product_rule3_input` 與 T7；`dusk_for_route` 的輸出經規則 1 |
+| D4 | **匯入邊界**：`validator/rule3.py` 仍只有標準函式庫；`planner/weather.py` 的閉包不含 CL-WX-6 (3) 的禁止項目；`town_oracle.py`（SPEC-E2 的資料工具，非本 Spec）不在判定內；Oracle 的閉包不變 |
+| D5 | **凍結**：以 `git diff --name-only 7519dff <subject> -- src/moto_copilot experiments/e2` 列出 EF-6 的差異並逐一對應到 SPEC-WX 或 SPEC-SRC 已結案的 Ticket；以 `7519dff` 與 subject 的 `git archive` 匯出執行 SWX-AC13 的 R-S9 比較（`python -I`，`sys.path` 只加匯出的 `src` 與 `experiments/e2`）；不執行 `experiments/` 下的腳本作為程式，只匯入模組比較常數 |
+| D6 | **真實資料的紀錄**：以 worklog 與 audit records 核對 SWX-AC11；需要時可以唯讀 `../src-boundary-raw/` 中的公開檔重算雜湊（不讀出內容、不寫進 record）；不讀 `data/`、`.env` |
+| D7 | **隱私**：以合成座標的字串搜尋所有輸出路徑（SWX-AC14）；確認 worklogs 與 audit records 沒有座標 |
+| D8 | 完整 pytest 在 LF 的 checkout 中執行（`git -c core.autocrlf=false worktree add`；TI-E2-EOL-1）；agy 不能執行時由派工者提供 |
+| D9 | 第 16.3 節的項目不得記為已涵蓋；NOT VERIFIED 的項目照原樣記錄，不以合成的結果代替 |
+
+Decision: SPEC-WX 的 Spec 層級驗收補上 SWX-AC7～AC14（暮光終的縣市、ETA 不明的細節、Schema 與評估、界線檔的轉換、真實資料的紀錄、E2 的接線、第一階段的凍結與 R-S9、隱私），第 9 節的 SWX-AC2、AC4 依 CL-WX-14 與 WX-5 改讀；已知不涵蓋的清單（含 E2 的真實資料結果與 CL-S2-8 的凍結時核對）；SIA 的指示 D1～D9；不改變 accepted 語義；沒有 escalation。
