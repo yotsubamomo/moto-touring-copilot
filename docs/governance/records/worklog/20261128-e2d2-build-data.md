@@ -256,3 +256,42 @@ H-2、H-3 本來就使 independent audit 必須（derivation §3.6），判定�
 - 沒有修改 EF-6、FM-6、`runner.py`、`bank.py`、`freeze_e2.py`、兩個 `prompts.py`、設定檔或任何治理檔案。
 - 沒有 independent audit（第 9 節）；本 worklog 的 PASS 是 self-verification 的結果，不是 audit 的 verdict。
 - 沒有 push、PR 或 GitHub 寫入。
+
+## 13. Correction（cycle 2，R1-E2D2-01）
+
+| 欄位 | 內容 |
+| --- | --- |
+| 依據 | R1 record `docs/governance/records/audit/20261128-e2d2-build-data-c1-r1.md`（commit `57b2065`，SHA-256 `0ba41c407098d166b079a6b13b92b11a9e001479ae99293af3b68faff23a5cf0`）：**R1-E2D2-01**（Medium、blocking、H-3）；run record 事件 252、253（HEAD `194683f`）；DA 的 CL-S2-10 (3)（`derivation-e2-stage2-data.md` §11，commit `dd2d19e`，`194683f` 時的 SHA-256 `2e5725b40a15d1e79f41b832614e3c4a5562b03dc66106e07f30ef11039f6157`） |
+| 範圍 | 只有 `experiments/e2_data/build_data.py`、`tests/test_e2_data_build.py` 與本 worklog（本節之上的內容沒有改動） |
+| 角色與 binding | 同一個 Executor（agentId `a5f3698d521a93dbe`，續派）；自我觀測 {(`claude-opus-5-5`, `high`): 211 則}（本節定稿之前讀取），只有一個元素。沒有 bounded assignment、沒有其他 subagent |
+| Correction commit | **`589cc9c6cf9a1791d93c53827f6d8413e952de6c`**（parent `194683f`） |
+
+### 13.1 修正
+
+- **R1-E2D2-01**：`SIMULATED_FORECAST_SOURCE` 由 cycle 1 的「模擬的鄉鎮降雨機率（人工編寫的測試情境，不是中央氣象署的預報）」改為 CL-S2-10 (3) 寫定的「**E2 模擬天氣情境（依氣象署鄉鎮預報的格式產生，不是氣象署的預報）**」（逐字）；模組說明的對應文字同步改寫（指向 CL-S2-10 (3)）。cycle 1 的 commit `870d04c` 早於 CL-S2-10（`dd2d19e`）。
+- 測試 `test_ac2_simulated_forecast_is_marked_simulated_and_never_called_real`：拿掉部分比對（「模擬」「不是中央氣象署的預報」的 `in`），改為對寫出的 `EV-FORECAST.source` 與常數各做一次**全字串**相等的比對，另保留「不等於真實預報的出處」。
+
+### 13.2 CL-S2-10 的其他條件（本程式能控制的部分）
+
+| CL-S2-10 (3) 的條件 | 本程式 | 證據 |
+| --- | --- | --- |
+| 凍結資料檔的 `weather.origin = simulated` | `_weather_record` 寫入宣告的來源（`--forecast-simulated` → `simulated`） | 同一測試的 `weather["origin"] == "simulated"`；突變 H3-03 |
+| `EV-FORECAST.source_type = simulated`、`simulated = true` | `_FORECAST_SOURCE_TYPE[SIMULATED] = "simulated"`，由 `make_forecast_evidence` 產生（`simulated = true`、沒有時間欄位） | 同一測試；突變 H3-02 |
+| `source` 的固定文字 | 本次修正 | 同一測試的全字串比對；突變 H3-01、H3-19、H3-20 |
+| 題目的 `weather_origin = simulated` | 本程式**不設定**題目的 `weather_origin`（題目由 W-E2-BANK 寫）；它讀題目的值，必須等於宣告的來源，否則拒絕（`weather_origin`），寫出前 `check_weather` 再核對一次 | `test_ac6_the_declared_forecast_origin_must_be_the_questions_weather_origin`；突變 H3-04 |
+| (4) 快照的 `note` | 本程式不改它（產品的固定文字，照 CL-S2-10 (4) 保留）；本程式的標準輸出與訊息都不含 `note` | AC(4) 的測試 |
+
+本程式中沒有其他與 CL-S2-10 不同的固定文字：真實預報的出處仍是產品的 `FORECAST_SOURCE`（CL-S2-10 不涉及），`EV-AREA` 的出處由呼叫者給（D-6、C-2）。CL-S2-11 確認了 D-2（整份站點快照，C-3 結束）；程式不需要修改。
+
+### 13.3 Verification（self-verification）
+
+- `tests/test_e2_data_build.py`：**`56 passed`**（預設 temp root）；`--basetemp tests/.basetemp-e2d2`（repo 之內，執行後刪除）**`56 passed`**。
+- **突變（第 3 輪，以修正後的程式重跑全部）**：`…/scratchpad/e2d2/mutate.py`（SHA-256 `2e31395d42d6a84b5176b7246688980c7a96e7da03b7eab7b8178355b8a76ed2`）新增 **H3-19**（接受另一個出處文字：cycle 1 的文字）與 **H3-20**（只差「E2 」字首的文字），其餘 39 個突變照舊。複本的 `build_data.py` SHA-256 `737c2159…7bc6` 等於 `589cc9c` 的檔；BASE `56 passed`；M00 被抓到。結果：**41 個突變中 40 個被抓到**（H3-01、H3-19、H3-20 都被 `test_ac2_simulated_forecast_is_marked_simulated_and_never_called_real` 抓到）；唯一沒有被抓到的仍是等價的 **H4-04**（第 8.2 節）。證據 `…/scratchpad/e2d2/mutation-results.json`（SHA-256 `baa500ec99690b8ff7284fe8d41ca189cd02b1649e5b2f2d902c9943f1a82d2b`）；第 2 輪的結果移到 `…/e2d2/round1/mutation-results-round2.json`。不進 git。
+- **完整 pytest（fresh LF worktree）**：`git -c core.autocrlf=false worktree add --detach C:/Users/yotsu/AppData/Local/Temp/e2d2c2 589cc9c`；`git status --short` 空、兩個檔 `i/lf w/lf`；離線 venv（同第 8.4 節，jsonschema 4.26.0、pytest 9.2.0、streamlit 1.67.0），預設 temp root；2026-11-28T19:29:30+08:00 開始、19:37:36 結束：**15841 passed in 484.49s (0:08:04)**，exit 0，沒有 FAILED、ERROR、skipped、xfail。輸出 `…/scratchpad/e2d2/c2-full-pytest.txt`（SHA-256 `53610be927462a1e33ad5185f9cab5922ebd4f096ccafbcdc881c68e66ba8567`）。之後 worktree 的 `git status --short` 仍空，以 `git worktree remove` 移除；沒有執行 `git worktree prune`。
+- 範圍：`git diff --name-only 194683f 589cc9c` 只有兩個檔（10 行增、7 行刪）；EF-6、FM-6、兩個 `prompts.py`、`runner.py` 沒有變更。私有資料閘門 `git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → **0**。沒有網路、API、LLM 或 GitHub 的呼叫；沒有讀 `data/`、`.env` 或 repo 外的凍結資料。
+
+### 13.4 狀態
+
+- R1-E2D2-01：已修正，等待 R2 的 closure review（由 Orchestrator 派工）。本節是 Executor 的 self-verification，不是 audit。
+- 第 10 節的 C-1 由 CL-S2-10 (2)、(4) 處理、C-3 由 CL-S2-11 確認（DA 的裁決，本 Executor 只轉述其結論，不改上文）；其他 concerns 照舊。
+- 沒有 push、PR 或 GitHub 寫入。
