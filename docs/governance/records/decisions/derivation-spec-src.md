@@ -212,3 +212,17 @@ Decision: SPEC-SRC v1 derived — Formal；SRC-1（氣象署 client，授權碼�
 >
 > - (A) 可以：送一次，接受回應可能涵蓋全台各縣市 (Recommended)
 > - (B) 不可以：不送；暮光終的資料來源之後另提
+
+**Clarification（2026-11-28，續四）。** 由 Design Authority 依 W-SRC-PROBE 第一次執行的結果（`experiments/cwa_probe/results/probe-20261128.json`；worklog `docs/governance/records/worklog/20261128-src-probe.md`，commit `48029f7`）與 acceptor 的 D-17（日出日沒的請求可以送一次，接受涵蓋全台各縣市；run record `73dd0a9` 第 7 節）寫定（治理 §5.3 第 2 類，不改變 accepted 語義）。CL-SRC-1～CL-SRC-11 不變；上文沒有改動，與本段衝突時以本段為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-SRC-12 | D-13、D-17、CL-SRC-8、CL-SRC-9、CL-SRC-11、第 5.4 節；W-SRC-PROBE、v2 | **第一次探測的結果。** (1) **預報的回應涵蓋全台 22 縣市**：送出的請求在 D-13 的授權之內（主機、次數、參數），`locationName` 沒有作用而使回應超出「只查一個縣市」的意圖，這是授權的請求的結果，不是違反；但它超出 acceptor 確認時所知的資料範圍，所以向 acceptor **如實告知**，並與 (4) 的保存一起請 acceptor 決定（下方問題）。在 acceptor 回答之前，這些原始回應不擴散：不進 git、不送往任何外部服務、只有探測的摘要被使用。(2) **兩個資料集只有縣市層級的預報**（沒有鄉鎮）：規則 3 依鄉鎮對應（`DESIGN.md` §4.2、SB-3）需要鄉鎮層級的資料集，代號 NOT VERIFIED；這屬 v2 與 W-RTE-TOWN 的 derivation（**TI-SRC-TOWNFC**，owner DA）。若需要再送請求，必須先有 acceptor 的確認（CL-SRC-8）。(3) **`F-D0047-089` 的元素**：10 個元素中 7 個是時點的值、3 個是 3 小時的時段，涵蓋約 96 小時——第 5.4 節「2～3 天逐 3 小時」只是候選的描述；v2 以 `key_tree` 與原始回應的實際結構為準（CL-SRC-9），不以第 5.4 節的描述為準。(4) **原始回應的保存**：它們是 CL-SRC-8 (a) 離線重產摘要與 v2 設計所需，不得只放在可能被清除的 session 暫存資料夾；也不得放進 repo（第 4.3 節）。`data/private/` 是私有騎乘資料的位置（RB-7），不用來放公開資料。保存位置由 acceptor 指定（下方問題）；在回答之前，Executor 不刪除它們，也不移到 acceptor 指定以外的位置，並在 worklog 記錄它們的 SHA-256（已記錄的保持不變）。第二次執行（日出日沒，D-17）的原始回應同樣處理 |
+
+**給 acceptor 的問題（原文，供選項提問）：**
+
+> 氣象署探測的第一次執行（兩個預報請求）已完成。結果：`locationName=南投縣,仁愛鄉` 沒有作用，兩個回應都涵蓋全台 22 個縣市（公開資料，目前存在 session 的暫存資料夾，不在 repo 中、沒有進 git）。這超出您先前確認的「只查南投縣」的範圍，特此告知。這些原始回應之後還需要（離線重產摘要、設計資料格式），請決定保存的方式：
+>
+> - (A) 保存在 repo 之外、與 repo 同一層的資料夾 `../cwa-probe-raw/`（不進 git；日出日沒的回應也放這裡） (Recommended)
+> - (B) 保存在我指定的另一個 repo 之外的資料夾（請給路徑）
+> - (C) 不保存：之後只用已進 git 的結構摘要；需要原始內容時再送請求（每次都要您確認）
