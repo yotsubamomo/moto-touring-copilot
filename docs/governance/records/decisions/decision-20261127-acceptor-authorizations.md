@@ -113,3 +113,11 @@ acceptor 原文：「don't ask me , all use your recommends.」
 4. acceptor 可隨時撤回本指示。
 
 Decision (acceptor, 追加): 之後標有建議選項的 acceptor 問題一律採建議選項，不再提問；第 2、3 項的事項除外。
+
+## 10. D-19 委任的採用紀錄
+
+| # | 問題的出處 | 採用的選項（D-19 委任） | 日期與事件 |
+| --- | --- | --- | --- |
+| D-20 | `derivation-spec-src.md` §12.6 S2-1（B-E2-5，鄉鎮界線檔） | (A) Agent 下載一次：網路只連到 `data.gov.tw` 與該資料集指向的下載主機；原檔存在 repo 之外、與 repo 同一層的 `../src-boundary-raw/`；不進 git；授權依資料集的條款記錄 | 2026-11-28，Run 7 事件 160 |
+
+S2-2（條件式：只在 W-SRC-APIDOC 查無鄉鎮層級的預報時才適用）尚未觸發。
