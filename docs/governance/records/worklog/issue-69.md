@@ -227,3 +227,42 @@ Remaining work：independent audit（R1）；之後 W-SRC-PROBE-2 依 CL-SRC-19 
 - 沒有送出任何真實請求，沒有讀 `.env`，沒有網路、API、LLM 或 GitHub 呼叫。
 - 沒有修改 `sources/__init__.py`、`fuel.py`、`dusk.py`、SRC-6 的檔、兩個 `prompts.py`、`experiments/e2/`、`experiments/cwa_probe/results/`、run record、Issue。
 - 沒有 push、沒有開 PR、沒有在 `main` 上 commit。
+
+## 13. Closure（P8，cycle 1）
+
+本節依 Orchestrator 的 P8 指示追加（run record 事件 190 之後，HEAD `c374d2f`）；上文沒有改動。與檔首「狀態」列或第 10 節不一致時以本節為準。
+
+### 13.1 R1 的結果
+
+- Audit record：`docs/governance/records/audit/issue-69-c1-r1.md`（commit `b6dd471`，SHA-256 `da2adf774eecf0ca812b6a9cdf052155319f5adf409aa015cf875c1ee018db2f`）；`primary_reviewer`：agy `gemini-4-neon-medium`（fresh，worktree `ag69r1`，detached HEAD `05e04e9`，BASE `e52d2ac`）。
+- **Verdict：PASS**；blocking findings 0、non-blocking findings 0。Reviewer 自行核對 subject 的檔案範圍與 6 個檔的 SHA-256、換行（與本 worklog 第 11 節逐一相符）；目標測試兩輪（`779 passed`，沒有 skip／xfail）；SRC-8 AC(1)～(6)、CL-SRC-17～21 與 H-1、H-4 的最低核對範圍；以及 16 項獨立的 H-1／H-4 突變（`cwa.py`、`probe.py`、`forecast.py`，16 項都被抓到）。
+- Reviewer 記為 NOT VERIFIED 的項目：agy 派工與 Executor 的 binding 證據（由派工者核對，run record 事件 190）；完整 pytest（agy sandbox 中不執行；本 worklog 第 8.5 節的 `14895 passed` 是 Executor 的證據，乾淨狀態的完整套件由派工者在 P8 之後執行）；氣象署是否以 `LocationName`、`ElementName` 篩選（C-3）；南投縣以外 42 個鄉鎮資料集的實際回應結構（C-4）；私有騎乘資料（SRC-8 不需要）。
+- **最終受審 subject：實作 commit `8fba294`**（`src/moto_copilot/sources/cwa.py`、`experiments/cwa_probe/probe.py`、`src/moto_copilot/sources/forecast.py`、`tests/test_sources_cwa.py`、`tests/test_cwa_probe.py`、`tests/test_sources_forecast.py`）。R1 之後沒有 correction，subject 不變：`git diff --quiet 8fba294 c374d2f -- <這 6 個檔>` 成立。之後屬本 work item 的 commit 只有 `docs/governance/records/` 下的紀錄；其間交錯的 SRC-6（`c7d29f9`）、DA（`1721588`）與 run record 的 commit 不屬本 subject。
+
+### 13.2 Concerns 的最終狀態
+
+| # | 最終狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **由 DA 寫定為 CL-SRC-20：within contract**。三處沒有小寫名稱、但在 AC(1)、AC(4) 之下不可能原樣通過的既有斷言（`F-D0047-001` → `F-D0047-093`；「每個資料集都是 `county`」→「`county` 的代號恰為 `F-D0047-089`、`-091`」；`Location` 的文字掃描只拿掉 `LocationName` 的兩個字面值）依 CL-SRC-13 的原則延伸，在 AC(5) 之內。R1 以 diff 與第 8.1 節核對沒有其他刪除或放寬。不需要 correction | `derivation-spec-src.md` §13 CL-SRC-20（commit `1721588`）；`issue-69-c1-r1.md` 第 3 節 |
+| C-2 | **由 DA 寫定為 CL-SRC-21：within contract**。只對 `A-B0062-001` 拒絕 `time_from`／`time_to`（CL-SRC-18 (2)）；`None` 以外的任何值都算有給，是 fail closed 的方向。之後若要使用其他資料集的時間參數，先以 W-SRC-APIDOC 的文件核對，再由 DA 以 clarification 決定。不需要 correction | `derivation-spec-src.md` §13 CL-SRC-21（commit `1721588`） |
+| C-3 | **Within contract（NOT VERIFIED）**（R1 判定）：氣象署是否以 `LocationName`、`ElementName` 篩選，由 W-SRC-PROBE-2 的離線核對確認（CL-SRC-19 (4)(a)）。見 TI-69-1 | `issue-69-c1-r1.md` 第 5、7 節 |
+| C-4 | **Within contract（NOT VERIFIED）**（R1 判定）：南投縣以外 42 個鄉鎮代號的回應結構是 CL-SRC-19 (2) 寫明的假設；`parse_forecast` 對不符的回應整份拒絕（fail closed）。見 TI-69-2 | 同上 |
+| C-5 | **Acceptable（within contract）**（R1 判定）：探測工具的測試使用 W-SRC-PROBE-2 計畫的請求字串（公開的資料集代號、元素名稱與日期文字），沒有私有資料、憑證或氣象署的回應資料，只經 `check_requests` 與替身 opener | `issue-69-c1-r1.md` 第 5 節 |
+| C-6 | **交派工者確認**（R1 判定 within contract）：受審 commit `8fba294` 只含 SRC-8 的 6 個檔，不含 SRC-6 的檔；SRC-6 已在 `c7d29f9` commit，乾淨狀態的完整套件由派工者在 P8 之後執行並記入 run record | `issue-69-c1-r1.md` 第 5 節；run record 事件 190 |
+
+沒有未解或未處置的 blocking finding；沒有需要 correction 的事項。
+
+### 13.3 Tracked items 與 NOT VERIFIED（不在本 Ticket 執行，owner 如列）
+
+| ID | 內容 | Owner |
+| --- | --- | --- |
+| TI-69-1（C-3） | **NOT VERIFIED**：氣象署是否以 `LocationName`、`ElementName` 篩選。W-SRC-PROBE-2 的 (a)、(b) 請求（`F-D0047-021;ElementName=3小時降雨機率`、`F-D0047-023;ElementName=12小時降雨機率`）的回應中，每個地點的 `WeatherElement` 是否只有所篩選的元素——是，則 M-1 的修正被確認；否則記錄並 route 至 DA，但不停止，資料仍可用（CL-SRC-19 (4)(a)） | W-SRC-PROBE-2 的 Executor；不符時 DA |
+| TI-69-2（C-4） | **NOT VERIFIED**：鄉鎮層級資料集的回應結構。W-SRC-PROBE-2 以南投縣的 `F-D0047-021`、`-023` 經 `parse_forecast` 離線解析核對（CL-SRC-16 的步驟）；其他 42 個代號在 W-E2-WX 取得時由 `parse_forecast` 的拒絕把關。被拒絕（`structure`、`unsuccessful`）時依 CL-SRC-16 (3) 停止並 route 至 DA，Executor 不修改 `forecast.py` | W-SRC-PROBE-2、W-E2-WX 的 Executor；被拒絕時 DA |
+| TI-69-3（CL-SRC-18、CL-SRC-21） | W-SRC-PROBE-2 的 (c) 請求以 `Date` 的 62 個日期（2026-12-01～2027-01-31）送出 `A-B0062-001`，不給 `time_from`／`time_to`（否則在送出之前被拒絕）；是否恰有 22 個縣市、每個 62 個日期，依 CL-SRC-19 (4) 記錄 | W-SRC-PROBE-2 的 Executor（資訊） |
+| TI-69-4（C-6） | 乾淨狀態（含 SRC-6 的 `c7d29f9`）的完整 pytest | 派工者（run record） |
+
+### 13.4 Remaining work
+
+- Executor 的工作已完成。完整 pytest 由派工者在 P8 之後執行；本節沒有修改程式或測試，也沒有執行完整套件。結案（completion checks）由 Orchestrator 依 Bindings 與治理 §3.8 進行；W-SRC-PROBE-2 的依賴（SRC-8 的 audit closure）由 Orchestrator 判定；push、PR、合併保留給 acceptor（RB-1）。
+- Binding：本節由同一個 Executor assignment 續接（agentId `afb061e49423ed228`）；自我觀測：寫本節時該 agent 的 `.jsonl` 是 {(`claude-opus-5-5`, `high`): 172 則}，只有一個元素；正式核對以派工者為準。沒有使用 bounded assignment，沒有 escalation 或替代。
+- 本節沒有網路、API、LLM 或 GitHub 呼叫；沒有讀 `data/` 或 `.env`；沒有執行任何腳本。本節的 commit 只含本 worklog。
