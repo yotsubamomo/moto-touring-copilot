@@ -146,3 +146,4 @@ DA 在 `decision-20261128-doc-lic-qda.md`（commit `5b6b0df`）提出 Q-LIC-1；
 | 編號 | 問題 | 回答與效果 | 時間 |
 | --- | --- | --- | --- |
 | D-29 | Q-LIC-1：題庫與標準答案（`experiments/e2/bank/`，進 git）中由 OpenStreetMap 導出的內容（道路名稱、路線里程、各路段的累計距離）的處理 | 「Commit + ODbL notice (A) (Recommended)」：這些檔照常進 git；W-E2-BANK 在 `experiments/e2/bank/ATTRIBUTION.md` 標示 © OpenStreetMap 貢獻者（ODbL，連到 copyright 頁），並寫明這些檔中由 OpenStreetMap 導出的部分依 ODbL 提供；路線快照與路線目錄等原始資料維持在 repo 外、不公開（TI-LIC-PUBLIC 不變）。push 與 PR #71 的合併仍屬 RB-1 | 2026-11-28，Run 7 事件 269 |
+| D-30 | Q-S2-7（`decision-20261128-e2-bank-s1-qda.md`，`befe03f`）：標準答案的 `hand_values` 另需 CL-E2-4 的兩個不含休息的秒數（`safe_duration_norest_s`、`typ_duration_norest_s`）；D-25 原文只寫「兩個秒數」 | 「Authorize four values (A) (Recommended)」：每題四個秒數（保守、典型，以及兩者不含休息的值）都可以進 git（`E2-KEY-v1.json`）；研究用配速表的任何其他值、行程代號、座標或日期仍不進 git。D-25 的其他條件不變 | 2026-11-28，Run 7 事件 279 |
