@@ -446,3 +446,51 @@ Decision: CL-SRC-28（合併後失去第二個時段的較短第一個時段保�
 | CL-SRC-30 | DD-SRC-6；CL-SRC-25、CL-SRC-28；SPEC-E2 G2-8、BK-3、BK-5、SCENARIOS 的 `missing_forecast`；W-E2-WX、W-E2-DATA、W-E2-BANK（之後的 derivation）；W-DOC-FINAL；SPEC-WX DD-WX-5 | **可判定規則 3 的預報期間。** (1) **事實**（一次的觀測，13:58 取得）：3 小時的資料有值到取得之後約 4 天（2026-11-28T12:00～12-02T12:00）；一週的資料的第 6～13 個時段都是 `-`（沒有值），有值的最後一個時段在 3 小時的涵蓋之內結束，所以合併之後，3 小時的涵蓋之外沒有任何有值的降雨機率（`FORECAST_UNAVAILABLE`），兩者之間還有一個 6 小時的空檔（`OUT_OF_COVERAGE`）。這是資料本身的樣子，解析與合併都正確；`-` 一律是沒有值，**不補值、不以相鄰時段推估**。一週的資料在其他取得時刻是否同樣只在前幾個時段有值：NOT VERIFIED（只有這一次的觀測）。(2) **(a) W-E2-WX 的取得時刻與題目的規劃日期**：每一題真實預報的題目（`weather_origin = real`），在 A3 可能採用的出發時刻範圍內，**規則 3 範圍內每個路段的抵達時段都必須落在凍結快照中 3 小時資料有值的期間之內**；不依賴一週的資料。實務上：W-E2-WX 在第二階段之前取得一次（每個需要的縣市各一組），規劃日期是取得日的當天之後 1～2 天、出發與最晚抵達都在 3 小時資料有值的期間內；同時必須在 DD-SRC-7 的暮光終表的日期範圍（2026-12-01～2027-01-31）之內。W-E2-BANK 以凍結的快照逐題核對：每一個規則 3 範圍內的路段，以標準答案的抵達時段呼叫 `pop_for`，狀態必須是 `OK`；不成立的題目不得以「預報有值」的題目出題。(3) **(b) 規則 3 為 UNKNOWN 的題目**：只有**刻意設計的** `missing_forecast` 情境（SPEC-E2 的 `SCENARIOS`，標準答案的 `missing_items` 含 `forecast`、規則 3 預期 UNKNOWN）可以讓範圍內的路段落在沒有值的期間；它的原因必須與凍結的快照一致（落在空檔是 `R3_OUT_OF_COVERAGE`，落在 `-` 是 `R3_FORECAST_UNAVAILABLE`，依 SPEC-001 5.2 的固定順序），W-E2-BANK 寫明是哪一種。其他題目都要避免（不是因為取得時刻而意外成為 UNKNOWN）。(4) **(c) 對已接受內容的影響：沒有。** SPEC-E2 的格式、Oracle、凍結清單與第一階段的紀錄不變（Oracle 讀題庫紀錄中的 `rule3_table`，W-E2-WX 由同一快照抽出，`-` 是 `null`）；SPEC-WX 的 DD-WX-5、DD-WX-6 與合併的規則不變（行為就是 fail closed）。G2-8 的 `N_weather_real` ≥ 9 仍要滿足：所有真實預報的題目都要排在 (2) 的期間內。(5) **記錄與交接**：本條是 W-E2-WX、W-E2-DATA、W-E2-BANK 的 derivation 的輸入（它們 derive 時引用本條）；另記 **TI-SRC-HORIZON**（owner DA，交 W-DOC-FINAL）：`DESIGN.md` 的 Limitations 與介面說明要如實寫出「規則 3 只有在抵達時間落在預報有值的期間（本次觀測約為取得之後 4 天）之內才能判定，之後是 UNKNOWN」，不寫成產品可以判定一週內的天氣。(6) **C-7**：真實資料證實第一個時段是整數小時並與第二個相接（13/13）；CL-SRC-28 的情形（第二個時段被捨去而保留較短的第一個）這次沒有發生，只有合成測試的證據，記錄即可 |
 
 Decision: CL-SRC-30（3 小時資料之外沒有有值的降雨機率是資料本身的樣子，不補值；真實預報的題目要把規則 3 範圍內的抵達時段排在 3 小時資料有值的期間內，W-E2-BANK 以 `pop_for` 逐題核對；只有刻意的 `missing_forecast` 題可以落在期間外，原因要與快照一致；已接受的內容不變；TI-SRC-HORIZON 交 W-DOC-FINAL）；不需要 acceptor；沒有 escalation。
+
+## 14. SPEC-SRC v2 的 Spec 層級驗收（2026-11-28）
+
+由 Design Authority 在 SPEC-SRC 的 SIA 之前寫定（第 7 節只有 v1 的 SSRC-AC1～AC4，第 12 節沒有 Spec 層級的驗收）。**SPEC-SRC 的 SIA 以 v1＋v2 為一個整體**：第 7 節的 SSRC-AC1～AC4 照用（AC1 讀作 SRC-1～SRC-3），本節加上 SSRC-AC5～AC14。本節不改變任何 Ticket 的 AC，也不改變 accepted 語義。
+
+### 14.1 Spec 層級的 AC（v2）
+
+| 編號 | 條件 | 證據 |
+| --- | --- | --- |
+| SSRC-AC5 | SRC-4～SRC-9（#61、#62、#63、#60、#69、#70）依 orch-default §7 結案，含 correction cycle（SRC-6 的 K-1～K-4、SRC-9 的 K-1、K-2）；每個 routing signal 都有 CL（CL-SRC-13～CL-SRC-29） | audit records、worklogs、run record §8.1 |
+| SSRC-AC6 | **與產品介面的整合**（合成資料）：`dusk_for` 的輸出通過 `planner.types.DuskInput` 與 Evidence 的檢查，`NO_SOURCE` 時規則 1 是 UNKNOWN；`station_inputs` 的輸出通過 `StationInputs`、`routes.build_catalog` 的 FP-1 與 `sources.fuel` 的 FU-6；`pop_for` 的狀態集合恰為 `OK`、`FORECAST_UNAVAILABLE`、`OUT_OF_COVERAGE`、`AREA_UNMAPPED`，與 SPEC-WX DD-WX-5 所用的相同；路況事件（v1）照 SSRC-AC3 | 測試；程式閱讀 |
+| SSRC-AC7 | **Fail closed**：未知的資料集、`success` 不是 `"true"`、結構不符、非 UTF-8 都是明確的失敗，沒有部分的結果；`-` 與空白是 `null`（不補值）；暮光終的日期缺是 `NO_SOURCE`、值不合格是 `SOURCE_ERROR`；加油站營業時間不明（含 `營業中` 的 `3`）是 `null`，規則 2 是 UNKNOWN；任何一處都不以預設值得到 PASS | 測試；突變紀錄 |
+| SSRC-AC8 | **層級**（DD-SRC-5、CL-SRC-19）：`forecast.DATASETS` 恰為 46 個代號（2 個 `county`、44 個 `township`），與 W-SRC-APIDOC worklog 第 3.3 節的表相同；`county` 的快照可以讀取與查詢，但說明與型別標示它不是規則 3 的鄉鎮預報 | 測試；表的逐一比對 |
+| SSRC-AC9 | **憑證與網路**（SSRC-AC2 的延伸）：`cwa.py` 的查詢參數是封閉的集合，名稱是 `LocationName`、`ElementName`（CL-SRC-17），`A-B0062-001` 拒絕 `time_from`／`time_to`（CL-SRC-18）；授權碼只在 header；端點是常數；`sources/` 的產品模組不讀環境變數、不寫 log；測試沒有網路 | 測試；AST；程式閱讀 |
+| SSRC-AC10 | **預報時段**（CL-SRC-25、CL-SRC-28、CL-SRC-29）：較短的第一個時段只在每個資料集最早的位置被接受，值只屬於它的實際起訖、不換算；合併之後與另一資料集的下一個時段只要求不重疊；其他位置的較短時段拒絕 | 測試；突變紀錄 |
+| SSRC-AC11 | **加油站的規則**（CL-SRC-22～CL-SRC-24）：`24:00` 只能是關的時刻；`營業中` 的 `3` 是狀態不明；名稱含「服務區」而旗標 0 的站排除並計數；轉換是確定的 | 測試 |
+| SSRC-AC12 | **真實資料的紀錄**（Lightweight 項目）：W-SRC-APIDOC（文件的 SHA-256 與發現）、W-SRC-PROBE-2（3 個請求；`ElementName` 篩選確認了 M-1；暮光終 22 縣市 × 62 日；南投縣 13 個鄉鎮；TI-P2-1 的重新解析成功）、W-SRC-STATIONS-CONVERT（快照 `src/moto_copilot/sources/snapshots/stations-cpc-20261128.json`、SHA-256 `b9282ad8…65d1`；`null` 在 20% 之內；CL-SRC-22～24 的計數）的紀錄互相一致；摘要在 git、原始回應在 repo 外；摘要與 worklog 沒有授權碼、私有內容或座標以外的禁止內容（CL-SRC-8） | worklogs；摘要；快照的 `source` |
+| SSRC-AC13 | **出處與用語**：加油站快照的 `source`（資料集、提供機關、授權、日期、原檔的 SHA-256）與 `attribution` 正確；降雨機率說成「預報時段的降雨機率」，≥70% 的分類不稱為官方警特報；`營業時間` 為 `null` 的意思是不明，不寫成不營業 | 程式閱讀；測試 |
+| SSRC-AC14 | **凍結與模組邊界**：FM-6 不變；兩個 `prompts.py` 與設定檔不變（R-S1）；自第一階段的 commit（`7519dff`）以來 `src/moto_copilot/sources/` 的每個差異都對應到已結案的 SRC Ticket（R-S2）；`planner/llm` 的匯入閉包不含 `sources`（所以 R-S9 不受 SPEC-SRC 影響）；`sources/__init__.py` 不匯入 v2 的模組（DD-SRC-2），允許清單恰為 DD-SRC-9 的集合 | diff；`-I` 的匯入核對；測試 |
+
+### 14.2 v1「已知不涵蓋」中由 v2 涵蓋的部分
+
+- **預報、暮光終、加油站的解析與快照**：由 SRC-4、SRC-9（預報）、SRC-5（暮光終）、SRC-6（加油站）涵蓋，SIA 以 SSRC-AC5～AC11 判定。
+- **真實回應的內容與產品對它的處理**：**只涵蓋結構**——W-SRC-PROBE-2 的三個回應與 dataset 6065 的檔被產品的解析器接受（SSRC-AC12）；值的正確性（例如暮光終的時刻、降雨機率是否準確）不涵蓋。
+- 其他 v1 的項目仍不涵蓋：AB-5 的 PASS、鄉鎮對應（屬 SPEC-WX）、TDX、警特報。
+
+### 14.3 v2 已知不涵蓋、SIA 不得記為已涵蓋
+
+- **E2 的真實預報**（W-E2-WX，尚未執行）與 E2 的凍結資料（W-E2-DATA）；E2 的任何結果。
+- **可判定規則 3 的預報期間**（CL-SRC-30、TI-SRC-HORIZON）：只有一次的觀測；一週資料在其他取得時刻的情形 NOT VERIFIED；文件的說明屬 W-DOC-FINAL。
+- 南投縣以外的 42 個鄉鎮代號的回應結構（假設與南投縣相同，CL-SRC-19 (2)）；CL-SRC-28 的情形在真實資料中沒有出現（只有合成的證據）；`LocationName` 的篩選效果（這次沒有送出）；`timeFrom`／`timeTo` 中 `:` 不編碼是否被接受（W-SRC-PROBE-2 沒有用到）。
+- `營業中` 的 `3` 的意義、名稱含「服務區」而旗標 0 的原因（NOT VERIFIED，CL-SRC-23、CL-SRC-24）；授權代碼 1 對應條款名稱是推定（CL-WX-3 的同一情形適用於加油站資料）。
+- AB-5 的 PASS（需要 SPEC-WX 的 WX-4、WX-5 與真實預報的執行）；規則 3 的產品判定與逐段天氣（SPEC-WX）；產品中預報與暮光終的即時取得（Live Mode、W-PLN-ACQ）與介面的接線（W-APP-WX）；TDX、警特報。
+
+### 14.4 給 SIA reviewer 的指示
+
+| ID | 指示 |
+| --- | --- |
+| D1 | 以 run record §8.1 與每張 Ticket 的 audit record 逐一核對 SSRC-AC1、AC5（含 correction cycle 與 R2）；Ticket 的 R1 已審的範圍不重開，除非有新的整合層級證據 |
+| D2 | **CL 的落實**：逐條核對 CL-SRC-13～CL-SRC-30 中要求程式行為的條文在最終 subject 上成立（特別是 CL-SRC-15 的 fixture 位置、CL-SRC-17 的名稱、CL-SRC-18 的拒絕、CL-SRC-19 的 46 個代號、CL-SRC-22～24、CL-SRC-25／28／29）；只要求紀錄的條文（例如 CL-SRC-26、27、30）核對紀錄存在 |
+| D3 | **整合**：在合成資料上把每個模組接到它的產品介面跑一次（SSRC-AC6）；核對 `sources` 的模組之間與它們和 `planner`、`validator` 之間的匯入方向（`dusk.py` 匯入 `planner.types` 是允許的；`sources` 不匯入 `planner.llm`、`validator`） |
+| D4 | **憑證**：在程式、測試、摘要、worklog 與 audit records 中搜尋授權碼的值的可能洩漏（只以變數名稱與形式搜尋，不讀 `.env`）；確認 URL 的組成不含授權碼 |
+| D5 | **真實資料的紀錄**：以 worklog 與摘要核對 SSRC-AC12；需要時可以唯讀 `../cwa-probe-raw/` 與 `../src-stations-raw/` 中的公開檔以重算雜湊與計數（DD-SRC-10 的同一規則）；不讀 `data/`、`.env`，不把任何原始內容寫進 record |
+| D6 | **凍結**：以 `git diff --name-only 7519dff <subject> -- src/moto_copilot experiments/e2` 列出 EF-6 的差異，核對其中 SPEC-SRC 的檔都對應到已結案的 Ticket；其他 Spec（SPEC-WX）的檔不在本 SIA 的判定內，只列出 |
+| D7 | 完整 pytest 在 LF 的 checkout 中執行（`git -c core.autocrlf=false worktree add`；TI-E2-EOL-1） |
+| D8 | 第 7 節與第 14.3 節的項目不得記為已涵蓋；NOT VERIFIED 的項目照原樣記錄，不以合成的結果代替 |
+
+Decision: SPEC-SRC v2 的 Spec 層級驗收 SSRC-AC5～AC14（與 v1 的 AC1～AC4 一起作為 SIA 的範圍）；v1 的「不涵蓋」中預報、暮光終、加油站的解析與快照由 v2 涵蓋，真實回應只涵蓋結構；v2 的不涵蓋清單與 SIA 的指示 D1～D8；不改變 accepted 語義；沒有 escalation。
