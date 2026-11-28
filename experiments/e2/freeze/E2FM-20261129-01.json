@@ -1,0 +1,263 @@
+{
+  "analysis_plans": {
+    "e2": {
+      "path": "experiments/e2/ANALYSIS_PLAN_v3.md",
+      "plan_id": "E2-AP-v3",
+      "sha256": "c5d7e396c0537452ca313470d7947870a402ad2f4918cb0771b0c94cfe28e608"
+    }
+  },
+  "answer_key": {
+    "file": "E2-KEY-v1.json",
+    "sha256": "a73a631a18ae9a6f9c0979de4b4a24bc86990915856198bb8afe145d7d2ca57c"
+  },
+  "bank": {
+    "file": "E2-BANK-v1.json",
+    "sha256": "1da3cdd63a6bfba39d1e2324c0d1dfb1cd5610f4a37b44338cf6ddf593905c86"
+  },
+  "code": {
+    "files": {
+      "experiments/e2/bank.py": "fbfb7889acee7b0ff5b16762f69dc7401884d13308f47467bbb104a6705fa8a6",
+      "experiments/e2/freeze_e2.py": "408187db5b6309cf06c21612960118fadda6938e9d7c91aaa2bccd1f8a0c00ba",
+      "experiments/e2/groups.py": "94255cd1ee301a6bed0a626260e27dd69239d4f21a948f726e0407460b60b1be",
+      "experiments/e2/manifest.py": "3b652f261dd0b4331ae2fb1e8bd83f8dbf0631417932f365da591e207aec58d8",
+      "experiments/e2/metrics.py": "0a9f7651ef7ec19bf4e232784746c56be7ec839ff23260584cde235b60721f5f",
+      "experiments/e2/oracle.py": "610b08a8534886a3f5446ee595ae6a7446f445adcb3d798e51bb39bec8b09fb8",
+      "experiments/e2/prompts.py": "d0224234602246a5f924b2d163d33f1fc4aeb25493898e381a3085d5cc5f5c7c",
+      "experiments/e2/report.py": "393b58e1945c6d49191d4e51a364b912765b8bb044eef0e4ddf2b60b5c7db041",
+      "experiments/e2/run_e2.py": "c2d88f8695b400c2ff5c73f6195eb8dcbeb96b71bcfc49e45c497cd52cf4d705",
+      "experiments/e2/runner.py": "7282d5ab308978293ff6f67d4e508ca7a30fffb042708f140689aee2ae1b4888",
+      "experiments/e2/tools.py": "e0a9f7627faf18cc4d32b24e30180f4fa590dd923225229e46b367001bd4b47b",
+      "experiments/e2/transport.py": "ac41f0f77c6c35a63d5a58159fee5d24e3db0e759bae70d421254873858426e7",
+      "src/moto_copilot/__init__.py": "890ee7036f173e49eec3cfca07d56afe6143dd86d72b1a083fd29b49588772ef",
+      "src/moto_copilot/contracts/__init__.py": "bf29823149165a35f99190e442ff80007f0c94432f4bfc31ee3826ae4ff77d13",
+      "src/moto_copilot/contracts/__main__.py": "33640569ded7122f3b7be919adddcfb63cf1d1fcc75b21433dfc226ed2bb179c",
+      "src/moto_copilot/contracts/freeze_manifest.py": "914ede1f0ccb98cdc3b3b8c76f6e41822687cc6dc32b062f9f5a75ee41ea6014",
+      "src/moto_copilot/contracts/schemas.py": "19064b00ae69d60c16c59c6342685894bb04924a8bf0f34e82d3ee9fcec39f76",
+      "src/moto_copilot/contracts/validate.py": "342dcea4623cb604df9a3a4cad405c1d3399ec98c7d1a8eb4718454565ce5d91",
+      "src/moto_copilot/ingest/__init__.py": "dcdb1b760248ea576098706c259af9b2940239ad61792a0e4dc42b8ec3dab392",
+      "src/moto_copilot/ingest/__main__.py": "6836ca235e00743682cadc187baa2553b94311aeeb0c6298f582ee0ab9f1315f",
+      "src/moto_copilot/ingest/geometry.py": "aec58f1fb67c6202b58ab0a9b1831f6c9ea0de54cc38bde7474d9507b766b130",
+      "src/moto_copilot/ingest/gpx.py": "fb8b680644ce918b2a663f85abf1f0c613b1310f96dd4ca0b1bfb5db314d0012",
+      "src/moto_copilot/ingest/segments.py": "6f2395a723ed3f0b702819cf469219224f623488f5f3559cb8a428cba924b397",
+      "src/moto_copilot/pace/__init__.py": "3a885989dc480f25ad4247ae31bc5b63054660eb3dd4684d86b51d9534300839",
+      "src/moto_copilot/pace/table.py": "5f9952466be7c82b8088ba33855fcf1311aab3441d85d1779a110b2ccabba4dd",
+      "src/moto_copilot/plan/__init__.py": "188f8435d91ad1e1f885f0865b37d9db3aee2942366235622a09979b3dadc603",
+      "src/moto_copilot/plan/display.py": "435d299d5cb2d2e105863e10afd803203fba650200bd8cac0df460d689be86cb",
+      "src/moto_copilot/plan/schema.py": "535145f26afdf305a7ed22efa06928a78777fae30be18ebb29031a9aa2e59dc6",
+      "src/moto_copilot/plan/tables.py": "8b0f1655f1a5f39dead054364298141dcc90479c117d200dd4559a6122abd550",
+      "src/moto_copilot/plan/texts.py": "d408d9e33453aeda5576731408b8be48652e4f1a2fa5427134949892490269e8",
+      "src/moto_copilot/plan/validate.py": "63dd06427b66c0e2d8063e68e17e620e1522fb14355f528905b699311cf41c02",
+      "src/moto_copilot/planner/__init__.py": "9713bad14cb290f95129ad978be4a36b504f880a7acbc684dd1117f6c5fbadbe",
+      "src/moto_copilot/planner/assemble.py": "b57c504d67e922a7dd37e3a5e2daf4e51ebeeac0ae8b99bcf19f1c8839633a7e",
+      "src/moto_copilot/planner/breaks.py": "547c272b33f91430372bad7cd5625d41ef1392fc3f1931e163cb74920fba580f",
+      "src/moto_copilot/planner/evaluate.py": "b316ed5f95faba887ff4b9b431b7103b0399de8d6fb705ba3a8ab63607d7f986",
+      "src/moto_copilot/planner/form.py": "8b55d44029a77ac3526a578e799e75e77b4d48238ca95bf8de5ffba9e9636549",
+      "src/moto_copilot/planner/guard.py": "dea08b4bfe9e67b81abbf8b495f29a7be95feb62650c8305e5f81e4791d1847a",
+      "src/moto_copilot/planner/llm/__init__.py": "2a77fa0b30b0e68785b85ff217b1fedabf7c6c20c52fd3ddd5264d134b42ebe2",
+      "src/moto_copilot/planner/llm/budget.py": "c147f4221f8fb2484322f738559937ddb055d93424c403bac6e77e6299200441",
+      "src/moto_copilot/planner/llm/privacy.py": "773cbd3e38afb755b9ddbbc48ba8c8e4849e7019d22be28817332d51d31cd9c8",
+      "src/moto_copilot/planner/llm/prompts.py": "de316c502aa1362cf537c1d212bc6c8d86a501d7b50c353340a73bf429e2c1b3",
+      "src/moto_copilot/planner/llm/steps.py": "3a6e261232b007de0c7c73ef163ca7b393051b3d49839e7980f03d0bfd8308fc",
+      "src/moto_copilot/planner/llm/transport.py": "923fbbe87b5eac64c5b5a4cc80b9b9fb2b99b30d7693da9b079b21741f99d99f",
+      "src/moto_copilot/planner/profile.py": "e555e3117e37b57cac8424312cf339718a948613e67e52cfb8ed1987c608b46e",
+      "src/moto_copilot/planner/replan.py": "04f6d1b6f058b3a1c1c736a910f8c39baa30fd3ac86c416d9e6aa6bbc62bd187",
+      "src/moto_copilot/planner/rule3_provider.py": "a7a314f72ab4a2bdae37451a05b114bc26536853a183c36f25b1c27acf3b4955",
+      "src/moto_copilot/planner/run.py": "c05ad42f44acac5a95fc75679a9396858e0f56d5a7cc9227e00b0dc0a2a389dd",
+      "src/moto_copilot/planner/types.py": "68f7aa93143e14bca6b132ad3f7a193d363ab90b2bac0b9444a8add8fbc9147e",
+      "src/moto_copilot/planner/understand.py": "066148f56776860388a85c10b764255e039422001fc2933b2f669ec6346c994a",
+      "src/moto_copilot/planner/weather.py": "93b80397d5e2ad276998d3cb86a4f48ab492fa268eb12a551a2dc970d9af0c68",
+      "src/moto_copilot/routes/__init__.py": "fb3c7b5a2a93f31d7fc75fa598f5e5e30b1b94548defe1a14e4bf78d611e58c4",
+      "src/moto_copilot/routes/boundary_import.py": "c6b8bfb8d899baa84f978f3b906df322f603b21734422d0527bb754e89652c28",
+      "src/moto_copilot/routes/catalog.py": "f253ddc7ea6b474565f1b0ce298ccaa63e36798baeb53d2a80376d388cb54c2b",
+      "src/moto_copilot/routes/checkpoints.py": "266f3f11d99534644d6bef2fcd9d7d83b8a25a2ade57c736f0eed184c805a792",
+      "src/moto_copilot/routes/coverage.py": "e417147a3c1b059386e6e9a99adcddf6c6b9ad23ba318dcafdb196d684a33a77",
+      "src/moto_copilot/routes/rebuild.py": "63239d5f005be984ee9bc13bbb0353ea71b8795b411075fea7ddaebe668d6245",
+      "src/moto_copilot/routes/segmenting.py": "2a9ee8f825e8ce4fd928091ef1f06456b3272116e4ba8cff37b586f4195273ce",
+      "src/moto_copilot/routes/towns.py": "e2a0ffa3769474a85796917ff4953229a279e1c8e897aa7cfaa28cfa4cb4abc7",
+      "src/moto_copilot/routing/__init__.py": "fa69fa00e8ae14462edb5a08108fc6cdd8f8dca627259e47b32893fcab547c77",
+      "src/moto_copilot/routing/adoption.py": "4340fd3e25f186ae277d2557b2cf0330803a2e906521364dcc5c10fbc454de7d",
+      "src/moto_copilot/routing/canonical.py": "a3abdea84354debab8c8401fedd772db5fe4d0dbd42101c967cba67069cf28a8",
+      "src/moto_copilot/routing/http_transport.py": "62d0f69db154643082442b9c6e9e22f4bb7da65f28342008ab20abb749aa91ab",
+      "src/moto_copilot/routing/request_key.py": "a4a29a44d701996acdc6a3e30dbd69728f8a95f193bfa7ef6fa739cef96b0a36",
+      "src/moto_copilot/routing/snapshot.py": "b29565b03361f2be1ac9334ac4603320aad40c5fe610639c31b18abe3d64a7c0",
+      "src/moto_copilot/routing/source.py": "8b7ebde144cee022d87fb2f40dd5edf18467bea79b2c24dfb5b7a2a9c8295649",
+      "src/moto_copilot/routing/store.py": "aa6c885933ca30f002d03d0dc9ea1c3139047b32f84139fbf8ccdbea3d2e21f2",
+      "src/moto_copilot/routing/target_gpx.py": "5e681fec71a0762f8ccf6db4c29ccd20f9cde200782585e9f2c9fef768c72410",
+      "src/moto_copilot/routing/valhalla.py": "90d38c3c0e13758f9d555ef9e948ac7d3a80086d640753767b3474581ea4a035",
+      "src/moto_copilot/sources/__init__.py": "82aad4fd17465d2d0bf6d70a82ab04872d3c54c454943e9e8ee1061bf9df8923",
+      "src/moto_copilot/sources/cwa.py": "cb98e277124e5cfb67577cdfa68894ae335a239a91d4383a4822663915f31bf0",
+      "src/moto_copilot/sources/dusk.py": "98b40eb47483d22a63850fc99741c03f658db83ace410813d89ad7084c9140b3",
+      "src/moto_copilot/sources/forecast.py": "dac45731fbb2168f9a52a2380ded828cf517bcc259464aa7f432388d34b44327",
+      "src/moto_copilot/sources/fuel.py": "822866e120c2c86c75a0df6bcd4f5bff41455306b70c95b7cb2a351a7bd3a579",
+      "src/moto_copilot/sources/road_events.py": "e4bd9e1d86cd6dab3b20054543c7a31a1213f4c2a0340e909df080e489eebbeb",
+      "src/moto_copilot/sources/stations.py": "030c06e15c62a09d797e14248205e9665e669b1ec3651b8d4b83cfbd4a7eaecd",
+      "src/moto_copilot/validator/__init__.py": "4a9b411f3859ac90ccb60dfaeb3bfe26c081939f29a59fb85321645318d1c43f",
+      "src/moto_copilot/validator/results.py": "079ef2439cfa618902d4aaaba8c19519144e39a957e16e6fdd45fd69e052b26b",
+      "src/moto_copilot/validator/rule2.py": "a086e34eaa19ad4417cceff5c25b12794ad1d592963944bbf4818228e157cf6e",
+      "src/moto_copilot/validator/rule3.py": "cb1b3482ac6be7befb7b7be6b1ac0b78da5776cfdd14c656b6d818ec58cb1bc9",
+      "src/moto_copilot/validator/rule5.py": "b5f7e5ce3645c59b524a20da61810d736360eb6620a142633db87e4aad314856",
+      "src/moto_copilot/validator/rules.py": "a4ec0089753b4d95cf6fa257108a9f1e3341165b09d8c157b2e3acff7913bcb1",
+      "src/moto_copilot/validator/status.py": "2395d361438c481ae59e4e125905d5fc74c6ac81992171053b6930d4d7de36f5"
+    },
+    "normalization": "crlf-to-lf"
+  },
+  "counts": {
+    "n_expected_feasible": 9,
+    "n_expected_infeasible": 6,
+    "n_round_trip": 10,
+    "n_total": 15,
+    "n_weather_real": 13,
+    "n_weather_sim": 2
+  },
+  "created_at": "2026-11-29T02:43:46+08:00",
+  "data_bundles": [
+    {
+      "bundle_id": "DB-01",
+      "file": "bundle-DB-01.json",
+      "sha256": "e33d75cf305e2579ab634d9e1ad435947577bf7512a182b139c03e0664063408"
+    },
+    {
+      "bundle_id": "DB-02",
+      "file": "bundle-DB-02.json",
+      "sha256": "2b1e0e7aceebeb9fad2e67cde263521d0a08bd68ab00ba0e6135d50a4167eda4"
+    },
+    {
+      "bundle_id": "DB-03",
+      "file": "bundle-DB-03.json",
+      "sha256": "19ec385a2b297259b2dc90e3c6f3afa83b6eb593ac55a32ff0f36ec35cf8c266"
+    },
+    {
+      "bundle_id": "DB-04",
+      "file": "bundle-DB-04.json",
+      "sha256": "3bfed4ccdc1151cda619b93084e06fe9d4d20a50c23de38c9a5fbcda51774a03"
+    },
+    {
+      "bundle_id": "DB-05",
+      "file": "bundle-DB-05.json",
+      "sha256": "9126002fa93756683073bcaa660e2aad2dec971aaebf42414ec8af18a80ee7fe"
+    },
+    {
+      "bundle_id": "DB-06",
+      "file": "bundle-DB-06.json",
+      "sha256": "6ae2e728ffb5a7ccc5f7fee8656eb4063ae546b8f62b1ec6b3b62650b7df1b84"
+    },
+    {
+      "bundle_id": "DB-07",
+      "file": "bundle-DB-07.json",
+      "sha256": "d2371f63b6a7c88a1007446a3d835bd0acf49e1cff680e6f3b89bd43c6dc6fcd"
+    },
+    {
+      "bundle_id": "DB-09",
+      "file": "bundle-DB-09.json",
+      "sha256": "e8eb41e081dab908a6b85233c98dbacad75a4560e6ac2b2439d494f89b8c8777"
+    },
+    {
+      "bundle_id": "DB-10",
+      "file": "bundle-DB-10.json",
+      "sha256": "246add08e5b3b07f3392f41de24722ba147790c510c44dd297c18c42683f2d16"
+    },
+    {
+      "bundle_id": "DB-11",
+      "file": "bundle-DB-11.json",
+      "sha256": "a824011f2bbbe75192e185be94ca0442230ecfcf3fc4792702bf5857dcd7f21e"
+    },
+    {
+      "bundle_id": "DB-12",
+      "file": "bundle-DB-12.json",
+      "sha256": "5a04140f3eeaaf527c79708ee7f716a76b12684c547151eac056148d0f32fdf8"
+    }
+  ],
+  "data_origin": "real",
+  "e1_manifest": {
+    "manifest_id": "FM-20261120-01",
+    "path": "experiments/freeze/FM-20261120-01.json",
+    "sha256": "5fe7160ca460a2ff58b1ac3eee4e8e7ebe3d27b4bc39e7c1dc7f93c9947b829c"
+  },
+  "format": "moto-e2-freeze-manifest/1",
+  "manifest_id": "E2FM-20261129-01",
+  "profile": {
+    "file": "E2-PROFILE-v1.json",
+    "sha256": "62d3de556dad2a6d1751dc69c71801a7d054b3c7217118e7028d1b2876e5810a"
+  },
+  "purpose": "formal",
+  "real_trip": null,
+  "research_pace": {
+    "category_scheme": "curv-tercile-70-215",
+    "margin_coeff": 0.2,
+    "pace_version": "research-01",
+    "sha256": "221c34515870ec561ce377194f0bd28027b23017ffdc3431c362cfb201b48b5f"
+  },
+  "route_catalogs": [
+    {
+      "catalog_version": "cat-61a1dda95b",
+      "file": "catalog-RS-73512949c4.json",
+      "route_id": "RS-73512949c4",
+      "sha256": "7557f4a98c4ab5da1945c5f9c70d72d40da9bd5f7e7df3346d2c608cc7451e90"
+    },
+    {
+      "catalog_version": "cat-ad0a7c9839",
+      "file": "catalog-RS-c91d69bf9d.json",
+      "route_id": "RS-c91d69bf9d",
+      "sha256": "172034331dec00e6fea9127275e5c5f1f807d2210920b31143644139f3d904c7"
+    },
+    {
+      "catalog_version": "cat-918092260d",
+      "file": "catalog-RS-eedbf8303f.json",
+      "route_id": "RS-eedbf8303f",
+      "sha256": "9e3920a0d02bba2e37f9be803ba9f65a14dfe6372328209c8c7bd3db0a329e16"
+    }
+  ],
+  "route_snapshots": [
+    {
+      "request_key": "dc2a9daf08ace7e6d4357b2d38ca161dfb0e5d3d0afa6d7994032b8ee73ce443",
+      "route_id": "RS-73512949c4",
+      "sha256": "dde73572c8fde2ccf971ecebb78f38c4968ab59c98881794378565f1c5ba7f0b",
+      "snapshot_id": "SN-73512949c4"
+    },
+    {
+      "request_key": "2a6e2418dc0ce151a1da1a55af99d0a1ca66cbcf468d797a44bdd498c7a2b69d",
+      "route_id": "RS-c91d69bf9d",
+      "sha256": "2a8ef69194804a1b5359ed037e8483fabb803e4bfb14957478a5ff5e9084aa8e",
+      "snapshot_id": "SN-c91d69bf9d"
+    },
+    {
+      "request_key": "e7ad979522c40524dab8d8aa947485268b6e19cf7875f14ba3463852deafc102",
+      "route_id": "RS-eedbf8303f",
+      "sha256": "2f47c29ec49cf3c3a7574922ea7953ee62e3531450655b03348c1853e9d01aef",
+      "snapshot_id": "SN-eedbf8303f"
+    }
+  ],
+  "run_order": [
+    "Q01",
+    "Q02",
+    "Q03",
+    "Q04",
+    "Q05",
+    "Q06",
+    "Q07",
+    "Q08",
+    "Q09",
+    "Q10",
+    "Q11",
+    "Q12",
+    "Q13",
+    "Q14",
+    "Q15"
+  ],
+  "settings": {
+    "a2_max_model_calls": 10,
+    "effort": "medium",
+    "group_order": [
+      "A1",
+      "A2",
+      "A3"
+    ],
+    "max_tokens": 4096,
+    "model": "claude-sonnet-5-5",
+    "repetitions": 1
+  },
+  "vocabulary": {
+    "file": "E2-VOCAB-v1.json",
+    "sha256": "c5052809b8499058d7a424f1c3b5ff86ddaee07dd9f33294ca82ed50491358eb"
+  }
+}
