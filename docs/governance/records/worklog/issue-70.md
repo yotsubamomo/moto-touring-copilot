@@ -316,3 +316,46 @@ SRC-4、SRC-8 的既有測試與第 8.1 節列出的 9 處長度斷言都沒有�
 | C-7（新） | [Reviewer，資訊] M23 是等價突變：另一資料集的下一個時段的不重疊核對與既有的時間順序核對重複（第 13.5 節） | 本節 |
 
 - 受審 subject 改為 **`b188dff`**（`ac1500e` 之後的 correction；兩者的差別只有本節所述）。Remaining work：independent audit（R1，subject `b188dff`）；SPEC-SRC v2 的 SIA；結案之後 TI-P2-1。
+
+## 14. Closure（P8，cycle 1）
+
+本節依 Orchestrator 的 P8 指示追加（run record 事件 211 之後，HEAD `16192f5`）；上文沒有改動。與檔首「狀態」列、第 10 節或第 13 節不一致時以本節為準。
+
+### 14.1 R1 的結果
+
+- Audit record：`docs/governance/records/audit/issue-70-c1-r1.md`（commit `7b9bae9`，SHA-256 `b2704e10bf6d69ae4bb58cece1b47f1370f5c3242267d7e4e6109c7766e2ff7c`，本 Executor 以 `git show 7b9bae9:<path> | sha256sum` 核對相同）；`primary_reviewer`：agy `gemini-4-neon-medium`（fresh，worktree `ag70r1`，HEAD `9b31024`，BASE `ddf76b8`；派工是 run record 事件 207）。
+- **Verdict：PASS**；blocking findings 0、non-blocking findings 0。Reviewer 自行核對：兩個實作 commit 只改兩個受審檔、`b188dff..9b31024` 兩檔沒有變更、blob SHA-256 與第 13.2 節相同；目標測試兩輪（`362 passed`，沒有 skip／xfail 標記）；私有資料閘門（0）；FM-6（16 個檔相同、`manifest_violations` 是 `[]`）與兩個 `prompts.py` 不變；`merge` 的函式本體在 `ddf76b8` 與 `b188dff` 之間以 AST 比對相同（只有 docstring 加一句）；CL-SRC-13 的既有斷言（只改寫第 13.4 節的兩處、`_period_edit` 原文搬移）；AC(1)～(8)、CL-SRC-28／29 與 H-4、H-3 的最低核對；以及 11 項獨立突變（10 項非等價全部被抓到，MUT-11 重現 M23 是等價突變）。
+- Reviewer 記為 NOT VERIFIED／NOT RUN 的項目：agy 派工與 Executor 的 binding 證據（由派工者核對；run record 事件 211 記錄 Executor `a7ea55bfc1d2ec95e` 是單一值）；完整 pytest（agy sandbox 中不執行；本 worklog 第 8.5 節的 `15220 passed`（`ac1500e`）與第 13.7 節的 `15390 passed`（`b188dff`）是 Executor 的證據，派工者在 P8 之後另行執行）；真實回應 `run3/02-F-D0047-023.json` 的離線重新解析（TI-P2-1）。R-S9 依 CL-SRC-29 (2) 不適用。
+- **最終受審 subject：實作 commit `ac1500e`（cycle 1 初版）＋ `b188dff`（R1 前依 CL-SRC-28、CL-SRC-29 的 targeted correction）**，兩者都只含 `src/moto_copilot/sources/forecast.py`、`tests/test_sources_forecast.py`。R1 之後沒有 correction，subject 不變：`git diff --quiet b188dff 16192f5 -- <這 2 個檔>` 成立。之後屬本 work item 的 commit 只有 `docs/governance/records/` 下的紀錄（`9e62474`、`28c0447` 與本節）；其間交錯的 WX-2、#63、W-SRC-STATIONS-CONVERT、DA 與 run record 的 commit 不屬本 subject。
+
+### 14.2 Concerns 的最終狀態
+
+| # | 最終狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **由 DA 寫定為 CL-SRC-28**：合併後失去第二個時段的較短第一個時段保留，不拒絕合併；下一個時段是同一資料集時必須相接、另一資料集時只要求不重疊；地點中只有它仍拒絕；空檔是 `OUT_OF_COVERAGE`。以 targeted correction `b188dff`（K-1、K-2）實作，R1 判定 PASS。D-70-3 由它取代 | `derivation-spec-src.md` §13 CL-SRC-28（`f0e53c4`）；本 worklog 第 13 節；`issue-70-c1-r1.md` 第 3.1 節 |
+| C-2 | **Within contract**（R1 判定）：`STRUCTURE_CASES["period of 2 hours"]` 與 `test_src8_h4_…[NANTOU_12H, 3-hour periods]` 改由新的核對拒絕，斷言在 (2) 之下仍然精確，依 CL-SRC-13 不改寫 | `issue-70-c1-r1.md` 第 5 節 |
+| C-3 | **由 DA 寫定為 CL-SRC-29**：「第一個時段」以資料集為單位（D-70-2 的讀法確認）；R-S9 不適用於 SRC-9 | `derivation-spec-src.md` §13 CL-SRC-29（`f0e53c4`） |
+| C-4 | **NOT VERIFIED／NOT RUN**（R1 同記）：真實 `F-D0047-023` 回應在 SRC-9 之後能否解析、它的第一個時段是否恰結束於第二個時段的開始。見 TI-70-1 與第 14.4 節 | `issue-70-c1-r1.md` 第 7 節 |
+| C-5 | 資訊；已結：完整 pytest 的 venv 是離線的（`--without-pip`＋`.pth`），與 #63 的 C-12 相同；派工者在 correction 的派工中照此指示 | run record 事件 203、207 |
+| C-6 | **Within contract**（R1 判定；DA 在 CL-SRC-29 (3) 確認讀法）：`ForecastPeriod.hours` 是實際長度，`ForecastSource.hours`／`resolution_h` 是資料集的長度。見 TI-70-3 | `issue-70-c1-r1.md` 第 5 節；CL-SRC-29 (3) |
+| C-7 | **確認成立**（R1 判定，MUT-11 獨立重現）：M23 是等價突變——`ForecastLocation` 的時間順序核對先拒絕任何重疊；保留該分支使程式與 CL-SRC-28 (2) 的條文逐句對應，不需要移除 | `issue-70-c1-r1.md` 第 4、5 節 |
+
+沒有未解或未處置的 blocking finding；沒有需要 correction 的事項。
+
+### 14.3 Tracked items（不在本 Ticket 執行，owner 如列）
+
+| ID | 內容 | Owner |
+| --- | --- | --- |
+| TI-70-1（TI-P2-1、C-4） | 結案之後，在 W-SRC-PROBE-2 的 worklog 另記一節：以 CL-SRC-27 的做法（從 `git -c core.autocrlf=false archive` 的匯出載入已審查的解析器）**離線**重新解析 `../cwa-probe-raw/run3/02-F-D0047-023.json`，記錄成功與否、地點數、時段數、第一個時段的長度分布；不送出新的請求；該節另做 audit。被拒絕（`structure`）時依 CL-SRC-16 (3) 停止並 route 至 DA | Orchestrator（之後的 Executor 與 audit） |
+| TI-70-2（CL-SRC-28 (4)） | W-E2-WX 不需要限制兩份回應的取得間隔；它的 worklog 記錄 3 小時與 1 週兩份回應的**取得時刻** | W-E2-WX 的 Executor |
+| TI-70-3（C-6、CL-SRC-29 (3)） | WX-4 的 `forecast_resolution_h` 依 DD-WX-6 取採用的 `ForecastPeriod.hours` 中最大的值（6 小時與 12 小時的時段一起採用時是 12），不取 `ForecastSource.hours` 或假設資料集的長度 | WX-4 的 Executor |
+
+### 14.4 NOT VERIFIED
+
+- 真實 `F-D0047-023` 回應的第一個時段是否恰好結束於第二個時段的開始、長度是否是整數小時（W-SRC-PROBE-2 worklog 只記錄 6 小時與 12 小時的長度）：**NOT VERIFIED**，由 TI-70-1 的離線重新解析確認。本 Ticket 的 PASS 只指對合成資料的測試與 R1，不是真實回應的解析結果。
+
+### 14.5 Remaining work
+
+- Executor 的工作已完成。完整 pytest 由派工者在 P8 之後執行（run record 事件 211）；本節沒有修改程式或測試，也沒有執行完整套件。結案（completion checks）由 Orchestrator 依 Bindings 與治理 §3.8 進行；SPEC-SRC v2 的 SIA 包含 SRC-9；push、PR、合併保留給 acceptor（RB-1）。
+- Binding：本節由同一個 Executor assignment 續接（agentId `a7ea55bfc1d2ec95e`）；自我觀測：寫本節時該 agent 的 `.jsonl` 是 {(`claude-opus-5-5`, `high`): 188 則}，只有一個元素；正式核對以派工者為準。沒有使用 bounded assignment，沒有 escalation 或替代。
+- 本節沒有網路、API、LLM 或 GitHub 呼叫；沒有讀 `data/`、`.env` 或 `../cwa-probe-raw/`；沒有執行任何腳本。本節的 commit 只含本 worklog。
