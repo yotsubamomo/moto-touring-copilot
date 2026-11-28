@@ -1,0 +1,212 @@
+# Derivation record — SPEC-WX：路段對應鄉鎮、逐段天氣與規則 3 的產品判定（W-RTE-TOWN、W-CON-WX、W-VAL-R3）
+
+| 欄位 | 內容 |
+| --- | --- |
+| Record ID | `derivation-spec-wx`（v1，2026-11-28） |
+| Spec | **SPEC-WX v1**＝第 2 節引用的既有段落＋第 5 節的 DA 決定＋第 6 節的 Tickets WX-1～WX-5＋第 7 節的 Lightweight 項目＋第 9 節的 Spec 層級驗收 |
+| 決定者 | Design Authority（`design_authority`，以 `gov-design-authority` 派工；binding 由派工者依 Bindings 第 3.6 節核對並記錄，本 record 不自述 binding） |
+| 派工來源 | OC-1 第七個 Formal run 的 Orchestrator：`docs/governance/records/run/run-20261127-oc1-run7.md` 事件 161（「derive the remaining stage-2 critical-path work items now」：W-RTE-TOWN、W-CON-WX、W-VAL-R3） |
+| Outcome Contract | OC-1（`docs/governance/records/outcome-contract.md`，blob SHA-256 `f5119e48…c302416`）；`docs/requirement`、`docs/spec`、`docs/cr` 自 `873e37a` 起沒有變更 |
+| 程式基線 | HEAD `92d5415`：其上有 SPEC-E2 的 phase acceptance 與第一階段紀錄（`7519dff`，`decision-20261128-spec-e2-phase-acceptance.md`）、SRC-7 的實作 `6420b13` 與 CL-SRC-13、CL-SRC-14、SRC-4 的實作 `626c407`（`sources/forecast.py`：`STATUSES = ("OK", "FORECAST_UNAVAILABLE", "OUT_OF_COVERAGE", "AREA_UNMAPPED")`、`LEVELS = ("county", "township")`、快照格式 `moto-forecast-snapshot/1`）。SRC-7、SRC-4 的 audit 都還沒有進行；本 record 依 SPEC-SRC v2 寫定的介面（`derivation-spec-src.md` §12.3）引用它們，實作的細節以 audit 結案的版本為準 |
+| Lane | **Formal**（WX-1～WX-5；第 3 節）；W-RTE-TOWN-FETCH、W-RTE-TOWN-CONVERT 是 **Lightweight**（第 7 節） |
+| **結論** | 在 OC-1 boundary 內；不改變 accepted 語義（SPEC-001 7.13 標為「待定」的兩項由本 record 寫定，第 5 節 DD-WX-2、DD-WX-7）；**不修改 FM-6 的 16 個檔、契約 2（路線目錄）、兩個 `prompts.py` 與第一階段凍結的設定**；遵守 DD-SRC-5（規則 3 不用縣市層級的預報）。五張 Ticket 只用合成資料就能完成程式；真實的界線檔與預報只在 Lightweight 項目與 W-E2-DATA 中使用。**12/9 的第二階段沒有任何餘裕**（第 10 節），本 DA 判斷延後的可能性高，提出條件式的問題 Q-WX-1（建議 A）。沒有 escalation |
+
+## 1. 依據的 Outcome Contract 條款
+
+- OC-1 AB-5（FR4：依抵達時間查氣象署預報；規則 3 的範圍依 2026-11-15 定案）、AB-7（FR6：規則 1–5 三值判定；`validator` 不匯入 `planner` 或 LLM client）、AB-10（NFR1、NFR2、NFR4、NFR5）、AB-11（E2 的程式；A3 需要規則 3 的產品提供者）、AB-13。
+- `DESIGN.md` §4.2（規則 3：範圍、FAIL 優先、UNKNOWN 不補值；P-4：路段在本機對應到國土測繪中心的鄉鎮市區界線，座標不送到外部服務）。
+- SPEC-001 4.8（WeatherSegment）、5.2（規則 3 的原因代碼與固定順序）、5.3（人工確認指引）、5.5（固定文字）、6（Evidence；`EV-AREA` 草案）、7.13（路段對應鄉鎮與預報時段，草案）。
+- acceptor 的決定：D-9（W-VAL-R3、W-CON-WX、G-SRC 的工具、A2 的天氣工具可以在 12/5 之後、第二階段之前完成）；D-19（委任：標有建議選項的問題由 Orchestrator 採用建議選項並記錄，保留項目除外）；D-20（S2-1 (A)：界線檔由 Agent 下載一次，原檔在 `../src-boundary-raw/`，不進 git）。
+
+## 2. Spec 的內容（引用）
+
+- SPEC-001 7.13 第 1～7 項（第 3 項的門檻與第 8 項的存放位置由本 record 寫定）。
+- SPEC-SRC v2：DD-SRC-5（只用 `level = township`）、DD-SRC-6（3 小時優先、之後接 12 小時；只讀降雨機率）、SRC-4 的 `parse_forecast`、`merge`、`pop_for(snapshot, geocodes, window_start, window_end) -> PopResult(pop_max, status, periods)` 與快照的序列化；§12.6 的條件式問題 S2-2。
+- SPEC-PLN TL-4（`Rule3Input`、`Rule3Context`，必填、沒有預設）；SPEC-CON SC-3（`weather` 暫時只接受空清單，「由承接的 derivation 改版」）；SPEC-VAL 的 `make_rule_result` 與 TX-REASON（規則 3 的模板屬 W-VAL-R3）。
+- SPEC-RTE：SG-1～SG-6（路段由 `segment_route` 依 `IngestParams()` 切成約 1 km；`SegmentedLeg` 保留每段的點與邊界索引）；契約 2 的路段只有 `end_lat`、`end_lon`。
+- SPEC-E2 v1：GR-4（T7 保留）、BK-5（`weather` 保留為 `null`）、RN-6（沒有產品提供者時拒絕 `real`）、TI-E2-T7、TI-E2-R3、CL-E2-16 (1)～(4)、第一階段紀錄（`decision-20261128-spec-e2-phase-acceptance.md` 第 4、5 節）。
+
+## 3. Lane determination
+
+**Formal。** 五個 execution units 有依賴（WX-1 → WX-2、WX-4；WX-3 → WX-4 → WX-5）；建立新的設計基線（WeatherSegment 的產品形式、鄉鎮快照的格式、規則 3 的產品判定）；修改已接受的介面（SC-3、TL-4 的附加欄位）。合併成一張 Ticket 會使單一 audit 同時涵蓋幾何、資料轉換、Schema、規則判定與 E2 接線，違反 Bindings 第 4 節「一個 execution unit 能完成」的條件。下載與離線轉換是 Lightweight：契約清楚、一次完成、不修改程式。
+
+## 4. Boundary determination
+
+1. **在 OC-1 boundary 內。** 規則 3 的產品判定、逐段天氣與路段對應鄉鎮都是 AB-5、AB-7 的既有內容；D-9 允許它們在 12/5 之後完成。不新增 Must、不恢復 Scope Reduction。
+2. **不改變 accepted 語義。** SPEC-001 7.13 是草案，第 3 項（門檻「待定」）與第 8 項（存放位置「還沒有定」）明文留給之後的決定；本 record 寫定它們（DD-WX-2、DD-WX-7）。第 8 項的「記在路線目錄的衍生資料」要改契約 2（SB-3），本 record **不選它**，所以契約 2 不變。SC-3 原文就是「由承接的 derivation 改版」。
+3. **DD-SRC-5 照用。** 規則 3 與逐段天氣只接受 `level = township` 的快照；`county` 的快照在 WX-4 被拒絕（fail closed）。只有在 S2-2 被提出並採用 (A) 之後，才由 DA 以 clarification 開放 `county`（第 5 節 DD-WX-9）；S2-2 (A) 是 accepted 語義（P-4）的改變，屬 acceptor（D-19 委任時由 Orchestrator 記錄）。
+4. **第一階段凍結。** 本 Spec 修改的 EF-6 檔都是 D-9 項目（第一階段紀錄 R-S2 (b)）：WX-1 `routes/towns.py`（新）、WX-2 `routes/boundary_import.py`（新）、WX-3 `plan/schema.py`、`plan/tables.py`、`plan/validate.py`、`plan/texts.py`、`planner/types.py`、`planner/evaluate.py`、`planner/run.py`、`validator/results.py`（一句說明）、WX-4 `planner/weather.py`（新）、`planner/rule3_provider.py`（新）、WX-5 `experiments/e2/tools.py`、`bank.py`、`runner.py`、`run_e2.py`。**不修改** `experiments/e2/prompts.py`、`src/moto_copilot/planner/llm/prompts.py`、`planner/llm/budget.py`、`planner/llm/transport.py`、`experiments/e2/manifest.py`（R-S1）與 FM-6 的 16 個檔（R-S3）。
+5. **與 SPEC-E2 的關係。** TI-E2-T7、TI-E2-R3 寫「由 DA 發布 SPEC-E2 的新版本」。本 record 把它們放在 WX-5：**SPEC-E2 v2＝SPEC-E2 v1＋本 record 第 6.5 節（WX-5）**；WX-5 與 SPEC-E2 v1 的整合由 SPEC-WX 的 SIA 核對（第 9 節 SWX-AC5），不另開 SPEC-E2 的 SIA cycle。TI-E2-T8（知識庫）不在本 Spec。
+6. **隱私（H-2）。** 路線可能從住家附近出發：對應的輸入有座標，但輸出、錯誤訊息、`repr`、log、Evidence、送給語言模型的內容都只有鄉鎮代號或完全沒有地點（DD-WX-8）。界線檔與預報是公開資料。
+7. **能確立 boundary**，不需要 acceptor 先行決定；acceptor 的事項只有條件式的 Q-WX-1（時程）與既有的 S2-2。
+
+## 5. DA 決定（SPEC-WX 的一部分）
+
+| ID | 決定 |
+| --- | --- |
+| DD-WX-1 | **測試點（7.13 第 1 項）。** 路段的折線點取自 `routes.segment_route` 的 `SegmentedLeg`：每一條 leg 的第 j 段（`seg_index = first_seg_index + j`）是該 leg 的 `points[boundary_point_indices[j]]` 到 `points[boundary_point_indices[j+1]]`（含兩端；相鄰兩段共用邊界點）。相鄰兩點距離超過 `DENSIFY_M = 100` m 時，在兩點之間以經緯度的線性內插補點，使相鄰測試點的距離不超過 100 m。補點只用於對應，不改變路段（SG-2 不受影響）。理由：Valhalla 的折線在直路上點距可能數百公尺，只用頂點會漏掉只在兩點之間穿過的鄉鎮，而漏掉鄉鎮只會使 `pop_pct` 偏低（可能把應該 FAIL 的判成 PASS）；補點只會增加鄉鎮或對應失敗，兩者都是保守的方向 |
+| DD-WX-2 | **點的對應與門檻（7.13 第 3 項的「待定」）。** (a) 點在某鄉鎮的任一多邊形內（even-odd，外環與內環一起計算），或與該鄉鎮的邊界距離不超過 `ON_EDGE_M = 1.0` m，就屬於該鄉鎮；同時屬於多個鄉鎮時全部採用（邊界上的點兩邊都算，FAIL 優先的保守方向）。(b) 不屬於任何鄉鎮時，取邊界距離最近的鄉鎮，距離不超過 `NEAREST_M = 200` m 才採用（同距離時全部採用）；超過就是這個點**對應失敗**。(c) 距離以該點為中心的等距圓柱投影（公尺）計算。200 m 與 `ALONG_ROUTE_M`、`OFFSET_LIMIT_M` 同值，是本專題自訂的值，**沒有驗證過** |
+| DD-WX-3 | **路段的鄉鎮（7.13 第 2、3 項）。** 路段的鄉鎮＝其測試點的鄉鎮的聯集（依代號排序、不重複）；`unmapped_points` 是對應失敗的點數。全部失敗：路段沒有鄉鎮（`AREA_UNMAPPED`）；部分失敗：`partially_unmapped`，規則見 DD-WX-5 |
+| DD-WX-4 | **抵達時段（7.13 第 4 項，SPEC-001 4.8）。** `arrival_typ`、`arrival_safe` 是 ETA 輸出該路段那一列的 `eta_typ`、`eta_safe`（契約 4：抵達路段終點的時間），抵達時段是 [`arrival_typ`, `arrival_safe`]。ETA 的 `status = unknown` 時兩者都是 `null`，每個路段的降雨機率都是 `null`，原因 `ETA_UNKNOWN`。與「進入路段的時間」只差一個約 1 km 路段的行駛時間，遠小於預報時段（3 或 12 小時） |
+| DD-WX-5 | **路段的降雨機率（7.13 第 2～5 項）。** 依序：(1) ETA unknown → `null`（`ETA_UNKNOWN`）。(2) 路段沒有鄉鎮 → `null`（`AREA_UNMAPPED`）。(3) `pop_for(snapshot, 路段的鄉鎮代號, arrival_typ, arrival_safe)`。(4) `pop_max` ≥ 70 → `pop_pct = pop_max`、`HIGH_ALERT`，不論其餘部分有沒有涵蓋或對應失敗（FAIL 優先，SD-11）。(5) 否則 `status` 不是 `OK` → `null`，原因取 `status`（`FORECAST_UNAVAILABLE`、`OUT_OF_COVERAGE`、`AREA_UNMAPPED`）。(6) 否則 `partially_unmapped` → `null`（`AREA_UNMAPPED`）。(7) 否則 `pop_pct = pop_max`，`pop_class` 依 SPEC-001 4.8 的分級（0–39 `LOW`、40–69 `MEDIUM`、70–100 `HIGH_ALERT`）。一個路段有多個原因時取 `FORECAST_UNAVAILABLE`、`OUT_OF_COVERAGE`、`AREA_UNMAPPED` 中最前面的一個（與 SPEC-001 5.2 的固定順序相同）。**不補值**：沒有任何情況把 `null` 當成 `LOW` |
+| DD-WX-6 | **預報時段的欄位（7.13 第 4、6 項）。** `pop_pct` 不是 `null` 時：`forecast_period_start`＝採用的時段中最早的起點，`forecast_period_end`＝最晚的終點，`forecast_resolution_h`＝採用的時段中最長的長度（小時，整數；3 小時與 12 小時混用時寫 12，說法不會比資料精確）；`evidence_id = "EV-FORECAST"`。`pop_pct` 是 `null` 時三個欄位與 `evidence_id` 都是 `null` |
+| DD-WX-7 | **對應結果的存放（7.13 第 8 項）。** 不寫進路線目錄（契約 2 不變），也不寫進 PlanResult（WeatherSegment 沒有鄉鎮欄位）。對應的結果是 `SegmentTowns`（WX-1）：由呼叫者在有路線幾何的時候計算（產品：路線建立時；E2：W-E2-DATA 以凍結的路線快照計算並存進凍結資料檔），交給 WX-4 的提供者；提供者以 `route_id`、路段數、每段的 `cum_length_m` 與 `end_lat`／`end_lon` 核對它屬於 `Rule3Context` 的路線，不符就拒絕（`ValueError`，fail closed） |
+| DD-WX-8 | **隱私。** `SegmentTowns` 只有 `route_id`、每段的鄉鎮代號、縣市代號、點數與對應失敗的點數、界線快照的版本；不保留座標。錯誤訊息只有固定原因、`route_id` 與 `seg_index`；`repr` 只有計數。WeatherSegment、Evidence 與 A2 的 T7 輸出沒有鄉鎮名稱或代號（第一段的鄉鎮可能是住家所在的鄉鎮） |
+| DD-WX-9 | **層級。** WX-4 只接受 `level = township` 的 `ForecastSnapshot`，以鄉鎮代號查詢；其他層級拒絕。S2-2 (A) 被採用時，由 DA 以 clarification 寫定 `county` 的開放方式（以 `SegmentTowns` 的縣市代號查詢、固定文字「以縣市預報判定」）；在那之前沒有任何縣市層級的路徑 |
+| DD-WX-10 | **代號的對照。** 鄉鎮快照的 `town_code` 必須等於氣象署鄉鎮預報的 `Geocode`（兩者都預期是內政部的 8 碼行政區代碼，**NOT VERIFIED**）。W-RTE-TOWN-CONVERT 以 W-SRC-PROBE-2 的南投縣回應核對；不相等時停止並 route 至 DA，不以名稱比對代替 |
+| DD-WX-11 | **鄉鎮快照的格式**（WX-2 寫出、WX-1 讀入；嚴格 JSON、UTF-8）：`{"format": "moto-town-areas/1", "source": {"dataset", "resource_url", "raw_sha256", "retrieved", "license"}, "towns": [{"town_code", "town_name", "county_code", "county_name", "polygons": [[ring, …], …]}]}`；`ring` 是 `[[lon, lat], …]`（十進位度，首尾相同，至少 4 點）；每個 polygon 的第一個 ring 是外環，其餘是內環；`towns` 依 `town_code` 排序、代號不重複；數值是有限的浮點數，經度 118～123、緯度 21～27（台澎金馬的範圍）。快照的版本是檔案的 SHA-256（規則 B）。**快照不進 git**，與原檔一起放在 `../src-boundary-raw/`（D-20）；產品以呼叫者指定的路徑讀取 |
+| DD-WX-12 | **Schema 的版本。** `plan_schema_version` 維持 `"0.2"`：WeatherSegment 是 SPEC-001 v0.2 的既有設計，SC-3 只是暫時限制為空清單 |
+| DD-WX-13 | **規則 3 的固定文字**（`TX_REASON`，SPEC-VAL 4.3 的形式；文字中沒有數字，規則 5 不受影響）：`R3_NO_ALERT_IN_RANGE`「規則 3 的範圍內每個路段都有降雨機率，沒有高降雨機率提醒的路段。」；`R3_ALERT_IN_RANGE`「規則 3 的範圍內有路段是高降雨機率提醒（本專題自訂的分類，不是氣象署的警特報）。」；`R3_OUT_OF_COVERAGE`「規則 3 的範圍內有路段的抵達時段超出預報的涵蓋期間。」；`R3_FORECAST_UNAVAILABLE`「規則 3 的範圍內有路段取不到降雨機率的預報。」；`R3_AREA_UNMAPPED`「規則 3 的範圍內有路段對不到鄉鎮，或鄉鎮在預報中找不到對應的地點。」；`R3_ETA_UNKNOWN` 與 `R1_ETA_UNKNOWN` 共用模板。`EV-AREA` 的 `coverage`：「路段對應鄉鎮用的界線檔（本機檔案，不是 API）。」；`EV-FORECAST` 的 `coverage`：「預報涵蓋 {start}–{end}；預報時段 {h} 小時一筆。」（多種長度時列出，以「、」連接） |
+
+## 6. Tickets
+
+名稱的對照：**W-RTE-TOWN**＝WX-1、WX-2＋第 7 節的兩個 Lightweight 項目；**W-CON-WX**＝WX-3＋WX-4 的 `planner/weather.py`＋WX-5 的 T7；**W-VAL-R3**＝WX-4 的 `planner/rule3_provider.py`＋WX-5 的 A3 提供者。`derivation-spec-src.md` §12.5 的「W-CON-WX ∥ W-VAL-R3」由本節的依賴取代（第 10 節）。
+
+### 6.0 共通規則（每張 Ticket 的 Issue 內文都必須含本節全文）
+
+- Spec：SPEC-WX v1，`docs/governance/records/decisions/derivation-spec-wx.md`（commit <建立 Issue 時本檔所在的 commit>）；所屬 Outcome Contract：OC-1。只能新增或修改該 Ticket 表中列出的檔。
+- **不得修改**：FM-6 的 16 個檔；`experiments/e2/prompts.py`、`src/moto_copilot/planner/llm/prompts.py`、`planner/llm/budget.py`、`planner/llm/transport.py`、`experiments/e2/manifest.py`；`experiments/freeze/`、`experiments/e2/freeze/`、三份 E2 分析計畫、`experiments/e1_lite/ANALYSIS_PLAN.md`；`src/moto_copilot/contracts/`；`validator/rule3.py`；`docs/requirement/`、`docs/spec/`、`DESIGN.md`、`README.md`、G3 Frozen Baseline。
+- **私有資料**：不讀取、不列出、不搜尋 `data/`（含 `data/private/`）與 `.env`；不對名為 `data` 或 `.env` 的路徑使用 ls、test、find、cat；要知道是否追蹤只用 `git ls-files` 的計數。不讀 GPX 與保留行程。測試只用合成資料；合成的多邊形與路線不得取自真實的界線檔或任何騎乘紀錄。
+- **網路與費用**：不連網、不呼叫 API 或 LLM、不讀環境變數。
+- 每一次搜尋都指定明確的路徑，不從 repo root 搜尋；不執行 `experiments/` 下的腳本（測試以匯入呼叫者除外）。
+- 用語：降雨機率 ≥70% 的分類不稱為官方警特報；`ETA_safe` 不稱為百分位數；不宣稱對應的門檻或補點距離已驗證。
+- 完整的 pytest 通過；兩個 `prompts.py` 與 FM-6 的指紋不變（測試核對）；worklog 列出 AC → 測試名稱。
+
+### 6.1 WX-1 路段對應鄉鎮（`routes/towns.py`）— W-RTE-TOWN
+
+| 項目 | 內容 |
+| --- | --- |
+| 範圍 | (1) `load_town_areas(raw: bytes) -> TownAreas`：DD-WX-11 的格式，任何不符（多出或缺少的鍵、重複代號、未封閉的 ring、範圍外的座標、非有限數）都拒絕整份；`TownAreas.version` 是輸入位元組的 SHA-256。(2) `locate(areas, lat, lon) -> tuple[str, ...]`：DD-WX-2；以 bounding box（加 200 m 的邊）先篩選。(3) `map_segments(segmented: SegmentedRoute, areas) -> SegmentTowns`：DD-WX-1、DD-WX-3；每段 `SegmentArea(seg_index, town_codes, county_codes, tested_points, unmapped_points)`。(4) `SegmentTowns` 的嚴格 JSON 序列化與讀取（`route_id`、`n_segments`、每段的 `cum_length_m`、`end_lat`、`end_lon`、`areas_version`、各段）——`cum_length_m` 與端點只用於 DD-WX-7 的核對，序列化的檔只存在凍結資料檔中（版控外）。(5) `matches(segment_towns, route, route_segments) -> bool`（DD-WX-7 的核對）。標準函式庫；不匯入 `planner`、`sources`、`validator`、`pace` 與任何 LLM 或 HTTP client；不開檔、不連網、不寫 log |
+| 檔 | `src/moto_copilot/routes/towns.py`、`tests/test_routes_towns.py`、`tests/fixtures/routes_towns/`（合成） |
+| AC | (1) 合成的方形、凹多邊形、有內環（飛地）的鄉鎮與多個 polygon（離島）各有在內、在外、在邊上、在內環中的案例。(2) 邊界上的點兩個鄉鎮都採用；外側 199 m 與 201 m 的點分別採用最近的鄉鎮與對應失敗；同距離兩者都採用。(3) 補點：兩個相距 1 km 的頂點之間只穿過一個窄鄉鎮的合成路線，補點後該鄉鎮被採用、只用頂點時不會（以測試證明 DD-WX-1 的理由）。(4) 路段的聯集、排序、共用邊界點、全部與部分失敗。(5) 每一個格式錯誤各有拒絕的案例；拒絕時不回傳部分結果。(6) 錯誤訊息、`repr`、序列化的 `SegmentTowns` 以外的輸出都沒有座標（測試以合成座標的字串搜尋）。(7) 確定性：同一輸入兩次的序列化位元相同。(8) 效能紀錄：200 段的合成路線對 400 個各 2,000 頂點的合成鄉鎮，worklog 記錄耗時；超過 60 秒時 route 至 DA（可在本檔內加索引，結果不得改變） |
+| 依賴 | 無（格式由 DD-WX-11 固定） |
+| 高風險類別 | H-2（輸入有座標，判定 3.2）、H-4（對應失敗不補值，判定 3.4） |
+
+### 6.2 WX-2 界線檔的轉換（`routes/boundary_import.py`）— W-RTE-TOWN
+
+| 項目 | 內容 |
+| --- | --- |
+| 範圍 | `convert_boundaries(zip_bytes: bytes, *, retrieved: date, dataset: str, resource_url: str, license: str) -> bytes`：讀 ZIP（標準函式庫 `zipfile`；成員名稱含 `..`、絕對路徑或磁碟代號就拒絕；只讀 `.shp`、`.shx`、`.dbf`、`.prj`、`.cpg`，不寫檔）；ESRI Shapefile 的 polygon（shape type 5）以 `struct` 解析；DBF（dBASE III）讀欄位；欄位名稱（鄉鎮代號、鄉鎮名稱、縣市代號、縣市名稱）與編碼（`.cpg`，沒有時的預設）寫成常數，以 W-RTE-TOWN-FETCH 的紀錄確認；`.prj` 必須是地理座標（經緯度），投影座標（例如 TWD97 TM2）拒絕；輸出 DD-WX-11 的 JSON（`towns` 排序、座標以 `repr` 寫出、位元確定）。只用標準函式庫 |
+| 檔 | `src/moto_copilot/routes/boundary_import.py`、`tests/test_routes_boundary_import.py`（測試內以 `struct` 產生合成的 SHP／SHX／DBF） |
+| AC | (1) 合成的 ZIP（兩個鄉鎮、一個有內環、一個有兩個 polygon）轉出的 JSON 能被 WX-1 的 `load_town_areas` 讀入，`locate` 的結果與手算相同。(2) 每一種拒絕各有案例：不安全的成員名稱、缺 `.shp`／`.dbf`、shape type 不是 5、記錄數與 DBF 不符、投影座標的 `.prj`、欄位缺少、代號重複、非有限數。(3) 確定性：同一輸入兩次的輸出位元相同。(4) 不連網、不讀環境變數、不寫檔 |
+| 依賴 | WX-1 結案（AC(1) 用它的讀取函式）；欄位名稱以 W-RTE-TOWN-FETCH 的紀錄確認（未完成時以 SHP 規格寫，結案前更新常數） |
+| 讀取原始檔的授權 | Executor 可以唯讀 `../src-boundary-raw/` 中的公開檔，只用來確認 DBF 的欄位名稱、編碼與 `.prj` 的寫法（DD-SRC-10 的同一規則）；原始內容不進 git、不進測試 |
+| 高風險類別 | H-3（資料來源與授權的陳述，判定 3.3）、H-4（拒絕而不是猜測，判定 3.4） |
+
+### 6.3 WX-3 逐段天氣的 Schema 與評估的接收（`plan/`、`planner/types.py`、`evaluate.py`、`run.py`）— W-CON-WX
+
+| 項目 | 內容 |
+| --- | --- |
+| 範圍 | (1) `plan/schema.py`：WeatherSegment（SPEC-001 4.8 的十個欄位，封閉）；`Candidate.weather` 是 WeatherSegment 的陣列，取代 SC-3 的 `maxItems: 0`。(2) `plan/validate.py` 新增的檢查（各有 V-ID）：`weather` 是空清單，或恰有路線的路段數筆、`seg_index` 依序 0～n−1；`pop_pct` 與 `pop_class` 同為 `null` 或符合分級；`pop_pct` 為 `null` 時三個時段欄位與 `evidence_id` 為 `null`，否則都有值、起點早於終點、長度是正整數、`evidence_id` 是 `EV-FORECAST`；`arrival_typ` 不晚於 `arrival_safe`，兩者同為 `null` 或同有值。(3) `plan/tables.py`：`R3_AREA_UNMAPPED`（UNKNOWN、`NO_SOURCE`）加入 TB-2，位置依 SPEC-001 5.2；`EV-AREA` 加入 `EVIDENCE_IDS`。(4) `plan/texts.py`：DD-WX-13 的模板；`TX_FORECAST_PERIOD_NOTE` 的說明改為「天氣表有降雨機率時使用」。(5) `planner/types.py`：`Rule3Input` 加兩個有預設值的欄位 `weather: Callable[[Rule3Context], list[dict]] | None = None`、`area_evidence: dict | None = None`（`EV-AREA`）；既有的建構方式不變。(6) `planner/evaluate.py`：`weather` 不是 `None` 時，以同一個 `Rule3Context` 取得逐段天氣，填入候選的 `weather`；**交叉核對**：以 `validator.judge_rule3` 依 `weather` 的 `pop_class` 與路線的 `cum_length_m`、行程型態、去程段數重算，`in_rule3_range` 與 RuleResult 的 `status` 都必須相同，`arrival_typ`／`arrival_safe` 必須等於 ETA 列的 `eta_typ`／`eta_safe`，否則 `ValueError`（不輸出該候選，與 PLN-3 的同一處理）；`weather` 是 `None` 時維持空清單。(7) `planner/run.py`：`area_evidence` 不是 `None` 時加入 PlanResult 的 Evidence，Snapshot Mode 的檢查（TL-5）同樣適用 |
+| 檔 | `src/moto_copilot/plan/schema.py`、`plan/validate.py`、`plan/tables.py`、`plan/texts.py`、`src/moto_copilot/planner/types.py`、`planner/evaluate.py`、`planner/run.py`、`src/moto_copilot/validator/results.py`（只限 `make_rule_result` 說明中「不在 TB-2（含 `R3_AREA_UNMAPPED`）」那一句）、`tests/test_plan_wx.py`、`tests/test_planner_wx.py`（新）；既有測試中斷言 `weather` 只接受空清單、`R3_AREA_UNMAPPED` 不在表內、`EV-AREA` 不在清單內的測試可以更新，worklog 逐一列出 |
+| AC | (1) 合成的合格與違反案例覆蓋 (2) 的每一條檢查。(2) 既有的合成 PlanResult（`weather = []`）全部仍然通過。(3) 合成的 `Rule3Input`（有 `weather`）使候選帶有逐段天氣，交叉核對的每一種不一致（範圍、狀態、抵達時間）各有拒絕的案例。(4) `R3_AREA_UNMAPPED` 的 RuleResult 通過 Schema，指引是 (3, `NO_SOURCE`) 的既有文字。(5) `app/` 的測試全部通過（`app` 目前不提供 `weather`，`render_weather` 不變；產品介面的顯示是之後的 W-APP-WX）。(6) `validator/rule3.py` 不變，`validator` 仍不匯入 `planner`。(7) 用語：沒有任何文字把高降雨機率提醒寫成官方警特報（`R3_ALERT_IN_RANGE` 的文字明示它不是） |
+| 依賴 | 無（介面由本節固定） |
+| 高風險類別 | H-4（交叉核對不一致時不輸出，判定 3.4）、H-3（固定文字，判定 3.3） |
+
+### 6.4 WX-4 逐段天氣與規則 3 的產品提供者（`planner/weather.py`、`planner/rule3_provider.py`）— W-VAL-R3、W-CON-WX
+
+| 項目 | 內容 |
+| --- | --- |
+| 範圍 | (1) `planner/weather.py`：`segment_weather(eta_header, eta_segments, segment_towns, snapshot) -> list[SegmentWeather]`，DD-WX-4～DD-WX-6；`SegmentWeather` 有 SPEC-001 4.8 的天氣欄位（不含 `in_rule3_range`）與 `null_reason`；`snapshot.level` 不是 `township` 就拒絕（DD-WX-9）。不匯入 `validator`、`planner.evaluate`、`replan`、`assemble`、`sources.cwa` 與任何 LLM 或 HTTP client（WX-5 的 T7 要用它）。(2) `planner/rule3_provider.py`：`build_rule3_input(snapshot, segment_towns, *, forecast_evidence, area_evidence) -> Rule3Input`；`evaluate(context)`：DD-WX-7 的核對 → `segment_weather` → `judge_rule3`（單向不傳去程段數；來回以 `turnaround` 檢查點的 `after_seg_count` 為 k）→ FAIL 是 `R3_ALERT_IN_RANGE`、PASS 是 `R3_NO_ALERT_IN_RANGE`、UNKNOWN 取範圍內各段原因中依 `R3_ETA_UNKNOWN`、`R3_FORECAST_UNAVAILABLE`、`R3_OUT_OF_COVERAGE`、`R3_AREA_UNMAPPED` 最前面的一個 → `validator.make_rule_result`（模板 DD-WX-13；Evidence 為 `EV-FORECAST` 與 `EV-AREA`）；`weather(context)` 回傳同一計算的 WeatherSegment（加上 `judge_rule3` 的 `in_rule3_range`）。同一個 `context` 的兩個呼叫結果一致（以同一個內部函式計算）。(3) `EV-FORECAST` 由快照各 `sources` 的 `snapshot_at`、`dataset_id` 與涵蓋期間組成（DD-WX-13 的 `coverage`；多個來源時 `snapshot_at` 取最早者） |
+| 檔 | `src/moto_copilot/planner/weather.py`、`src/moto_copilot/planner/rule3_provider.py`、`tests/test_planner_weather.py`、`tests/test_planner_rule3_provider.py`（新） |
+| AC | (1) DD-WX-5 的每一個分支各有合成案例，含：部分對應失敗而其餘有 `HIGH_ALERT`（FAIL）、部分失敗而其餘沒有（`null`、`R3_AREA_UNMAPPED`）、抵達時段跨過涵蓋的終點、跨兩個預報時段、多個鄉鎮取最高、空白值（`FORECAST_UNAVAILABLE`）、ETA unknown。(2) 範圍以外的 `HIGH_ALERT` 不影響結果（單向與來回各一）；來回行程的 k 取自 `turnaround`。(3) 原因的固定順序：範圍內同時有三種缺漏時取 `R3_FORECAST_UNAVAILABLE`。(4) `county` 的快照被拒絕。(5) `SegmentTowns` 與 `Rule3Context` 的路線不符（`route_id`、段數、`cum_length_m`、端點各一）時拒絕。(6) 經 WX-3 的 `evaluate_round` 端到端：候選的 `weather` 通過 Schema 與交叉核對；RuleResult 通過 `validate_rule_result`。(7) `weather.py` 的匯入閉包沒有 `validator` 與 LLM／HTTP（AST 與 `-I`）。(8) 輸出沒有座標、鄉鎮名稱或代號（WeatherSegment、RuleResult、Evidence） |
+| 依賴 | SRC-4（#61）、WX-1、WX-3 結案 |
+| 高風險類別 | H-4（判定 3.4：UNKNOWN 的原因、FAIL 優先、不補值）、H-3（判定 3.3） |
+
+### 6.5 WX-5 E2 的接線：A2 的 T7 與 A3 的規則 3 提供者（`experiments/e2/`）— TI-E2-T7、TI-E2-R3（SPEC-E2 v2）
+
+| 項目 | 內容 |
+| --- | --- |
+| 範圍 | (1) `bank.py`：BK-5 的 `weather` 由保留的 `null` 改為 `{origin, snapshot, segment_towns, forecast_evidence, area_evidence}`（`snapshot` 是 SRC-4 序列化的快照，`level` 必須是 `township`；`segment_towns` 是 WX-1 的序列化；`origin` 是 `real` 或 `simulated`，模擬時 Evidence 依 SPEC-001 標示）；BK-3 的 `weather_origin` 必須等於 `weather.origin`。`bank.py` 只以標準函式庫核對 `weather` 的結構（鍵、型別、`level`），**不匯入** `routes.towns`、`sources.forecast` 或 `planner`（Oracle 匯入 `bank`，它的匯入閉包必須不變）。(2) `runner.py`：A3 的提供者由凍結資料檔的 `weather` 以 `build_rule3_input` 建立；`frozen_rebuild` 加入 `__all__`（R1-53-01）。(3) `run_e2.py`：`RULE3_PROVIDER` 改為上述的建立函式；RN-6 的拒絕條件改為「提供者不存在，或凍結資料檔沒有 `weather`」。(4) `tools.py`：T7 `get_weather`（輸入與 T2 相同；以同一個 ETA 計算 `segment_weather`；輸出每段的 `seg_index`、`pop_pct`、`pop_class`、`forecast_period_start`、`forecast_period_end`、`forecast_resolution_h`、`null_reason`，時間的寫法依現有規則）；`TOOL_NAMES` 加在 T6 之後，`RESERVED_TOOLS` 只剩 `T8`；DD-E2-5(3) 的允許匯入加入 `moto_copilot.planner.weather`（與它的匯入閉包 `routes.towns`、`sources.forecast`；仍不含 `validator`）。輸出沒有鄉鎮、座標或檔名，經 `outgoing_problem` 核對 |
+| 檔 | `experiments/e2/bank.py`、`runner.py`、`run_e2.py`、`tools.py`、`tests/test_e2_bank.py`、`tests/test_e2_runner.py`、`tests/test_e2_groups.py`（`test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes` 不得修改） |
+| AC | (1) 兩個 `prompts.py` 位元不變；E2-6 AC(11) 仍成立（提示中沒有工具名稱）。(2) 合成的凍結資料檔經 freeze → verify → run → oracle → report 的端到端測試：A3 以產品提供者執行；A2 呼叫 T7 得到與 `segment_weather` 相同的值。(3) `weather` 缺、`level` 不是 `township`、`segment_towns` 與路線目錄不符時，`run` 停止並寫出原因（RN-6）。(4) Oracle 的匯入閉包不變（不含 `planner.weather`、`routes.towns`）；Oracle 仍讀 `rule3_table`，不讀 `weather`。(5) `manifest.py` 不變（凍結資料檔以既有的 `data_bundles` 與規則 B 記錄）。(6) 沒有 API 呼叫 |
+| 依賴 | WX-4 結案；SPEC-E2 的 phase acceptance（已完成） |
+| 高風險類別 | H-3（E2 的公平與誠信，判定 3.3）、H-2（送給模型的內容，判定 3.2）、H-4（判定 3.4） |
+
+## 7. Lightweight 的資料 work items
+
+| ID | 內容 | 網路 | 依賴 |
+| --- | --- | --- | --- |
+| **W-RTE-TOWN-FETCH** | D-20 的下載。S1：取得 data.gov.tw 上國土測繪中心「鄉鎮市區界線」資料集的說明頁（候選：「鄉鎮市區界線(TWD97經緯度)」，資料集代號 NOT VERIFIED），記錄資源清單（格式、網址、更新日期）與授權條款的名稱與網址。S2：選經緯度座標的 SHP（ZIP）；只有投影座標或沒有 SHP 時停止並 route 至 DA。S3：下載一次到新建的 `../src-boundary-raw/`，記錄檔名、大小、SHA-256。S4：以 `python -I` 的 `zipfile` 解到該目錄下新建的子目錄（成員名稱不安全就停止；不執行任何內容），記錄成員清單與大小、`.prj` 的座標系統名稱、`.cpg` 的內容、DBF 的欄位名稱、型別與記錄數（不記錄任何列的值）。S5：記錄數不在 300～400（台灣 368 個鄉鎮市區，NOT VERIFIED）時停止並 route 至 DA；授權不是開放授權（例如需要申請）時停止並 route 至 acceptor。S6：worklog `docs/governance/records/worklog/<日期>-rte-town-fetch.md`，本機 commit（SA-1）；原檔與解出的檔不進 git。最多 4 個 GET；腳本放在 scratch 目錄，不放進 repo | 只有 `data.gov.tw` 與資料集指向的下載主機（D-20）；不使用任何憑證 | 無 |
+| **W-RTE-TOWN-CONVERT** | 以 WX-2 的 `convert_boundaries` 離線轉換（先核對原檔的 SHA-256 等於 FETCH 的紀錄），寫出 `../src-boundary-raw/town-areas-<YYYYMMDD>.json`；以 WX-1 的 `load_town_areas` 讀回；worklog 記錄 SHA-256、鄉鎮數、縣市數、頂點數。**代號核對**（DD-WX-10）：W-SRC-PROBE-2 的南投縣鄉鎮預報中 `仁愛鄉` 的 `Geocode` 等於快照中仁愛鄉的 `town_code`，而且南投縣預報的每個地點代號都在快照中；不成立就停止並 route 至 DA | 無 | WX-2 結案、W-RTE-TOWN-FETCH、W-SRC-PROBE-2 |
+
+W-E2-DATA（之後的 derivation）使用：每個凍結的路線快照 → `segment_route` → WX-1 的 `map_segments`（快照由 W-RTE-TOWN-CONVERT 產生）→ 凍結資料檔的 `weather.segment_towns`；真實預報由 SRC-4 解析 W-E2-WX 取得的回應。**真實預報的涵蓋只有約 7 天**（E-1、E-2）：題目的規劃日期必須在快照的涵蓋期間內，W-E2-WX 的取得日要配合第二階段的日期。
+
+## 8. 分配到的 Outcome Contract acceptance boundary 部分
+
+| AB | 本 Spec 分配到的部分 |
+| --- | --- |
+| AB-5 | 依抵達時段查鄉鎮預報的產品判定（WX-4）與逐段天氣（WX-3、WX-4）。「至少一次以真實授權碼取得的預報回應紀錄」屬 W-SRC-PROBE-2，不在本 Spec |
+| AB-7 | 規則 3 的產品判定與原因代碼（WX-3、WX-4）；`validator` 不匯入 `planner` |
+| AB-10 | NFR2（座標不進輸出與模型）、NFR4（UNKNOWN 不補值）、NFR5（模擬預報的標示） |
+| AB-11 | A3 的規則 3 提供者與 A2 的 T7（WX-5） |
+| AB-13 | 本 Spec 的 pytest、SIA closure、DA phase acceptance |
+
+不分配：產品介面的天氣顯示與提供者的接線（W-APP-WX，AB-1、AB-8；之後 derive，不在第二階段的關鍵路徑上）。
+
+## 9. Spec 層級的驗收
+
+| 編號 | 條件 |
+| --- | --- |
+| SWX-AC1 | WX-1～WX-5 依 orch-default §7 結案 |
+| SWX-AC2 | 整合：合成的路線 → `segment_route` → `map_segments` → `build_rule3_input` → `evaluate_round` 的候選通過 Schema 與交叉核對；同一組輸入在 E2 的 A3 與 A2 的 T7 得到相同的逐段值 |
+| SWX-AC3 | DD-SRC-5：任何路徑都不能以 `county` 的快照得到規則 3 的結果 |
+| SWX-AC4 | 第一階段的凍結：兩個 `prompts.py`、三個設定檔、FM-6、`contracts/`、`validator/rule3.py` 不變；EF-6 的每個差異都在第 4 節第 4 項的清單中 |
+| SWX-AC5 | SPEC-E2 v1 的整合：E2 的全部既有測試通過；Oracle 的匯入閉包不變；RN-6 的 fail closed 仍成立 |
+| SWX-AC6 | 隱私與用語：DD-WX-8；E-7 的用語；`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` 是 0 |
+
+## 10. 依賴、並行（m9）與時程
+
+- **依賴**：WX-1（無）→ WX-2（WX-1）；WX-3（無）；WX-4（SRC-4、WX-1、WX-3）→ WX-5（WX-4）→ SPEC-WX 的 SIA → phase acceptance → W-E2-FREEZE。W-RTE-TOWN-FETCH（無）→ W-RTE-TOWN-CONVERT（WX-2、W-SRC-PROBE-2）→ W-E2-DATA 的路段對應。
+- **並行的配對**（parallelism 2，檔案不重疊）：SRC-5 與 W-SRC-APIDOC 的 slot 之後接 **W-RTE-TOWN-FETCH**（Lightweight，只寫 worklog）；SRC-6 與 W-SRC-PROBE-2 的 slot 之後接 **WX-1**（`routes/towns.py` 與 `sources/stations.py`、`tests/fixtures/routes_towns/` 與 `tests/fixtures/sources/` 都不重疊）；**WX-3 不依賴任何項目**，可以放進任何一個空出的 slot。WX-2 ∥ WX-3、WX-4 ∥ W-E2-DATA 的前段（路線快照）也不重疊。
+- **時程**（今天 11/28；每一步都假設 R1 一次通過）：
+
+| 日期 | Slot A | Slot B |
+| --- | --- | --- |
+| 11/29 | SRC-7 | SRC-4 |
+| 11/30 | SRC-5 | W-SRC-APIDOC → W-RTE-TOWN-FETCH |
+| 12/1 | SRC-6 | W-SRC-PROBE-2 → WX-1 |
+| 12/2 | W-SRC-STATIONS-CONVERT → WX-3 | WX-1（R1）→ WX-2 |
+| 12/3 | WX-3（R1） | WX-2（R1） |
+| 12/4 | SPEC-SRC 的 SIA | W-RTE-TOWN-CONVERT；W-E2-DATA 的路線快照 |
+| 12/5 | WX-4 | W-E2-DATA |
+| 12/6 | WX-4（R1） | W-E2-DATA、W-E2-WX |
+| 12/7 | WX-5 | W-E2-BANK |
+| 12/8 | WX-5（R1）；SPEC-WX 的 SIA | W-E2-BANK |
+| 12/9 | SPEC-WX 的 phase acceptance；W-E2-FREEZE（第二階段） | — |
+
+- **時程的核對**：12/9 只在每一張 Ticket 的 R1 都一次通過、W-SRC-APIDOC 找到鄉鎮層級的資料集、界線檔的格式與代號都符合預期時成立。任一步需要 correction cycle，第二階段就晚於 12/9。本 DA 判斷**延後一到兩天的可能性高**，建議 Orchestrator 現在向 acceptor 報告，並依 Q-WX-1 處理。
+
+## 11. 給 acceptor 的問題（D-19：由 Orchestrator 採用建議選項並記錄）
+
+**問題 Q-WX-1（條件式：12/7 結束時 WX-4 還沒有結案，或任何 D-9 項目確定趕不上 12/9 時提出）**
+
+> 規則 3 與天氣工具（D-9 項目）趕不上 12/9 的 E2 第二階段凍結。依 CL-E2-16 (5)，沒有它們第二階段不能進行。要怎麼辦？
+> - (A) 第二階段延到 D-9 項目全部結案的那一天（預估 12/10～12/11），正式 E2 隨之順延同樣的天數，M5（12/13 起）的緩衝相應減少；提示與設定仍維持 12/5 的凍結 (Recommended)
+> - (B) 維持 12/9：A3 沒有規則 3 的提供者，正式 E2 不能執行（RN-6），報告寫 E2 NOT RUN
+> - (C) 其他做法（請說明）
+
+這是 `DESIGN.md` §9.3 與 CL-E2-15 (2) 已接受日期的改變（contract change，治理 §5.3）；依 D-19 由 Orchestrator 採用 (A) 時，須在 run record 記錄採用的日期與原因。
+
+S2-2（`derivation-spec-src.md` §12.6）維持原樣：只在 W-SRC-APIDOC 找不到鄉鎮層級的預報資料集時提出；採用 (A) 之後由 DA 以 clarification 開放 DD-WX-9 的縣市路徑，WX-4 的時程不變（改動限於層級的檢查與一則固定文字）。
+
+## 12. Tracked items
+
+| ID | 內容 | Owner | 時點 |
+| --- | --- | --- | --- |
+| TI-WX-APP | 產品介面的天氣顯示與 `app` 的規則 3 提供者接線（W-APP-WX；`results.py` 的 `render_weather` 目前拒絕非空的 `weather`）；鄉鎮快照的路徑由介面設定 | DA（derive） | 第二階段之後 |
+| TI-WX-GIT | 鄉鎮快照是否進 git（大小與授權確認之後） | DA；acceptor（若涉及公開內容） | W-RTE-TOWN-CONVERT 之後 |
+| TI-WX-PERF | WX-1 AC(8) 的耗時超過門檻時的索引 | DA | WX-1 |
+| TI-E2-TOWN-FMT | W-E2-TOWN（Oracle 的獨立腳本）的代號與 `town_record_ref`；以 DD-WX-10 的代號為準，但 W-E2-TOWN 不匯入 `routes.towns` | DA | W-E2-TOWN 的 derivation |
+| TI-E2-T8 | 知識庫工具 | DA（G-KB） | 不在本 Spec |
+
+## 13. 是否改變 accepted 語義；escalation
+
+不改變（第 4 節第 2 項）：DD-WX-2、DD-WX-7 寫定 SPEC-001 7.13 明文待定的兩項；DD-WX-1 的補點只使對應更保守；DD-WX-4 依契約 4 的既有定義；SC-3 依它自己的文字改版。Q-WX-1 是條件式的時程問題，屬 acceptor。**Escalation：沒有**（E-DA/D1：各選擇的後果可由既有規則裁決——FAIL 優先與不補值決定了補點、邊界與原因的方向；E-DA/D2：本 DA 對這些問題沒有被推翻或爭議的先前決定）。
+
+## 14. 受影響的 work items 與 evidence
+
+- **Work items**：WX-1～WX-5（Issues 待建立，D-3）；W-RTE-TOWN-FETCH、W-RTE-TOWN-CONVERT；W-E2-DATA、W-E2-WX、W-E2-BANK、W-E2-FREEZE（輸入與時程）；SPEC-E2 v2（＝v1＋WX-5）；W-APP-WX（之後）。
+- **Evidence**：`derivation-spec-src.md` §12；`decision-20261128-spec-e2-phase-acceptance.md` 第 4、5 節；SPEC-001 4.8、5.2、5.3、7.13；本 record 讀過的程式：`validator/rule3.py`、`planner/types.py`（`Rule3Context`、`Rule3Input`）、`planner/evaluate.py`（`_rule3`、`weather = []`）、`routes/segmenting.py`、`contracts/schemas.py`（契約 2、4）、`plan/schema.py`、`plan/tables.py`、`plan/texts.py`、`experiments/e2/tools.py`、`bank.py`、`runner.py`、`run_e2.py`、`app/mtc_app/results.py`、`app/mtc_app/backend.py`。
+
+Decision: SPEC-WX v1 derived — WX-1（路段對應鄉鎮，補點 100 m、最近鄉鎮 200 m）、WX-2（界線檔的標準函式庫轉換）、WX-3（WeatherSegment 的 Schema、`R3_AREA_UNMAPPED`、`EV-AREA`、`Rule3Input` 的附加欄位與交叉核對）、WX-4（逐段天氣與規則 3 的產品提供者，只用鄉鎮層級）、WX-5（E2 的 T7 與 A3 提供者，SPEC-E2 v2）；W-RTE-TOWN-FETCH、W-RTE-TOWN-CONVERT 是 Lightweight；契約 2、FM-6、提示與設定不變；12/9 沒有餘裕，條件式問題 Q-WX-1（建議 A）；沒有 escalation。
