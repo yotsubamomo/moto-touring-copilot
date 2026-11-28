@@ -329,3 +329,14 @@ Decision: SPEC-SRC v1 derived — Formal；SRC-1（氣象署 client，授權碼�
 W-SRC-PROBE-2 的請求在 D-3（網路只到氣象署、在授權的 work item 中使用授權碼）之內，不另外提問。
 
 Decision: SPEC-SRC v2 derived — SRC-4（預報快照與 `pop_for`，`level` 區分縣市與鄉鎮，規則 3 只用鄉鎮）、SRC-5（暮光終，需要日期參數）、SRC-6（加油站快照，封閉的營業時間寫法，其他為 `null`）、SRC-7（查詢參數，含允許清單）；W-SRC-APIDOC、W-SRC-PROBE-2、W-SRC-STATIONS-CONVERT 是 Lightweight；12/9 的第二階段沒有餘裕且有三個外部前提；問題 S2-1（建議 A）與條件式的 S2-2（建議 A）；沒有 escalation。
+
+## 13. Clarifications（SPEC-SRC v2，2026-11-28）
+
+由 Design Authority 在 SRC-7（#60）的 R1 之前寫定（run record 事件 164；orch-default §7 P6）。依據：實作 `6420b13`、允許清單 `0a184d8`、worklog `docs/governance/records/worklog/issue-60.md`（`a97305a`）第 5、7、8、10 節，以及本 DA 對 `git diff 6420b13^ 6420b13 -- tests/test_sources_cwa.py tests/test_cwa_probe.py` 的核對。兩條都是 clarification（治理 §5.3 type 2），不改變 accepted 語義；**SRC-7 不需要 correction**。CL-SRC-1～CL-SRC-12 與第 12 節不變。
+
+| ID | 適用 | 內容 |
+| --- | --- | --- |
+| CL-SRC-13 | 第 12.3 節 SRC-7 AC(3)；CL-SRC-1；SRC-7 | **既有測試的三處盤點型斷言（C-1）：在契約內。** (1) AC(3)「SRC-1、SRC-2 的既有測試全部通過」的意思是既有的**行為**斷言不改、全部通過；「介面恰為…」「呼叫恰為…」這類**盤點型**斷言列舉的正是 SRC-7 依範圍要擴充的東西，它們必須隨範圍延伸，否則範圍本身無法完成。延伸的條件：原有的項目全部保留、只加上本 Ticket 範圍內的新項目、斷言仍是「恰為」（不改成「包含」或刪除）。(2) 本 DA 核對 diff：被刪除的既有行只有三處——`fetch` 的參數清單（改為原四個名稱之後接 `SRC7_PARAMETERS`，仍是 `==`，另加上新參數都是 keyword-only、沒有 `**`／`*`）；`EXPECTED_CALLS` 以 `|=` 加入 9 種呼叫（原集合的文字不變）；`MUTANTS["H1 an order of names not checked"]` 的突變點改到新的順序檢查（`REQUEST_PARTS.index(name) <= last` → `name in found`：仍是「去掉順序、保留只出現一次」的同一個突變，標籤與檢查函式不變，仍被抓到）。三處都符合 (1)。(3) Reviewer 的 R1 以 `git diff` 核對同一件事：既有測試沒有其他被刪除或改寫的行；9 種新呼叫只來自新的檢查函式（worklog 第 8.1 節）；沒有新的匯入 |
+| CL-SRC-14 | 第 12.3 節 SRC-7 範圍與 AC(1)、(2)；判定 3.1 第 2 項（H-1）；W-SRC-PROBE-2；SRC-5 | **比 §12.3 更嚴格的拒絕（C-2）：在契約內；不阻擋 W-SRC-PROBE-2。** (1) `time_from` 晚於 `time_to` 拒絕（相等接受）、時間與日期必須實際存在、型別恰為 `str`／`int`（`bool` 與子類別拒絕）、探測工具的數字是純十進位：每一項都只拒絕 §12.3 的語法之內不可能是有意的請求、或可能把其他文字帶進 URL 的值，屬 HOW 的範圍；拒絕發生在送出之前、訊息不重複值，符合 H-1 的 fail closed。D-60-5～D-60-11 也在契約內。(2) **W-SRC-PROBE-2**：南投縣的鄉鎮層級預報以 `location_names` 與 W-SRC-APIDOC 找到的代號送出，不受 (1) 影響；`A-B0062-001` 的 2026-12-01～2027-01-31 若用 `dates`，恰為 62 個存在的日期（12 月 31 天＋1 月 31 天），等於上限、不超過；若用 `time_from`／`time_to`，`2026-12-01T00:00:00` 早於 `2027-01-31T23:59:59`。所以 (1) 的任何一項都不會擋住這些請求。(3) **會擋住的情形不在 (1)，而在 §12.3 的語法本身**：W-SRC-APIDOC 若顯示氣象署接受的形式與 §12.3 不同（例如日期參數是 `timeFrom=YYYY-MM-DD`、名稱不是 `Date`、`:` 必須編碼），W-SRC-PROBE-2 不以繞過的方式送出，先停止並 route 至 DA，由 clarification 修改 SRC-7 的封閉語法（之後的修改是 D-9 的錯誤修正或第二張 Ticket）。D-60-5 的「`:` 不編碼」是否被接受仍是 NOT VERIFIED，由 W-SRC-PROBE-2 核對；被拒絕時依 CL-SRC-4、CL-SRC-8 停止並 route 至 DA。(4) **呼叫者的義務**：SRC-5 與之後的取得腳本（W-E2-WX、W-SRC-PROBE-2）傳入恰為 `str` 的時間、日期與名稱，恰為 `int` 的數；`datetime`／`date` 物件由呼叫者先寫成 §12.3 的字串 |
+
+Decision: CL-SRC-13（SRC-7 的三處盤點型斷言依範圍延伸，在 AC(3) 之內）、CL-SRC-14（更嚴格的拒絕在契約內，不阻擋 W-SRC-PROBE-2；若 W-SRC-APIDOC 顯示的形式與 §12.3 不同，先 route 至 DA）；SRC-7 不需要 correction；沒有 escalation。
