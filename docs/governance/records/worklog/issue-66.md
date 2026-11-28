@@ -307,3 +307,48 @@
 - 沒有讀取、列出或搜尋 `data/`、`.env`、GPX 或保留行程；沒有網路請求、API 或 LLM 呼叫；沒有執行 `experiments/` 下的既有腳本。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：需要 authority 確認的讀法列在第 10 節。
+
+## 13. Closure（P8，cycle 1）
+
+本節依 Orchestrator 的 P8 指示追加（run record 事件 214 之後，HEAD `0f66968`）；上文沒有改動。與檔首「狀態」列不一致時以本節為準。
+
+### 13.1 R1 的結果
+
+- Audit record：`docs/governance/records/audit/issue-66-c1-r1.md`（commit `273f6b4`，SHA-256 `afed1b10d4f09bf2cd4ebf7950ddd725e311d0a2145a71acca76ddd144a13626`）；`primary_reviewer`：agy `gemini-4-neon-medium`（fresh，worktree `ag66r1b`，HEAD `9d40811`，BASE `fc4d5d9`）。第一次的 agy session（事件 198）在執行 `tests/test_app_*.py` 時停住，由 Orchestrator 終止，沒有採用任何部分輸出；以同一 pack 加上「不得執行 `tests/test_app_*.py`」重派（事件 212），完成於事件 214。
+- **Verdict：PASS**；blocking findings 0、non-blocking findings 0。Reviewer 自行執行：六個目標測試檔兩次（`1611 passed`，0 skipped／xfailed／xpassed）、xfail／skip 標記掃描（0）、私有資料閘門（0）、CL-WX-9／R-S9 的產品提示核對（以 `fc4d5d9`、`fe940a4` 的 `git archive` 匯出在 `python -I` 下匯入：3 個 system prompt 與 3 個 `*_OUTPUT_SCHEMA` 的 SHA-256 相同；`UNDERSTAND_INPUT_SCHEMA` 相同；`REPLAN_INPUT_SCHEMA`、`EXPLAIN_INPUT_SCHEMA` 只多 `R3_AREA_UNMAPPED`）、兩個 `prompts.py`、`validator/rule3.py`、`planner/llm/budget.py`、`transport.py`、`experiments/e2/manifest.py` 位元不變、FM-6 的 16 個檔相同且 `manifest_violations` 是 `[]`，以及 14 項獨立的 H-4／H-3 突變（14 項都被抓到）。AC(1)～(4)、(6)、(7)、H-4、H-3 判定 PASS；AC(5) 由 Reviewer 記 NOT RUN，以派工者的完整套件為證據（事件 204 `pt63`，含 `fe940a4` 的樹 `15220 passed`）。
+- 派工者 binding 核對（事件 214）：Executor `a1d05665eb199acac` 單一值。
+- **最終受審 subject：實作 commit `fe940a4`**（Ticket 的 8 個產品檔、4 個既有測試檔、`tests/test_plan_wx.py`、`tests/test_planner_wx.py`）。R1 之後沒有 correction，subject 不變：`git diff --name-only fe940a4 0f66968` 對這 14 個檔與 `plan/`、`planner/`、`validator/` 是空的；之後的 commit 只有其他 work item 的檔與 `docs/governance/records/` 下的紀錄。
+
+### 13.2 Concerns 的最終狀態
+
+| # | 最終狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **由 DA 寫定為 CL-WX-8**：四處既有斷言的延伸 within contract（Ticket「檔」列的三類是例示；依 CL-SRC-13 的原則：原有項目全部保留、只加範圍內的新項目、仍是精確斷言）。R1 以 worklog 第 8.1 節與 diff 確認沒有其他被刪除或放寬的斷言，含「警特報」的新允許句只有 DD-WX-13 的否定句。不需要 correction | `derivation-spec-wx.md` CL-WX-8（commit `5547cc1`）；`issue-66-c1-r1.md` 第 2 節 |
+| C-2 | **由 DA 寫定為 CL-WX-9**：第一階段凍結仍然成立——`*_INPUT_SCHEMA` 只在送出前本機核對，system prompt 只嵌入 `*_OUTPUT_SCHEMA`；A1、A2 不依賴產品的 schema。DA 另在第一階段紀錄追加 **R-S9**（送給模型的內容不變的核對）。R1 以兩個 commit 的匯出核對了這項主張。不需要 correction | `derivation-spec-wx.md` CL-WX-9；`decision-20261128-spec-e2-phase-acceptance.md` 的 R-S9 追加段（commit `5547cc1`）；`issue-66-c1-r1.md` 第 3.2 節 |
+| C-3 | **Within contract**（R1 判定）：V-5 追蹤 WeatherSegment 的 `evidence_id` 符合 SPEC-001 S6 | `issue-66-c1-r1.md` 第 5 節 |
+| C-4 | **由 DA 寫定為 CL-WX-10**：`EV-AREA` 不依代號限制來源種類，與 V-7 的既有做法一致，不在 WX-3 加嚴；保證改由 WX-4 的 `build_rule3_input` 只接受 `source_type = snapshot` 的 `area_evidence`（WX-4 新增 AC(12)）。不需要 correction | `derivation-spec-wx.md` CL-WX-10（commit `5547cc1`） |
+| C-5 | **Within contract**（R1 判定；資訊交接）：給 WX-4 的介面條件由 §6.3 (6)、DD-WX-4、DD-WX-6、DD-WX-13 推得 | `issue-66-c1-r1.md` 第 5 節；TI-66-1 |
+| C-6 | 資訊；已結：Reviewer 以派工 pack 所附 Issue #66 內文（SHA-256 `fb6b16f3…995`）核對，內容即 SPEC-WX §6.0＋§6.3＋引用行，沒有契約落差 | `issue-66-c1-r1.md` 檔首、第 5 節 |
+| C-7 | **Within contract**（R1 判定）：`validate_plan_response` 核對同一結果內非空 `weather` 的筆數一致，精確段數由 `validate_weather_segments` 與評估核對 | `issue-66-c1-r1.md` 第 5 節 |
+| C-8 | 資訊；已結：該檔是 W-SRC-PROBE-2 的產物，已由該 work item 以 `d94f2df` commit；本 Executor 沒有讀取或 stage | 本 worklog 第 10 節；run record 事件 194 |
+
+沒有未解或未處置的 blocking finding；沒有需要 correction 的事項。
+
+### 13.3 Tracked items 與 NOT VERIFIED（不在本 Ticket 執行，owner 如列）
+
+| ID | 內容 | Owner |
+| --- | --- | --- |
+| TI-66-1（C-5） | WX-4 的產品提供者的 `weather(context)` 回傳恰為 `list` 的純 `dict`（子類別被拒絕）；`arrival_typ`／`arrival_safe` 是 ETA 列字串的原樣複製（同一時刻的另一種寫法也被拒絕）；`in_rule3_range` 與規則 3 的結果等於 `judge_rule3`（來回的 k 是折返檢查點的 `after_seg_count`）；`pop_pct` 為 `null` 時四個時段欄位都是 `null`；`EV-FORECAST` 的 `coverage` 以 `TX_EV_FORECAST_COVERAGE` 與 `TX_EV_FORECAST_HOURS_SEPARATOR` 組成 | WX-4 的 Executor |
+| TI-66-2（CL-WX-10） | WX-4 的 `build_rule3_input` 只接受 `source_type = snapshot` 的 `area_evidence`，其他值拒絕（WX-4 新增的 AC(12)） | WX-4 的 Executor；WX-4 的 R1 |
+| TI-66-3（R-S9） | 第二階段（W-E2-FREEZE，在 R-S7 的比較步驟中）比較送給模型的全部內容：產品的三個 system prompt 與三個 `*_OUTPUT_SCHEMA`、E2 的 A1、A2 的 system 文字與任務說明、工具定義（只允許 T7、T8 新增）；`*_INPUT_SCHEMA` 不在比較之內。修改 `plan/schema.py`、`plan/tables.py`、`planner/types.py` 或 `planner/llm/` 匯入的其他模組的 D-9 Ticket，R1 以同一做法核對 | W-E2-FREEZE 的 Executor；各 D-9 Ticket 的 R1；不同時 DA |
+
+**NOT VERIFIED／NOT RUN**
+
+- `tests/test_app_*.py`（AC(5)）：Reviewer 記 NOT RUN；證據是本 worklog 第 8.4 節的完整 pytest（`15051 passed`）與派工者的 `pt63`（`15220 passed`）。
+- 真實界線檔、真實氣象署預報與私有騎乘資料的端到端行為：**NOT VERIFIED**；WX-3 只涵蓋 Schema 與評估的接收，測試全部是合成資料。屬 WX-4、WX-5、W-RTE-TOWN-CONVERT、W-E2-DATA；私有資料屬 acceptor。
+- 合成的天氣提供者（`WeatherWorld`）不是 WX-4 的產品提供者；產品提供者是否通過本 Ticket 的交叉核對，在 WX-4 驗證（SWX-AC2）。
+
+### 13.4 Remaining work
+
+- Executor 的工作已完成。本節沒有修改程式或測試，也沒有執行完整套件。結案（completion checks）由 Orchestrator 依 Bindings 與治理 §3.8 進行；push、PR、合併保留給 acceptor（RB-1）。
+- 本節的 commit 只含本 worklog。
