@@ -377,3 +377,12 @@ Decision: CL-SRC-15 — 採 (b)：SRC-5、SRC-6 的合成回應與資料寫在�
 W-SRC-PROBE-2 的依賴改為：**SRC-8 的 audit closure**（取代「SRC-7 的 audit closure」）、W-SRC-APIDOC（已完成）。SPEC-SRC v2 的 SIA 範圍包含 SRC-8。時程：SRC-8 約半天（含 R1），W-SRC-PROBE-2 仍可在 12/1 進行；`derivation-spec-wx.md` 第 10 節的其他日期不變。
 
 Decision: CL-SRC-17（M-1：名稱改為 `LocationName`、`ElementName`，以新 Ticket SRC-8 修正，SPEC-SRC v1 §4.2 的錯誤）、CL-SRC-18（M-2：暮光終用 `Date`，SRC-8 對 `A-B0062-001` 拒絕 `time_from`／`time_to`）、CL-SRC-19（S2-2 不成立；`DATASETS` 加入 44 個鄉鎮代號；W-SRC-PROBE-2 是 3 個請求：`F-D0047-021`、`-023` 以 `ElementName` 篩選、`A-B0062-001` 以 62 個 `Date`，依賴 SRC-8 的 closure）；不需要 acceptor；沒有 escalation。
+
+**Clarification（2026-11-28，續四）。** 由 Design Authority 依 SRC-8（#69）的 C-1、C-2 寫定（orch-default §7 P6；實作 `8fba294`，父 commit `e52d2ac`；worklog `docs/governance/records/worklog/issue-69.md`，`20b73c1`，第 8.1 節）。本 DA 以 `git diff 8fba294^ 8fba294 -- tests/test_sources_forecast.py tests/test_sources_cwa.py` 核對被刪除的每一行。兩條都是 clarification（治理 §5.3 type 2），不改變 accepted 語義；**SRC-8 在 R1 之前不需要 correction**。
+
+| ID | 適用 | 內容 |
+| --- | --- | --- |
+| CL-SRC-20 | SRC-8 AC(5)；CL-SRC-13；`tests/test_sources_forecast.py`、`tests/test_sources_cwa.py` | **三個沒有小寫名稱、但在 AC(1)、AC(4) 之下不可能通過的既有斷言（C-1）：在契約內。** AC(5) 的「其他既有測試不改」以 CL-SRC-13 的原則讀：斷言列舉或依賴的正是本 Ticket 依範圍必須改變的東西時，可以延伸，條件是原意保留、仍是精確的斷言、只改到範圍所需。(a) 「不在表中」的例子由 `F-D0047-001` 改為 `F-D0047-093`：`-001` 依 CL-SRC-19 (2) 成為表中的代號；`-093` 依同一條不加入，仍是「不在表中」的例子，斷言的意思不變。(b) 「每個資料集都是 `county`」改為「`county` 的代號恰為 `F-D0047-089`、`-091`」：原斷言的意思是「縣市層級的資料集不能被當成鄉鎮」，新的寫法保留它並仍是 `==`；44 個 `township` 代號由 AC(4) 的新測試逐一核對。(c) 禁止程式中出現 `Location` 的掃描（它防的是追隨 HTTP `Location` header 的重新導向）：先斷言 `LocationName` 恰出現 2 次，只移除 `'LocationName='` 與 `'LocationName'` 兩個字面值，之後照原清單掃描——其他任何位置的 `Location` 仍被拒絕，而且多出第三個 `LocationName` 也會失敗。原測試能通過只是因為小寫的拼法。三處都符合原則；R1 以 diff 核對沒有其他被刪除或放寬的斷言（worklog 第 8.1 節的清單） |
+| CL-SRC-21 | CL-SRC-18 (2)；SRC-8 範圍 (2)、AC(2) | **`time_from`／`time_to` 的拒絕只對 `A-B0062-001`（C-2）：在契約內。** (1) CL-SRC-18 (2) 只要求 `dataset_id == "A-B0062-001"` 時拒絕；那是本專案唯一使用、而且文件寫明 `timeFrom`／`timeTo` 是 `yyyy-MM-dd` 的資料集。其他代號（例如 `A-B0062-002`）本專案不使用、也沒有文件證據，不在 SRC-8 的範圍；不另外推廣規則。(2) 「`None` 以外的任何值都算有給」使空字串等值也在送出之前被拒絕，是 fail closed 的方向，正確。(3) 之後若要使用其他資料集，它的參數形式先以 W-SRC-APIDOC 的文件核對，再由 DA 以 clarification 決定 `cwa.py` 的對照；在那之前不送出其他資料集的時間參數。C-3～C-6 不在本條：C-3 由 W-SRC-PROBE-2 核對（CL-SRC-19 (4)），C-4 是 CL-SRC-19 (2) 已寫明的假設，C-5、C-6 交 R1 與派工者 |
+
+Decision: CL-SRC-20（三處既有斷言依 CL-SRC-13 的原則延伸，在 AC(5) 之內）、CL-SRC-21（只對 `A-B0062-001` 拒絕時間參數，在 CL-SRC-18 之內；任何非 `None` 值都拒絕是正確的）；SRC-8 在 R1 之前不需要 correction；沒有 escalation。
