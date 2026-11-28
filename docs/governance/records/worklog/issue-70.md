@@ -217,3 +217,102 @@ Remaining work：independent audit（R1）；SPEC-SRC v2 的 SIA 包含 SRC-9；
 - 沒有讀或重新解析任何真實的回應，沒有讀 `../cwa-probe-raw/`，沒有送出任何請求，沒有讀 `.env`，沒有網路、API、LLM 或 GitHub 呼叫。
 - 沒有修改 SRC-9 表以外的任何產品或測試檔、run record、Issue。
 - 沒有 push、沒有開 PR、沒有在 `main` 上 commit。
+
+## 13. Correction（cycle 1，CL-SRC-28、CL-SRC-29）
+
+本節依 DA 的裁決追加（`derivation-spec-src.md` §13 CL-SRC-28、CL-SRC-29，commit `f0e53c4`；run record 事件 202、203；續派時 HEAD `c15e5bf` 之後）。上文沒有改動；與檔首「狀態」列、第 7 節 D-70-3 或第 10 節 C-1、C-3 不一致時以本節為準。仍是 cycle 1，在 R1 之前。
+
+### 13.1 Contract reference（追加）
+
+- **CL-SRC-28**（C-1）：合併後失去第二個時段的較短第一個時段**保留，不拒絕合併**。(2) 的規則（`ForecastLocation` 的核對，解析、合併的輸出與快照讀回共用）：比資料集長度短的時段必須是**該資料集**在此地點中時間最早的時段；它必須有**下一個時段**（依時間順序，不論資料集）——同一資料集時必須恰從它的結束開始，另一資料集時只要求不重疊；沒有下一個時段（地點中只有它）仍拒絕。K-1：只改這一項核對，`merge` 不另外處理。K-2：本節第 13.3 節的測試。
+- **CL-SRC-29**（C-3）：「第一個時段」以資料集為單位，**確認** D-70-2；R-S9 不適用於 SRC-9（`planner/llm/` 的匯入閉包不含 `sources/forecast.py`）；C-6 的讀法正確。
+- `derivation-spec-src.md` 在 `f0e53c4` 的 SHA-256（`git show b188dff:<path> | sha256sum`，LF）：`51f312979421b2479fb58596e22137817cacabf888002853c9ba41e27e6d98ee`（與 run record 事件 203 記的 `51f31297…98ee` 相同）；本 Executor 以全文讀取 §13 的 CL-SRC-28、CL-SRC-29 與 Decision 行。
+- 可修改的檔：`src/moto_copilot/sources/forecast.py`、`tests/test_sources_forecast.py`、本 worklog（只追加本節）。WX-2 的檔（`routes/boundary_import.py`、`tests/test_routes_boundary_import.py`、`issue-65.md`）與 `docs/review/ui-delta-review-20261120.zip` 不 stage。
+
+### 13.2 Work performed 與 Artifacts
+
+- **K-1**（`forecast.py`，717 → 733 行）：`_check_lengths` 改為 CL-SRC-28 (2) 的規則——第二個以後的同一資料集時段必須是完整長度（較短的只能是該資料集最早的）；較短的第一個時段在地點的時段序列中（依時間順序；以 `is` 找出它的位置）必須有下一個時段：同一資料集時 `after.start == first.end`，另一資料集時 `after.start >= first.end`；沒有下一個時段時拒絕。`merge`、`pop_for`、解析與快照的程式不變。模組說明（「Period lengths」一段加一句、合併一段的最後兩句改為 CL-SRC-28 的說法）、`ForecastLocation` 與 `merge` 的 docstring 同步；原本寫「`merge` raises ValueError」的句子刪除。
+- **K-2**（`tests/test_sources_forecast.py`，1444 → 1513 行；358 → **362 個測試**）：見第 13.3、13.4 節。
+- Commit **`b188dff`**（父 commit `8f7c3ef`；`9e62474..8f7c3ef` 是 Orchestrator、DA 與 WX-2 的 commit `c15e5bf`、`f0e53c4`、`cd3a99b`、`8f7c3ef`，都不碰本 Ticket 的兩個檔：`git diff --quiet ac1500e 8f7c3ef -- <兩個檔>` 成立）。`git diff --name-only 8f7c3ef b188dff` 只有這兩個檔；以 `git commit --only -m … -m … -- <兩個路徑>` 提交。兩個檔 `i/lf w/lf`。
+
+| 檔 | SHA-256（`git show b188dff:<path> \| sha256sum`） |
+| --- | --- |
+| `src/moto_copilot/sources/forecast.py` | `dac45731fbb2168f9a52a2380ded828cf517bcc259464aa7f432388d34b44327` |
+| `tests/test_sources_forecast.py` | `44af924c02894e003b2bbeedc4cc80c98e13949d2d01a44b12bb079184d203e1` |
+
+### 13.3 AC → 測試（correction）
+
+| 要求（CL-SRC-28 (3) K-2） | 測試 | 判定 |
+| --- | --- | --- |
+| 一週的回應較早取得、較短的第一個時段在 3 小時的涵蓋之前、它的第二個時段被捨去：合併成功，該時段保留實際起訖 | `test_src9_ac5_a_kept_short_first_week_period_without_its_second_period_is_kept[3]`（涵蓋從 h6、h9、h12 開始；一週的回應 `fetched_at` 早 6 小時；合併後的 `(start, end, hours, pop, dataset_id)` 逐一：`(h0, h6, 6, 40, F-D0047-091)`、兩個 3 小時、`(h18, h30, 12, 60)`；被捨去的第二個時段的 50 不出現；只在較短時段上的查詢是 `PopResult(40, "OK", …)`） | PASS |
+| 中間的空檔查詢是 `OUT_OF_COVERAGE` | 同上（空檔逐一列出：h6 開始時 `h12..h18`；h9 時 `h6..h9` 與 `h15..h18`；h12 時 `h6..h12`；每個空檔中點的查詢是 `PopResult(None, "OUT_OF_COVERAGE", ())`；從較短時段跨進空檔的窗是 `OUT_OF_COVERAGE`、採用的時段只有較短的那一個；相接的情形（h6）跨過兩者是 `OK`） | PASS |
+| 同一合併結果寫出再讀回仍被接受 | 同上（`snapshot_from_json`、`write_snapshot`／`read_snapshot` 於 `tmp_path` 讀回相等；JSON 中較短時段的 `hours` 是 6）；`test_src9_ac6_reading_back_a_merged_snapshot_checks_cl_src_28[4]` 的未修改對照 | PASS |
+| 拒絕：較短的時段不是該資料集最早的 | `test_src9_types_the_period_length_and_the_position_rule`（合併形狀：3 小時 2 個、12 小時完整、12 小時較短、12 小時完整）；`test_src9_ac6_reading_back_a_merged_snapshot_checks_cl_src_28[the short period not the earliest of its dataset]`（讀回時最後一個 12 小時時段改成 6 小時）；既有的 `SRC9_WEEK_REFUSED`、`SRC9_FILE_REFUSED` 的同類案例 | PASS |
+| 拒絕：下一個是同一資料集卻不相接 | `test_src9_types_…`（12 小時較短 h0..h6，下一個 12 小時 h18..h30）；`…merged_snapshot_checks_cl_src_28[the next period of the same dataset not adjacent]`（讀回時拿掉兩個 3 小時時段）；既有的空隙案例 | PASS |
+| 拒絕：與下一個（另一資料集）重疊 | `test_src9_types_…`（12 小時較短 h0..h6，下一個 3 小時 h5..h8）；`…merged_snapshot_checks_cl_src_28[the short period overlaps the next 3-hour period]`（讀回時較短時段的結束延到 h10、`hours` 10） | PASS |
+| 拒絕：地點中只有它 | `test_src9_types_…`（只有 12 小時較短 h3..h9；以及兩個 3 小時之後最後一個是較短的 12 小時、沒有下一個時段）；`…merged_snapshot_checks_cl_src_28[the short period alone in the location]`；既有的 `only one period, shorter` 與 `only the short period left` | PASS |
+| 接受：下一個是另一資料集，相接或有空檔、不重疊 | `test_src9_types_…` 的三個接受案例（相接、空檔 2 小時、只有一個 3 小時的下一個時段） | PASS |
+| 解析的行為與之前相同（CL-SRC-28 (2) 最後一句） | 第 1～3 節的 SRC-9 解析測試全部不變而通過（AC(1)～(3)、`SRC9_WEEK_REFUSED[30]`、`SRC9_SHORT_REFUSED[18]`） | PASS |
+
+### 13.4 改寫的既有斷言（CL-SRC-13）
+
+`git diff -U0 9e62474 b188dff -- tests/test_sources_forecast.py` 中被刪除的行只有下列（以及 `_period_edit` 的 4 行：**原文不變，只往前搬**，因為新的 `SRC9_MERGED_FILE_REFUSED` 在原位置之前用到它）：
+
+| 既有斷言（cycle 1 本 Ticket 自己加的） | 改寫 | 依據 |
+| --- | --- | --- |
+| `test_src9_ac5_a_kept_short_first_week_period_without_its_second_period_is_refused[3]`：較短的一週時段在涵蓋之前、第二個被捨去時 `pytest.raises(ValueError)` | 改名為 `…_is_kept[3]`，斷言合併成功與第 13.3 節前三列的內容；最後的對照（涵蓋在之後時第二個時段保留）原樣保留 | CL-SRC-28 (1)、(3)：「把現在『合併時拒絕』的測試依本條改寫」 |
+| `test_src9_types_the_period_length_and_the_position_rule` 拒絕清單中的 `(LONG h0..h6, SHORT h6..h9, LONG h18..h30)` | 從拒絕清單移到新的接受清單（`ForecastLocation(...).periods == periods`）；同一清單另加 CL-SRC-28 的 5 個拒絕案例 | CL-SRC-28 (2)：較短的 12 小時時段的下一個是 3 小時的時段，不重疊即可 |
+
+SRC-4、SRC-8 的既有測試與第 8.1 節列出的 9 處長度斷言都沒有改動。沒有新增 skip／xfail。
+
+### 13.5 突變（新程式上重跑 19 個，另加 CL-SRC-28 的）
+
+腳本 `…/scratchpad/src70/mutate2.py`（SHA-256 `00b5c3fa353e053a98a2e96c1dddc3bda46bf2ac8ee1cef11e44074b09259e98`）與第 8.3 節的框架相同（複本 `work2/`，每個取代的原文恰出現一次，位元組還原；`imports_copy: true`、未突變 `362 passed`、`-k src9` `90 passed`、`restored_copy_equals_repo: true`、`repo_unchanged: true`）。第 8.3 節的 19 個在新程式上重跑：程式文字已改的 M04、M05、M06、M11、M19 改對應到新的核對（意義不變），其他原樣。結果（`mutation-results-correction.json`，SHA-256 `aa378aac843dd57a0c18d27945c262bb5ea44ca651769a8dc4034aa4987a92cd`）：**22 個非等價的突變全部被抓到，整個檔與只跑 SRC-9 的測試都抓到**；M23 是等價突變，沒有被抓到（預期）。
+
+| # | 突變 | SRC-9 測試的失敗數 |
+| --- | --- | --- |
+| M01～M03 | 第 8.3 節 AC(7) 指定的三個（任何位置的較短時段、`hours` 寫成資料集長度、值按比例換算） | 23、26、18 |
+| M04 | 同一資料集的下一個時段的開始不與較短時段的結束比對 | 7 |
+| **M05**（派工指定） | **同一資料集的下一個時段不要求相接**（只拒絕重疊） | 7 |
+| **M06**（派工指定） | **沒有下一個時段的較短時段被接受** | 8 |
+| M07～M10 | 長於資料集長度、不是整數小時、長度 0、長度 0 或負被接受 | 8、8、5、5 |
+| M11 | 改成同一資料集的最後一個可以較短 | 35（另 3 個 error） |
+| M12、M13 | 讀回時不核對 `hours`；較短時段被往前延長 | 2、60 |
+| M14 | 合併時保留 3 小時涵蓋之內的較短一週時段 | 4 |
+| M15 | 規則只在解析中核對 | 8 |
+| M16、M17 | 涵蓋與採用以「結束減資料集長度」計 | 2、1 |
+| M18 | 規則以整個地點計，不分資料集（CL-SRC-29 的另一種讀法） | 3 |
+| M19 | 較短的第一個時段一律拒絕（SRC-4 的行為） | 35（另 3 個 error） |
+| **M20**（派工指定） | **下一個時段是另一資料集時也要求相接** | 7 |
+| M21 | 下一個時段取成同一資料集的第二個（cycle 1 的行為，CL-SRC-28 未套用） | 8 |
+| M22 | 下一個時段取成時間上的前一個 | 31（另 3 個 error） |
+| M23（等價） | 另一資料集的下一個時段的不重疊核對被拿掉 | 0：`ForecastLocation` 既有的時間順序核對（`after.start < before.end` 即拒絕）先拒絕任何重疊，所以這一項核對是重複的保護，拿掉它不改變行為。保留它是為了讓 CL-SRC-28 (2) 的每一句在 `_check_lengths` 中都有對應 |
+
+### 13.6 其他驗證
+
+- 主 checkout 的目標測試（commit 前，工作目錄與 `b188dff` 相同）：`tests/test_sources_forecast.py` 與 `tests/test_sources_fuel_val2.py` **`644 passed`**；`--basetemp` 在 repo 之內（執行後刪除）與 repo 之外（scratchpad）各 **`644 passed`**。
+- FM-6：`code_fingerprint(".")` 與 `FM-20261120-01.json` 的 `code.files` 相同（16 個檔），`manifest_violations` 是 `[]`；兩個 `prompts.py` 不變（`git diff --quiet HEAD -- …` 成立）。私有資料閘門：`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → **0**。
+- 完整 pytest：第 13.7 節。
+- 合成資料只在測試檔內；沒有讀 `../cwa-probe-raw/` 或任何原始回應；沒有網路、API、LLM 或 GitHub 呼叫；沒有讀 `data/` 或 `.env`；沒有執行 `experiments/` 下的腳本。
+- H-4：CL-SRC-28 的接受只保留氣象署給的時段與值；空檔是 `OUT_OF_COVERAGE`（UNKNOWN），不補值、不延長（第 13.3 節第 2 列；M13、M16、M17）。H-3：說明文字只改為 CL-SRC-28 的規則，沒有新增「官方」「警特報」等陳述；既有的 `test_ac7_*` 與 `test_src9_the_module_cites_cl_src_25…` 通過。
+
+### 13.7 完整 pytest（由 `b188dff` 建立的 LF worktree）
+
+- Worktree：`git -c core.autocrlf=false worktree add --detach D:/nchu/2026/AIoT/git_repository/pt70c b188dff`（repo 之外、沒有分支；`i/lf w/lf`）；venv 依 D-70-7 離線建立（`--without-pip`＋`.pth` 指向主 `.venv`；`jsonschema 4.26.0`、`pytest 9.2.0`、`streamlit 1.67.0`；`moto_copilot.sources.forecast` 由 `pt70c\src` 載入）。
+- 指令：`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`（預設的暫存根目錄，不在 repo 之內）；2026-11-28 14:50:59 開始、14:59:38 結束（+08:00），背景執行、等到結束通知。結束時 HEAD 仍是 `b188dff7eefa99f98980161482abeb2b43bc4aee`，`git status --short` 是空的。
+- 結果：**`15390 passed in 517.05s (0:08:37)`**，exit 0；FAILED、ERROR、skipped、xfail、xpass 都是 0。輸出 `…/scratchpad/src70/full-pytest-correction.txt`（SHA-256 `d48a6649de877fa25848d9dff9a2c59f17a032380fc974d7c1f8d773e24518fd`，不進 git）。總數比第 8.5 節多 170：本 correction 的 4 個與 WX-2（`8f7c3ef`）等其他 commit 的測試。
+- 之後以 `git worktree remove --force` 移除，目錄已不存在。
+
+### 13.8 Binding、concerns 與 remaining work
+
+- Binding：同一個 Executor assignment 續派（agentId `a7ea55bfc1d2ec95e`）；自我觀測：worklog commit 之前該 agent 的 `.jsonl` 是 {(`claude-opus-5-5`, `high`): 178 則}，只有一個元素（正式核對以派工者為準）。沒有 bounded assignment，沒有 escalation 或替代。
+
+| # | 最終狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **由 DA 寫定為 CL-SRC-28**：保留、不拒絕合併；以 K-1、K-2 修正（本節）。D-70-3 由本節取代 | `f0e53c4` |
+| C-3 | **由 DA 寫定為 CL-SRC-29**：D-70-2 的讀法確認；R-S9 不適用於 SRC-9 | `f0e53c4` |
+| C-6 | **CL-SRC-29 (3)**：讀法正確（WX-4 取採用的 `ForecastPeriod.hours` 的最大值） | `f0e53c4` |
+| C-2、C-4、C-5 | 不變，交 R1 或 Orchestrator（第 10 節）。C-4（真實回應的重新解析 NOT RUN，TI-P2-1）仍成立 | 第 10 節 |
+| C-7（新） | [Reviewer，資訊] M23 是等價突變：另一資料集的下一個時段的不重疊核對與既有的時間順序核對重複（第 13.5 節） | 本節 |
+
+- 受審 subject 改為 **`b188dff`**（`ac1500e` 之後的 correction；兩者的差別只有本節所述）。Remaining work：independent audit（R1，subject `b188dff`）；SPEC-SRC v2 的 SIA；結案之後 TI-P2-1。
