@@ -119,5 +119,7 @@ Decision (acceptor, 追加): 之後標有建議選項的 acceptor 問題一律�
 | # | 問題的出處 | 採用的選項（D-19 委任） | 日期與事件 |
 | --- | --- | --- | --- |
 | D-20 | `derivation-spec-src.md` §12.6 S2-1（B-E2-5，鄉鎮界線檔） | (A) Agent 下載一次：網路只連到 `data.gov.tw` 與該資料集指向的下載主機；原檔存在 repo 之外、與 repo 同一層的 `../src-boundary-raw/`；不進 git；授權依資料集的條款記錄 | 2026-11-28，Run 7 事件 160 |
+| D-21 | `derivation-e2-stage2-data.md` §5 Q-S2-4（W-E2-GEO 的地名查詢） | (A) Agent 向 Nominatim 每個名稱查一次：最多 14 個 GET，只送公開的地標名稱、通用 User-Agent，結果放在 repo 外 | 2026-11-28，Run 7 事件 223 |
+| D-22 | `derivation-e2-stage2-data.md` §5 Q-S2-5（W-E2-ROUTE 的真實路線請求，B-E2-8、SPEC-R1 NV-1） | (A) 授權：只連 `valhalla1.openstreetmap.de`；每條路線最多 4 個請求、不重試；只送公開地標的座標；快照放在 repo 外 | 2026-11-28，Run 7 事件 223 |
 
 S2-2（條件式：只在 W-SRC-APIDOC 查無鄉鎮層級的預報時才適用）尚未觸發。
