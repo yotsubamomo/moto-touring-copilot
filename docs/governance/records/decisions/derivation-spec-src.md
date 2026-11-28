@@ -226,3 +226,106 @@ Decision: SPEC-SRC v1 derived — Formal；SRC-1（氣象署 client，授權碼�
 > - (A) 保存在 repo 之外、與 repo 同一層的資料夾 `../cwa-probe-raw/`（不進 git；日出日沒的回應也放這裡） (Recommended)
 > - (B) 保存在我指定的另一個 repo 之外的資料夾（請給路徑）
 > - (C) 不保存：之後只用已進 git 的結構摘要；需要原始內容時再送請求（每次都要您確認）
+
+## 12. SPEC-SRC v2（2026-11-28）
+
+依第 4.1 節 DD-SRC-1 的分期，由 Design Authority 在 W-SRC-PROBE 與 W-SRC-STATIONS 之後 derive（run record 事件 158）。**SPEC-SRC v2＝v1＋本節**；v1 的條文、§11 的 CL-SRC-1～CL-SRC-12 不變，與本節衝突時以本節為準。證據：W-SRC-PROBE 的兩次執行（`docs/governance/records/worklog/20261128-src-probe.md`；摘要 `experiments/cwa_probe/results/probe-20261128.json`、`probe-20261128-2.json`）、W-SRC-STATIONS（`docs/governance/records/worklog/20261128-src-stations.md`，commit `15cbb42`）、acceptor 的 D-3、D-15、D-17、D-18、D-19（`decision-20261127-acceptor-authorizations.md`）。本 DA 只讀了追蹤中的摘要與 worklog，沒有讀 `../cwa-probe-raw/` 或 `../src-stations-raw/` 的原始檔。
+
+### 12.1 證據（摘要）
+
+| # | 事實 |
+| --- | --- |
+| E-1 | `F-D0047-089`：`records.Locations[].Location[]` 是 22 個**縣市**（`LocationName`、`Geocode` 8 碼，例如 `09007000`、`Latitude`、`Longitude`），`WeatherElement[].ElementName`、`Time[]`；10 個元素中 7 個是時點（`DataTime`），3 個是 3 小時的時段（`StartTime`／`EndTime`，704 筆），含「3小時降雨機率」；涵蓋約 96 小時（2026-11-28T06:00 至 12-02T06:00 `+08:00`）。`ElementValue[]` 的鍵名只觀察到第一個元素的（`Temperature`）；降雨機率的值鍵名 NOT VERIFIED |
+| E-2 | `F-D0047-091`：同一結構，22 個縣市，元素都是 12 小時的時段（308 筆），涵蓋 7 天 |
+| E-3 | 兩者的 `locationName` 都沒有作用；沒有鄉鎮層級。鄉鎮層級的資料集代號 NOT VERIFIED（TI-SRC-TOWNFC） |
+| E-4 | `A-B0062-001`：`records.locations.location[]` 有 `CountyName` 與 `time[]`（`Date`、`BeginCivilTwilightTime`、`SunRiseTime`、`SunRiseAZ`、`SunTransitTime`、`SunTransitAlt`、`SunSetTime`、`SunSetAZ`、`EndCivilTwilightTime`），22 個縣市；**預設的回應只有 2025-01-01 至 2025-06-29**；時刻是否都是 `HH:MM` NOT VERIFIED |
+| E-5 | 氣象署接受 header 中的授權碼、嚴格 JSON 可以解析、沒有 User-Agent 的請求被接受（CL-SRC-3 的三項都成立） |
+| E-6 | dataset 6065：UTF-8 的 JSON 陣列，1,967 筆、29 個欄位，鍵集合一致；`站代號`（1,967 個相異值）、`站名`、`縣市`、`鄉鎮區`（33 筆空）、`營業中`（2 個相異值）、`國道高速公路`（int，2 個相異值）、`經度`／`緯度`（float，各 1 筆是 int）、`營業時間`（全部有值，89 個相異值）等；metadata 的 `resourceAmount` 是 1,964；`license` 1；資料集的更新日期 2024-05-24 |
+
+### 12.2 DA 決定
+
+| ID | 決定 |
+| --- | --- |
+| DD-SRC-5 | **預報的層級。** `DESIGN.md` §4.2 與 SPEC-001 7.13 規定路段對應**鄉鎮**的預報（P-4）。E-3 的兩個資料集是縣市層級，**不得**直接作為規則 3 的鄉鎮預報。v2 的預報快照以 `level`（`county`／`township`）標示，W-VAL-R3、W-CON-WX 只使用 `township`。鄉鎮層級的資料集由 W-SRC-APIDOC 找出代號、W-SRC-PROBE-2 核對。若氣象署沒有鄉鎮層級的資料集，改用縣市層級是 accepted 語義的改變，依第 12.6 節的條件式問題處理 |
+| DD-SRC-6 | **預報的合併。** 同一個地點，3 小時的資料集涵蓋的時間以它的時段為準，之外以 12 小時（週）的資料集為準；時段重疊時以 3 小時者為準。每一個時段記錄它的起訖與長度（SPEC-001 7.13 第 4、6 項）。只使用降雨機率（PoP）的元素；其他元素不讀 |
+| DD-SRC-7 | **暮光終的日期。** 規劃日期的暮光終取自 `A-B0062-001` 的 `EndCivilTwilightTime`（`DESIGN.md` §5 的來源不變）。預設回應不涵蓋 2026 年的日期，所以需要以**日期的查詢參數**取得；參數的名稱由 W-SRC-APIDOC 確認，SRC-7 在 `cwa.py` 中加入封閉的參數集合，W-SRC-PROBE-2 取得 2026-12-01 至 2027-01-31 的資料（涵蓋 E2 的執行期間與 Demo）。取得的表存成快照（Snapshot Mode 讀它） |
+| DD-SRC-8 | **加油站快照。** 由 SRC-6 的轉換器把 dataset 6065 轉成 FP-1 的站清單與營業時間的規則；轉換後的快照（公開資料，附出處）放進 git：`src/moto_copilot/sources/snapshots/stations-cpc-<YYYYMMDD>.json`（D-15）。原檔不進 git |
+| DD-SRC-9 | **新模組的允許清單。** `tests/test_sources_fuel_val2.py` 的允許集合（CL-SRC-1）一次加入 v2 的全部模組：`forecast.py`、`dusk.py`、`stations.py`；由 SRC-7 進行（第一張），其他 Ticket 不改該檔 |
+| DD-SRC-10 | **讀取原始檔的授權。** SRC-4、SRC-5、SRC-6 的 Executor 可以唯讀地讀 `../cwa-probe-raw/`、`../src-stations-raw/` 中的公開資料檔，只用來確認鍵名、值的格式與營業時間的寫法（CL-SRC-9：原始回應是權威）；測試仍只用合成資料；原始檔的任何內容不進 git（轉換後的加油站快照除外，D-15） |
+
+### 12.3 Tickets（v2）
+
+每張 Ticket 的 Issue 內文＝第 5.0 節全文＋本節該 Ticket 的表＋一行引用：「Spec：SPEC-SRC v2，`docs/governance/records/decisions/derivation-spec-src.md`（commit <建立 Issue 時本檔所在的 commit>）第 4 節與第 12 節；所屬 Outcome Contract：OC-1」。第 5.0 節的「不得修改」照用，另加：只能新增或修改該 Ticket 表中列出的檔。
+
+**SRC-7 氣象署的查詢參數**
+
+| 項目 | 內容 |
+| --- | --- |
+| 範圍 | `cwa.py` 的 `fetch` 增加封閉的查詢參數：`time_from`、`time_to`（→ `timeFrom`、`timeTo`，值 `YYYY-MM-DDThh:mm:ss`）、`dates`（→ `Date`，`YYYY-MM-DD` 以逗號連接，最多 62 個）、`county_names`（→ `CountyName`，名稱以逗號連接）、`limit`、`offset`（非負整數，`limit` 1～10,000）；其他照舊。`probe.py` 的 `--request` 語法對應地增加 `;timeFrom=…`、`;timeTo=…`、`;Date=…`、`;CountyName=…`、`;limit=…`、`;offset=…`。DD-SRC-9 的允許集合 |
+| 檔 | `src/moto_copilot/sources/cwa.py`、`tests/test_sources_cwa.py`、`experiments/cwa_probe/probe.py`、`tests/test_cwa_probe.py`、`tests/test_sources_fuel_val2.py`（只限 CL-SRC-1 那一個斷言的允許集合） |
+| AC | (1) 每個新參數的 URL 形式正確；不合語法的值在送出之前拒絕；授權碼仍只在 header。(2) 參數名稱是封閉的，沒有任意的鍵值。(3) SRC-1、SRC-2 的既有測試全部通過。(4) 允許集合是 `{__init__, fuel, cwa, road_events, forecast, dusk, stations}.py`，前四個斷言不變。(5) 沒有網路 |
+| 依賴 | 無 |
+| 高風險類別 | H-1（判定 3.1 第 2 項） |
+
+**SRC-4 預報快照與查詢（`sources/forecast.py`）**
+
+| 項目 | 內容 |
+| --- | --- |
+| 範圍 | (1) `parse_forecast(response_bytes, *, dataset_id, fetched_at) -> ForecastSnapshot`：E-1 的結構（`Locations[].Location[]` 的 `LocationName`、`Geocode`、`WeatherElement[]`）；只取降雨機率的元素（3 小時或 12 小時；元素名稱與值的鍵名以 DD-SRC-10 確認後寫成常數）；`success` 不是 `"true"` 是失敗（CL-SRC-2）；值不是 0～100 的整數（含空白、`-`）記為 `null`。`level` 由資料集代號的封閉對照決定（`F-D0047-089`、`F-D0047-091` 是 `county`；鄉鎮層級的代號在 W-SRC-PROBE-2 之後以 CL 加入）。(2) `merge(short, long)`：DD-SRC-6。(3) `pop_for(snapshot, geocodes, window_start, window_end) -> PopResult(pop_max, status, periods)`：SPEC-001 7.13 第 2、4、5 項——所列地點中與窗重疊的時段全部採用、取最高；任一地點在窗內有沒有涵蓋的部分而已涵蓋的部分沒有 ≥70 時是 `null`（`OUT_OF_COVERAGE`）；值是 `null` 時 `FORECAST_UNAVAILABLE`；有 ≥70 時照常回傳（FAIL 優先由 W-VAL-R3 依規則 3 判定）；地點不在快照中時 `null`（`AREA_UNMAPPED`）。(4) 快照的序列化與讀取（嚴格 JSON；`snapshot_at`、`dataset_id`、`level`、原始回應的 SHA-256） |
+| 檔 | `src/moto_copilot/sources/forecast.py`、`tests/test_sources_forecast.py`、`tests/fixtures/sources/`（合成的回應） |
+| AC | (1) 合成的 3 小時與 12 小時回應各被正確解析；時點的元素被忽略。(2) `success` 不是 `"true"`、結構缺鍵、重複的鍵、非 UTF-8 時是明確的失敗，不回傳部分的資料。(3) 合併的邊界：3 小時的涵蓋結束之後才用 12 小時的時段。(4) `pop_for` 的每一種狀態各有案例，含窗跨過兩個時段、跨過涵蓋的終點、多個地點取最高、空白值。(5) `level = county` 的快照可以被讀取與查詢，但模組說明與型別清楚標示它不是規則 3 的鄉鎮預報（DD-SRC-5）。(6) 不讀環境變數、不連網、不寫檔（除了呼叫者指定的快照輸出）。(7) 用語：不把降雨機率寫成官方警特報 |
+| 依賴 | 無（鍵名以 DD-SRC-10 確認） |
+| 高風險類別 | H-4（缺漏、超出涵蓋時是 UNKNOWN 的原因，不補值，判定 3.4 第 3 項）、H-3（判定 3.3 第 4 項） |
+
+**SRC-5 暮光終（`sources/dusk.py`）**
+
+| 項目 | 內容 |
+| --- | --- |
+| 範圍 | (1) `parse_dusk_table(response_bytes, *, fetched_at) -> DuskTable`：E-4 的結構；每個 `CountyName` 每個 `Date` 的 `EndCivilTwilightTime`，時刻接受 `HH:MM` 與 `HH:MM:SS`（以 DD-SRC-10 確認實際寫法）；不合格的值記為該日不可用；`success` 不是 `"true"` 是失敗。(2) `dusk_for(table, county_name, plan_date, *, data_mode) -> DuskInput`（TL-1）：有值時 `civil_dusk` 是 `plan_date` 當天該時刻（`+08:00`），`evidence` 是 `EV-DUSK`（`snapshot` 時 `snapshot_at` ＝ `fetched_at`；`live_api` 時 `fetched_at`）；日期不在表中或縣市不在表中是 `NO_SOURCE`；值不合格是 `SOURCE_ERROR`；兩者 `civil_dusk` 都是 `None`。縣市名稱逐字比對（呼叫者給氣象署的 `CountyName`）。(3) 表的序列化與讀取 |
+| 檔 | `src/moto_copilot/sources/dusk.py`、`tests/test_sources_dusk.py`、`tests/fixtures/sources/`（合成的回應） |
+| AC | (1) 合成回應的每一種情形各有案例（有值、日期缺、縣市缺、值不合格、`success` 不是 `"true"`）。(2) 輸出通過 `planner.types.DuskInput` 的檢查與 `plan` 的 Evidence 驗證。(3) 規則 1 對 `NO_SOURCE` 而 ETA 沒有超過期限時是 UNKNOWN（以 `validator` 的既有函式在合成輸入上證明）。(4) 不連網、不讀環境變數 |
+| 依賴 | 無 |
+| 高風險類別 | H-4（判定 3.4 第 3 項） |
+
+**SRC-6 加油站快照（`sources/stations.py`）**
+
+| 項目 | 內容 |
+| --- | --- |
+| 範圍 | (1) `convert_cpc(raw: bytes, *, retrieved: date) -> dict`：嚴格 JSON 的陣列；每筆恰有 E-6 的 29 個欄位（鍵集合不符就拒絕整份）；FP-1：`station_ref` ＝ `站代號`、`name` ＝ `站名`、`lat` ＝ `緯度`、`lon` ＝ `經度`（int 轉成 float）、`on_freeway` ＝ `國道高速公路 == 1`。**核對**：`站名` 含「服務區」的每一筆 `國道高速公路` 都必須是 1，否則拒絕（無法確認對應，route 至 DA）。座標超出 [21.8, 26.5] × [118.0, 122.2] 的筆排除並計數。`營業中` 的兩個值必須正好是封閉對照中的一組（營業：`營業中`、`是`、`Y`、`1`；不營業：`暫停營業`、`休息中`、`否`、`N`、`0`），否則拒絕；不營業的站的營業時間是 `[]`（FU-6：當天不營業）。(2) **營業時間的規則**（`營業時間` 的字串 → `hours_rule`）：只認封閉的寫法——24 小時（`24小時`、`24H`、`全天`）；每日一段 `HH:MM` 或 `HHMM`，以 `-`、`~`、`～`、`－` 分隔，允許跨午夜；其他一律 `null`（沒有資料 → 規則 2 的 UNKNOWN），不猜測。(3) `station_snapshot_version` ＝ `cpc-6065-<YYYYMMDD>-<轉換後內容的 SHA-256 前 10 碼>`（內容不同時版本不同，CL-RTE-5 第 3 項）。(4) 快照含 `source`：資料集名稱「台灣中油公司加油站服務資訊」、提供機關「台灣中油股份有限公司」、data.gov.tw dataset 6065、授權「政府資料開放授權條款－第1版」、資料集的更新日期 2024-05-24、取得日期、原檔的 SHA-256；`attribution` 一句（供 README 與介面引用）。(5) `station_inputs(snapshot, plan_date, *, evidence) -> StationInputs`（TL-2）：FP-1 的站清單（國道服務區的站也列出，由 `routes` 依 FP-2 排除）、FU-6 的當日時段（跨午夜拆成兩段）、`station_snapshot_version`、`EV-STATION`（`snapshot`，`snapshot_at` ＝ 取得日期） |
+| 檔 | `src/moto_copilot/sources/stations.py`、`tests/test_sources_stations.py`、`tests/fixtures/sources/`（合成的資料） |
+| AC | (1) 每一條規則（鍵集合、服務區的核對、座標的排除、`營業中` 的對照、每一種營業時間的寫法與 `null`、跨午夜、版本字串）各有合成案例。(2) 輸出通過 `routes.build_catalog` 的 FP-1 檢查與 `sources.fuel` 的 FU-6 檢查。(3) 轉換是確定的：同一輸入兩次的輸出位元相同。(4) 不連網、不讀環境變數 |
+| 依賴 | 無 |
+| 高風險類別 | H-4（營業時間不明時是 UNKNOWN、不預設營業，判定 3.4 第 3 項）、H-3（資料來源與限制的陳述，判定 3.3 第 4 項） |
+
+### 12.4 Lightweight 的資料 work items
+
+| ID | 內容 | 網路 | 依賴 |
+| --- | --- | --- | --- |
+| **W-SRC-APIDOC** | 取得氣象署開放資料 API 的說明文件（OpenAPI／Swagger 的 JSON）一次，存到 `../cwa-probe-raw/`；從中只記錄：鄉鎮層級預報資料集（逐 3 小時與一週）的代號（至少南投縣與 E2 路線可能經過的縣市），它們與 `A-B0062-001` 接受的查詢參數（地點、日期、時間、筆數）。不使用授權碼。最多 2 個 GET；網址是候選（NOT VERIFIED），兩個都不成功就停止並 route 至 DA | 只有 `opendata.cwa.gov.tw`（D-3 的主機；不帶授權碼） | 無 |
+| **W-SRC-PROBE-2** | 以 SRC-7 之後的工具，對氣象署送出最多 3 個請求：南投縣的鄉鎮層級 3 小時與一週預報（代號與地點參數依 W-SRC-APIDOC；`仁愛鄉`），以及 `A-B0062-001` 的 2026-12-01～2027-01-31（日期參數依 W-SRC-APIDOC）。CL-SRC-4、CL-SRC-8 照用；原始回應存到 `../cwa-probe-raw/`，摘要進 git。之後以 CL 寫定鄉鎮層級的代號與 SRC-4 的 `level` 對照 | 只有 `opendata.cwa.gov.tw`（D-3；授權碼依 D-14 的變數） | SRC-7 的 audit closure、W-SRC-APIDOC |
+| **W-SRC-STATIONS-CONVERT** | 以 SRC-6 的轉換器離線轉換 `../src-stations-raw/stations-6065.json`（先核對 SHA-256 `f5fc0551…7e9d`），寫出 `src/moto_copilot/sources/snapshots/stations-cpc-20261128.json` 並以本機 commit 進 git；worklog 記錄筆數、排除數、各營業時間寫法的計數與 `null` 的計數。`null` 的站超過全部的 20% 時停止並 route 至 DA（營業時間的寫法需要擴充） | 無 | SRC-6 的 audit closure |
+
+### 12.5 依賴、並行（m9）與時程
+
+- **之後的依賴**：W-CON-WX、W-VAL-R3 ← SRC-4、W-SRC-PROBE-2（鄉鎮層級）、W-RTE-TOWN（路段對應鄉鎮；需要鄉鎮界線檔，B-E2-5）；E2 的凍結資料（W-E2-DATA）← SRC-3～SRC-6、W-SRC-PROBE-2、W-SRC-STATIONS-CONVERT。W-CON-WX、W-VAL-R3、W-RTE-TOWN 都還沒有 derive。
+- **並行的配對**（檔案不重疊）：SRC-7 ∥ SRC-4 → SRC-5 ∥ W-SRC-APIDOC → SRC-6 ∥ W-SRC-PROBE-2 → W-SRC-STATIONS-CONVERT ∥ W-RTE-TOWN（若界線檔已取得）→ W-CON-WX ∥ W-VAL-R3（derive 時確認檔案不重疊）→ W-E2-DATA、W-E2-BANK → 第二階段。SPEC-E2 的 SIA R2 與 phase acceptance 在另一個 worktree，與這些不衝突。SPEC-SRC 的 SIA 在 SRC-1～SRC-7 結案之後；第二階段只要求 D-9 的項目各自經 audit 結案（CL-E2-16），SIA 可以在第二階段之後。
+- **時程的核對**（今天 11/28）：11/29 SRC-7、SRC-4（含 R1）；11/30 SRC-5、W-SRC-APIDOC；12/1 SRC-6、W-SRC-PROBE-2；12/2 W-SRC-STATIONS-CONVERT、鄉鎮層級的 CL；12/2～12/4 W-RTE-TOWN；12/4～12/7 W-CON-WX、W-VAL-R3；12/7～12/8 W-E2-DATA、W-E2-BANK；12/9 第二階段。**每一步都沒有餘裕，而且有三個外部前提**：鄉鎮層級的預報資料集存在（W-SRC-APIDOC）、日期參數有效（W-SRC-PROBE-2）、鄉鎮界線檔（B-E2-5）在 12/2 之前取得。任一步需要第二個 audit cycle，第二階段就會晚於 12/9；本 DA 判斷這個風險高，建議 Orchestrator 現在就向 acceptor 報告「12/9 是最早的日期，延後的可能性高」。
+
+### 12.6 給 acceptor 的問題（D-19：標有建議選項者由 Orchestrator 採用建議選項並記錄）
+
+**問題 S2-1：鄉鎮界線檔（B-E2-5）**
+
+> 規則 3 要把路段對應到鄉鎮（`DESIGN.md` §4.2、P-4：內政部國土測繪中心的鄉鎮市區界線）。界線檔還沒有取得。怎麼取得？
+> - (A) Agent 下載一次：網路只連到 `data.gov.tw` 與該資料集指向的下載主機；原檔存在 repo 之外、與 repo 同一層的 `../src-boundary-raw/`；不進 git；授權依資料集的條款記錄 (Recommended)
+> - (B) 我自己下載，放在 repo 之外的路徑，再告訴 Agent
+> - (C) 先不取得：規則 3 的產品判定維持 BLOCKED
+
+**問題 S2-2（條件式，只在 W-SRC-APIDOC 找不到鄉鎮層級的預報資料集時才提出）：**
+
+> 氣象署的開放資料沒有鄉鎮層級的預報（只有縣市層級）。規則 3 依 P-4 要以鄉鎮的預報判定。要：
+> - (A) 規則 3 改用縣市層級的預報：路段對應到縣市，報告與介面寫明「以縣市預報判定」，比鄉鎮粗 (Recommended)
+> - (B) 不改：規則 3 的產品判定維持 BLOCKED，E2 的 A3 不能執行
+
+W-SRC-PROBE-2 的請求在 D-3（網路只到氣象署、在授權的 work item 中使用授權碼）之內，不另外提問。
+
+Decision: SPEC-SRC v2 derived — SRC-4（預報快照與 `pop_for`，`level` 區分縣市與鄉鎮，規則 3 只用鄉鎮）、SRC-5（暮光終，需要日期參數）、SRC-6（加油站快照，封閉的營業時間寫法，其他為 `null`）、SRC-7（查詢參數，含允許清單）；W-SRC-APIDOC、W-SRC-PROBE-2、W-SRC-STATIONS-CONVERT 是 Lightweight；12/9 的第二階段沒有餘裕且有三個外部前提；問題 S2-1（建議 A）與條件式的 S2-2（建議 A）；沒有 escalation。
