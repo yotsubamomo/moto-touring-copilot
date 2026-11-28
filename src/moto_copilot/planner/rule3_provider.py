@@ -1,5 +1,5 @@
 """The product provider of rule 3 and of the per-segment weather (SPEC-WX v1 WX-4 scope (2), (3):
-DD-WX-5 to DD-WX-9, DD-WX-13; CL-WX-3, CL-WX-7, CL-WX-10).
+DD-WX-5 to DD-WX-9, DD-WX-13; CL-WX-3, CL-WX-7, CL-WX-10, CL-WX-14).
 
 `build_rule3_input(snapshot, segment_towns, *, forecast_evidence, area_evidence)` gives the
 `Rule3Input` (SPEC-PLN TL-4 with the two fields of SPEC-WX WX-3) that `planner.evaluate` calls for
@@ -20,13 +20,13 @@ they always agree:
 in rule 3's range that have no rain probability (SPEC-001 5.2). The `reason` is the DD-WX-13 text
 (`plan.texts.TX_REASON`) and the Evidence is `EV-FORECAST` and `EV-AREA`.
 
-**Not available: rule 3 with an unknown ETA.** `R3_ETA_UNKNOWN` shares the template of
-`R1_ETA_UNKNOWN` (DD-WX-13), whose `{eta_unknown_detail}` is computed from the pace table (SPEC-PLN
-EV-7: the categories without pace data and how many segments each lacks). A `Rule3Context` holds no
-pace table, so this provider cannot write that text. Until the Design Authority decides where the
-detail comes from, `evaluate` raises ValueError for an unknown ETA (fail closed: the evaluation
-records the candidate as an evaluation failure; nothing is guessed). `weather` still gives the
-segments, every one null with `ETA_UNKNOWN`.
+**An unknown ETA (CL-WX-14).** Every segment is null with `ETA_UNKNOWN`, so the result is UNKNOWN
+`R3_ETA_UNKNOWN` (`UPSTREAM_UNKNOWN`). Its text is the template it shares with `R1_ETA_UNKNOWN`
+(DD-WX-13) filled with `context.eta_unknown_detail`: the EV-7 text (the categories without pace data
+and how many segments each lacks) that `planner.evaluate` computed for rules 1 and 2 and passed on,
+so the three rules say the same. Without it (`None`, a caller that did not give it) `evaluate`
+raises ValueError with a fixed message (fail closed): no empty or other text is put in its place.
+`weather` gives the segments, every one null with `ETA_UNKNOWN`.
 
 `weather(context)` returns the WeatherSegments (SPEC-001 4.8) as a new `list` of new plain `dict`:
 `segment_weather`'s values with `in_rule3_range` from `judge_rule3`. The arrival times are the ETA
@@ -214,14 +214,16 @@ class _Provider:
     def evaluate(self, context: Rule3Context) -> dict:
         """Rule 3's RuleResult for `context` (see the module description)."""
         _, _, result, code = self._compute(context)
-        if code == "R3_ETA_UNKNOWN":
-            raise ValueError("rule3_provider: rule 3 with an unknown ETA needs the ETA-unknown detail of "
-                             "the pace table, which the Rule3Context does not hold (Design Authority)")
         entry = reason_code_entry(code)
         if entry.result != result:
             raise ValueError("rule3_provider: the reason code does not give rule 3's result")
+        reason = TX_REASON[code]
+        if code == "R3_ETA_UNKNOWN":
+            if context.eta_unknown_detail is None:
+                raise ValueError("rule3_provider: an unknown ETA needs the context's eta_unknown_detail (CL-WX-14)")
+            reason = reason.format(eta_unknown_detail=context.eta_unknown_detail)
         reason_class = None if result != "UNKNOWN" else next(iter(entry.reason_classes))
-        return make_rule_result(3, code, TX_REASON[code], list(RULE3_EVIDENCE_IDS), reason_class)
+        return make_rule_result(3, code, reason, list(RULE3_EVIDENCE_IDS), reason_class)
 
     def weather(self, context: Rule3Context) -> list[dict]:
         """The WeatherSegments for `context`: a new list of new plain dicts (SPEC-001 4.8)."""

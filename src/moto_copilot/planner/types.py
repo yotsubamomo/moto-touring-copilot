@@ -827,7 +827,12 @@ class RoadEventsInput:
 class Rule3Context:
     """TL-4: what rule 3 receives: copies of the route catalog records, the ETA header and
     segments, the trip type and the plan date. Everything is deep-copied when it is built; the
-    `repr` leaves out the records (the segments hold coordinates)."""
+    `repr` leaves out the records (the segments hold coordinates).
+
+    SPEC-WX CL-WX-14 (K-1) adds `eta_unknown_detail`, last and with a default, so every existing way
+    of building it is unchanged: the EV-7 text the evaluation computed for rules 1 and 2 when the ETA
+    is unknown (it fills rule 3's `R3_ETA_UNKNOWN` template), or None. It is None or a non-empty str
+    without control characters, and it must be None when the ETA status is `ok`."""
 
     route: dict
     route_segments: tuple[dict, ...]
@@ -836,6 +841,7 @@ class Rule3Context:
     eta_segments: tuple[dict, ...]
     trip_type: str
     plan_date: date
+    eta_unknown_detail: str | None = None
 
     def __post_init__(self) -> None:
         for name in ("route", "eta_header"):
@@ -848,6 +854,14 @@ class Rule3Context:
         _enum(self.trip_type, TRIP_TYPES, "Rule3Context.trip_type")
         if type(self.plan_date) is not date:
             raise TypeError("Rule3Context.plan_date must be a datetime.date")
+        detail = self.eta_unknown_detail
+        if detail is not None:
+            if type(detail) is not str:
+                raise TypeError("Rule3Context.eta_unknown_detail must be a str or None")
+            if not detail or any(ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F for ch in detail):
+                raise ValueError("Rule3Context.eta_unknown_detail must be non-empty, without control characters")
+            if self.eta_header.get("status") == "ok":
+                raise ValueError("Rule3Context.eta_unknown_detail must be None when the ETA status is ok")
 
     def __repr__(self) -> str:
         return f"Rule3Context(n_segments={len(self.route_segments)}, trip_type={self.trip_type!r})"

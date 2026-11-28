@@ -22,12 +22,14 @@ from datetime import date
 import pytest
 
 import test_integration_pln as I
+import test_integration_rte as rte
 import test_plan_con1 as con1
 import test_planner_pln3 as pln3
 import test_planner_weather as WT
 import test_routing_engine as eng
 from moto_copilot import plan
 from moto_copilot.plan import texts
+from moto_copilot.pace import build_pace_table
 from moto_copilot.plan.validate import validate_weather_segments
 from moto_copilot.planner import rule3_provider as P
 from moto_copilot.planner.rule3_provider import build_rule3_input, make_forecast_evidence
@@ -226,18 +228,108 @@ def test_ac3_a_high_alert_in_the_range_wins_over_every_missing_value():
     assert (rule["result"], rule["reason_code"]) == ("FAIL", "R3_ALERT_IN_RANGE")
 
 
-# ================================================================ an unknown ETA (routed to the DA)
+# ================================================================ an unknown ETA (CL-WX-14 K-3, K-4)
 
-def test_an_unknown_eta_gives_null_weather_and_evaluate_fails_closed():
-    """`R3_ETA_UNKNOWN`'s detail comes from the pace table, which a Rule3Context does not hold: until
-    the Design Authority decides, `evaluate` raises (fail closed) and never writes a guessed text."""
+def test_an_unknown_eta_without_the_detail_gives_null_weather_and_evaluate_refuses():
+    """CL-WX-14 K-3: `R3_ETA_UNKNOWN`'s text needs the context's `eta_unknown_detail`; without it
+    `evaluate` raises a fixed-message ValueError (fail closed) and never writes another text."""
     snapshot, towns, ctx = world([10] * 6, trip="round_trip", k=3, status="unknown")
+    assert ctx.eta_unknown_detail is None
     r3 = provider(snapshot, towns)
     weather = r3.weather(ctx)
     assert all(s["arrival_typ"] is None and s["pop_pct"] is None and s["evidence_id"] is None for s in weather)
     assert validate_weather_segments(weather, 6) == []
-    with pytest.raises(ValueError, match="Design Authority"):
+    with pytest.raises(ValueError, match="eta_unknown_detail") as error:
         r3.evaluate(ctx)
+    assert str(error.value).startswith("rule3_provider: ") and error.value.__cause__ is None
+
+
+DETAIL = "合成類別的路段配速資料還差 3 個路段；另一合成類別的路段配速資料還差 1 個路段"
+
+
+def test_k3_an_unknown_eta_with_the_detail_is_r3_eta_unknown_with_the_template():
+    snapshot, towns, ctx = world([95] * 6, trip="round_trip", k=3, status="unknown")
+    ctx = context_of(towns, 6, trip="round_trip", k=3, status="unknown", eta_unknown_detail=DETAIL)
+    r3 = provider(snapshot, towns)
+    rule = r3.evaluate(ctx)
+    assert plan.validate_rule_result(rule) == []
+    assert (rule["result"], rule["reason_code"], rule["reason_class"]) == ("UNKNOWN", "R3_ETA_UNKNOWN",
+                                                                           "UPSTREAM_UNKNOWN")
+    assert rule["reason"] == texts.TX_REASON["R3_ETA_UNKNOWN"].format(eta_unknown_detail=DETAIL)
+    assert rule["reason"] == f"無法估計抵達時間：{DETAIL}。"
+    assert rule["manual_check_guidance"] == plan.guidance(3, "UPSTREAM_UNKNOWN")
+    assert rule["evidence_ids"] == ["EV-FORECAST", "EV-AREA"]
+    assert all(s["pop_pct"] is None for s in r3.weather(ctx))           # never the 95 of the forecast
+
+
+def test_k4_through_evaluate_round_rule_3_has_rule_1s_detail(tmp_path):
+    """CL-WX-14 K-2, K-4: an ETA made unknown by a pace table with too few segments (the EV-7 case
+    of tests/test_planner_pln3.py); rule 3's text holds exactly the detail of rule 1's."""
+    resolved = pln3.routing_resolved(tmp_path, "round_trip")
+    header, categories = build_pace_table(rte.derived_rows(), sorted(rte.TRIP_CURVATURES),
+                                          pace_version="user-02", min_segments=10, built_at=rte.BUILT)
+    assert all(c["speed_kmh"] is None for c in categories)
+    prepared = pln3.prepared_of(resolved, pace=pln3.pace_inputs(header, categories))
+    towns = map_segments(segment_route(resolved.route, header["category_scheme"]), town_areas())
+    route, segments, _ = prepared.records()
+    assert matches(towns, route, segments)
+    round_ = pln3.run(prepared, rule3=provider(day_snapshot(10, 80), towns))
+    assert round_.completed and round_.failure is None and round_.candidates
+    prefix = "無法估計抵達時間："
+    for cand in round_.candidates:
+        r1, r2, r3_ = cand["rule_results"][:3]
+        assert (r1["reason_code"], r3_["reason_code"]) == ("R1_ETA_UNKNOWN", "R3_ETA_UNKNOWN")
+        assert (r3_["result"], r3_["reason_class"]) == ("UNKNOWN", "UPSTREAM_UNKNOWN")
+        assert r3_["reason"] == r1["reason"] == r2["reason"]
+        assert r3_["reason"].startswith(prefix) and r3_["reason"][len(prefix):-1]
+        assert all(s["pop_pct"] is None and s["arrival_typ"] is None for s in cand["weather"])
+        assert validate_weather_segments(cand["weather"], prepared.n_segments) == []
+
+
+def test_k2_an_ok_eta_passes_no_detail(tmp_path, monkeypatch):
+    seen = []
+    real = Rule3Context.__post_init__
+
+    def spy(self):
+        real(self)
+        seen.append(self.eta_unknown_detail)
+
+    monkeypatch.setattr(Rule3Context, "__post_init__", spy)
+    prepared, towns = route_inputs(tmp_path, "round_trip")
+    round_ = pln3.run(prepared, rule3=provider(day_snapshot(10, 20), towns))
+    assert round_.completed and seen and set(seen) == {None}
+
+
+# ================================================================ K-1: Rule3Context.eta_unknown_detail
+
+def test_k1_the_field_is_last_with_a_default_and_old_constructions_are_unchanged():
+    _, towns, ctx = world([10] * 3, status="unknown")
+    names = [f for f in Rule3Context.__dataclass_fields__]
+    assert names[-1] == "eta_unknown_detail" and len(names) == 8
+    positional = Rule3Context(ctx.route, ctx.route_segments, ctx.checkpoints, ctx.eta_header, ctx.eta_segments,
+                              ctx.trip_type, ctx.plan_date)
+    assert positional.eta_unknown_detail is None
+    assert Rule3Context(ctx.route, ctx.route_segments, ctx.checkpoints, ctx.eta_header, ctx.eta_segments,
+                        ctx.trip_type, ctx.plan_date, DETAIL).eta_unknown_detail == DETAIL
+    assert repr(positional) == repr(context_of(towns, 3, status="unknown", eta_unknown_detail=DETAIL))
+    assert DETAIL not in repr(context_of(towns, 3, status="unknown", eta_unknown_detail=DETAIL))
+
+
+@pytest.mark.parametrize("value, kind", [(3, TypeError), (b"x", TypeError), (["x"], TypeError),
+                                         ("", ValueError), ("合成\n細節", ValueError), ("合成\t細節", ValueError),
+                                         ("\x7f", ValueError), ("合成\x85細節", ValueError)])
+def test_k1_a_detail_that_is_not_a_non_empty_text_without_control_characters_is_refused(value, kind):
+    _, towns, _ = world([10] * 3, status="unknown")
+    with pytest.raises(kind):
+        context_of(towns, 3, status="unknown", eta_unknown_detail=value)
+
+
+def test_k1_a_detail_with_an_ok_eta_is_refused():
+    _, towns, _ = world([10] * 3)
+    assert context_of(towns, 3).eta_unknown_detail is None
+    with pytest.raises(ValueError, match="ok"):
+        context_of(towns, 3, eta_unknown_detail=DETAIL)
+    assert context_of(towns, 3, status="unknown", eta_unknown_detail=DETAIL).eta_unknown_detail == DETAIL
 
 
 # ================================================================ AC(4): only township snapshots

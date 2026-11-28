@@ -628,13 +628,15 @@ def _end_times(eta_header: dict, eta_rows: list[dict], n_segments: int):
 
 
 def _rule3(rule3: Rule3Input, prepared: PreparedRoute, eta_header: dict, eta_rows: list[dict],
-           plan_date: date) -> tuple[dict, list[dict]]:
+           plan_date: date, eta_unknown_detail: str | None) -> tuple[dict, list[dict]]:
     """Rule 3's RuleResult and the candidate's `weather` (empty without `rule3.weather`), both from
-    the same `Rule3Context`."""
+    the same `Rule3Context`. `eta_unknown_detail` is the EV-7 text already computed for rules 1 and 2
+    (None for an ok ETA), passed on unchanged (SPEC-WX CL-WX-14 K-2)."""
     route, segments, checkpoints = prepared.records()
     context = Rule3Context(route=route, route_segments=segments, checkpoints=checkpoints,
                            eta_header=eta_header, eta_segments=eta_rows,
-                           trip_type=prepared.trip_type, plan_date=plan_date)
+                           trip_type=prepared.trip_type, plan_date=plan_date,
+                           eta_unknown_detail=eta_unknown_detail)
     result = rule3.evaluate(context)
     if type(result) is not dict or validate_rule_result(result) or result.get("rule_id") != 3:
         raise ValueError("the rule 3 input did not give a rule 3 RuleResult")
@@ -723,7 +725,7 @@ def _candidate(inp: _Inputs, departure: datetime, state: list) -> dict:
         ["EV-STATION"] if inp.has_planned_station and inp.stations.evidence is not None else [])
     rule2 = judge_rule2(computation, eta_unknown_detail=detail if computation.eta_unknown else None,
                         checkpoint_labels=prepared.checkpoint_labels(), evidence_ids=rule2_evidence)
-    rule3, weather = _rule3(inp.rule3, prepared, eta_header, eta_rows, inp.plan_date)
+    rule3, weather = _rule3(inp.rule3, prepared, eta_header, eta_rows, inp.plan_date, detail)
     rule4 = judge_rule4(source_available=inp.road_events.source_available,
                         n_events=len(inp.road_events.events), plan_date=inp.plan_date,
                         evidence_ids=["EV-ROAD"] if inp.road_events.source_available else [])
