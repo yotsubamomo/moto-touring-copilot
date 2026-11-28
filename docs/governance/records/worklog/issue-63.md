@@ -278,3 +278,132 @@
 - 沒有修改或讀取 GitHub Issue #63；沒有修改 run record。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：需要 authority 確認的讀法列在第 10 節；C-1～C-3 的現行實作依 §12.3 的原文（fail closed）。
+
+## 13. Correction（cycle 1，CL-SRC-22～24）
+
+本節依 Orchestrator 的 targeted correction 指示追加（run record 事件 193；R1 之前，仍是 cycle 1）；上文沒有改動。與上文不一致時以本節為準（上文第 10 節的 C-1～C-3 由本節處置）。
+
+### 13.1 Contract reference 與 binding
+
+- 依據：`docs/governance/records/decisions/derivation-spec-src.md` §13 的 **CL-SRC-22、CL-SRC-23、CL-SRC-24** 與 targeted correction **K-1～K-4**（commit `976dfa4`）。本 Executor 讀了該段全文。之後在同檔追加的 CL-SRC-25～27（`cfd410e` 之前，0 行刪除）只涉及 SRC-4、SRC-9 與探測，不涉及 SRC-6。
+- 範圍：只修改 `src/moto_copilot/sources/stations.py`、`tests/test_sources_stations.py` 與本 worklog。
+- 起點：派工時 HEAD `d94f2df`；correction commit 的 parent 是 `cfd410e`（之間只有 `docs/governance/records/` 的 commit）。主 checkout 中其他 session（WX-3）未 commit 的 `plan/`、`planner/`、`validator/` 與其測試的修改不是本 Ticket 的，沒有修改、沒有 stage。
+- 角色與 binding：同第 2 節（`gov-executor`，agentId `af41785f76f2df7da`，續派）。自我觀測（不是派工者的正式核對）：寫本節時 {(`claude-opus-5-5`, `high`): 239 則}，只有一個元素。沒有派工任何 subagent 或 bounded assignment。
+- DD-SRC-10 的原始檔在 correction 期間**沒有再讀**；`convert_cpc` 沒有以真實檔執行。
+
+### 13.2 Work performed（`stations.py`）
+
+| K | 實作 |
+| --- | --- |
+| K-1（CL-SRC-22） | `_clock` 加上 `closing`：只有關的時刻可以是 `24:00`（`2400`），而且分必須是 `00`。`00:00-24:00`／`0000-2400` → `{"kind": "all_day"}`；`HH:MM-24:00`／`HHMM-2400` → `{"kind": "daily", "open": HH:MM, "close": "00:00"}`，與「關在 `00:00`」同一條規則（一段，到次日 00:00）。開的時刻仍是 00～23；開與關相同仍是 null；兩種寫法混用、空白與其他寫法仍是 null。快照中的規則形式不變（`24:00` 不寫進快照），`_check_rule` 不需要修改 |
+| K-2（CL-SRC-23） | 新常數 `UNKNOWN_OPERATING_VALUES = ("3",)`。檔中的值必須都在營業、不營業與 `3` 之中，而且至少有一個營業的值；否則 `operating_values`。§12.3／D-63-2 的「恰為兩個值」移除（只有一種營業值的檔被接受；依 CL-SRC-23 (2) 的原文，混用兩種營業的寫法也被接受，C-11）。`3` 的站列入，`hours_rule` 是 null（不論 `營業時間`）。不營業照舊 `not_operating` |
+| K-3（CL-SRC-24） | 名稱含「服務區」而 `國道高速公路` 是 0 的筆不列入、計入 `excluded_service_area_unflagged`（快照的新鍵，只有計數）；不標成 `on_freeway`。旗標 1 照舊；名稱不含「服務區」由旗標決定。整份拒絕的原因 `service_area` 從 `FAILURE_REASONS` 移除（不再發生）。同時是未標示的服務區且座標超出範圍的筆，只計一次，計為服務區（D-63-14）。`record_count` ＝ 站數＋`excluded_out_of_bounds`＋`excluded_service_area_unflagged`，讀取快照時核對（新計數必須是 int、非負） |
+| 說明文字（H-3） | 模組說明與 `NOTE` 加上：`3` 是狀態不明，營業時間 null；未標示的服務區不列入、只計數；`3` 的意義沒有驗證。原有的句子不變 |
+
+| ID | 決定 | 依據 |
+| --- | --- | --- |
+| D-63-14 | 未標示的服務區的判斷在座標範圍之前，所以兩者都成立的筆計為服務區、不重複計數 | CL-SRC-24 (2) 的計數供 W-SRC-STATIONS-CONVERT 的 10 筆停止條件使用；一筆只計一次，總數仍等於 `record_count` |
+| D-63-15 | `24:00` 在 `hours_rule` 中正規化成 `00:00` 的關，快照不出現 `24:00` | CL-SRC-22 (1)「與 D-63-3 中『關在 `00:00`』的處理相同」；快照的格式與檢查不變 |
+| D-63-16 | `營業中` 的集合包含被排除的筆（同 D-63-8） | CL-SRC-23 (2)「檔中的值必須都在其中」 |
+
+### 13.3 AC → test（K-1～K-4）
+
+| K | 內容 | 測試（`tests/test_sources_stations.py`） | 判定 |
+| --- | --- | --- | --- |
+| K-1 | `00:00-24:00`、`0000-2400` 是 24 小時（四種分隔符號） | `test_k1_00_00_to_24_00_is_all_day[8]` | PASS |
+| K-1 | `HH:MM-24:00`、`HHMM-2400` 是營業到當日結束，與關在 `00:00` 相同 | `test_k1_a_close_of_24_00_is_one_interval_to_the_end_of_that_day[20]`；`test_k1_the_fu6_intervals_of_the_24_00_forms`（`[06:00, 次日 00:00)`、`[00:00, 次日 00:00)`）；`test_k1_a_station_open_until_24_00_is_open_late_and_closed_early`（`compute_fuel_plan`：23:30 OPEN、05:00 CLOSED） | PASS |
+| K-1 | 仍是 null，各自一個案例：`24:00` 作為開（`24:00-06:00`、`2400-0600`、`24:00-22:00`、`24:00-00:00`）、`24:00-24:00`、`2400-2400`、`24:01`／`24:30`／`24:59`／`2401`／`25:00` 作為關、`HH:MM` 與 `HHMM` 混用（4 種）、空白、`     -     `、前後空白、破折號前後空白、帶秒、只有時、一位數的時、破折號、全形冒號、兩段 | `test_k1_every_other_24_form_is_still_null[26]`（`hours_rule`、快照與 `station_inputs` 三處都是 null）；`test_h4_every_other_hours_value_has_no_hours_data` 中原有的 `24:00-06:00`、`24:00-24:00` | PASS |
+| K-2 | `3` 的站列入、營業時間 null（不論 `營業時間`） | `test_k2_a_station_with_3_is_listed_without_hours_data_whatever_its_hours_say[8]`；`test_k2_the_unknown_operating_values_are_the_ones_of_the_clarification` | PASS |
+| K-2 | 封閉的值且至少一個營業值：接受（含只有一種值） | `test_k2_the_closed_values_with_at_least_one_operating_value_are_accepted[10]` | PASS |
+| K-2 | 沒有營業值或有其他值：整份拒絕 | `test_ac1_other_operating_values_refuse_the_whole_file[20]`（改寫後；含 `("3",)`、`("3", "0")`、`("1", "3 ")`、`("1", "３")`、`("1", "2")`、`("1", "4")`、`("1", "未知")`）；`test_ac1_an_empty_array_has_no_operating_values_and_is_refused`（不變） | PASS |
+| K-2 | 規則 2 對 `3` 的站是 UNKNOWN `R2_STATION_HOURS_UNKNOWN`（`NO_SOURCE`），不是 PASS——以既有的 `sources.fuel.compute_fuel_plan` 與 `validator.judge_rule2` 在合成輸入上證明一次；同一站改為 `1` 時是 PASS `R2_FUEL_OK`（對照） | `test_k2_rule_2_is_unknown_for_a_station_with_3_and_never_pass`（RuleResult 通過 `plan.validate_rule_result`） | PASS |
+| K-3 | 旗標 0 的服務區不列入、計數；旗標 1 照舊 | `test_ac1_an_unflagged_service_area_station_is_left_out_and_counted`、`test_ac1_every_name_that_contains_the_word_is_checked[4]`（改寫後）；`test_ac1_an_unflagged_service_area_out_of_the_bounds_is_counted_once_as_a_service_area`（改寫後）；`test_k3_flagged_unflagged_and_other_stations_together`；`test_ac1_a_name_without_the_word_is_not_checked[4]`（不變） | PASS |
+| K-3 | 計數只是數字，不含站名或代號；不標成國道 | `test_k3_the_count_holds_no_name_or_code` | PASS |
+| K-3 | 計數在版本的內容範圍中；快照讀取時核對 | `test_k3_the_count_is_part_of_the_version_and_the_synthetic_file_has_none`；`test_file_a_snapshot_that_breaks_the_format_is_refused_everywhere` 新增 `[unflagged count]`、`[unflagged negative]`、`[unflagged a bool]` | PASS |
+| H-3 | `NOTE` 與模組說明寫明新的規則 | `test_k_the_note_and_the_module_state_the_corrected_rules` | PASS |
+| K-4 | 改寫的既有斷言逐一列出 | 第 13.4 節 | — |
+
+### 13.4 改寫的既有斷言（K-4，CL-SRC-13 的原則）
+
+只改到 CL-SRC-22～24 所需；其他既有斷言沒有改動或刪除（`git diff 2d0fead^ 2d0fead -- tests/test_sources_stations.py` 中被刪除的行只有下列各處）。
+
+| # | 位置 | 原斷言 | 改為 | 依據 |
+| --- | --- | --- | --- | --- |
+| E-1 | `test_ac1_a_service_area_station_must_be_a_freeway_station` → 改名 `test_ac1_an_unflagged_service_area_station_is_left_out_and_counted` | 旗標 0 的服務區使整份 `service_area` | 該站不在站清單、`excluded_service_area_unflagged == 1`、`excluded_out_of_bounds == 0`、`record_count` 相加；旗標 1 的 `on_freeway is True` 照舊 | CL-SRC-24 (2)、(4) |
+| E-2 | `test_ac1_every_name_that_contains_the_word_is_checked[4]` | 旗標 0 → `service_area`；旗標 1 → `on_freeway is True` | 旗標 0 → 站清單只有其他站、計數 1；旗標 1 → `on_freeway is True` 且計數 0 | CL-SRC-24 (2)、(3) |
+| E-3 | `test_ac1_the_service_area_check_also_covers_a_station_left_out_by_the_bounds` → 改名 `test_ac1_an_unflagged_service_area_out_of_the_bounds_is_counted_once_as_a_service_area` | 範圍外的旗標 0 服務區也使整份 `service_area` | 計數 1（服務區）、範圍外 0、`record_count` 相加 | CL-SRC-24；D-63-14 |
+| E-4 | `test_ac1_other_operating_values_refuse_the_whole_file` 的參數 | 20 組，含現在被接受的 `("1",)`、`("營業中",)`、`("1", "營業中")`、`("1", "0", "N")`、`("1", "Y", "0")`、`("1", "3")`、`("1", "0", "3")` | 這 7 組移到 `test_k2_the_closed_values_with_at_least_one_operating_value_are_accepted`；其餘 13 組照舊；另加沒有營業值的 `("3",)`（原為 `("3", "0")` 等已有）、`("3", "N", "暫停營業")` 與其他值 `("1", "3 ")`、`("1", "３")`、`("1", "2")`、`("1", "4")`、`("1", "未知")`，仍是 20 組 | CL-SRC-23 (2) |
+| E-5 | `test_errors_the_reasons_are_closed` | `FAILURE_REASONS` 含 `service_area` | 不含（四個） | CL-SRC-24 (4)：不再整份拒絕 |
+| E-6 | `test_errors_a_failure_raised_while_the_caller_handles_another_error_has_no_cause_or_value` | 以旗標 0 的服務區產生失敗 | 以不在封閉對照中的 `營業中` 值（含標記）產生失敗；斷言不變 | 原輸入不再失敗 |
+| E-7 | `test_ac4_runtime_convert_query_and_text_touch_no_environment_and_no_file` 的失敗輸入 | 旗標 0 服務區的單筆檔 | 只有 `3` 的單筆檔（沒有營業值，仍拒絕）；斷言不變 | 原輸入不再失敗（CL-SRC-23、24） |
+| E-8 | `NULL_HOURS`（`test_h4_every_other_hours_value_has_no_hours_data`） | 含 `00:00-24:00`、`0000-2400`、`06:00-24:00` | 這 3 個移除（現在是封閉寫法，見 K-1 的測試）；其他 66 個照舊 | CL-SRC-22 (1) |
+| E-9 | `test_h4_unknown_hours_are_never_open_at_any_time_of_day` 的輸入 | 以 `00:00-24:00` 作為不明的寫法之一 | 改為 `24:00-06:00`（CL-SRC-22 (2) 仍是 null）；斷言不變 | CL-SRC-22 |
+
+另外在測試檔的模組說明加了兩行（指向本 correction 的測試），不是斷言。
+
+### 13.5 Self-verification
+
+- `tests/test_sources_stations.py`：**`484 passed`**（主 checkout；也在下述 worktree 中以 `--basetemp tests/.basetemp-src63k`（tree 之內，執行後刪除）通過，預設的暫存根目錄 `C:\Users\yotsu\AppData\Local\Temp`（repo 之外）也通過）。
+- **突變**：`…/scratchpad/src63/mut/mutate_k.py`（SHA-256 `00a9192e9ac8a9f26aae55464838b53d75a15f56c7c1ff068322be0023039102`）。做法同第 8.2 節，另加一步：複本中 `src/` 下凡是主 checkout 與 HEAD 不同的檔（其他 session 未 commit 的 8 個 `plan/`、`planner/`、`validator/` 檔）都以 `git show HEAD:<path>` 還原，所以複本只有 `stations.py` 與 HEAD 不同。未突變的複本 `484 passed`。**主 checkout 的檔案從未被修改**（腳本斷言 `stations.py` 的雜湊前後相同）。
+- 結果：**61 個突變全部被抓到**。其中第 8.2 節的 43 個依新的程式重新定位後再執行（H4-03、H4-08、H4-13、H4-14、H4-30 的替換字串改到新的位置；H4-13、H4-14 的意思改為 K-3 的「旗標 0 的服務區被列入」「被標成國道」），另加 K-01～K-16 與 H3-09、H3-10。證據：`…/scratchpad/src63/mut/mutation-results-k.json`（SHA-256 `f5cad13d31a18400435499aa19955016150960e0847e4bc882b83763c7f836b9`；記錄了 `stations.py` `030c06e1…eaecd` 與測試檔 `c59a0ac3…d138c` 的 SHA-256，等於 commit `2d0fead` 中的 blob）。不進 git。
+
+| # | 突變 | 抓到它的測試（第一個） |
+| --- | --- | --- |
+| K-01 | `00:00-24:00` 被當成 null | `k1_00_00_to_24_00_is_all_day` |
+| K-02 | `24:00` 被接受為開的時刻 | `h4_every_other_hours_value…['24:00-06:00']` |
+| K-03 | 關在 `24:xx`（任何分）都是當日結束 | `k1_every_other_24_form_is_still_null[24:01 as the close]` |
+| K-04 | 每一個關在 `24:00` 都是 24 小時 | `k1_a_close_of_24_00_is_one_interval…` |
+| K-05 | `24:00` 不被接受為關（又成為 null） | `k1_00_00_to_24_00_is_all_day` |
+| K-06 | `3` 被當成營業（保留營業時間） | `k2_a_station_with_3_is_listed_without_hours_data…` |
+| K-07 | `3` 被當成不營業 | `k2_a_station_with_3_is_listed_without_hours_data…` |
+| K-08 | `3` 算作檔需要的營業值 | `other_operating_values…[('3',)]` |
+| K-09 | `3` 被拒絕 | `k2_a_station_with_3_is_listed_without_hours_data…` |
+| K-10 | 只有一種值的檔又被拒絕 | `k2_the_closed_values…[('1',)]` |
+| K-11 | 沒有營業值的檔被接受 | `other_operating_values…[('0',)]` |
+| K-12 | 不保留未標示服務區的計數 | `an_unflagged_service_area_station_is_left_out_and_counted` |
+| K-13 | 未標示的服務區計為範圍外 | `an_unflagged_service_area_station_is_left_out_and_counted` |
+| K-14 | 先判斷座標範圍、再判斷服務區 | `an_unflagged_service_area_out_of_the_bounds_is_counted_once…` |
+| K-15 | 讀快照時允許負的計數 | `breaks_the_format…[unflagged negative]` |
+| K-16 | 快照中沒有未標示服務區的計數（併入範圍外） | `an_unflagged_service_area_station_is_left_out_and_counted` |
+| H4-13 | 旗標 0 的服務區被列入（K-3 的指定突變） | `an_unflagged_service_area_station_is_left_out_and_counted` |
+| H4-14 | 旗標 0 的服務區被標成國道 | `an_unflagged_service_area_station_is_left_out_and_counted` |
+| H4-03 | 開與關相同被接受 | `h4_every_other_hours_value…['06:00-06:00']` |
+| H4-08 | 封閉對照以外的 `營業中` 值被接受 | `other_operating_values…[('1', '營業')]` |
+| H4-30 | 不營業的判斷用營業的清單 | `the_synthetic_file_is_converted` |
+| H3-09 | `NOTE` 不再寫 `3` 的營業時間是 null | `k_the_note_and_the_module_state_the_corrected_rules` |
+| H3-10 | `NOTE` 不再寫未標示的服務區不列入 | `k_the_note_and_the_module_state_the_corrected_rules` |
+| 其他 38 個 | 第 8.2 節表中其餘的 H4-xx、H3-xx（替換字串不變） | 都被抓到（逐項見 JSON） |
+
+- **FM-6**（在下述 worktree）：`code_fingerprint` 16 個檔與 `FM-20261120-01.json` 完全相同；E1 分析計畫的雜湊相等；清單的規則 T 雜湊 `5fe7160c…829c`；`manifest_violations` 是 `[]`。
+- 私有資料閘門：`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → **0**。沒有讀取、列出或搜尋 `data/`、`.env`；**沒有在 repo 根目錄執行 `ls`**；搜尋都指定明確路徑。沒有網路、API 或 LLM 呼叫。
+
+### 13.6 完整 pytest（權威的執行）
+
+- 以 `git -c core.autocrlf=false worktree add --detach D:/nchu/2026/AIoT/git_repository/pt63 2d0fead` 建立的乾淨 LF worktree（repo 之外；`git status` 是空的；`ls-files --eol` 確認 `w/lf`）。
+- **venv 的做法（C-12）**：派工要求在 worktree 中建立 `jsonschema==4.26.0 pytest==9.2.0 streamlit==1.67.0` 的 venv。以 pip 安裝需要連到套件庫，與本派工的「沒有網路」衝突，所以改為**離線**：以主 checkout `.venv` 的基底直譯器（`Python311`，3.11.2）執行 `python -m venv --without-pip pt63/.venv`，在它的 `site-packages` 放一個 `.pth`，指向主 checkout `.venv` 中已安裝的套件。核對：`sys.prefix` 是 `pt63\.venv`；三個套件的版本恰為 `4.26.0`、`9.2.0`、`1.67.0`；不加 `src` 時 `moto_copilot` 找不到（主 `.venv` 沒有安裝本專案），所以受測的程式只有 worktree 的 `src/`（FM-6 的核對印出 `pt63\src\moto_copilot\__init__.py`）。暫存根目錄是預設的 `C:\Users\yotsu\AppData\Local\Temp`（repo 之外）。
+- 指令：`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`（worktree 中）；2026-11-28 14:14:19 開始、14:23:18 結束（+08:00）；結束時 HEAD 仍是 `2d0fead`、`git status` 仍是空的。
+- 結果：**`14975 passed in 536.79s (0:08:56)`**，exit 0；FAILED、ERROR、skipped、xfail、xpass 的計數都是 0。輸出 `…/scratchpad/src63/full-pytest-k.txt`（SHA-256 `28909aa32dd1890806075e87a96cb7588c9ebc4f454cb2ee22f2f03e9904e8ad`，不進 git）。之後以 `git worktree remove --force` 移除 worktree（`--force` 是因為 worktree 中有被忽略的 `.venv`），目錄已不存在。
+
+### 13.7 Concerns 的處置與新的 concerns
+
+| # | 狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **由 DA 寫定為 CL-SRC-22**；K-1 實作 | §13.2、§13.3 |
+| C-2 | **由 DA 寫定為 CL-SRC-23**；K-2 實作（D-63-2 由 CL-SRC-23 (2) 取代） | 同上 |
+| C-3 | **由 DA 寫定為 CL-SRC-24**；K-3 實作 | 同上 |
+| C-4～C-10 | 不變（交 Reviewer 或資訊） | 第 10 節 |
+| C-11（Reviewer；必要時 DA） | CL-SRC-23 (2) 取代了「恰為一組」，所以同一檔中混用兩種營業的寫法（例如 `1` 與 `營業中`）現在被接受（測試 `("1", "營業中")`、`("是", "否", "3", "暫停營業")`）；本 Executor 依原文，不另外限制 | CL-SRC-23 (2) |
+| C-12（Orchestrator） | 完整 pytest 的 venv 是離線的（`.pth` 指向主 `.venv` 已安裝的同版本套件），不是以 pip 在 worktree 中安裝；理由是禁止網路 | §13.6 |
+| C-13（DA，資訊） | `excluded_service_area_unflagged` 與 `excluded_out_of_bounds` 不重疊（D-63-14）；W-SRC-STATIONS-CONVERT 的 10 筆停止條件讀前者 | D-63-14 |
+
+### 13.8 Artifacts 與 commit
+
+- Correction commit（受審 subject 改為 cycle 1 的 `c7d29f9`＋`2d0fead`）：**`2d0fead`**（parent `cfd410e`）；只含 `src/moto_copilot/sources/stations.py`（`030c06e15c62a09d797e14248205e9665e669b1ec3651b8d4b83cfbd4a7eaecd`）、`tests/test_sources_stations.py`（`c59a0ac3acab71fdf03e4ef116b2611be192e417193c241c718bfd99529d138c`）；SHA-256 是 `git show 2d0fead:<path> | sha256sum`，LF。
+- 本節（record-only）：之後的 commit，hash 由 return 記錄。
+- 兩次都以明確路徑 `git add -- <paths>` 與 `git commit --only -m … -m … -- <paths>`；沒有 stage `docs/review/ui-delta-review-20261120.zip`、run record、其他 session 的檔。沒有 push。
+
+### 13.9 Remaining work
+
+- Independent R1（cycle 1）由 Orchestrator 派工；受審的範圍是 `c7d29f9` 與 `2d0fead`。
+- W-SRC-STATIONS-CONVERT 依 CL-SRC-22～24 記錄 `00:00-24:00` 的筆數、營業到當日結束的筆數、`營業中` 為 `3` 的筆數與 `excluded_service_area_unflagged`；20% 與 10 筆的停止條件。
+- Push、PR、合併保留給 acceptor（RB-1）。
