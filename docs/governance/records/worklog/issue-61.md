@@ -256,3 +256,64 @@
 - 沒有執行 `experiments/` 下的既有腳本；沒有讀取、列出或搜尋 `data/`、`.env`、GPX 或保留行程。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：需要 authority 確認的讀法列在第 10 節。
+
+## 13. 結案（P8）
+
+依 Orchestrator 的 P8 要求（R1 PASS 之後；record-only）。本節只記錄已發生的結果，不改變第 1～12 節。
+
+### 13.1 Audit 的結果
+
+| 項目 | 內容 |
+| --- | --- |
+| Round | R1，cycle 1（Ticket independent audit；不是 SIA） |
+| Reviewer | `primary_reviewer`：agy，`gemini-4-neon-medium`（Bindings m8／m9 的 preferred）。session 層級的 binding 證據由派工者依 Bindings 第 3.3 節核對並記入 run record（audit record 第 1 節、第 7 節記為待派工者核對；本 Executor 沒有核對它） |
+| 紀錄 | `docs/governance/records/audit/issue-61-c1-r1.md`，commit `3c9ea77`，SHA-256 `07b82d4309a89783038622e118d0d00280c03fae41d7823d9ad625a7891bd532`（`git show 3c9ea77:<path> \| sha256sum`） |
+| Verdict | **PASS** |
+| Findings | blocking 0、non-blocking 0 |
+| H-4、H-3 | audit record 第 3.2 節：兩者都核對；獨立突變 16 個全部被抓到（第 4 節） |
+| Audit 的 NOT VERIFIED | agy 與 Executor 的 binding（派工者）；完整 pytest（Reviewer 只執行 `tests/test_sources_forecast.py`，`210 passed`；完整套件由派工者在 worktree `pt6061` 提供）；DD-SRC-10 的原始檔（worktree 之外）；鄉鎮層級的代號、`Geocode` 格式與值的形狀（C-7）；`data/`（不需要） |
+
+本 Executor 沒有寫、改或篩選 audit record；上表依它的原文轉記。
+
+### 13.2 最終的受審 subject
+
+**`626c407`**（新增 `src/moto_copilot/sources/forecast.py`、`tests/test_sources_forecast.py`；parent `6420b13`）。之後的 `3812290` 與本節的 commit 只改本 worklog（record-only，Bindings 第 7 節）；Reviewer 在 detached HEAD `ad6a0d2` 審查；`git diff --quiet 626c407 HEAD -- src/moto_copilot/sources/forecast.py tests/test_sources_forecast.py` 成立（`626c407` 之後沒有 SRC-4 的程式或測試變更）。
+
+| 檔 | SHA-256（`git show 626c407:<path> \| sha256sum`，LF） |
+| --- | --- |
+| `src/moto_copilot/sources/forecast.py` | `56f38684a400099513e9a693f70ede7c680aa50a03e0e014d4522fd5f4fc031d` |
+| `tests/test_sources_forecast.py` | `1a78e3bdc35e060ee9b09247083a2ab255121113dde975e1a7a88c12d5305c98` |
+
+### 13.3 Concerns 的最後狀態
+
+| # | 最後狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **在契約內，不需要 correction**：合成回應寫在測試檔內符合 CL-SRC-15 (2)、(3)；`tests/fixtures/sources/` 與 SRC-3 的測試不變；SRC-5、SRC-6 依 CL-SRC-15 派工 | CL-SRC-15（commit `1b6ba74`）；R1 第 5 節（交 DA，不裁決） |
+| C-2 | **在契約內**（重疊的 12 小時時段整個丟掉、不裁切；空隙是 `OUT_OF_COVERAGE`） | R1 第 5 節 |
+| C-3 | **在契約內**（閉區間的窗、半開區間的時段；WX-4 依 DD-WX-5 直接呼叫 `pop_for`，沿用同一語意） | R1 第 5 節 |
+| C-4 | **由下游處理（資訊）**：R1 沒有另行判定；SPEC-WX DD-WX-5 以 `pop_max ≥ 70` 的 FAIL 優先與 `partially_unmapped` 處理部分缺漏，本模組的介面不需要變更 | `derivation-spec-wx.md` DD-WX-5 |
+| C-5 | **在契約內**（原因的順序與 SPEC-001 5.2、DD-WX-5 一致） | R1 第 5 節 |
+| C-6 | **在契約內**（前導零是 `None`，fail closed）；W-SRC-PROBE-2 若觀察到前導零，由 DA 以 clarification 調整 | R1 第 5 節 |
+| C-7 | **Tracked item TI-61-1**（下表） | R1 第 7 節（NOT VERIFIED，DA） |
+| C-8 | **Tracked item TI-61-2**（下表） | 第 10 節 |
+| C-9 | **資訊**：Issue #61 的遠端內文沒有讀回；R1 以 run record 所記的雜湊核對內文的識別 | R1 檔首 |
+| C-10 | **資訊**：兩次完整 pytest 都由 harness 在 180 秒後轉到背景，結果以完成通知與輸出檔取得 | 第 8.4 節 |
+| C-11 | **資訊**：以 `626c407` 乾淨工作目錄的重跑為準（`13930 passed`） | 第 8.4 節 |
+
+### 13.4 交接的 tracked items
+
+| ID | 內容 | 對象 | 依據 |
+| --- | --- | --- | --- |
+| TI-61-1 | 鄉鎮層級：`DATASETS` 現在只有縣市層級，`level = township` 不可達；鄉鎮的 `Geocode` 格式（暫定 1～32 位數字）NOT VERIFIED。W-SRC-PROBE-2 取得鄉鎮層級的回應後，加入代號的 CL 必須同時核對元素名稱、值的鍵與形狀（含前導零，C-6）、時段長度與 `Geocode` 格式是否與本模組的常數相同；不同時以 CL 修改 `DATASETS` 或語法 | W-SRC-PROBE-2；Design Authority | §12.3 (1)；DD-SRC-5；R1 第 7 節 |
+| TI-61-2 | 快照沒有模擬的標記，也沒有 `EV-FORECAST` 的 Evidence：E2 使用模擬天氣時的 NFR5 標示（`origin = simulated`）與 `EV-FORECAST` 的組成屬 W-E2-DATA 與 W-CON-WX（SPEC-WX），不屬 SRC-4 | W-E2-DATA；W-CON-WX（SPEC-WX）；Design Authority | D-61-14；SPEC-SRC §2 |
+
+### 13.5 仍然 NOT RUN 或不屬本 Ticket 的事
+
+- 對氣象署鄉鎮層級資料集的任何請求：NOT RUN（W-SRC-APIDOC、W-SRC-PROBE-2）。
+- 逐段天氣、規則 3 的產品判定、`EV-FORECAST`：SPEC-WX（WX-4、WX-5）與 W-VAL-R3。
+- SPEC-SRC 的 SIA：SRC-1～SRC-7 結案之後。
+
+### 13.6 Binding 與紀錄
+
+- 同一 agent（`a38c3fdb03324f1d4`）續接，只修改本 worklog；自我觀測（寫本節時）{(`claude-opus-5-5`, `high`): 131 則}，只有一個元素；沒有派工 subagent，沒有網路，沒有讀 `.env` 或 `data/`。
+- 本節的 commit 以 `git commit --only -- docs/governance/records/worklog/issue-61.md`；hash 由 return 記錄。
