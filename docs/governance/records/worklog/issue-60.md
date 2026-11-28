@@ -6,7 +6,7 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-src.md` 第 12 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 161 是本次派工；Bindings m9 的並行度 2，與 SRC-4（#61）並行。本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-1**（判定 3.1 第 2 項：請求 URL 的決定方式）；依 SPEC-SRC §12.3 的標示。FM-6 不觸及 |
-| 狀態 | cycle 1：實作完成（`6420b13`），self-verification 完成：**DONE_WITH_CONCERNS**（第 10 節；concerns 都不阻擋，其中 C-1、C-2 交 DA／Reviewer 判讀）。Independent audit：必要（Formal），尚未進行 |
+| 狀態 | cycle 1：實作完成（`6420b13`），self-verification 完成：**DONE_WITH_CONCERNS**（第 10 節）。DA 以 CL-SRC-13、CL-SRC-14（`92d5415`）裁決 C-1、C-2 在契約內；R1（`audit/issue-60-c1-r1.md`，agy）**PASS**，0 blocking、0 non-blocking。**本 worklog 已結案（第 13 節）**；Ticket 的 completion 由 Orchestrator 判定 |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `776a851`。工作期間 Orchestrator 在同一 checkout 加了 record-only 的 commit（`d99a137`、`7710d4a`）。`git status --short`：SRC-4 的未追蹤檔（`src/moto_copilot/sources/forecast.py`、`tests/test_sources_forecast.py`、`tests/fixtures/sources/forecast-synthetic-*.json`）與未追蹤的 `docs/review/ui-delta-review-20261120.zip`，都不 stage |
 | 受審 subject | 允許集合的 commit **`0a184d8`**＋實作 commit **`6420b13`**（第 11 節）；本 worklog 在之後的 record-only commit |
 | 日期 | 2026-11-28（本機時間 `+08:00`） |
@@ -197,3 +197,47 @@ Remaining work：independent audit（R1）；之後依 §12.5 由 W-SRC-PROBE-2 
 - 沒有送出任何真實請求，沒有讀 `.env`，沒有網路、API、LLM 或 GitHub 呼叫。
 - 沒有修改 `sources/__init__.py`、`fuel.py`、SRC-4 的檔、run record、Issue。
 - 沒有 push、沒有開 PR、沒有在 `main` 上 commit。
+
+## 13. 結案（P8）
+
+依 Orchestrator 的 P8 指示（R1 PASS 之後）。本節只更新本 worklog；沒有改動任何程式、測試或其他紀錄。
+
+### 13.1 Audit 的結果
+
+| 項目 | 內容 |
+| --- | --- |
+| Record | `docs/governance/records/audit/issue-60-c1-r1.md`（commit `fd60b5b`；SHA-256 `045d3d6d04791a82c41addd9309e7817a6b86ecf0944b64304160edc0be1abe9`，工作目錄與 commit 中相同） |
+| 種類 | Ticket independent audit，R1，cycle 1 |
+| Reviewer | `primary_reviewer`：agy `gemini-4-neon-medium`（Medium）；conversation `91bfe135-9fca-4421-99b5-f5b1e5174365`；session 層級的 binding 由派工者核對（Run 7 事件 175），本 worklog 不自述 |
+| 契約 | SPEC-SRC v2 §5.0、§11、§12（`cc88e6f`）與 §13 CL-SRC-13、CL-SRC-14（`92d5415`） |
+| Verdict | **PASS**；blocking 0、non-blocking 0 |
+| 獨立核對（record 第 2 節，摘要） | AC(1)～(5) 與 H-1（判定 3.1 第 2 項）逐項 PASS；CL-SRC-13：`git diff 776a851..6420b13` 中既有測試的改動只有三處盤點型斷言、原項目全部保留；CL-SRC-14：W-SRC-PROBE-2 所需的 `A-B0062-001` 2026-12-01～2027-01-31（62 個日期）與對應的 `timeFrom`／`timeTo` 都被 `cwa._request_url` 與 `probe.check_requests` 接受；Reviewer 在自己的複本上另做了突變 |
+
+### 13.2 最終的受審 subject
+
+- **`0a184d8`**：`tests/test_sources_fuel_val2.py` 的允許集合（CL-SRC-1 的單一斷言；DD-SRC-9）。
+- **`6420b13`**：`src/moto_copilot/sources/cwa.py`、`tests/test_sources_cwa.py`、`experiments/cwa_probe/probe.py`、`tests/test_cwa_probe.py`。
+- 之後 `a97305a` 與本節的 commit 只改本 worklog（record-only，Bindings 第 7 節）。`git diff --quiet 6420b13 fd60b5b -- src/moto_copilot/sources/cwa.py experiments/cwa_probe/probe.py tests/test_sources_cwa.py tests/test_cwa_probe.py tests/test_sources_fuel_val2.py` 成立：`6420b13` 之後沒有 SRC-7 的程式或測試變更。其間交錯的 SRC-4（`626c407`）、DA（`7519dff`、`92d5415`、`c0c6a1c`）與 run record 的 commits 不屬本 subject。
+- 完整套件：第 8.4 節的 21 個失敗都在當時 SRC-4 未 commit 的檔；SRC-4 在 `626c407` commit 之後，派工者記錄的完整套件是 `13930 passed`（Run 7 事件 169）。`pt6061` 的完整套件（事件 175「待」）由派工者記錄，本 Executor 沒有再跑。
+
+### 13.3 Concerns 的最後狀態
+
+| ID | 最後狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **Closed — within contract**（AC(3) 的讀法：盤點型斷言隨範圍延伸，原項目不刪） | DA 的 CL-SRC-13（`92d5415`）；R1 核對完整 diff 並以突變佐證 |
+| C-2 | **Closed — within contract**（更嚴格的 fail-closed 拒絕；不阻擋 W-SRC-PROBE-2） | DA 的 CL-SRC-14（`92d5415`）；R1 獨立驗證 62 個日期與時間區間被接受 |
+| C-3 | **Closed — procedural deviation, no security impact**（`probe.py --help` 一次） | Orchestrator 記於 Run 7 事件 164；R1 獨立核對 `run()` 的第一步即結束，在讀環境、`.env`、授權碼、建立 client、網路與寫檔之前，同意不另立 finding |
+| C-4 | **Open — tracked item（NOT VERIFIED）**，見第 13.4 節 | R1 判為 within contract（record 第 6 節 NOT VERIFIED） |
+| C-5 | **Closed — external to the #60 subject** | SRC-4 commit `626c407` 後完整套件 `13930 passed`（Run 7 事件 169）；R1 同此判斷 |
+
+### 13.4 交接的 tracked item
+
+| ID | 內容 | 核對的時點與 owner |
+| --- | --- | --- |
+| **C-4** | 氣象署是否接受新參數的名稱（`timeFrom`、`timeTo`、`Date`、`CountyName`、`limit`、`offset`），以及 `timeFrom`／`timeTo` 的值中 `:` 不做百分比編碼的寫法（D-60-5）。本 Ticket 沒有網路，**NOT VERIFIED** | **W-SRC-APIDOC**（API 文件中的參數名稱與形式）與 **W-SRC-PROBE-2**（真實請求）核對。文件的形式與 §12.3 不同、或請求不被接受時，依 CL-SRC-8、CL-SRC-14 停止並 route 至 Design Authority；`cwa.py` 的修改需要新的 Ticket 或 CL |
+
+### 13.5 Binding 與紀錄
+
+- 本節由同一個 Executor assignment 續接（agentId `a937219d96e71b865`）。自我觀測：該 agent 的 `.jsonl` 在寫本節時是 {(`claude-opus-5-5`, `high`): 125 則}，只有一個元素；正式核對以派工者為準（Run 7 事件 175 記為單一值）。
+- 沒有使用 bounded assignment，沒有 escalation 或替代。
+- 本節沒有網路、API、LLM 或 GitHub 呼叫；沒有讀 `data/` 或 `.env`；沒有執行任何腳本。
