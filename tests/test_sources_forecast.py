@@ -1,4 +1,6 @@
 """SRC-4 (SPEC-SRC v2 section 12.3): forecast snapshot and query, `moto_copilot.sources.forecast`.
+SRC-8 (Issue #69) and SRC-9 (Issue #70, a shorter first period per location) have their own sections
+at the end.
 
 AC(1) to AC(7) are each named in their tests; the scope's item (4) (the snapshot file) is in the
 `test_file_*` tests. High-risk categories: H-4 (missing, failed or uncovered forecasts give an UNKNOWN
@@ -1061,3 +1063,382 @@ def test_src8_the_module_cites_cl_src_19_and_no_longer_says_township_ids_come_la
     text = MODULE.read_text(encoding="utf-8")
     assert "Township ids are added by a clarification after W-SRC-PROBE-2" not in text
     assert "CL-SRC-19 (2)" in text.split('"""', 2)[2]  # the comment above the table, too
+
+
+# ================================================================ SPEC-SRC v2 SRC-9 (Issue #70): a shorter first period
+#
+# CL-SRC-25 (2), (3): in each location, only the first period (the earliest) of a dataset may be
+# shorter than the dataset's period length: more than 0, a whole number of hours, ending exactly at
+# the start of the second period; `hours` is the actual length; the value is never rescaled. Any
+# other short period, a first period longer than the dataset's length, or a single short period is
+# `structure`. The replies below are synthetic like the ones above (made-up places, geocodes
+# 99xxxxxx, dates in 2031, values); only the 6-hour first period copies the shape that W-SRC-PROBE-2
+# reported (docs/governance/records/worklog/20261128-src-probe-2.md: a 6-hour first period, then
+# 12-hour periods). No raw reply was read for these tests.
+
+def week(first_hours: float, values, *, start: float = 0, hours: int = 12) -> list[dict]:
+    """A first period of `first_hours`, then periods of `hours` from its end, one per value."""
+    return [period(start, first_hours, values[0])] + series(start + first_hours, hours, values[1:])
+
+
+def synthetic_short_first_reply(hours: int, first_hours: int) -> bytes:
+    """A whole synthetic reply of the 3-hour or 12-hour dataset whose every location begins with a
+    period of `first_hours`, with a time-point element and another period element before the rain
+    probability one."""
+    element = POP3 if hours == 3 else POP12
+    values = {3: (["80", "10", "20", "30"], ["5", "0", "-", "40"]),
+              12: (["40", "30", "90", "-", "20", "10"], ["75", "10", "20", "30", " ", "60"])}[hours]
+    point = {"ElementName": "溫度", "Time": [{"DataTime": h(k).isoformat(), "ElementValue": [{"Temperature": "99"}]}
+                                           for k in (0, 1)]}
+    other = {"ElementName": "天氣現象", "Time": [{"StartTime": h(0).isoformat(), "EndTime": h(first_hours).isoformat(),
+                                               "ElementValue": [{"Weather": "測試", "WeatherCode": "99"}]}]}
+    doc = {"_note": SYNTHETIC_NOTE, "success": "true",
+           "result": {"resource_id": "SYNTHETIC", "fields": [{"id": "SYNTHETIC", "type": "String"}]},
+           "records": {"Locations": [{"DatasetDescription": f"合成的逐 {hours} 小時預報（第一個時段較短）",
+                                      "LocationsName": "測試地區", "Dataid": "SYNTHETIC", "Location": [
+                                          location(A, week(first_hours, values[0], hours=hours), name="測試縣甲",
+                                                   element=element, extra=(point, other)),
+                                          location(B, week(first_hours, values[1], hours=hours), name="測試縣乙",
+                                                   element=element, extra=(point, other))]}]}}
+    return (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+RAW12_SHORT6 = synthetic_short_first_reply(12, 6)
+
+
+def week_snapshot(*locations: dict, dataset_id: str = LONG) -> ForecastSnapshot:
+    return parse(reply_doc(*(dict(x, WeatherElement=[{**x["WeatherElement"][-1], "ElementName": POP12}])
+                             for x in locations)), dataset_id)
+
+
+# ---------------------------------------------------------------- AC(1)
+
+@pytest.mark.parametrize("dataset_id", [LONG, NANTOU_12H])
+def test_src9_ac1_a_week_reply_whose_first_periods_are_6_hours_is_parsed_with_the_actual_times(dataset_id):
+    raw = RAW12_SHORT6
+    snapshot = parse_forecast(raw, dataset_id=dataset_id, fetched_at=FETCHED)
+    assert snapshot.sources == (ForecastSource(dataset_id, FETCHED, hashlib.sha256(raw).hexdigest()),)
+    assert snapshot.sources[0].hours == 12  # the dataset's resolution does not change
+    expected_times = [(h(0), h(6), 6)] + [(h(6 + 12 * k), h(18 + 12 * k), 12) for k in range(5)]
+    for code, pops in ((A, [40, 30, 90, None, 20, 10]), (B, [75, 10, 20, 30, None, 60])):
+        periods = snapshot.location(code).periods
+        assert [(p.start, p.end, p.hours) for p in periods] == expected_times
+        assert [p.pop for p in periods] == pops  # 40 and 75 are the values given, not rescaled to 6 of 12 hours
+        assert type(periods[0].hours) is int and periods[0].end - periods[0].start == timedelta(hours=6)
+        assert all(p.dataset_id == dataset_id for p in periods)
+
+
+def test_src9_ac1_the_first_period_is_the_earliest_whatever_the_order_in_the_reply():
+    # the short period listed last but earliest in time: accepted
+    snapshot = week_snapshot(location(A, list(reversed(week(6, ["40", "30", "20"])))))
+    assert [(p.start, p.hours, p.pop) for p in snapshot.location(A).periods] == [
+        (h(0), 6, 40), (h(6), 12, 30), (h(18), 12, 20)]
+    # the short period listed first but latest in time: it is not the first period
+    times = [period(24, 6, "40"), period(0, 12, "30"), period(12, 12, "20")]
+    assert_failure(lambda: week_snapshot(location(A, times)), "structure")
+
+
+def test_src9_ac1_each_location_has_its_own_first_period():
+    snapshot = week_snapshot(location(A, week(6, ["40", "30"])), location(B, series(0, 12, ["10", "20"])),
+                             location(C, week(1, ["70", "5"], start=5)))
+    assert [p.hours for p in snapshot.location(A).periods] == [6, 12]
+    assert [p.hours for p in snapshot.location(B).periods] == [12, 12]
+    assert [(p.start, p.hours, p.pop) for p in snapshot.location(C).periods] == [(h(5), 1, 70), (h(6), 12, 5)]
+
+
+# ---------------------------------------------------------------- AC(2), AC(3) refusals
+
+def _at(start: float, end: float, value="10") -> dict:
+    return {"StartTime": h(start).isoformat(), "EndTime": h(end).isoformat(),
+            "ElementValue": [{"ProbabilityOfPrecipitation": value}]}
+
+
+SRC9_WEEK_REFUSED = {
+    "the second period shorter": [_at(0, 12), _at(12, 18), _at(18, 30)],
+    "the second period shorter after a short first": [_at(0, 6), _at(6, 12), _at(12, 24)],
+    "a middle period shorter": [_at(0, 6), _at(6, 18), _at(18, 24), _at(24, 36)],
+    "the last period shorter": [_at(0, 12), _at(12, 24), _at(24, 30)],
+    "the last period shorter after a short first": [_at(0, 6), _at(6, 18), _at(18, 24)],
+    "the first period 13 hours": [_at(0, 13), _at(13, 25)],
+    "the first period 18 hours": [_at(0, 18), _at(18, 30)],
+    "the first period 5.5 hours": [_at(0.5, 6), _at(6, 18)],
+    "the first period 6 hours and 1 second": [
+        {"StartTime": h(0).isoformat(), "EndTime": (h(6) + timedelta(seconds=1)).isoformat(),
+         "ElementValue": [{"ProbabilityOfPrecipitation": "10"}]},
+        {"StartTime": (h(6) + timedelta(seconds=1)).isoformat(), "EndTime": (h(18) + timedelta(seconds=1)).isoformat(),
+         "ElementValue": [{"ProbabilityOfPrecipitation": "20"}]}],
+    "the first period 0 hours": [_at(0, 0), _at(0, 12), _at(12, 24)],
+    "the first period of negative length": [_at(0, -6), _at(6, 18)],
+    "the first period ends before the second starts": [_at(0, 5), _at(6, 18), _at(18, 30)],
+    "the first period ends after the second starts": [_at(0, 7), _at(6, 18)],
+    "only one period, shorter": [_at(0, 6)],
+    "only one period, longer": [_at(0, 13)],
+}
+
+
+@pytest.mark.parametrize("dataset_id", [LONG, NANTOU_12H])
+@pytest.mark.parametrize("label", sorted(SRC9_WEEK_REFUSED))
+def test_src9_ac2_a_short_period_anywhere_but_first_and_a_wrong_first_period_are_refused_whole(label, dataset_id):
+    times = copy.deepcopy(SRC9_WEEK_REFUSED[label])
+    for doc in (reply_doc(location(B, week(6, ["10", "20"]), element=POP12), location(A, times, element=POP12)),
+                reply_doc(location(A, times, element=POP12), location(B, series(0, 12, ["10"]), element=POP12))):
+        assert_failure(lambda: parse(doc, dataset_id), "structure")
+
+
+@pytest.mark.parametrize("times", [
+    [_at(0, 6), _at(6, 18)], [_at(0, 12)], [_at(0, 1), _at(1, 13)], [_at(0, 11), _at(11, 23), _at(23, 35)],
+    [_at(0, 12), _at(12, 24)]])
+def test_src9_ac2_the_controls_are_accepted(times):
+    snapshot = week_snapshot(location(A, copy.deepcopy(times)))
+    assert [(p.start, p.end) for p in snapshot.location(A).periods] == [
+        (datetime.fromisoformat(t["StartTime"]), datetime.fromisoformat(t["EndTime"])) for t in times]
+
+
+@pytest.mark.parametrize("dataset_id", [SHORT, NANTOU_3H])
+@pytest.mark.parametrize("first", [1, 2])
+def test_src9_ac3_a_3_hour_reply_accepts_a_first_period_of_1_or_2_hours(dataset_id, first):
+    raw = synthetic_short_first_reply(3, first)
+    snapshot = parse_forecast(raw, dataset_id=dataset_id, fetched_at=FETCHED)
+    periods = snapshot.location(A).periods
+    assert [(p.start, p.end, p.hours) for p in periods] == [(h(0), h(first), first)] + [
+        (h(first + 3 * k), h(first + 3 * k + 3), 3) for k in range(3)]
+    assert [p.pop for p in periods] == [80, 10, 20, 30]  # 80 stays 80 for the short period
+    assert [p.pop for p in snapshot.location(B).periods] == [5, 0, None, 40]
+    assert snapshot.sources[0].hours == 3
+
+
+SRC9_SHORT_REFUSED = {
+    "the second period 2 hours": [_at(0, 3), _at(3, 5), _at(5, 8)],
+    "a middle period 1 hour": [_at(0, 2), _at(2, 5), _at(5, 6), _at(6, 9)],
+    "the last period 1 hour": [_at(0, 3), _at(3, 6), _at(6, 7)],
+    "the last period 2 hours after a short first": [_at(0, 1), _at(1, 4), _at(4, 6)],
+    "the first period 4 hours": [_at(0, 4), _at(4, 7)],
+    "the first period 1.5 hours": [_at(0, 1.5), _at(1.5, 4.5)],
+    "the first period 0 hours": [_at(0, 0), _at(0, 3)],
+    "the first period ends before the second starts": [_at(0, 2), _at(3, 6)],
+    "only one period, 2 hours": [_at(0, 2)],
+}
+
+
+@pytest.mark.parametrize("dataset_id", [SHORT, NANTOU_3H])
+@pytest.mark.parametrize("label", sorted(SRC9_SHORT_REFUSED))
+def test_src9_ac3_a_3_hour_reply_refuses_a_short_period_anywhere_else(label, dataset_id):
+    doc = reply_doc(location(B, week(2, ["10", "20"], hours=3)), location(A, copy.deepcopy(SRC9_SHORT_REFUSED[label])))
+    assert_failure(lambda: parse(doc, dataset_id), "structure")
+
+
+# ---------------------------------------------------------------- AC(4) pop_for
+
+@pytest.fixture
+def short_first() -> ForecastSnapshot:
+    """A: h(0)..h(6) 40, h(6)..h(18) 30, h(18)..h(30) 90. B: h(0)..h(6) 75, h(6)..h(18) 10."""
+    return week_snapshot(location(A, week(6, ["40", "30", "90"])), location(B, week(6, ["75", "10"])))
+
+
+def test_src9_ac4_a_window_only_on_the_short_first_period_returns_it_with_its_value(short_first):
+    first = short_first.location(A).periods[0]
+    assert (first.start, first.end, first.hours, first.pop) == (h(0), h(6), 6, 40)
+    assert pop_for(short_first, (A,), h(1), h(5)) == PopResult(40, "OK", ((A, first),))
+    assert pop_for(short_first, (A,), h(0), h(5.99)) == PopResult(40, "OK", ((A, first),))
+    high = short_first.location(B).periods[0]
+    assert pop_for(short_first, (B,), h(2), h(3)) == PopResult(75, "OK", ((B, high),))  # 75, not 37 or 38
+
+
+def test_src9_ac4_a_window_across_the_short_and_the_second_period_uses_both(short_first):
+    first, second = short_first.location(A).periods[:2]
+    assert pop_for(short_first, (A,), h(5), h(7)) == PopResult(40, "OK", ((A, first), (A, second)))
+    assert pop_for(short_first, (A,), h(5), h(19)).pop_max == 90
+    assert pop_for(short_first, (A, B), h(5), h(7)) == PopResult(
+        75, "OK", ((A, first), (A, second)) + tuple((B, p) for p in short_first.location(B).periods[:2]))
+    assert pop_for(short_first, (A,), h(6), h(6)) == PopResult(30, "OK", ((A, second),))  # h(6) is the second's
+
+
+def test_src9_ac4_the_short_period_covers_only_its_own_hours(short_first):
+    """H-4: the 6-hour period is not stretched back to 12 hours; before its start nothing is covered."""
+    first = short_first.location(A).periods[0]
+    assert pop_for(short_first, (A,), h(-1), h(1)) == PopResult(None, "OUT_OF_COVERAGE", ((A, first),))
+    assert pop_for(short_first, (A,), h(-6), h(-0.01)) == PopResult(None, "OUT_OF_COVERAGE", ())
+    assert pop_for(short_first, (B,), h(-1), h(1)) == PopResult(75, "OK", ((B, short_first.location(B).periods[0]),))
+
+
+def test_src9_ac4_a_short_first_3_hour_period_is_queried_the_same_way():
+    snapshot = short_snapshot(location(A, week(2, ["80", "10"], hours=3)))
+    first = snapshot.location(A).periods[0]
+    assert (first.start, first.end, first.hours) == (h(0), h(2), 2)
+    assert pop_for(snapshot, (A,), h(0.5), h(1)) == PopResult(80, "OK", ((A, first),))
+    assert pop_for(snapshot, (A,), h(1), h(3)).periods == ((A, first), (A, snapshot.location(A).periods[1]))
+    assert pop_for(snapshot, (A,), h(-0.5), h(0.5)).status == "OK"  # 80 >= 70 is returned whatever is missing
+    assert pop_for(short_snapshot(location(A, week(2, ["50", "10"], hours=3))), (A,), h(-0.5), h(0.5)).status == (
+        "OUT_OF_COVERAGE")
+
+
+# ---------------------------------------------------------------- AC(5) merge
+
+def test_src9_ac5_a_short_first_week_period_inside_the_3_hour_coverage_is_not_used():
+    short = short_snapshot(location(A, series(0, 3, ["10", "20", "30", "40", "50", "60", "10", "20"])))  # h(0)..h(24)
+    long = week_snapshot(location(A, week(6, ["95", "96", "97", "40"])))  # h(0)..h(6) 95, h(6)..h(18), h(18)..h(30)
+    merged = merge(short, long)
+    periods = merged.location(A).periods
+    assert [(p.start, p.hours, p.pop) for p in periods] == (
+        [(h(3 * k), 3, v) for k, v in enumerate([10, 20, 30, 40, 50, 60, 10, 20])] + [(h(30), 12, 40)])
+    assert not {95, 96, 97} & {p.pop for p in periods}
+    assert pop_for(merged, (A,), h(1), h(2)) == PopResult(10, "OK", ((A, periods[0]),))
+    assert pop_for(merged, (A,), h(25), h(26)) == PopResult(None, "OUT_OF_COVERAGE", ())  # the dropped one's gap
+
+
+def test_src9_ac5_a_short_first_week_period_overlapping_the_coverage_is_dropped_whole():
+    short = short_snapshot(location(A, series(0, 3, ["10", "20", "30"])))  # coverage h(0)..h(9)
+    long = week_snapshot(location(A, week(6, ["95", "20", "30"], start=6)))  # h(6)..h(12) 95, h(12)..h(24) 20
+    merged = merge(short, long)
+    assert [(p.start, p.end, p.pop) for p in merged.location(A).periods] == [
+        (h(0), h(3), 10), (h(3), h(6), 20), (h(6), h(9), 30), (h(12), h(24), 20), (h(24), h(36), 30)]
+    assert pop_for(merged, (A,), h(10), h(11)) == PopResult(None, "OUT_OF_COVERAGE", ())  # not filled with 95
+
+
+def test_src9_ac5_a_short_first_week_period_after_the_coverage_is_used_with_its_own_hours():
+    short = short_snapshot(location(A, series(0, 3, ["10", "20"])))  # coverage h(0)..h(6)
+    long = week_snapshot(location(A, week(6, ["95", "20"], start=6)))  # h(6)..h(12) 95, h(12)..h(24) 20
+    merged = merge(short, long)
+    periods = merged.location(A).periods
+    assert [(p.start, p.end, p.hours, p.pop) for p in periods] == [
+        (h(0), h(3), 3, 10), (h(3), h(6), 3, 20), (h(6), h(12), 6, 95), (h(12), h(24), 12, 20)]
+    assert pop_for(merged, (A,), h(7), h(8)) == PopResult(95, "OK", ((A, periods[2]),))
+
+
+def test_src9_ac5_short_first_periods_of_both_datasets_merge():
+    short = short_snapshot(location(A, week(2, ["10", "20", "30"], hours=3)))  # h(0)..h(2), h(2)..h(5), h(5)..h(8)
+    long = week_snapshot(location(A, week(6, ["95", "40", "50"])))  # h(0)..h(6) overlaps: dropped, so is h(6)..h(18)
+    merged = merge(short, long)
+    assert [(p.start, p.hours, p.pop) for p in merged.location(A).periods] == [
+        (h(0), 2, 10), (h(2), 3, 20), (h(5), 3, 30), (h(18), 12, 50)]
+
+
+@pytest.mark.parametrize("coverage_start", [6, 9, 12])
+def test_src9_ac5_a_kept_short_first_week_period_without_its_second_period_is_refused(coverage_start):
+    """The short first 12-hour period h(0)..h(6) lies wholly before the 3-hour coverage and the period
+    after it (h(6)..h(18)) overlaps the coverage and is dropped: the merged location would have a
+    short 12-hour period without its second period, which the rule refuses, so merge raises (D-70-3;
+    the worklog's C-1 asks the Design Authority to confirm this reading)."""
+    short = short_snapshot(location(A, series(coverage_start, 3, ["10", "20"])))
+    long = week_snapshot(location(A, week(6, ["40", "50", "60"])))
+    with pytest.raises(ValueError):
+        merge(short, long)
+    # the same 12-hour snapshot merges when the period after the short one is kept (coverage after it)
+    later = short_snapshot(location(A, series(18, 3, ["10", "20"])))  # coverage h(18)..h(24)
+    assert [(p.start, p.hours, p.pop) for p in merge(later, long).location(A).periods] == [
+        (h(0), 6, 40), (h(6), 12, 50), (h(18), 3, 10), (h(21), 3, 20)]
+
+
+# ---------------------------------------------------------------- AC(6) the snapshot file
+
+def test_src9_ac6_a_short_first_period_is_written_and_read_back(tmp_path):
+    single = parse_forecast(RAW12_SHORT6, dataset_id=NANTOU_12H, fetched_at=FETCHED)
+    merged = merge(short_snapshot(location(A, week(2, ["10", "20"], hours=3))),
+                   week_snapshot(location(A, week(6, ["95", "20", "30"], start=5))))
+    assert [p.hours for p in merged.location(A).periods] == [2, 3, 6, 12, 12]
+    for k, snapshot in enumerate((single, merged)):
+        text = snapshot_to_json(snapshot)
+        first = json.loads(text)["locations"][0]["periods"]
+        assert [item["hours"] for item in first][:2] == ([6, 12] if k == 0 else [2, 3])
+        assert snapshot_from_json(text.encode("utf-8")) == snapshot
+        path = tmp_path / f"short-first-{k}.json"
+        write_snapshot(snapshot, path)
+        again = read_snapshot(path)
+        assert again == snapshot
+        assert [(p.start, p.end, p.hours, p.pop) for p in again.location(A).periods] == [
+            (p.start, p.end, p.hours, p.pop) for p in snapshot.location(A).periods]
+    document = json.loads(snapshot_to_json(single))
+    assert document["locations"][0]["periods"][0] == {
+        "start": "2031-03-08T06:00:00+08:00", "end": "2031-03-08T12:00:00+08:00", "hours": 6, "pop": 40,
+        "dataset_id": NANTOU_12H}
+    assert [s["resolution_h"] for s in document["sources"]] == [12]
+
+
+def _period_edit(index: int, **fields):
+    def edit(doc):
+        doc["locations"][0]["periods"][index].update(fields)
+    return edit
+
+
+SRC9_FILE_REFUSED = {
+    "the short period's hours written as 12": _period_edit(0, hours=12),
+    "a full period's hours written as 6": _period_edit(1, hours=6),
+    "the second period made shorter": _period_edit(1, end="2031-03-08T18:00:00+08:00", hours=6),
+    "the last period made shorter": _period_edit(-1, end="2031-03-10T18:00:00+08:00", hours=6),
+    "the short period ends before the second starts": _period_edit(0, end="2031-03-08T11:00:00+08:00", hours=5),
+    "the first period longer than 12 hours": _period_edit(0, start="2031-03-07T23:00:00+08:00", hours=13),
+    "the first period 5.5 hours": _period_edit(0, start="2031-03-08T06:30:00+08:00", hours=5),
+    "only the short period left": lambda d: d["locations"][0].update(periods=d["locations"][0]["periods"][:1]),
+    "the short period moved to the end": lambda d: d["locations"][0]["periods"].append(
+        {**d["locations"][0]["periods"].pop(0), "start": "2031-03-11T06:00:00+08:00",
+         "end": "2031-03-11T12:00:00+08:00"}),
+}
+
+
+@pytest.mark.parametrize("label", sorted(SRC9_FILE_REFUSED))
+def test_src9_ac6_reading_back_checks_the_same_rule(label):
+    document = json.loads(snapshot_to_json(parse_forecast(RAW12_SHORT6, dataset_id=LONG, fetched_at=FETCHED)))
+    assert snapshot_from_json(encode(document)).location(A).periods[0].hours == 6  # the unedited control
+    SRC9_FILE_REFUSED[label](document)
+    assert_failure(lambda: snapshot_from_json(encode(document)), "structure")
+
+
+# ---------------------------------------------------------------- the types
+
+def test_src9_types_the_period_length_and_the_position_rule():
+    for dataset_id, full in ((SHORT, 3), (LONG, 12), (NANTOU_3H, 3), (NANTOU_12H, 12)):
+        for n in range(1, full + 1):
+            assert ForecastPeriod(h(0), h(n), 10, dataset_id).hours == n
+        for end in (h(0), h(-1), h(full + 1), h(1.5), h(0) + timedelta(seconds=1), h(full) - timedelta(microseconds=1)):
+            with pytest.raises(ValueError):
+                ForecastPeriod(h(0), end, 10, dataset_id)
+    # the position rule, per dataset, in a location built directly
+    ok = ForecastLocation(A, "x", (ForecastPeriod(h(0), h(6), 1, LONG), ForecastPeriod(h(6), h(18), 2, LONG)))
+    assert [p.hours for p in ok.periods] == [6, 12]
+    for periods in (
+            (ForecastPeriod(h(0), h(6), 1, LONG),),
+            (ForecastPeriod(h(0), h(6), 1, LONG), ForecastPeriod(h(7), h(19), 2, LONG)),
+            (ForecastPeriod(h(0), h(12), 1, LONG), ForecastPeriod(h(12), h(18), 2, LONG)),
+            (ForecastPeriod(h(0), h(6), 1, LONG), ForecastPeriod(h(6), h(12), 2, LONG), ForecastPeriod(h(12), h(24), 3, LONG)),
+            (ForecastPeriod(h(0), h(2), 1, SHORT), ForecastPeriod(h(2), h(5), 1, SHORT), ForecastPeriod(h(5), h(7), 1, SHORT)),
+            # a merged location: the 12-hour periods have their own first period, which is short here
+            (ForecastPeriod(h(0), h(3), 1, SHORT), ForecastPeriod(h(3), h(9), 2, LONG)),
+            (ForecastPeriod(h(0), h(6), 2, LONG), ForecastPeriod(h(6), h(9), 1, SHORT), ForecastPeriod(h(18), h(30), 2, LONG)),
+    ):
+        with pytest.raises(ValueError):
+            ForecastLocation(A, "x", periods)
+    merged_shape = ForecastLocation(A, "x", (ForecastPeriod(h(0), h(2), 1, SHORT), ForecastPeriod(h(2), h(5), 1, SHORT),
+                                             ForecastPeriod(h(6), h(12), 2, LONG), ForecastPeriod(h(12), h(24), 2, LONG)))
+    assert [p.hours for p in merged_shape.periods] == [2, 3, 6, 12]
+
+
+# ---------------------------------------------------------------- AC(8), H-3
+
+def test_src9_ac8_short_first_parse_merge_query_and_text_touch_no_environment_and_no_file(monkeypatch):
+    raw12, raw3 = RAW12_SHORT6, synthetic_short_first_reply(3, 2)
+    with _Spy(monkeypatch) as spy:
+        long = parse_forecast(raw12, dataset_id=NANTOU_12H, fetched_at=FETCHED)
+        short = parse_forecast(raw3, dataset_id=NANTOU_3H, fetched_at=FETCHED)
+        merged = merge(short, long)
+        pop_for(merged, (A, B), h(0), h(30))
+        snapshot_from_json(snapshot_to_json(merged).encode("utf-8"))
+        with pytest.raises(ForecastError):
+            parse(reply_doc(location(A, [_at(0, 6)], element=POP12)), LONG)
+    assert spy.log == []
+
+
+def test_src9_the_test_data_is_marked_synthetic():
+    for raw in (RAW12_SHORT6, synthetic_short_first_reply(3, 1), synthetic_short_first_reply(3, 2)):
+        document = json.loads(raw)
+        assert "SYNTHETIC" in document["_note"] and "不是氣象署的預報" in document["_note"]
+        assert all(x["Geocode"].startswith("99") for x in document["records"]["Locations"][0]["Location"])
+        assert "Latitude" not in json.dumps(document) and "2031-" in json.dumps(document)
+
+
+def test_src9_the_module_cites_cl_src_25_and_says_the_value_is_not_rescaled():
+    doc = FC.__doc__
+    assert "SRC-9, section 13 CL-SRC-25 (2), (3)" in doc and "SRC-9, CL-SRC-25 (2), (3)" in doc
+    assert "never rescaled by time" in doc and "never stretched to the dataset's length" in doc
+    assert "a period whose\nlength is not the dataset's" not in doc  # the SRC-4 wording is replaced
+    assert "CL-SRC-25 (2)" in ForecastPeriod.__doc__ and "actual length" in ForecastPeriod.__doc__
+    assert "SRC-9" in ForecastLocation.__doc__

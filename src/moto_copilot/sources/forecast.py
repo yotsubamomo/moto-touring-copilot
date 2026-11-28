@@ -1,6 +1,6 @@
 """Forecast snapshot and query: the rain probability of the CWA forecasts (SPEC-SRC v2 SRC-4, section
 12.3; DD-SRC-5, DD-SRC-6, CL-SRC-2; SPEC-001 7.13 items 2, 4, 5; SRC-8, section 13 CL-SRC-19 (2): the
-township datasets).
+township datasets; SRC-9, section 13 CL-SRC-25 (2), (3): a shorter first period per location).
 
 **Level (DD-SRC-5).** Every snapshot carries a `level`, `county` or `township`, fixed by the closed
 table `DATASETS` (dataset id -> level, rain probability element, period length). `F-D0047-089`
@@ -27,19 +27,34 @@ the time-point ones (`DataTime`) included, is not looked into beyond its `Elemen
 list of one object holding `ProbabilityOfPrecipitation`. A value that is not an integer from 0 to
 100 (a blank, `-`, a fraction, null, any other text) is kept as `None`: the period exists, its rain
 probability is unknown, and it is never replaced by a default. Keys that are not needed are ignored.
-Anything else wrong (a missing needed key, a wrong type, a time outside the format, a period whose
-length is not the dataset's, overlapping periods, two rain probability elements in a location, a
+Anything else wrong (a missing needed key, a wrong type, a time outside the format, a period length
+outside the rule below, overlapping periods, two rain probability elements in a location, a
 repeated geocode, no location at all) is the failure `structure`: the whole reply is refused and no
 partial snapshot is returned. Every failure is a `ForecastError` whose `status` is
 `FORECAST_UNAVAILABLE` (rule 3's `SOURCE_ERROR`, NFR4); its message is fixed text and never holds a
 value of the reply.
+
+**Period lengths (SRC-9, CL-SRC-25 (2), (3)).** In each location, the periods of a dataset are all
+exactly the dataset's period length (3 or 12 hours), except that the **first** of them (the earliest)
+may be shorter: its length must be more than 0, a whole number of hours, and it must end exactly at
+the start of the second period. Its `hours` is its actual length, and its value is the rain
+probability the forecast gives for that period, kept as it is: it is never rescaled by time and the
+period is never stretched to the dataset's length. Any other short period, a period longer than the
+dataset's length, and a short period that is the only period of its location (there is no second
+period to check it against) are refused (`structure`). The rule is checked by the types
+(`ForecastPeriod`: the length; `ForecastLocation`: the position), so a parsed reply, the result of
+`merge` and a snapshot file read back are all checked by the same rule.
 
 **Merging (`merge`, DD-SRC-6).** For one location, the time covered by the 3-hour dataset (from the
 start of its first period to the end of its last) is taken from its periods only; outside it, the
 12-hour periods are used. A 12-hour period that overlaps that span in any part is dropped whole, so
 12-hour periods are used only after the 3-hour coverage ends (or before it begins). Periods are
 never cut: every period keeps its own start, end and length. A gap left by a dropped period is not
-covered (`OUT_OF_COVERAGE`), not filled.
+covered (`OUT_OF_COVERAGE`), not filled. A shorter first 12-hour period inside (or overlapping) the
+3-hour coverage is dropped like any other. The period length rule holds in a merged location too, for
+the periods of each dataset: if a shorter first 12-hour period lies wholly before the 3-hour coverage
+and the period after it is dropped, the short period is left without its second period, and `merge`
+raises ValueError instead of returning a snapshot.
 
 **Query (`pop_for`, SPEC-001 7.13 items 2, 4, 5).** The window is the closed interval
 [`window_start`, `window_end`] (the arrival window [`arrival_typ`, `arrival_safe`]); a period is the
@@ -172,6 +187,7 @@ NOTE = ("降雨機率是氣象署預報中整個預報時段的數值，不是�
         "規則 3 自訂的策略，不是官方警特報。level 為 county 的快照是縣市層級的預報，不是規則 3 的鄉鎮預報。")
 
 TAIPEI = timezone(timedelta(hours=8))
+_HOUR = timedelta(hours=1)
 _PERIOD_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+08:00")
 _STAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{6})?\+08:00")
 _GEOCODE = re.compile(r"[0-9]{1,32}")
@@ -217,7 +233,10 @@ def _is_pop(value) -> bool:
 class ForecastPeriod:
     """One forecast period [start, end) of the rain probability element (DD-SRC-6: its start, end
     and length are kept). `pop` is an int from 0 to 100, or None when the forecast has no value for
-    it. `dataset_id` is the dataset it came from; its length must be that dataset's."""
+    it. `dataset_id` is the dataset it came from. Its length is a whole number of hours from 1 to
+    that dataset's period length; a length below the dataset's is allowed only for the first period
+    of the dataset in a location (SRC-9, CL-SRC-25 (2); checked by `ForecastLocation`). `hours` is
+    the actual length."""
 
     start: datetime
     end: datetime
@@ -229,14 +248,36 @@ class ForecastPeriod:
             raise TypeError("forecast: ForecastPeriod start and end must be datetimes in +08:00")
         if type(self.dataset_id) is not str or self.dataset_id not in DATASETS:
             raise ValueError("forecast: ForecastPeriod.dataset_id is not in DATASETS")
-        if self.end - self.start != timedelta(hours=DATASETS[self.dataset_id][2]):
-            raise ValueError("forecast: ForecastPeriod length is not the period length of its dataset")
+        length = self.end - self.start
+        if (length <= timedelta(0) or length % _HOUR != timedelta(0)
+                or length > timedelta(hours=DATASETS[self.dataset_id][2])):
+            raise ValueError("forecast: ForecastPeriod length must be whole hours from 1 to the period length "
+                             "of its dataset")
         if not _is_pop(self.pop):
             raise ValueError("forecast: ForecastPeriod.pop must be an int from 0 to 100 or None")
 
     @property
     def hours(self) -> int:
-        return DATASETS[self.dataset_id][2]
+        """The actual length in hours (SRC-9: the first period of a location may be shorter than
+        the dataset's period length)."""
+        return (self.end - self.start) // _HOUR
+
+
+def _is_full(period: ForecastPeriod) -> bool:
+    """The period is exactly its dataset's period length."""
+    return period.end - period.start == timedelta(hours=DATASETS[period.dataset_id][2])
+
+
+def _check_lengths(periods: tuple[ForecastPeriod, ...]) -> None:
+    """SRC-9 (CL-SRC-25 (2)): for the periods of each dataset in one location, in time order, every
+    period is exactly the dataset's length except the first, which may be shorter only when there is
+    a second period and the first ends exactly at its start. Raises ValueError otherwise."""
+    for dataset_id in dict.fromkeys(p.dataset_id for p in periods):
+        own = [p for p in periods if p.dataset_id == dataset_id]
+        if not all(_is_full(p) for p in own[1:]):
+            raise ValueError("forecast: only the first period of a dataset in a location may be shorter")
+        if not _is_full(own[0]) and (len(own) == 1 or own[0].end != own[1].start):
+            raise ValueError("forecast: a shorter first period must end at the start of the second period")
 
 
 def _overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datetime) -> bool:
@@ -247,7 +288,8 @@ def _overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: date
 @dataclass(frozen=True, slots=True)
 class ForecastLocation:
     """One forecast location: its `geocode` (digits), its `name` as the forecast writes it, and its
-    periods in time order, none overlapping another."""
+    periods in time order, none overlapping another, with the period lengths of SRC-9 (only the
+    first period of each dataset may be shorter, ending at the start of the second)."""
 
     geocode: str
     name: str
@@ -263,6 +305,7 @@ class ForecastLocation:
         for before, after in zip(self.periods, self.periods[1:]):
             if after.start < before.end:
                 raise ValueError("forecast: ForecastLocation periods must be in time order without overlap")
+        _check_lengths(self.periods)
 
 
 @dataclass(frozen=True, slots=True)
@@ -455,7 +498,8 @@ def merge(short: ForecastSnapshot, long: ForecastSnapshot) -> ForecastSnapshot:
     from one reply, merged per location. Inside a location's 3-hour coverage only the 3-hour periods
     are used; a 12-hour period that overlaps it is dropped whole; outside it the 12-hour periods are
     used. A location in only one of them keeps its periods. Raises TypeError or ValueError when the
-    two do not fit (wrong period lengths, levels that differ, a geocode with two different names)."""
+    two do not fit (wrong period lengths, levels that differ, a geocode with two different names), and
+    ValueError when a kept shorter first 12-hour period loses its second period (module description)."""
     if type(short) is not ForecastSnapshot or type(long) is not ForecastSnapshot:
         raise TypeError("forecast: merge takes two ForecastSnapshot")
     if len(short.sources) != 1 or short.sources[0].hours != SHORT_HOURS:
@@ -641,7 +685,8 @@ def _snapshot_from_document(document) -> ForecastSnapshot:
 def snapshot_from_json(data: bytes) -> ForecastSnapshot:
     """Read a snapshot written by `snapshot_to_json`. The bytes must be strict UTF-8 JSON with
     exactly the keys of the format and values that pass every check of the snapshot types (the
-    levels and lengths of `DATASETS` included); otherwise ForecastError `not_json` or `structure`."""
+    levels and lengths of `DATASETS` and the SRC-9 period length rule included; each `hours` must be
+    the period's actual length); otherwise ForecastError `not_json` or `structure`."""
     if type(data) is not bytes:
         raise TypeError("forecast: the snapshot must be given as bytes")
     document, strict = None, True
