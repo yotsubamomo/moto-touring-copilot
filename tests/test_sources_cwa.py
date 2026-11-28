@@ -247,11 +247,11 @@ def test_ac1_the_endpoint_is_the_fixed_constant():
 
 @pytest.mark.parametrize("locations, elements, query", [
     ((), (), "format=JSON"),
-    ((NANTOU,), (), f"format=JSON&locationName={NANTOU_Q}"),
-    ((), ("Wx",), "format=JSON&elementName=Wx"),
+    ((NANTOU,), (), f"format=JSON&LocationName={NANTOU_Q}"),
+    ((), ("Wx",), "format=JSON&ElementName=Wx"),
     ((NANTOU, "埔里鎮"), ("Wx", "PoP12h", "T"),
-     f"format=JSON&locationName={NANTOU_Q},%E5%9F%94%E9%87%8C%E9%8E%AE&elementName=Wx,PoP12h,T"),
-    (("A B",), ("x/y&z=1",), "format=JSON&locationName=A%20B&elementName=x%2Fy%26z%3D1"),
+     f"format=JSON&LocationName={NANTOU_Q},%E5%9F%94%E9%87%8C%E9%8E%AE&ElementName=Wx,PoP12h,T"),
+    (("A B",), ("x/y&z=1",), "format=JSON&LocationName=A%20B&ElementName=x%2Fy%26z%3D1"),
 ])
 def test_ac1_the_url_is_exactly_the_endpoint_the_dataset_id_and_the_query(locations, elements, query):
     opener = FakeOpener()
@@ -265,9 +265,9 @@ def test_ac1_the_url_is_exactly_the_endpoint_the_dataset_id_and_the_query(locati
     pairs = parse_qsl(parts.query, keep_blank_values=True)
     expected = [("format", "JSON")]
     if locations:
-        expected.append(("locationName", ",".join(locations)))
+        expected.append(("LocationName", ",".join(locations)))
     if elements:
-        expected.append(("elementName", ",".join(elements)))
+        expected.append(("ElementName", ",".join(elements)))
     assert pairs == expected
 
 
@@ -289,8 +289,8 @@ def test_ac1_on_the_wire_the_key_is_only_in_the_authorization_line(wire, capsys)
     made = wire["made"][0]
     assert (made.host, made.port) == (CWA_HOST, 443) and made.timeout == TIMEOUT_S
     request_line, headers, body = parse_sent(wire["socks"][0].sent)
-    assert request_line == (f"GET /api/v1/rest/datastore/F-D0047-089?format=JSON&locationName={NANTOU_Q}"
-                            "&elementName=Wx,PoP12h HTTP/1.1")
+    assert request_line == (f"GET /api/v1/rest/datastore/F-D0047-089?format=JSON&LocationName={NANTOU_Q}"
+                            "&ElementName=Wx,PoP12h HTTP/1.1")
     assert headers == {"Host": CWA_HOST, "Accept-Encoding": "identity", "Authorization": FAKE_KEY}
     assert body == b""
     assert wire["socks"][0].sent.count(FAKE_KEY.encode("ascii")) == 1
@@ -814,6 +814,10 @@ def test_ac5_the_module_has_no_switch_for_tls_redirects_or_proxies():
             if isinstance(body, list) and body and isinstance(body[0], ast.Expr) and id(body[0].value) in docstrings:
                 body[0] = ast.Pass()
     code = ast.unparse(tree)  # the code without its docstrings
+    # SRC-8 (CL-SRC-17): the query name `LocationName` holds "Location"; only its two literals (in
+    # QUERY_NAMES and in the URL) are taken out, so "Location" stays refused everywhere else.
+    assert code.count("LocationName") == 2
+    code = code.replace("'LocationName='", "").replace("'LocationName'", "")
     for text in ("CERT_NONE", "check_hostname = False", "_create_unverified_context", "set_tunnel", "urlopen",
                  "urllib.request", "follow_redirects", "allow_redirects", "getheader", "Location", "retry", "retries",
                  "set_debuglevel", "proxy", "verify_mode = ssl.CERT_O"):
@@ -892,7 +896,7 @@ def test_no_network_guard_is_in_effect():
 
 SRC7_PARAMETERS = ("time_from", "time_to", "dates", "county_names", "limit", "offset")
 SRC7_DEFAULTS = {"time_from": None, "time_to": None, "dates": (), "county_names": (), "limit": None, "offset": None}
-QUERY_NAMES = ("locationName", "elementName", "timeFrom", "timeTo", "Date", "CountyName", "limit", "offset")
+QUERY_NAMES = ("LocationName", "ElementName", "timeFrom", "timeTo", "Date", "CountyName", "limit", "offset")
 T0, T1 = "2031-01-01T00:00:00", "2031-01-02T18:30:59"
 DAYS = ("2031-01-01", "2031-01-02")
 TAICHUNG = "臺中市"  # a public county name
@@ -948,7 +952,7 @@ def assert_refused_cleanly(error: BaseException, value=None):
     ({"offset": 123_456_789}, "format=JSON&offset=123456789"),
     (ALL_SRC7, ALL_SRC7_QUERY),
     ({"location_names": (NANTOU,), "element_names": ("Wx",), **ALL_SRC7},
-     ALL_SRC7_QUERY.replace("format=JSON", f"format=JSON&locationName={NANTOU_Q}&elementName=Wx")),
+     ALL_SRC7_QUERY.replace("format=JSON", f"format=JSON&LocationName={NANTOU_Q}&ElementName=Wx")),
 ])
 def test_src7_ac1_each_new_parameter_has_its_url_form(kwargs, query):
     opener = FakeOpener()
@@ -986,7 +990,7 @@ def test_src7_ac1_on_the_wire_the_key_is_still_only_in_the_authorization_line(wi
     assert isinstance(result, CwaResponse)
     assert len(wire["made"]) == 1 and (wire["made"][0].host, wire["made"][0].port) == (CWA_HOST, 443)
     request_line, headers, body = parse_sent(wire["socks"][0].sent)
-    query = ALL_SRC7_QUERY.replace("format=JSON", f"format=JSON&locationName={NANTOU_Q}")
+    query = ALL_SRC7_QUERY.replace("format=JSON", f"format=JSON&LocationName={NANTOU_Q}")
     assert request_line == f"GET /api/v1/rest/datastore/F-D0047-089?{query} HTTP/1.1"
     assert headers == {"Host": CWA_HOST, "Accept-Encoding": "identity", "Authorization": FAKE_KEY}
     assert body == b"" and wire["socks"][0].sent.count(FAKE_KEY.encode("ascii")) == 1
@@ -1181,4 +1185,172 @@ def test_src7_ac5_runtime_no_environment_and_no_file_access_with_the_new_paramet
                 refused.append(error)
     assert touched == []
     assert [type(r) for r in results] == [CwaResponse, CwaResponse] and len(refused) == 3
+    assert capsys.readouterr() == ("", "")
+
+
+# === SPEC-SRC v2 SRC-8 (Issue #69): the query names and A-B0062-001 (CL-SRC-17, CL-SRC-18) ========
+#
+# AC(1) `location_names` and `element_names` are written as `LocationName=` and `ElementName=`, never
+# as the lowercase names; the values' encoding and checks are as before; the key is still only in
+# the header. AC(2) `A-B0062-001` with `time_from` or `time_to` is refused before sending, `dates`
+# is accepted; the forecast datasets keep `time_from`/`time_to`. AC(6) no network (the autouse guard
+# and stand-ins). The names are public (南投縣 and its townships, the CWA element names); the times
+# and dates are synthetic (2031, 2032).
+
+LOWERCASE = ("locationName", "elementName")
+FORECAST_IDS = ("F-D0047-089", "F-D0047-091", "F-D0047-021", "F-D0047-023")  # county and township (SRC-8)
+
+
+def query_pairs(url: str) -> list[tuple[str, str]]:
+    return parse_qsl(urlsplit(url).query, keep_blank_values=True, strict_parsing=True)
+
+
+@pytest.mark.parametrize("dataset_id", FORECAST_IDS + (SUN_DATASET,))
+def test_src8_ac1_the_names_are_written_as_LocationName_and_ElementName(dataset_id):
+    opener = FakeOpener()
+    assert isinstance(client(opener).fetch(dataset_id, location_names=(NANTOU, "仁愛鄉"),
+                                           element_names=("3小時降雨機率",)), CwaResponse)
+    url, headers, _ = opener.calls[0]
+    assert url == (ENDPOINT + dataset_id + f"?format=JSON&LocationName={NANTOU_Q},%E4%BB%81%E6%84%9B%E9%84%89"
+                   "&ElementName=3%E5%B0%8F%E6%99%82%E9%99%8D%E9%9B%A8%E6%A9%9F%E7%8E%87")
+    assert query_pairs(url) == [("format", "JSON"), ("LocationName", f"{NANTOU},仁愛鄉"),
+                                ("ElementName", "3小時降雨機率")]
+    for name in LOWERCASE:  # any spelling of the name occurs once, and that once is the capitalized one
+        assert name not in url and url.lower().count(name.lower() + "=") == 1
+        assert url.count(name[0].upper() + name[1:] + "=") == 1
+    assert headers == {"Authorization": FAKE_KEY} and FAKE_KEY not in url and FAKE_KEY not in unquote(url)
+
+
+def test_src8_ac1_no_combination_ever_writes_a_lowercase_name():
+    """Every combination of the two names with the six further parameters (2 x 2 x 64 cases): the
+    names in the query are exactly those given, in QUERY_NAMES order, compared case-sensitively."""
+    names_of = {"time_from": "timeFrom", "time_to": "timeTo", "dates": "Date", "county_names": "CountyName",
+                "limit": "limit", "offset": "offset"}
+    for locations in ((), (NANTOU,)):
+        for elements in ((), ("Wx",)):
+            for mask in range(64):
+                chosen = {p: ALL_SRC7[p] for bit, p in enumerate(SRC7_PARAMETERS) if mask >> bit & 1}
+                url = cwa._request_url(DATASET, locations, elements, **chosen)
+                names = [name for name, _ in query_pairs(url)]
+                given = ({"LocationName"} if locations else set()) | ({"ElementName"} if elements else set())
+                given |= {names_of[p] for p in chosen}
+                assert names == ["format"] + [n for n in cwa.QUERY_NAMES if n in given]
+                assert not any(name in url for name in LOWERCASE)
+
+
+def test_src8_ac1_on_the_wire_the_names_and_the_key_header(wire, capsys):
+    wire["replies"].append(raw_reply(200, "OK"))
+    result = client(None).fetch("F-D0047-021", location_names=("仁愛鄉",), element_names=("3小時降雨機率",))
+    assert isinstance(result, CwaResponse)
+    request_line, headers, body = parse_sent(wire["socks"][0].sent)
+    assert request_line == ("GET /api/v1/rest/datastore/F-D0047-021?format=JSON&LocationName=%E4%BB%81%E6%84%9B%E9%84%89"
+                            "&ElementName=3%E5%B0%8F%E6%99%82%E9%99%8D%E9%9B%A8%E6%A9%9F%E7%8E%87 HTTP/1.1")
+    assert headers == {"Host": CWA_HOST, "Accept-Encoding": "identity", "Authorization": FAKE_KEY}
+    assert body == b"" and wire["socks"][0].sent.count(FAKE_KEY.encode("ascii")) == 1
+    assert b"locationName" not in wire["socks"][0].sent and b"elementName" not in wire["socks"][0].sent
+    assert capsys.readouterr() == ("", "")
+
+
+def test_src8_ac1_the_closed_names_and_no_lowercase_literal_in_the_code():
+    assert cwa.QUERY_NAMES == ("LocationName", "ElementName", "timeFrom", "timeTo", "Date", "CountyName", "limit",
+                               "offset")
+    assert not set(LOWERCASE) & set(cwa.QUERY_NAMES)
+    tree = module_tree()
+    docstrings = docstring_nodes(tree)
+    literals = [node.value for node in ast.walk(tree)
+                if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings]
+    assert not [text for text in literals if any(name in text for name in LOWERCASE)]
+    assert literals.count("LocationName=") == 1 and literals.count("ElementName=") == 1
+    # the Python parameter names do not change (§4.2): only what is written into the query
+    assert list(inspect.signature(CwaClient.fetch).parameters)[2:4] == ["location_names", "element_names"]
+
+
+@pytest.mark.parametrize("value, error", BAD_VALUES)
+def test_src8_ac1_the_value_checks_are_unchanged_for_both_names(value, error):
+    for which in ("location_names", "element_names"):
+        opener = FakeOpener()
+        with pytest.raises(error) as caught:
+            client(opener).fetch("F-D0047-021", **{which: ("仁愛鄉", value)})
+        assert opener.calls == []
+        assert_refused_cleanly(caught.value)
+
+
+SUN_TIME_VALUES = [T0, T1, "2031-12-01", "", "not a time", 20311201, None]
+
+
+@pytest.mark.parametrize("which", ["time_from", "time_to", "both"])
+@pytest.mark.parametrize("value", SUN_TIME_VALUES[:-1])
+def test_src8_ac2_a_time_range_for_a_b0062_001_is_refused_before_sending(which, value):
+    kwargs = {"time_from": value, "time_to": value} if which == "both" else {which: value}
+    opener = FakeOpener()
+    with pytest.raises(ValueError) as caught:
+        client(opener).fetch(SUN_DATASET, dates=DAYS, **kwargs)
+    assert opener.calls == []
+    assert str(caught.value) == ("time_from and time_to are not accepted for the sunrise and sunset dataset; "
+                                 "give dates")
+    assert_refused_cleanly(caught.value, value)
+    assert SUN_DATASET not in str(caught.value)
+    with pytest.raises(ValueError):
+        cwa._request_url(SUN_DATASET, **kwargs)
+
+
+def test_src8_ac2_one_time_bound_with_the_other_none_is_refused_too():
+    for kwargs in ({"time_from": T0, "time_to": None}, {"time_from": None, "time_to": T1}):
+        opener = FakeOpener()
+        with pytest.raises(ValueError):
+            client(opener).fetch(SUN_DATASET, **kwargs)
+        assert opener.calls == []
+
+
+def test_src8_ac2_a_b0062_001_with_dates_and_the_other_parameters_is_accepted():
+    days = all_dates(datetime(2031, 12, 1), 62)  # synthetic: 2031-12-01 to 2032-01-31
+    for kwargs, query in [
+        ({"dates": days}, "format=JSON&Date=" + ",".join(days)),
+        ({"dates": DAYS, "time_from": None, "time_to": None}, "format=JSON&Date=2031-01-01,2031-01-02"),
+        ({"dates": DAYS, "county_names": (NANTOU,), "limit": 22, "offset": 0},
+         f"format=JSON&Date=2031-01-01,2031-01-02&CountyName={NANTOU_Q}&limit=22&offset=0"),
+        ({}, "format=JSON"),
+        ({"county_names": (NANTOU,)}, f"format=JSON&CountyName={NANTOU_Q}"),
+    ]:
+        opener = FakeOpener()
+        assert isinstance(client(opener).fetch(SUN_DATASET, **kwargs), CwaResponse), kwargs
+        assert opener.calls[0][0] == ENDPOINT + SUN_DATASET + "?" + query
+        assert opener.calls[0][1] == {"Authorization": FAKE_KEY}
+    assert cwa.SUN_DATASET_ID == SUN_DATASET == "A-B0062-001"
+
+
+@pytest.mark.parametrize("dataset_id", FORECAST_IDS + ("A-B0062-002", "A-B0061-001", "O-A0001-001"))
+def test_src8_ac2_other_datasets_keep_time_from_and_time_to(dataset_id):
+    opener = FakeOpener()
+    assert isinstance(client(opener).fetch(dataset_id, time_from=T0, time_to=T1), CwaResponse)
+    assert opener.calls[0][0] == ENDPOINT + dataset_id + f"?format=JSON&timeFrom={T0}&timeTo={T1}"
+    with pytest.raises(ValueError):  # SRC-7's own checks are unchanged for them
+        client(FakeOpener()).fetch(dataset_id, time_from=T1, time_to=T0)
+    with pytest.raises(ValueError):
+        client(FakeOpener()).fetch(dataset_id, time_from="2031-12-01")
+
+
+def test_src8_ac2_the_dataset_check_comes_first_and_the_refusal_is_whatever_the_other_values():
+    """The A-B0062-001 refusal does not depend on the other arguments being valid: a time range with
+    an otherwise valid request, or with other bad values, is a ValueError and nothing is sent."""
+    for kwargs in ({"time_from": T0, "dates": all_dates(datetime(2031, 1, 1), 63)},
+                   {"time_to": T1, "limit": 0}, {"time_from": T0, "county_names": ("a,b",)}):
+        opener = FakeOpener()
+        with pytest.raises(ValueError) as caught:
+            client(opener).fetch(SUN_DATASET, **kwargs)
+        assert opener.calls == []
+        assert "sunrise and sunset dataset" in str(caught.value)
+
+
+def test_src8_ac6_no_environment_no_file_and_no_output(wire, capsys):
+    wire["replies"].append(raw_reply(200, "OK"))
+    refused = []
+    with spying() as touched:
+        results = [client(FakeOpener()).fetch("F-D0047-023", location_names=(NANTOU,), element_names=("Wx",)),
+                   client(None).fetch(SUN_DATASET, dates=DAYS)]
+        try:
+            client(FakeOpener()).fetch(SUN_DATASET, time_from=T0)
+        except ValueError as error:
+            refused.append(error)
+    assert touched == [] and [type(r) for r in results] == [CwaResponse, CwaResponse] and len(refused) == 1
     assert capsys.readouterr() == ("", "")

@@ -1,9 +1,10 @@
 """SRC-2: the CWA open data structure probe (SPEC-SRC v1 §4.3, §5.2; CL-SRC-2, CL-SRC-3, CL-SRC-4;
-DD-SRC-3, DD-SRC-4; H-1, H-3). SPEC-SRC v2 SRC-7 (§12.3) adds the further query parts of `--request`.
+DD-SRC-3, DD-SRC-4; H-1, H-3). SPEC-SRC v2 SRC-7 (§12.3) adds the further query parts of `--request`;
+SRC-8 (§13 CL-SRC-17) renames its first two parts `LocationName` and `ElementName`.
 
     PYTHONPATH=src .venv/Scripts/python.exe experiments/cwa_probe/probe.py \
         --key-env-name <name> \
-        --request '<dataset_id>[;locationName=<name,...>][;elementName=<name,...>][;timeFrom=<time>]
+        --request '<dataset_id>[;LocationName=<name,...>][;ElementName=<name,...>][;timeFrom=<time>]
                    [;timeTo=<time>][;Date=<date,...>][;CountyName=<name,...>][;limit=<n>][;offset=<n>]'
                   (1 to 6 times) \
         --raw-dir <an existing, empty folder outside the repository> \
@@ -30,16 +31,19 @@ The order (nothing is sent before all of 1 to 4 pass; a refusal is one fixed lin
 that shows no value, exit code 2):
 
 1. `--request`: 1 to 6 of them; each is a dataset id (`[A-Z]-[A-Z][0-9]{4}-[0-9]{3}`), then
-   optionally `;locationName=` and then optionally `;elementName=`, each a comma-separated list of
+   optionally `;LocationName=` and then optionally `;ElementName=`, each a comma-separated list of
    non-empty names without a control character (Unicode category C*), as SRC-1 checks them.
+   SRC-8 (CL-SRC-17): these two names are written as the CWA API document writes them and as SRC-1
+   sends them; the lowercase `locationName` and `elementName` are not part names and are refused.
    SRC-7: after them, optionally and in this order, `;timeFrom=`, `;timeTo=` (`YYYY-MM-DDThh:mm:ss`),
    `;Date=` (comma-separated `YYYY-MM-DD`, at most 62), `;CountyName=` (comma-separated names, as
    above), `;limit=` (1 to 10,000) and `;offset=` (0 or more), the numbers in plain decimal (`0` or
    no leading zero; no sign, space or other digit). These are `REQUEST_PARTS`, the only names there
    are; each at most once. The values of these further parts are then checked by SRC-1's own check
    (`cwa._request_url` with the dataset id and them; it sends nothing), so a value SRC-1 refuses (for
-   example a date that does not exist, or `timeFrom` later than `timeTo`) refuses the run before
-   the first request is sent. `locationName` and `elementName` keep the probe's own check above.
+   example a date that does not exist, `timeFrom` later than `timeTo`, or SRC-8's (CL-SRC-18)
+   `timeFrom` or `timeTo` for `A-B0062-001`) refuses the run before the first request is sent.
+   `LocationName` and `ElementName` keep the probe's own check above.
 2. `--raw-dir`: an existing, empty directory that is not inside the repository (neither the
    `repo_root` given nor the repository this file is in).
 3. `--summary-out`: a `.json` file directly in `experiments/cwa_probe/results/` of `repo_root`
@@ -123,10 +127,11 @@ MAX_DEPTH = 40           # depth of the key tree and of the walk
 MAX_LOCATIONS_SHOWN = 5  # §4.3: at most five location names and codes
 MAX_ELEMENTS = 50
 # SRC-7: the `--request` parts, in the only order they may be given, and the `fetch` parameter of each.
-REQUEST_PARTS = ("locationName", "elementName", "timeFrom", "timeTo", "Date", "CountyName", "limit", "offset")
+# SRC-8 (CL-SRC-17): `LocationName` and `ElementName` replace the lowercase names, in the same places.
+REQUEST_PARTS = ("LocationName", "ElementName", "timeFrom", "timeTo", "Date", "CountyName", "limit", "offset")
 _SRC7_PARAMETERS = {"timeFrom": "time_from", "timeTo": "time_to", "Date": "dates", "CountyName": "county_names",
                     "limit": "limit", "offset": "offset"}
-_LIST_PARTS = ("locationName", "elementName", "Date", "CountyName")
+_LIST_PARTS = ("LocationName", "ElementName", "Date", "CountyName")
 _NUMBER_PARTS = ("limit", "offset")
 _DECIMAL = re.compile(r"0|[1-9][0-9]{0,15}")
 
@@ -189,8 +194,8 @@ class Request:
         return (self.dataset_id,) + self.location_names + self.element_names + tuple(further)
 
     def as_summary(self, index: int) -> dict:
-        summary = {"index": index, "dataset_id": self.dataset_id, "locationName": list(self.location_names),
-                   "elementName": list(self.element_names)}
+        summary = {"index": index, "dataset_id": self.dataset_id, "LocationName": list(self.location_names),
+                   "ElementName": list(self.element_names)}
         for part, parameter in _SRC7_PARAMETERS.items():  # SRC-7: only the parts given
             if parameter in self.query:
                 value = self.query[parameter]
@@ -213,7 +218,7 @@ def _parser() -> argparse.ArgumentParser:
                                              "not a forecast, not an official warning, not a validation).")
     parser.add_argument("--key-env-name", help="the name of the one variable that holds the CWA key")
     parser.add_argument("--request", action="append", default=None,
-                        help="<dataset_id>[;locationName=<name,...>][;elementName=<name,...>][;timeFrom=<time>]"
+                        help="<dataset_id>[;LocationName=<name,...>][;ElementName=<name,...>][;timeFrom=<time>]"
                              "[;timeTo=<time>][;Date=<date,...>][;CountyName=<name,...>][;limit=<n>][;offset=<n>], "
                              "1 to 6 times")
     parser.add_argument("--raw-dir", help="an existing, empty folder outside the repository")
@@ -269,7 +274,7 @@ def check_requests(texts) -> tuple[Request, ...]:
             else:
                 found[name] = value
         query = {_SRC7_PARAMETERS[name]: found[name] for name in REQUEST_PARTS[2:] if name in found}
-        request = Request(dataset_id, found.get("locationName", ()), found.get("elementName", ()), query)
+        request = Request(dataset_id, found.get("LocationName", ()), found.get("ElementName", ()), query)
         try:  # SRC-7: SRC-1's own check of the further values (sends nothing): no failure once sending began
             _request_url(request.dataset_id, **request.query)
         except (TypeError, ValueError):

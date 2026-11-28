@@ -1,13 +1,20 @@
 """Forecast snapshot and query: the rain probability of the CWA forecasts (SPEC-SRC v2 SRC-4, section
-12.3; DD-SRC-5, DD-SRC-6, CL-SRC-2; SPEC-001 7.13 items 2, 4, 5).
+12.3; DD-SRC-5, DD-SRC-6, CL-SRC-2; SPEC-001 7.13 items 2, 4, 5; SRC-8, section 13 CL-SRC-19 (2): the
+township datasets).
 
 **Level (DD-SRC-5).** Every snapshot carries a `level`, `county` or `township`, fixed by the closed
-table `DATASETS` (dataset id -> level, rain probability element, period length). The two datasets
-known today, `F-D0047-089` (3-hour periods) and `F-D0047-091` (12-hour periods), are **county**
-forecasts. A county snapshot can be read and queried, but it is NOT the township forecast that rule 3
-needs (DESIGN.md 4.2, SPEC-001 7.13, P-4): `ForecastSnapshot.for_rule3` is False for it, and W-VAL-R3
-and W-CON-WX use only `township` snapshots. Township dataset ids are added to `DATASETS` by a
-clarification after W-SRC-PROBE-2; until then no snapshot can have the level `township`.
+table `DATASETS` (dataset id -> level, rain probability element, period length). `F-D0047-089`
+(3-hour periods) and `F-D0047-091` (12-hour periods) are **county** forecasts. A county snapshot can
+be read and queried, but it is NOT the township forecast that rule 3 needs (DESIGN.md 4.2, SPEC-001
+7.13, P-4): `ForecastSnapshot.for_rule3` is False for it, and W-VAL-R3 and W-CON-WX
+use only `township` snapshots. The 44 **township** datasets are those of CL-SRC-19 (2) (the table of
+the W-SRC-APIDOC worklog, section 3.3): one pair for each of the 22 counties, `F-D0047-001` to
+`F-D0047-087` with odd numbers, the 3-day one (3-hour periods, `3小時降雨機率`) at 001, 005, ..., 085
+and the 1-week one (12-hour periods, `12小時降雨機率`) at 003, 007, ..., 087. Their replies are
+assumed to have the structure of the county datasets (the same API document); W-SRC-PROBE-2 checks
+the pair of 南投縣 (`F-D0047-021`, `F-D0047-023`), and a reply of any of them that does not fit is
+refused by `parse_forecast` like any other. `F-D0047-093` (several counties at once by
+`locationId`) is not in the table. A township snapshot is made only from township datasets.
 
 **Parsing (`parse_forecast`).** The reply is strict UTF-8 JSON (`contracts.freeze_manifest.
 parse_strict_json`: no BOM, no duplicate key, no NaN). The top-level `success` must be the string
@@ -94,10 +101,55 @@ __all__ = [
 
 LEVELS = ("county", "township")
 # DD-SRC-5 / DD-SRC-10: dataset id -> (level, rain probability element, period length in hours).
-# Township ids are added by a clarification after W-SRC-PROBE-2.
+# SRC-8 (CL-SRC-19 (2)): the 44 township ids, a 3-day and a 1-week id for each county (W-SRC-APIDOC
+# worklog, section 3.3), in the order of the ids.
 DATASETS = {
     "F-D0047-089": ("county", "3小時降雨機率", 3),
     "F-D0047-091": ("county", "12小時降雨機率", 12),
+    "F-D0047-001": ("township", "3小時降雨機率", 3),    # 宜蘭縣, 3 days
+    "F-D0047-003": ("township", "12小時降雨機率", 12),  # 宜蘭縣, 1 week
+    "F-D0047-005": ("township", "3小時降雨機率", 3),    # 桃園市
+    "F-D0047-007": ("township", "12小時降雨機率", 12),
+    "F-D0047-009": ("township", "3小時降雨機率", 3),    # 新竹縣
+    "F-D0047-011": ("township", "12小時降雨機率", 12),
+    "F-D0047-013": ("township", "3小時降雨機率", 3),    # 苗栗縣
+    "F-D0047-015": ("township", "12小時降雨機率", 12),
+    "F-D0047-017": ("township", "3小時降雨機率", 3),    # 彰化縣
+    "F-D0047-019": ("township", "12小時降雨機率", 12),
+    "F-D0047-021": ("township", "3小時降雨機率", 3),    # 南投縣
+    "F-D0047-023": ("township", "12小時降雨機率", 12),
+    "F-D0047-025": ("township", "3小時降雨機率", 3),    # 雲林縣
+    "F-D0047-027": ("township", "12小時降雨機率", 12),
+    "F-D0047-029": ("township", "3小時降雨機率", 3),    # 嘉義縣
+    "F-D0047-031": ("township", "12小時降雨機率", 12),
+    "F-D0047-033": ("township", "3小時降雨機率", 3),    # 屏東縣
+    "F-D0047-035": ("township", "12小時降雨機率", 12),
+    "F-D0047-037": ("township", "3小時降雨機率", 3),    # 臺東縣
+    "F-D0047-039": ("township", "12小時降雨機率", 12),
+    "F-D0047-041": ("township", "3小時降雨機率", 3),    # 花蓮縣
+    "F-D0047-043": ("township", "12小時降雨機率", 12),
+    "F-D0047-045": ("township", "3小時降雨機率", 3),    # 澎湖縣
+    "F-D0047-047": ("township", "12小時降雨機率", 12),
+    "F-D0047-049": ("township", "3小時降雨機率", 3),    # 基隆市
+    "F-D0047-051": ("township", "12小時降雨機率", 12),
+    "F-D0047-053": ("township", "3小時降雨機率", 3),    # 新竹市
+    "F-D0047-055": ("township", "12小時降雨機率", 12),
+    "F-D0047-057": ("township", "3小時降雨機率", 3),    # 嘉義市
+    "F-D0047-059": ("township", "12小時降雨機率", 12),
+    "F-D0047-061": ("township", "3小時降雨機率", 3),    # 臺北市
+    "F-D0047-063": ("township", "12小時降雨機率", 12),
+    "F-D0047-065": ("township", "3小時降雨機率", 3),    # 高雄市
+    "F-D0047-067": ("township", "12小時降雨機率", 12),
+    "F-D0047-069": ("township", "3小時降雨機率", 3),    # 新北市
+    "F-D0047-071": ("township", "12小時降雨機率", 12),
+    "F-D0047-073": ("township", "3小時降雨機率", 3),    # 臺中市
+    "F-D0047-075": ("township", "12小時降雨機率", 12),
+    "F-D0047-077": ("township", "3小時降雨機率", 3),    # 臺南市
+    "F-D0047-079": ("township", "12小時降雨機率", 12),
+    "F-D0047-081": ("township", "3小時降雨機率", 3),    # 連江縣
+    "F-D0047-083": ("township", "12小時降雨機率", 12),
+    "F-D0047-085": ("township", "3小時降雨機率", 3),    # 金門縣
+    "F-D0047-087": ("township", "12小時降雨機率", 12),
 }
 SHORT_HOURS = 3
 LONG_HOURS = 12

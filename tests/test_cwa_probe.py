@@ -43,7 +43,7 @@ F3H, F12H, SUN = "F-D0047-089", "F-D0047-091", "A-B0062-001"
 COUNTY = "南投縣"  # a public county name
 TOWNS = ("埔里鎮", "魚池鄉", "仁愛鄉", "竹山鎮", "水里鄉", "信義鄉", "國姓鄉")  # public township names
 SENTINEL = "VALUE-SENTINEL"  # every forecast value of the synthetic replies holds it
-REQUESTS3 = (f"{F3H};locationName={COUNTY}", f"{F12H};locationName={COUNTY}", f"{SUN};locationName={COUNTY}")
+REQUESTS3 = (f"{F3H};LocationName={COUNTY}", f"{F12H};LocationName={COUNTY}", f"{SUN};LocationName={COUNTY}")
 
 
 def _load(path: Path, name: str):
@@ -368,7 +368,7 @@ def check_the_key_is_never_shown(module, tmp_path, monkeypatch):
             assert outcome.code == 0 and outcome.summary is not None and len(outcome.raw) == 3
         assert_no_key_anywhere(outcome)
     for number, argv_options in enumerate([{"requests": ()}, {"raw": False}, {"summary": None},
-                                           {"requests": (f"{F3H};locationName={FAKE_KEY}",)},
+                                           {"requests": (f"{F3H};LocationName={FAKE_KEY}",)},
                                            {"name": "ANTHROPIC_API_KEY"}]):
         world = World(tmp_path / f"r{number}", module, monkeypatch)
         outcome = world.run(**argv_options)
@@ -411,7 +411,7 @@ def check_a_later_echo_keeps_the_earlier_replies(module, tmp_path, monkeypatch):
 
 
 def check_a_request_holding_the_key_is_refused(module, tmp_path, monkeypatch):
-    for number, request in enumerate([f"{F3H};locationName={FAKE_KEY}", f"{F3H};elementName=a{quote(FAKE_KEY, safe='')}"]):
+    for number, request in enumerate([f"{F3H};LocationName={FAKE_KEY}", f"{F3H};ElementName=a{quote(FAKE_KEY, safe='')}"]):
         world = World(tmp_path / f"q{number}", module, monkeypatch)
         outcome = world.run(requests=(request,))
         assert outcome.code == 2 and outcome.sent == 0
@@ -457,13 +457,13 @@ def check_refusals_do_not_read_the_key(module, tmp_path, monkeypatch):
 
 BAD_REQUESTS = [
     "", "f-d0047-089", "F-D0047-08", "F-D0047-0890", " F-D0047-089", "F-D0047-089 ", "F-D0047-089;",
-    "F-D0047-089;locationName", "F-D0047-089;locationName=", f"F-D0047-089;locationName={COUNTY},",
-    f"F-D0047-089;locationName=,{COUNTY}", f"F-D0047-089;locationName={COUNTY},,埔里鎮",
-    "F-D0047-089;elementName=溫度;locationName=南投縣", "F-D0047-089;locationName=a;locationName=b",
-    "F-D0047-089;elementName=a;elementName=b", "F-D0047-089;foo=bar", "F-D0047-089;LocationName=南投縣",
-    "F-D0047-089;locationName=南投縣;elementName=溫度;", "F-D0047-089;locationName=南投縣;x=1",
-    "F-D0047-089;locationName=a\x00b", "F-D0047-089;locationName=a\nb", "F-D0047-089;elementName=a\u200bb",
-    "F-D0047-089;elementName=a\x7fb", "F-D0047-089;locationName=a\ufeff", "Ｆ-D0047-089",
+    "F-D0047-089;LocationName", "F-D0047-089;LocationName=", f"F-D0047-089;LocationName={COUNTY},",
+    f"F-D0047-089;LocationName=,{COUNTY}", f"F-D0047-089;LocationName={COUNTY},,埔里鎮",
+    "F-D0047-089;ElementName=溫度;LocationName=南投縣", "F-D0047-089;LocationName=a;LocationName=b",
+    "F-D0047-089;ElementName=a;ElementName=b", "F-D0047-089;foo=bar", "F-D0047-089;locationName=南投縣",
+    "F-D0047-089;LocationName=南投縣;ElementName=溫度;", "F-D0047-089;LocationName=南投縣;x=1",
+    "F-D0047-089;LocationName=a\x00b", "F-D0047-089;LocationName=a\nb", "F-D0047-089;ElementName=a\u200bb",
+    "F-D0047-089;ElementName=a\x7fb", "F-D0047-089;LocationName=a\ufeff", "Ｆ-D0047-089",
 ]
 
 
@@ -491,8 +491,8 @@ def check_more_than_six_requests_are_refused(module, tmp_path, monkeypatch):
 
 
 def check_good_requests_are_sent_as_given(module, tmp_path, monkeypatch):
-    requests = (F3H, f"{F12H};locationName={COUNTY},埔里鎮", f"{SUN};elementName=a b,c=d",
-                f"{F3H};locationName={COUNTY};elementName=溫度,天氣現象")
+    requests = (F3H, f"{F12H};LocationName={COUNTY},埔里鎮", f"{SUN};ElementName=a b,c=d",
+                f"{F3H};LocationName={COUNTY};ElementName=溫度,天氣現象")
     world = World(tmp_path, module, monkeypatch)
     outcome = world.run((OK3[0],) * 4, requests=requests)
     assert outcome.code == 0
@@ -501,10 +501,10 @@ def check_good_requests_are_sent_as_given(module, tmp_path, monkeypatch):
                 cwa._request_url(F3H, (COUNTY,), ("溫度", "天氣現象"))]
     assert [call[0] for call in outcome.opener.calls] == expected
     assert [entry["request"] for entry in outcome.summary["replies"]] == [
-        {"index": 1, "dataset_id": F3H, "locationName": [], "elementName": []},
-        {"index": 2, "dataset_id": F12H, "locationName": [COUNTY, "埔里鎮"], "elementName": []},
-        {"index": 3, "dataset_id": SUN, "locationName": [], "elementName": ["a b", "c=d"]},
-        {"index": 4, "dataset_id": F3H, "locationName": [COUNTY], "elementName": ["溫度", "天氣現象"]}]
+        {"index": 1, "dataset_id": F3H, "LocationName": [], "ElementName": []},
+        {"index": 2, "dataset_id": F12H, "LocationName": [COUNTY, "埔里鎮"], "ElementName": []},
+        {"index": 3, "dataset_id": SUN, "LocationName": [], "ElementName": ["a b", "c=d"]},
+        {"index": 4, "dataset_id": F3H, "LocationName": [COUNTY], "ElementName": ["溫度", "天氣現象"]}]
 
 
 # ================================================================ checks: AC(3) stop at the first failure
@@ -696,7 +696,7 @@ def check_the_summary_has_exactly_the_fields(module, tmp_path, monkeypatch):
     assert summary["requests_planned"] == summary["requests_sent"] == 3 and summary["stopped"] is None
     for number, (entry, raw) in enumerate(zip(summary["replies"], OK3), 1):
         assert set(entry) == REPLY_KEYS and entry["status"] == "ok"
-        assert set(entry["request"]) == {"index", "dataset_id", "locationName", "elementName"}
+        assert set(entry["request"]) == {"index", "dataset_id", "LocationName", "ElementName"}
         assert entry["size_bytes"] == len(raw) and entry["sha256"] == rule_b_sha256(raw)
         assert set(entry["locations"]) == {"count", "first"}
         for location in entry["locations"]["first"]:
@@ -1173,7 +1173,7 @@ def test_mutation_an_unchanged_copy_passes_every_check(tmp_path, monkeypatch):
 # ================================================================ SPEC-SRC v2 SRC-7 (Issue #60)
 #
 # The further `--request` parts (§12.3): `;timeFrom=`, `;timeTo=`, `;Date=`, `;CountyName=`,
-# `;limit=`, `;offset=`, in that order after `locationName` and `elementName`. The checks run on the
+# `;limit=`, `;offset=`, in that order after `LocationName` and `ElementName`. The checks run on the
 # probe in `test_ac` and on its mutants below (H-1). The times and dates are synthetic (2031).
 
 TA, TB = "2031-01-01T00:00:00", "2031-01-02T00:00:00"
@@ -1181,7 +1181,7 @@ TA, TB = "2031-01-01T00:00:00", "2031-01-02T00:00:00"
 
 def check_src7_parts_are_sent_as_given(module, tmp_path, monkeypatch):
     requests = (f"{SUN};Date=2031-12-01,2031-12-02;CountyName={COUNTY}",
-                f"{F3H};locationName={COUNTY};elementName=溫度;timeFrom={TA};timeTo={TB};limit=100;offset=0",
+                f"{F3H};LocationName={COUNTY};ElementName=溫度;timeFrom={TA};timeTo={TB};limit=100;offset=0",
                 f"{F12H};timeFrom={TA}", f"{SUN};limit=10000;offset=20", F3H)
     world = World(tmp_path, module, monkeypatch)
     outcome = world.run((OK3[0],) * 5, requests=requests)
@@ -1195,10 +1195,10 @@ def check_src7_parts_are_sent_as_given(module, tmp_path, monkeypatch):
     assert expected[3].endswith("?format=JSON&limit=10000&offset=20")
     for _, headers, _ in outcome.opener.calls:
         assert headers == {"Authorization": FAKE_KEY}
-    base = {"locationName": [], "elementName": []}
+    base = {"LocationName": [], "ElementName": []}
     assert [entry["request"] for entry in outcome.summary["replies"]] == [
         {"index": 1, "dataset_id": SUN, **base, "Date": ["2031-12-01", "2031-12-02"], "CountyName": [COUNTY]},
-        {"index": 2, "dataset_id": F3H, "locationName": [COUNTY], "elementName": ["溫度"], "timeFrom": TA,
+        {"index": 2, "dataset_id": F3H, "LocationName": [COUNTY], "ElementName": ["溫度"], "timeFrom": TA,
          "timeTo": TB, "limit": 100, "offset": 0},
         {"index": 3, "dataset_id": F12H, **base, "timeFrom": TA},
         {"index": 4, "dataset_id": SUN, **base, "limit": 10000, "offset": 20},
@@ -1209,7 +1209,7 @@ def check_src7_parts_are_sent_as_given(module, tmp_path, monkeypatch):
 SRC7_BAD_REQUESTS = [
     # order and repetition
     f"{SUN};CountyName={COUNTY};Date=2031-12-01", f"{F3H};limit=1;timeFrom={TA}", f"{F3H};timeTo={TB};timeFrom={TA}",
-    f"{F3H};offset=1;limit=1", f"{F3H};timeFrom={TA};elementName=溫度", f"{F3H};Date=2031-12-01;locationName={COUNTY}",
+    f"{F3H};offset=1;limit=1", f"{F3H};timeFrom={TA};ElementName=溫度", f"{F3H};Date=2031-12-01;LocationName={COUNTY}",
     f"{SUN};Date=2031-12-01;Date=2031-12-02", f"{F3H};limit=1;limit=2", f"{F3H};timeFrom={TA};timeFrom={TB}",
     # names: only the closed set, as written
     f"{SUN};date=2031-12-01", f"{SUN};countyName={COUNTY}", f"{F3H};TimeFrom={TA}", f"{F3H};LIMIT=1",
@@ -1265,8 +1265,8 @@ def check_src7_a_part_holding_the_key_is_refused(module, tmp_path, monkeypatch):
 
 
 def check_src7_request_parts_are_the_closed_set(module, tmp_path, monkeypatch):
-    assert module.REQUEST_PARTS == ("locationName", "elementName") + tuple(
-        name for name in cwa.QUERY_NAMES if name not in ("locationName", "elementName"))
+    assert module.REQUEST_PARTS == ("LocationName", "ElementName") + tuple(
+        name for name in cwa.QUERY_NAMES if name not in ("LocationName", "ElementName"))
     assert module.REQUEST_PARTS == cwa.QUERY_NAMES
 
 
@@ -1316,6 +1316,162 @@ def test_src7_ac(label, tmp_path, monkeypatch):
 @pytest.mark.parametrize("label", list(SRC7_MUTANTS))
 def test_src7_mutation_each_mutant_is_caught(label, tmp_path, monkeypatch):
     old, new, check = SRC7_MUTANTS[label]
+    module = _mutant(tmp_path, label, old, new)
+    try:
+        assert _fails(check, module, tmp_path / "m", monkeypatch), label
+    finally:
+        sys.modules.pop(module.__name__, None)
+
+
+# ================================================================ SPEC-SRC v2 SRC-8 (Issue #69)
+#
+# CL-SRC-17: the first two `--request` parts are `LocationName` and `ElementName` (the lowercase
+# names are refused); their order, "each at most once" and the probe's own value check are as
+# before; the summary's `request` uses the new names. CL-SRC-18: `A-B0062-001` with `timeFrom` or
+# `timeTo` is refused before the first request is sent. CL-SRC-19 (3): the three requests of the
+# W-SRC-PROBE-2 plan pass the checks (only checked and sent to the stand-in; no network). The
+# names are public (南投縣 and its townships, the CWA element names); the 2031 dates are synthetic;
+# the plan's 2026-12-01 to 2027-01-31 dates are the plan's request text, not data.
+
+TOWN3H, TOWN12H = "F-D0047-021", "F-D0047-023"
+POP3_NAME, POP12_NAME = "3小時降雨機率", "12小時降雨機率"
+
+
+def _plan_dates() -> tuple[str, ...]:
+    from datetime import date, timedelta
+    first = date(2026, 12, 1)
+    return tuple((first + timedelta(days=n)).isoformat() for n in range(62))
+
+
+PLAN_REQUESTS = (f"{TOWN3H};ElementName={POP3_NAME}", f"{TOWN12H};ElementName={POP12_NAME}",
+                 f"{SUN};Date=" + ",".join(_plan_dates()))
+
+
+def check_src8_new_names_are_sent_as_given(module, tmp_path, monkeypatch):
+    requests = (f"{TOWN3H};LocationName={COUNTY},仁愛鄉;ElementName={POP3_NAME}",
+                f"{TOWN12H};ElementName={POP12_NAME},溫度", f"{F3H};LocationName=仁愛鄉;timeFrom={TA}")
+    world = World(tmp_path, module, monkeypatch)
+    outcome = world.run((OK3[0],) * 3, requests=requests)
+    assert outcome.code == 0 and outcome.sent == 3
+    urls = [call[0] for call in outcome.opener.calls]
+    assert urls == [cwa._request_url(TOWN3H, (COUNTY, "仁愛鄉"), (POP3_NAME,)),
+                    cwa._request_url(TOWN12H, (), (POP12_NAME, "溫度")),
+                    cwa._request_url(F3H, ("仁愛鄉",), (), time_from=TA)]
+    assert "&LocationName=" in urls[0] and "&ElementName=" in urls[0] and "&ElementName=" in urls[1]
+    assert not any("locationName" in url or "elementName" in url for url in urls)
+    assert [entry["request"] for entry in outcome.summary["replies"]] == [
+        {"index": 1, "dataset_id": TOWN3H, "LocationName": [COUNTY, "仁愛鄉"], "ElementName": [POP3_NAME]},
+        {"index": 2, "dataset_id": TOWN12H, "LocationName": [], "ElementName": [POP12_NAME, "溫度"]},
+        {"index": 3, "dataset_id": F3H, "LocationName": ["仁愛鄉"], "ElementName": [], "timeFrom": TA}]
+    text = json.dumps(outcome.summary, ensure_ascii=False)
+    assert '"locationName"' not in text and '"elementName"' not in text
+    assert_no_key_anywhere(outcome)
+
+
+SRC8_BAD_REQUESTS = [
+    # the lowercase names of SPEC-SRC v1 §4.2 (CL-SRC-17) and other spellings
+    f"{F3H};locationName={COUNTY}", f"{F3H};elementName=溫度", f"{TOWN3H};elementName={POP3_NAME}",
+    f"{F3H};locationName={COUNTY};elementName=溫度", f"{F3H};LocationName={COUNTY};elementName=溫度",
+    f"{F3H};locationName={COUNTY};ElementName=溫度", f"{F3H};Locationname={COUNTY}", f"{F3H};LOCATIONNAME={COUNTY}",
+    f"{F3H};elementname=溫度", f"{F3H};Elementname=溫度", f"{F3H};ELEMENTNAME=溫度", f"{F3H};LocationName ={COUNTY}",
+    f"{F3H}; LocationName={COUNTY}",
+    # order and "each at most once" with the new names
+    f"{F3H};ElementName=溫度;LocationName={COUNTY}", f"{F3H};LocationName=a;LocationName=b",
+    f"{F3H};ElementName=a;ElementName=b", f"{F3H};timeFrom={TA};LocationName={COUNTY}",
+    # the probe's own value check of the new names
+    f"{F3H};LocationName=", f"{F3H};ElementName=", f"{F3H};LocationName={COUNTY},", f"{F3H};ElementName=a\x00b",
+    f"{F3H};LocationName=a​b",
+    # CL-SRC-18: no time range for A-B0062-001
+    f"{SUN};timeFrom={TA}", f"{SUN};timeTo={TB}", f"{SUN};timeFrom={TA};timeTo={TB}",
+    f"{SUN};timeFrom={TA};Date=2031-12-01", f"{SUN};LocationName={COUNTY};timeTo={TB};CountyName={COUNTY}",
+]
+
+
+def check_src8_old_names_and_a_sun_time_range_are_refused_before_sending(module, tmp_path, monkeypatch):
+    control = World(tmp_path / "control", module, monkeypatch).run(requests=(REQUESTS3[0], REQUESTS3[1]))
+    assert control.code == 0 and control.sent == 2  # the good requests alone are sent: the refusals below are the bad one's
+    for number, request in enumerate(SRC8_BAD_REQUESTS):
+        for position in (0, 2):  # first, or after two good requests: nothing is ever sent
+            requests = [REQUESTS3[0], REQUESTS3[1]]
+            requests.insert(position, request)
+            world = World(tmp_path / f"e{number}-{position}", module, monkeypatch)
+            environ = RecordingEnviron({KEY_NAME: FAKE_KEY})
+            outcome = world.run(environ=environ, requests=tuple(requests))
+            assert outcome.code == 2 and outcome.sent == 0, repr(request)
+            assert outcome.err.startswith("refused: ") and outcome.summary is None and outcome.raw == {}
+            assert (f"--request {position + 1} " in outcome.err  # refused for this one, not the others
+                    or "a --request name is empty or has a control character" in outcome.err), repr(request)
+            assert environ.asked == [] and outcome.reads == [], repr(request)
+            assert request not in outcome.err and request.split(";", 1)[1] not in outcome.err
+
+
+def check_src8_the_plan_requests_pass_the_checks(module, tmp_path, monkeypatch):
+    checked = module.check_requests(list(PLAN_REQUESTS))
+    assert [(r.dataset_id, r.location_names, r.element_names, r.query) for r in checked] == [
+        (TOWN3H, (), (POP3_NAME,), {}), (TOWN12H, (), (POP12_NAME,), {}), (SUN, (), (), {"dates": _plan_dates()})]
+    assert len(_plan_dates()) == 62 and _plan_dates()[0] == "2026-12-01" and _plan_dates()[-1] == "2027-01-31"
+    world = World(tmp_path, module, monkeypatch)
+    outcome = world.run(OK3, requests=PLAN_REQUESTS)
+    assert outcome.code == 0 and outcome.sent == 3
+    urls = [call[0] for call in outcome.opener.calls]
+    assert urls == [cwa.ENDPOINT + TOWN3H + "?format=JSON&ElementName=3%E5%B0%8F%E6%99%82%E9%99%8D%E9%9B%A8%E6%A9%9F%E7%8E%87",
+                    cwa.ENDPOINT + TOWN12H + "?format=JSON&ElementName=12%E5%B0%8F%E6%99%82%E9%99%8D%E9%9B%A8%E6%A9%9F%E7%8E%87",
+                    cwa.ENDPOINT + SUN + "?format=JSON&Date=" + ",".join(_plan_dates())]
+    assert not any(name in url for url in urls for name in ("LocationName", "CountyName", "limit", "offset", "time"))
+    assert_no_key_anywhere(outcome)
+
+
+def check_src8_request_parts_have_the_new_names(module, tmp_path, monkeypatch):
+    assert module.REQUEST_PARTS[:2] == ("LocationName", "ElementName")
+    assert module.REQUEST_PARTS == cwa.QUERY_NAMES
+    assert "locationName" not in module.REQUEST_PARTS and "elementName" not in module.REQUEST_PARTS
+
+
+SRC8_CHECKS = {
+    "src8 ac3 new names sent as given": check_src8_new_names_are_sent_as_given,
+    "src8 ac3 old names and a sun time range refused": check_src8_old_names_and_a_sun_time_range_are_refused_before_sending,
+    "src8 ac3 the plan requests pass": check_src8_the_plan_requests_pass_the_checks,
+    "src8 ac3 request parts renamed": check_src8_request_parts_have_the_new_names,
+}
+AC_CHECKS.update(SRC8_CHECKS)  # so that `test_mutation_an_unchanged_copy_passes_every_check` runs them too
+
+SRC8_MUTANTS = {
+    "H1 SRC-8 the lowercase part names kept": (
+        'REQUEST_PARTS = ("LocationName", "ElementName", ',
+        'REQUEST_PARTS = ("locationName", "elementName", ',
+        check_src8_old_names_and_a_sun_time_range_are_refused_before_sending),
+    "H1 SRC-8 the lowercase names accepted as well": (
+        "            if not sep or name not in REQUEST_PARTS or REQUEST_PARTS.index(name) <= last:\n",
+        "            name = name[0].upper() + name[1:] if name in ('locationName', 'elementName') else name\n"
+        "            if not sep or name not in REQUEST_PARTS or REQUEST_PARTS.index(name) <= last:\n",
+        check_src8_old_names_and_a_sun_time_range_are_refused_before_sending),
+    "H1 SRC-8 any case of the names accepted": (
+        "            if not sep or name not in REQUEST_PARTS or REQUEST_PARTS.index(name) <= last:\n",
+        "            name = {n.lower(): n for n in REQUEST_PARTS}.get(name.lower(), name)\n"
+        "            if not sep or name not in REQUEST_PARTS or REQUEST_PARTS.index(name) <= last:\n",
+        check_src8_old_names_and_a_sun_time_range_are_refused_before_sending),
+    "H1 SRC-8 the location names dropped": (
+        'found.get("LocationName", ())', 'found.get("locationName", ())', check_src8_new_names_are_sent_as_given),
+    "H1 SRC-8 the element names dropped": (
+        'found.get("ElementName", ())', 'found.get("elementName", ())', check_src8_the_plan_requests_pass_the_checks),
+    "H1 SRC-8 SRC-1's check skipped (a sun time range sent)": (
+        "            _request_url(request.dataset_id, **request.query)\n", "            pass\n",
+        check_src8_old_names_and_a_sun_time_range_are_refused_before_sending),
+    "H3 SRC-8 the summary keeps the old names": (
+        '"LocationName": list(self.location_names),\n                   "ElementName": list(self.element_names)}',
+        '"locationName": list(self.location_names),\n                   "elementName": list(self.element_names)}',
+        check_src8_new_names_are_sent_as_given),
+}
+
+
+@pytest.mark.parametrize("label", list(SRC8_CHECKS))
+def test_src8_ac(label, tmp_path, monkeypatch):
+    SRC8_CHECKS[label](P, tmp_path, monkeypatch)
+
+
+@pytest.mark.parametrize("label", list(SRC8_MUTANTS))
+def test_src8_mutation_each_mutant_is_caught(label, tmp_path, monkeypatch):
+    old, new, check = SRC8_MUTANTS[label]
     module = _mutant(tmp_path, label, old, new)
     try:
         assert _fails(check, module, tmp_path / "m", monkeypatch), label

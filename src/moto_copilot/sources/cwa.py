@@ -1,5 +1,7 @@
 """The Central Weather Administration (CWA) open data client (SPEC-SRC v1 SRC-1, §4.2; DD-SRC-3,
-DD-SRC-4; SPEC-SRC v2 SRC-7, §12.3: the closed set of further query parameters).
+DD-SRC-4; SPEC-SRC v2 SRC-7, §12.3: the closed set of further query parameters; SRC-8, §13
+CL-SRC-17 and CL-SRC-18: the query names `LocationName`, `ElementName` and no time range for
+`A-B0062-001`).
 
 `CwaClient(api_key, *, opener=None).fetch(dataset_id, *, location_names=(), element_names=(),
 time_from=None, time_to=None, dates=(), county_names=(), limit=None, offset=None)` sends
@@ -24,11 +26,18 @@ explicit settings as `routing/http_transport.py` (`PROTOCOL_TLS_CLIENT`, certifi
 hostname check on, default trust store; no switch to turn it off). No redirect is followed: any
 3xx reply is the failure `redirected`, whatever its `Location`.
 
-The request (§4.2; SRC-7): the query has `format=JSON`, then, each only when given and in this
-order, `locationName`, `elementName`, `timeFrom`, `timeTo`, `Date`, `CountyName`, `limit` and
+The request (§4.2; SRC-7; SRC-8): the query has `format=JSON`, then, each only when given and in
+this order, `LocationName`, `ElementName`, `timeFrom`, `timeTo`, `Date`, `CountyName`, `limit` and
 `offset`. These are all the names there are (`QUERY_NAMES`): `fetch` takes exactly the keyword
-parameters above and nothing else, so no other key or value can reach the query. The rules:
+parameters above and nothing else, so no other key or value can reach the query.
+`location_names` is written as `LocationName` and `element_names` as `ElementName`, the names of
+the CWA API document for the datasets this project uses (CL-SRC-17: §4.2's lowercase names were a
+specification error); the lowercase names are never sent. The rules:
 - `dataset_id` must match `[A-Z]-[A-Z][0-9]{4}-[0-9]{3}`;
+- CL-SRC-18: for `SUN_DATASET_ID` (`A-B0062-001`, whose `timeFrom`/`timeTo` are dates, a form
+  `time_from`/`time_to` cannot write), `time_from` and `time_to` are refused when either is given
+  (not None), whatever its value; its dates are asked for with `dates`. For every other dataset the
+  time range is as below;
 - `location_names`, `element_names`, `county_names` (`CountyName`): a tuple of non-empty strings
   without a comma or a control character (Unicode category C*), comma-joined, each percent-encoded
   as UTF-8 with the joining commas kept literal;
@@ -97,7 +106,10 @@ _FAILURE_MESSAGES = {
 TAIPEI = timezone(timedelta(hours=8))
 DATASET_ID = re.compile(r"[A-Z]-[A-Z][0-9]{4}-[0-9]{3}")
 # SRC-7: the closed set of query names, in the order they are written after `format=JSON`.
-QUERY_NAMES = ("locationName", "elementName", "timeFrom", "timeTo", "Date", "CountyName", "limit", "offset")
+# SRC-8 (CL-SRC-17): `LocationName` and `ElementName`, as the CWA API document writes them.
+QUERY_NAMES = ("LocationName", "ElementName", "timeFrom", "timeTo", "Date", "CountyName", "limit", "offset")
+# SRC-8 (CL-SRC-18): the sunrise and sunset dataset; `time_from`/`time_to` are refused for it.
+SUN_DATASET_ID = "A-B0062-001"
 MAX_DATES = 62
 MAX_LIMIT = 10_000
 _TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}")
@@ -209,6 +221,8 @@ def _request_url(dataset_id: str, location_names: tuple[str, ...] = (), element_
                  county_names: tuple[str, ...] = (), limit: int | None = None, offset: int | None = None) -> str:
     """The URL `fetch` requests (checked as `fetch` checks it; nothing is sent). It never holds the key."""
     dataset_id = _check_dataset_id(dataset_id)
+    if dataset_id == SUN_DATASET_ID and (time_from is not None or time_to is not None):  # CL-SRC-18
+        raise ValueError("time_from and time_to are not accepted for the sunrise and sunset dataset; give dates")
     location_names = _check_names(location_names, "location_names")
     element_names = _check_names(element_names, "element_names")
     time_from = _check_time(time_from, "time_from")
@@ -221,9 +235,9 @@ def _request_url(dataset_id: str, location_names: tuple[str, ...] = (), element_
     offset = _check_count(offset, "offset", 0, None)
     query = ["format=JSON"]
     if location_names:
-        query.append("locationName=" + quote(",".join(location_names), safe=_QUERY_SAFE))
+        query.append("LocationName=" + quote(",".join(location_names), safe=_QUERY_SAFE))
     if element_names:
-        query.append("elementName=" + quote(",".join(element_names), safe=_QUERY_SAFE))
+        query.append("ElementName=" + quote(",".join(element_names), safe=_QUERY_SAFE))
     if time_from is not None:
         query.append("timeFrom=" + time_from)
     if time_to is not None:

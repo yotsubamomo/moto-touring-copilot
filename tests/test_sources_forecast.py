@@ -367,7 +367,7 @@ def test_ac2_duplicate_keys_and_bytes_that_are_not_strict_utf8_json_are_failures
     assert_failure(lambda: parse(data), "not_json")
 
 
-@pytest.mark.parametrize("dataset_id", ["A-B0062-001", "F-D0047-001", "F-C0032-001", "f-d0047-089", ""])
+@pytest.mark.parametrize("dataset_id", ["A-B0062-001", "F-D0047-093", "F-C0032-001", "f-d0047-089", ""])
 def test_ac2_a_dataset_outside_the_closed_table_is_a_failure(dataset_id):
     raw = RAW3
     assert_failure(lambda: parse_forecast(raw, dataset_id=dataset_id, fetched_at=FETCHED), "unknown_dataset")
@@ -602,8 +602,8 @@ def test_ac5_a_county_snapshot_can_be_read_and_queried_but_is_not_for_rule_3(tmp
     assert pop_for(again, (A, B), h(9), h(10)) == pop_for(short, (A, B), h(9), h(10))
 
 
-def test_ac5_every_known_dataset_is_county_and_township_cannot_be_claimed():
-    assert {level for level, _, _ in FC.DATASETS.values()} == {"county"}
+def test_ac5_the_two_county_datasets_are_county_and_township_cannot_be_claimed_from_them():
+    assert {d for d, (level, _, _) in FC.DATASETS.items() if level == "county"} == {SHORT, LONG}  # SRC-8
     assert FC.LEVELS == ("county", "township")
     short = short_snapshot(location(A, series(0, 3, ["10"])))
     with pytest.raises(ValueError):
@@ -922,3 +922,142 @@ def test_ac7_the_test_data_is_marked_synthetic():
         codes = [x["Geocode"] for x in document["records"]["Locations"][0]["Location"]]
         assert all(code.startswith("99") for code in codes)
         assert "Latitude" not in json.dumps(document) and "Longitude" not in json.dumps(document)
+
+
+# ================================================================ SPEC-SRC v2 SRC-8 (Issue #69): the township datasets
+#
+# AC(4): `DATASETS` is exactly 46 ids, the 2 county ones and the 44 township ones of CL-SRC-19 (2),
+# one by one as in the W-SRC-APIDOC worklog (docs/governance/records/worklog/20261128-src-apidoc.md,
+# section 3.3), whose table is written out here; a synthetic reply of a new id is parsed with the
+# level `township`. The ids and the county names are public (the CWA API document); the replies are
+# the synthetic ones above (made-up places, geocodes 99xxxxxx, dates in 2031, values).
+
+APIDOC_TOWNSHIP_TABLE = (  # (county, 3 days by 3 hours, 1 week): the table of section 3.3, row by row
+    ("南投縣", "F-D0047-021", "F-D0047-023"),
+    ("宜蘭縣", "F-D0047-001", "F-D0047-003"),
+    ("桃園市", "F-D0047-005", "F-D0047-007"),
+    ("新竹縣", "F-D0047-009", "F-D0047-011"),
+    ("苗栗縣", "F-D0047-013", "F-D0047-015"),
+    ("彰化縣", "F-D0047-017", "F-D0047-019"),
+    ("雲林縣", "F-D0047-025", "F-D0047-027"),
+    ("嘉義縣", "F-D0047-029", "F-D0047-031"),
+    ("屏東縣", "F-D0047-033", "F-D0047-035"),
+    ("臺東縣", "F-D0047-037", "F-D0047-039"),
+    ("花蓮縣", "F-D0047-041", "F-D0047-043"),
+    ("澎湖縣", "F-D0047-045", "F-D0047-047"),
+    ("基隆市", "F-D0047-049", "F-D0047-051"),
+    ("新竹市", "F-D0047-053", "F-D0047-055"),
+    ("嘉義市", "F-D0047-057", "F-D0047-059"),
+    ("臺北市", "F-D0047-061", "F-D0047-063"),
+    ("高雄市", "F-D0047-065", "F-D0047-067"),
+    ("新北市", "F-D0047-069", "F-D0047-071"),
+    ("臺中市", "F-D0047-073", "F-D0047-075"),
+    ("臺南市", "F-D0047-077", "F-D0047-079"),
+    ("連江縣", "F-D0047-081", "F-D0047-083"),
+    ("金門縣", "F-D0047-085", "F-D0047-087"),
+)
+TOWNSHIP_3H = tuple(three for _, three, _ in APIDOC_TOWNSHIP_TABLE)
+TOWNSHIP_12H = tuple(week for _, _, week in APIDOC_TOWNSHIP_TABLE)
+NANTOU_3H, NANTOU_12H = "F-D0047-021", "F-D0047-023"
+
+
+def test_src8_ac4_datasets_is_exactly_the_46_ids_of_the_apidoc_table():
+    expected = {SHORT: ("county", POP3, 3), LONG: ("county", POP12, 12)}
+    expected.update({d: ("township", POP3, 3) for d in TOWNSHIP_3H})
+    expected.update({d: ("township", POP12, 12) for d in TOWNSHIP_12H})
+    assert FC.DATASETS == expected
+    assert len(FC.DATASETS) == 46 and len(APIDOC_TOWNSHIP_TABLE) == 22
+    assert len({county for county, _, _ in APIDOC_TOWNSHIP_TABLE}) == 22
+    levels = [level for level, _, _ in FC.DATASETS.values()]
+    assert levels.count("county") == 2 and levels.count("township") == 44
+    assert len(set(TOWNSHIP_3H) | set(TOWNSHIP_12H)) == 44 and not set(TOWNSHIP_3H) & set(TOWNSHIP_12H)
+    # the shape the module's description states: F-D0047-001 to -087, odd; 3 days at 4k+1, 1 week at 4k+3
+    assert sorted(TOWNSHIP_3H) == [f"F-D0047-{n:03d}" for n in range(1, 88, 4)]
+    assert sorted(TOWNSHIP_12H) == [f"F-D0047-{n:03d}" for n in range(3, 88, 4)]
+    for dataset_id, (level, element, hours) in FC.DATASETS.items():
+        assert (element, hours) in ((POP3, 3), (POP12, 12)), dataset_id  # an element always with its length
+        assert type(dataset_id) is str and type(level) is str and type(hours) is int
+
+
+@pytest.mark.parametrize("dataset_id", ["F-D0047-093", "F-D0047-002", "F-D0047-088", "F-D0047-090", "F-D0047-092",
+                                        "F-D0047-000", "F-D0047-0210", "f-d0047-021", " F-D0047-021"])
+def test_src8_ac4_ids_outside_the_table_are_still_unknown(dataset_id):
+    assert_failure(lambda: parse_forecast(RAW3, dataset_id=dataset_id, fetched_at=FETCHED), "unknown_dataset")
+
+
+@pytest.mark.parametrize("dataset_id", TOWNSHIP_3H + TOWNSHIP_12H)
+def test_src8_ac4_a_synthetic_reply_of_a_new_id_is_parsed_as_township(dataset_id):
+    hours = FC.DATASETS[dataset_id][2]
+    raw = RAW3 if hours == 3 else RAW12
+    snapshot = parse_forecast(raw, dataset_id=dataset_id, fetched_at=FETCHED)
+    assert snapshot.level == "township" and snapshot.for_rule3 is True
+    assert snapshot.sources == (ForecastSource(dataset_id, FETCHED, hashlib.sha256(raw).hexdigest()),)
+    assert snapshot.sources[0].level == "township" and snapshot.sources[0].hours == hours
+    assert snapshot.sources[0].element == (POP3 if hours == 3 else POP12)
+    assert all(p.dataset_id == dataset_id and p.hours == hours for x in snapshot.locations for p in x.periods)
+    # the same reply under a county id is county: the level comes from the id, never from the reply
+    county = parse_forecast(raw, dataset_id=SHORT if hours == 3 else LONG, fetched_at=FETCHED)
+    assert county.level == "county" and county.for_rule3 is False and county.locations == tuple(
+        dataclasses.replace(x, periods=tuple(dataclasses.replace(p, dataset_id=county.sources[0].dataset_id)
+                                             for p in x.periods)) for x in snapshot.locations)
+
+
+def test_src8_ac4_the_nantou_pair_merges_queries_and_round_trips_as_township(tmp_path):
+    short = parse_forecast(RAW3, dataset_id=NANTOU_3H, fetched_at=FETCHED)
+    long = parse_forecast(RAW12, dataset_id=NANTOU_12H, fetched_at=FETCHED + timedelta(seconds=1))
+    merged = merge(short, long)
+    assert merged.level == "township" and merged.for_rule3 is True
+    assert [s.dataset_id for s in merged.sources] == [NANTOU_3H, NANTOU_12H]
+    county = merge(parse_forecast(RAW3, dataset_id=SHORT, fetched_at=FETCHED),
+                   parse_forecast(RAW12, dataset_id=LONG, fetched_at=FETCHED + timedelta(seconds=1)))
+    for window in ((h(9), h(10)), (h(20), h(30)), (h(0), h(70)), (h(23), h(25))):  # same values, same results
+        town_result, county_result = pop_for(merged, (A, B), *window), pop_for(county, (A, B), *window)
+        assert (town_result.pop_max, town_result.status) == (county_result.pop_max, county_result.status)
+        assert [(g, p.start, p.end, p.pop) for g, p in town_result.periods] == [
+            (g, p.start, p.end, p.pop) for g, p in county_result.periods]
+        assert {p.dataset_id for _, p in town_result.periods} <= {NANTOU_3H, NANTOU_12H}
+    path = tmp_path / "township.json"
+    write_snapshot(merged, path)
+    again = read_snapshot(path)
+    assert again == merged and again.level == "township" and again.for_rule3 is True
+    assert json.loads(path.read_text(encoding="utf-8"))["level"] == "township"
+
+
+def test_src8_h4_a_township_and_a_county_snapshot_are_never_merged_or_mixed():
+    town3 = parse_forecast(RAW3, dataset_id=NANTOU_3H, fetched_at=FETCHED)
+    town12 = parse_forecast(RAW12, dataset_id=NANTOU_12H, fetched_at=FETCHED)
+    county3 = parse_forecast(RAW3, dataset_id=SHORT, fetched_at=FETCHED)
+    county12 = parse_forecast(RAW12, dataset_id=LONG, fetched_at=FETCHED)
+    for short, long in ((town3, county12), (county3, town12)):
+        with pytest.raises(ValueError):
+            merge(short, long)
+    with pytest.raises(ValueError):
+        ForecastSnapshot("township", county3.sources, county3.locations)
+    with pytest.raises(ValueError):
+        ForecastSnapshot("county", town3.sources, town3.locations)
+    with pytest.raises(ValueError):
+        ForecastSnapshot("township", (town3.sources[0], county12.sources[0]), town3.locations)
+    document = json.loads(snapshot_to_json(town3))
+    document["level"] = "county"
+    assert_failure(lambda: snapshot_from_json(encode(document)), "structure")
+
+
+@pytest.mark.parametrize("dataset_id, raw", [
+    (NANTOU_3H, RAW12),  # a 1-week reply given as the 3-day id: no 3小時降雨機率 element
+    (NANTOU_12H, RAW3),  # a 3-day reply given as the 1-week id: no 12小時降雨機率 element
+    (NANTOU_3H, encode(reply_doc(location(A, series(0, 12, ["10", "20"]))))),   # 12-hour periods as 3-hour
+    (NANTOU_12H, encode(reply_doc(location(A, series(0, 3, ["10", "20"]), element=POP12)))),  # the reverse
+    (NANTOU_3H, encode(reply_doc(location(A, series(0, 3, ["10"])), success="false"))),
+])
+def test_src8_h4_a_township_reply_that_does_not_fit_its_id_is_refused_whole(dataset_id, raw):
+    reason = "unsuccessful" if b'"success": "false"' in raw else "structure"
+    assert_failure(lambda: parse_forecast(raw, dataset_id=dataset_id, fetched_at=FETCHED), reason)
+
+
+def test_src8_the_module_cites_cl_src_19_and_no_longer_says_township_ids_come_later():
+    doc = FC.__doc__
+    assert "CL-SRC-19 (2)" in doc and "44 **township** datasets" in doc and "`F-D0047-093`" in doc
+    assert "after W-SRC-PROBE-2" not in doc and "no snapshot can have the level `township`" not in doc
+    text = MODULE.read_text(encoding="utf-8")
+    assert "Township ids are added by a clarification after W-SRC-PROBE-2" not in text
+    assert "CL-SRC-19 (2)" in text.split('"""', 2)[2]  # the comment above the table, too
