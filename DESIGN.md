@@ -1,5 +1,15 @@
 # DESIGN — Moto Touring Copilot 重機旅遊規劃顧問
 
+> **現況（2026-11-28，程式基線 `b4ed9c6`）。** 這一段是目前的狀態，逐項的現況、依據與未完成項目見 §9.7，E1 Lite 的結果見 §11。
+>
+> - **已實作（以合成資料測試）**：下面 2026-11-26 的紀錄所列的模組之外，新增氣象署開放資料的 client、預報快照與降雨機率的查詢、民用暮光終表、加油站快照的轉換、路況事件的情境檔（`sources`）；路段對應鄉鎮與鄉鎮界線檔的轉換（`routes`）；逐段天氣與規則 3 的產品判定（`planner.weather`、`planner.rule3_provider`）；E2 的題庫格式、Oracle、凍結清單、三組的執行、指標與報告（`experiments/e2/`）。這些屬於已由 Design Authority phase-accept 的 SPEC-SRC、SPEC-WX、SPEC-E2。E2 凍結資料的組裝與鄉鎮的獨立腳本（`experiments/e2_data/`）是 Lightweight 的 work item，以合成資料測試並經 independent audit。規則 3 的產品判定目前只接到 E2 的程式，示範入口與正式入口都還沒有接上（§9.7）。
+> - **兩個入口**：`app/` 自 `9cc4773` 起沒有修改。示範入口 `app/demo.py` 是示範（模擬）：合成資料、腳本化的 Planner，不是實際執行，全頁標「模擬」，不呼叫任何 API。正式入口 `app/main.py` 在 v1 按「規劃」只會列出缺少的元件，**不能規劃**。
+> - **以真實資料或真實請求執行過的**（都不是產品的執行）：E1 Lite 已在 2026-11-28 依凍結清單 `FM-20261120-01` 正式執行一次（W-E1-RUN，結果見 §11）。氣象署的結構探測以真實授權碼送出 6 個請求（W-SRC-PROBE、W-SRC-PROBE-2；技術檢查，不是預報的驗證）。中油加油站資料下載一次並轉換成站點快照，快照在 git 中；鄉鎮界線下載一次並轉換，轉換後的檔在 repo 之外，不進 git。Planner 的三個 LLM 步驟以真實 API 對示範入口的 17 個合成案例各執行一次（W-PLN-LIVE-1；技術檢查，不是 E2 的結果，也不是產品的驗證）。E2 第二階段的資料準備對公開地標送出地名查詢與路線請求，結果在 repo 之外（W-E2-GEO、W-E2-ROUTE）。
+> - **NOT RUN、BLOCKED 與尚未實作**：E2 的 Pilot 與正式執行 NOT RUN，E2 沒有任何結果。E2 的程式、提示與設定已在第一階段凍結（`docs/governance/records/decisions/decision-20261128-spec-e2-phase-acceptance.md`）；題庫與資料要在第二階段凍結（依 D-7，約 12/9），真實預報的取得（W-E2-WX）還沒有執行。產品中預報與暮光終的即時取得（Algorithm 1 第 08 行）、介面的天氣顯示、知識庫、歷史 GPX 的上傳與 Profile 更新、正式的路線解析與正式入口的設定都尚未實作；產品中的真實路線請求與真實 LLM 呼叫都還沒有接到正式入口。Outcome Contract OC-1 的 acceptance boundary 沒有任何一項是 PASS。
+> - **專題負責人的決定**（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 的 D-1～D-26）：例如整體 US$30 的 API 額度（D-1、D-2）、E2 不出真實行程題（D-6）、E2 分兩階段凍結（D-7、D-9）、E2 的四條公開路線與一般的 Rider Profile（D-23、D-24）。它們改變的計畫以加句的方式寫在相關段落（§6.2、§6.3、§9.1），原文不改。
+>
+> 以下是 2026-11-26 的狀態紀錄（歷史，不是現況）。
+>
 > **現況（2026-11-26，程式基線 `9cc4773`）。** 這一段是目前的狀態，逐項的現況、依據與未完成項目見 §9.7。
 >
 > - **已實作（以合成資料測試）**：資料契約 v0.3 的驗證與 E1 凍結清單的格式（`contracts`）；GPX 的裁切、停等事件與切段（`ingest`）；路線快照、國道檢查與目標 GPX（`routing`）；切段、檢查點、配速資料中的路線涵蓋比例與重新分類（`routes`）；配速表、ETA、停等寬放與安全餘裕（`pace`）；油量計算（`sources`）；規則 1、2、4、5、計畫狀態與規則 3 的範圍判定（`validator`）；結果的 Schema 與固定文字（`plan`）；主程式、候選評估、重新規劃與 LLM 三步驟的介面（`planner`，LLM 只以腳本化的 transport 測試）；Streamlit 介面（`app/`）。這些都屬於已由 Design Authority phase-accept 的 Spec。
@@ -275,7 +285,7 @@ Proposal 的五個 Agent 在 MVP 收斂為一個 LLM 與一組確定性元件。
 | 知識庫檢索 | 確定性 | 查詢字串 | 段落與出處 |
 | Validator | 確定性，不含 LLM | 結構化計畫、工具輸出 | 規則 1–5 各自的 PASS／FAIL／UNKNOWN 與理由、計畫狀態 |
 
-現況（2026-11-26）：Planner 的三個 LLM 步驟只以腳本化的 transport 測試，產品中的真實呼叫 BLOCKED；路線工具、配速與 ETA 工具、油量的計算與 Validator 已實作（以合成資料測試）；天氣、日照、加油站資料、路況事件的取得與知識庫檢索尚未實作。各元件的位置、狀態與依據見 §9.7。
+現況（2026-11-28，程式基線 `b4ed9c6`）：路線工具、配速與 ETA 工具、油量的計算與 Validator 已實作（以合成資料測試）。天氣工具與日照工具的資料部分已實作（以合成資料測試）：氣象署預報快照的解析與降雨機率的查詢、民用暮光終表（`src/moto_copilot/sources/forecast.py`、`dusk.py`，SPEC-SRC）、逐段天氣（`src/moto_copilot/planner/weather.py`，SPEC-WX 的 WX-4）；加油站快照的轉換（`sources/stations.py`）與路況事件的情境檔（`sources/road_events.py`）也已實作（以合成資料測試，SPEC-SRC）。這些工具的輸入目前由呼叫者提供：產品中預報與暮光終的即時取得（Algorithm 1 第 08 行的工具呼叫，W-PLN-ACQ）尚未實作。Planner 的三個 LLM 步驟在產品中只以腳本化的 transport 測試；以真實 API 執行過的只有一次技術檢查（W-PLN-LIVE-1，示範入口的 17 個合成案例，`docs/governance/records/worklog/20261128-pln-live-run.md`），正式入口還沒有接上。知識庫檢索尚未實作。各元件的位置、狀態與依據見 §9.7。
 
 **路線工具（CR-01；已實作（以合成資料測試），產品中的真實路線請求 NOT RUN，見 §9.7）。** 路線請求的 `trip_type` 是 `one_way`（單向）或 `round_trip`（來回：同一組起訖與途經點的去程與回程）。路線的來源以 `route_source` 標示：`routing`（路線引擎）、`target_gpx`（只讀幾何的目標 GPX）或 `trip`（由騎過的行程裁切，只用於 fixture）。路線引擎的結果存成路線快照（§5）：來回行程是一個快照、兩個方向，去程與回程各送一次請求，不反轉去程的折線；引擎回傳的回程不保證和去程走同一條道路。**路線快照不可變**（2026-11-15 裁決；Q-3 第 1 項的裁決）：快照由正規化後的內容產生代號，寫入之後不修改，程式也不刪除。重新取得後內容完全相同就沿用既有的檔案；內容不同就存成新的快照、新的代號，不覆寫任何既有的快照（§5）。E2 與 Demo 凍結的快照因此不會被覆寫。一般模式下，同一個請求的快照在 30 天內重用，不再呼叫引擎；超過 30 天或國道檢查的方法改過時重新取得，舊檔原樣保留。採用條件（每個方向都要成立，沒有例外）：回應沒有警告；國道檢查（`freeway_check`）通過；起點、終點與送給引擎的每一個中間位置（指定的途經點與公路的進入端）到路線的偏移都不超過 200 m，而且中間位置在路線上依請求的順序出現。國道檢查要所有訊號都一致顯示沒有國道才通過：道路等級、道路名稱、轉向指示，以及引擎自己回報的 `has_highway`。任何一項顯示有國道，或訊號互相矛盾（例如 `has_highway` 是 true 而道路屬性查不到國道），都不採用（fail closed）；無法驗證時也不採用。結果有三種：通過；有任何國道的訊號（任一方向）時回報 `highway_in_route`，優先於其他原因；沒有國道的訊號但無法驗證、回應有警告或偏移超過門檻時回報 `routing_unavailable`。無法驗證時不產生 `freeway_check` 的值，也不存快照。這項檢查和路線用的是同一個路線引擎與同一份開放圖資。P-1 的裁決原文稱它「獨立的國道檢查」（§13.5）；「獨立」只表示它不依賴路線參數（偏好）與引擎的單一旗標。本文件其他地方一律稱「國道檢查」。它**不是**道路主管機關資料的獨立驗證，文件、介面與報告都不得這樣宣稱（§12）。路線參數已裁決（§13.5 P-1）：採 `use_highways: 0`，不送出硬性排除，回應出現任何警告就不採用。這個設定是偏好，不是保證，而且可能連快速公路也避開，平面轉場較慢（§12）；路線是否採用由國道檢查決定，不由這個偏好決定。**LLM 不產生也不修改路線**：Planner 只提出路線請求；路線引擎失敗或檢查沒通過時，系統回報明確的錯誤，一般模式不會因此改用已失效的路線快照；Snapshot Mode 只讀已保存、驗證過的快照，而且只用國道檢查的方法和現行相同的快照（SPEC-001 7.11）。Snapshot Mode 分兩種（2026-11-15，Q-3 第 6 項的裁決）：一般的 Snapshot Mode 用最近而且相容的已保存快照；執行時指定了凍結清單（E2 的 Runner 與凍結的 Demo）就是嚴格模式，只採用清單指定的 `snapshot_id` 並核對檔案的 SHA-256，凍結清單沒有對應的項目、檔案不存在或雜湊不符時停止，不回退到其他快照。對路線服務的請求只使用公開地標；起點在住家附近時，改用出發錨點（代替住家作為起點的公開地標）。行程描述是騎士自己輸入的文字，會送給語言模型（NFR2）。送出前先在本機檢查：出現門牌或座標的寫法時不送出，請騎士改寫（SPEC-001 7.12，草案）。這個檢查只能擋下常見的寫法，產品不宣稱行程描述一定不含私人地址（§12）。這項檢查已實作（以合成資料測試；`src/moto_copilot/planner/guard.py`，SPEC-PLN 的 PLN-1）：送出前以樣式比對擋下門牌與座標的常見寫法，限制見 §12。目標路線 GPX 不由幾何推定行程型態；騎士沒有指定時系統追問。它只有在兩個條件都成立時才算來回行程（2026-11-15 裁決）：騎士明確指定來回，而且 GPX 本身回到起點（終點和起點相距不超過 200 m）。只指定折返點不足以證明有回程（修正 E 的原文）。折返點依 Q-3 第 2 項的裁決（2026-11-15）：只有軌跡明確去回同路時，才自動取離起點直線距離最遠的軌跡點為折返點；環狀、8 字形等有歧義的軌跡不自動推定，騎士可以指定折返位置（距起點的公里數），沒有指定或無法確認時回報 `target_gpx_not_round_trip`。自動辨識的門檻（50 m／100 m／90%）是 MVP 的保守啟發式門檻，沒有以真實資料驗證過，文件與報告都不得宣稱它經過驗證；辨識不明確時交給騎士指定，不默默猜測。騎士明確指定的合法折返位置優先於自動判定。折返位置以距起點的公里數輸入，先由 CLI 支援（2026-11-26 的現況註記：尚未實作。程式基線 `9cc4773` 沒有規劃用的 CLI；`PlanForm` 有 `target_gpx_turnaround_km` 欄位、`routing` 以函式參數接受它，介面 v1 傳入 `None`；見 §9.7、§12。來源：`docs/governance/records/decisions/decision-20261127-issue45-qda.md` 的 R-45-DOC4-2；`9cc4773` 的 `src/moto_copilot/planner/form.py`、`src/moto_copilot/routing/target_gpx.py`、`app/mtc_app/form.py`）；介面上選填的折返欄位是 Should，不是第一張 Streamlit Ticket（UI-0）的 Must（2026-11-15 的裁決；§13.5）。路線在折返點切開，去程與回程分開切段。騎士指定來回而 GPX 沒有回到起點時，同樣回報 `target_gpx_not_round_trip`。系統不反轉軌跡，也不補造回程（SPEC-001 7.11）。
 
@@ -283,7 +293,7 @@ Proposal 的五個 Agent 在 MVP 收斂為一個 LLM 與一組確定性元件。
 
 ### 4.2 驗證規則
 
-現況（2026-11-26）：規則 1、2、4、5、計畫狀態與候選排序、規則 3 的範圍判定已實作（以合成資料測試；`src/moto_copilot/validator/`，SPEC-B1 的 #8 與 SPEC-VAL）。規則 3 的產品判定（由預報與鄉鎮對應得到各路段的降雨機率分類）BLOCKED：缺氣象署授權碼與真實回應、路段對應鄉鎮（§9.7）。本節的規則定義不因此改變。
+現況（2026-11-28，程式基線 `b4ed9c6`）：規則 1、2、4、5、計畫狀態與候選排序、規則 3 的範圍判定已實作（以合成資料測試；`src/moto_copilot/validator/`，SPEC-B1 的 #8 與 SPEC-VAL）。規則 3 的產品判定（由預報與鄉鎮對應得到各路段的降雨機率分類）也已實作（以合成資料測試；`src/moto_copilot/planner/rule3_provider.py`、`planner/weather.py`、`routes/towns.py`，SPEC-WX，phase-accepted 2026-11-28，`docs/governance/records/decisions/decision-20261128-spec-wx-phase-acceptance.md`）。真實的預報目前只在氣象署的結構探測中取得並離線解析過（W-SRC-PROBE、W-SRC-PROBE-2）；E2 要用的真實預報（W-E2-WX）還沒有取得。規則 3 的提供者目前只接到 E2 的程式，示範入口與正式入口都還沒有接上，以真實預報在產品中端到端的判定 NOT RUN（§9.7）。路況事件只有情境檔，沒有真實的事件來源，規則 4 在真實日期上仍是 UNKNOWN。本節的規則定義不因此改變。
 
 符號：`ETA_typ` 是典型抵達時間，`ETA_safe` 是加上安全餘裕後的保守抵達時間（定義見 §6.1）。`ETA_safe` 取代 Proposal 的 P90 抵達時刻，它是保守估計，不是分位數。
 
@@ -333,7 +343,7 @@ MVP 沒有即時路況來源，所以真實日期的規劃在規則 4 上是 UNK
 - **來回行程的範圍（2026-11-15 裁決，方案 A；CR-01 D3）。** 來回行程檢查折返點之後的所有路段，也就是整段回程；單向行程維持路線最後 20%。兩種行程的判定相同，只有範圍不同：範圍內有任何一個高降雨機率路段是 FAIL；範圍內沒有高降雨機率路段、但至少一個路段沒有降雨機率時是 UNKNOWN；範圍內每個路段都有降雨機率，而且都不是高降雨機率路段時是 PASS。範圍以外的路段只顯示，不影響結果。目標 GPX 的來回路線以它的折返點分去程與回程（§4.1）。方案 A 只用路段的累計距離、折返點的位置與各路段的降雨機率分類，不用曲率，也不用高度。
 - 降雨機率 ≥ 70% 是本專題自訂的限制，**不代表官方認定的危險道路**。規則 3 的 PASS **不代表去程不會下雨**：規則 3 不檢查去程，去程的高降雨機率提醒照常顯示，介面另有一句固定說明。
 - 方案 A 比原先的範圍嚴格。範圍是全程的一半，是最後 20% 的 2.5 倍；在五條參考來回路線上，範圍內約一半不是山區，回程的平地路段遇到高降雨機率提醒也會 FAIL，可行的計畫會變少（§12）。選它的理由：路線有兩種形狀（折返點是最高點，或折返點在低處），試過的較短範圍每一個都在其中一種形狀上漏掉大部分的山區回程（五條參考路線合計：整段回程涵蓋回程山區里程的 100%，最後 20% 只涵蓋 23%）。比較只看路線的幾何，沒有參考任何 E2 的結果；資料與三個方案的比較在 [SPEC-RESOLUTION-001](docs/spec/SPEC-RESOLUTION-001-sb2-sb8-sb9.md) 第 3 節。定案之後不得依測試結果調整。
-- **預報的時段與鄉鎮（審查處置 P-4 與修正 4）。** 路段以國土測繪中心的鄉鎮界線在本機對應到氣象署的鄉鎮預報；一個路段經過多個鄉鎮時取最高的降雨機率；對不到鄉鎮時不當成低降雨機率，規則 3 是 UNKNOWN。降雨機率是整個預報時段的數值：結果保留採用的預報時段（起訖）與時段長度，文字只能寫成「某個預報時段的降雨機率」，不得把 12 小時一筆的資料寫成抵達那一刻的預報。規則在 SPEC-001 7.13（草案）；實際的預報產品與時間解析度要等 C3 的真實 API 驗證。
+- **預報的時段與鄉鎮（審查處置 P-4 與修正 4）。** 路段以國土測繪中心的鄉鎮界線在本機對應到氣象署的鄉鎮預報；一個路段經過多個鄉鎮時取最高的降雨機率；對不到鄉鎮時不當成低降雨機率，規則 3 是 UNKNOWN。降雨機率是整個預報時段的數值：結果保留採用的預報時段（起訖）與時段長度，文字只能寫成「某個預報時段的降雨機率」，不得把 12 小時一筆的資料寫成抵達那一刻的預報。規則在 SPEC-001 7.13（草案）；實際的預報產品與時間解析度要等 C3 的真實 API 驗證。（2026-11-28 的現況註記：氣象署的結構探測 W-SRC-PROBE、W-SRC-PROBE-2 已以真實授權碼核對回應的結構，SPEC-SRC v2 依此採用鄉鎮層級的逐 3 小時與一週（逐 12 小時，第一個時段可能較短）的預報資料集；這是結構的核對，不是預報準確度的驗證，規則 3 能判定的期間見 §12。來源：`docs/governance/records/decisions/derivation-spec-src.md` 第 12、13 節（CL-SRC-19、CL-SRC-25）；`docs/governance/records/worklog/20261128-src-probe-2.md` 第 11 節。）
 - 範圍內的路段取不到預報，或日期超出預報涵蓋期間時，結果為 UNKNOWN；範圍內另有高降雨機率路段時仍是 FAIL。
 - 氣象署警特報屬 Should：實作時以官方名稱另外呈現，不和高降雨機率提醒合併成同一個訊號。
 
@@ -366,21 +376,21 @@ MVP 沒有即時路況來源，所以真實日期的規劃在規則 4 上是 UNK
 | BMW Motorrad Connected GPX | 配速表、E1 Lite、E2 Oracle 的實際行程時間 | App 內逐趟匯出，在介面上傳 | Must：騎士上傳的歷史 GPX，不設最少檔數（目前 21 趟）。279 趟全量為 Won't | 約 1 秒一點，只有經緯度、高度、時間；**不進版控**，不送到第三方 |
 | 路線引擎（暫定為公開的 Valhalla 伺服器，圖資為 OpenStreetMap） | 把途經點算成實際道路路線 | HTTP API，機車設定並避開國道；每個結果另做國道檢查，通過才存成路線快照 | Must（有條件批准，CR-01 D2） | 只用於低頻的開發與快照產生，遵守官方的公平使用與識別要求；對外請求只使用公開地標；Demo 與 E2 只讀凍結的快照。可行性檢查：C1 PASS；C4 FAIL（公開伺服器忽略硬性排除）；備案 C4b（軟性偏好）PASS。路線參數已裁決為 `use_highways: 0` 加國道檢查（§13.5 P-1） |
 | 目標路線 GPX | 只讀幾何，作為路線來源；E2 真實行程題的路線來源 | 以檔案路徑提供 | Must；介面上傳為 Should | 不讀時間。私有 GPX 與它的幾何不進版控，也不送到第三方（NFR2） |
-| 公路與地標詞彙表 | 把公路名稱與地標對到錨點 | 人工整理並附出處，先 5–8 條，以騎過的路為主 | Must | 放在知識庫（§7）；詞彙表以外的地名不自動解析。尚未實作（§9.7） |
+| 公路與地標詞彙表 | 把公路名稱與地標對到錨點 | 人工整理並附出處，先 5–8 條，以騎過的路為主 | Must | 放在知識庫（§7）；詞彙表以外的地名不自動解析。尚未實作（§9.7）。E2 另有只供 E2 的 A3 使用的詞彙檔 `experiments/e2/bank/E2-VOCAB-v1.json`（W-E2-VOCAB，D-23 的公開地標與公路），不是產品的詞彙表 |
 | 路線目錄 | 目標路線的切段、類別與檢查點 | 由路線快照或目標 GPX 建立。兩條示範路線（R01、R02，由騎過的 GPX 裁切）降為 Demo 與測試用的 fixture | Must | 從住家或出發錨點出發的路線與路線快照不進版控 |
-| 鄉鎮界線 | 路段對應鄉鎮，用來查預報 | 內政部國土測繪中心的鄉鎮市區界線（審查處置 P-4），存成本機檔案，在本機對應，不送出座標。資料的版本與授權條款尚未查證（§13.5 SB-3） | Must | 路段對不到鄉鎮時規則 3 為 UNKNOWN。路段對應鄉鎮 BLOCKED（§9.7） |
-| 中央氣象署預報 | 抵達時段的天氣 | opendata.cwa.gov.tw API（需授權碼） | Must | 超出預報涵蓋期間回報 UNKNOWN |
-| 中央氣象署日出日沒 | 民用暮光終 | 氣象署開放資料 | Must | |
-| 中油加油站資料 | 位置、營業時間 | 政府資料開放平臺 data.gov.tw/dataset/6065，存成靜態快照 | Must | 記錄快照日期；台塑沒有開放資料，MVP 不涵蓋（§12） |
+| 鄉鎮界線 | 路段對應鄉鎮，用來查預報 | 內政部國土測繪中心的鄉鎮市區界線（審查處置 P-4），存成本機檔案，在本機對應，不送出座標。資料的版本與授權條款尚未查證（§13.5 SB-3）（2026-11-28 的現況註記：W-RTE-TOWN-FETCH 已自政府資料開放平臺的資料集 7441 下載 1140318 版一次，授權條款記為「政府資料開放授權條款－第1版」，資料集只記代碼 1，代碼與條款的對應是推定；轉換後的鄉鎮檔在 repo 之外，不進 git。來源：`docs/governance/records/worklog/20261128-rte-town-fetch.md`、`20261128-rte-town-convert.md`；`docs/governance/records/decisions/derivation-spec-wx.md` 的 CL-WX-3） | Must | 路段對不到鄉鎮時規則 3 為 UNKNOWN。路段對應鄉鎮已實作（以合成資料測試，`src/moto_copilot/routes/towns.py`，SPEC-WX 的 WX-1）；產品還沒有接上鄉鎮檔（§9.7） |
+| 中央氣象署預報 | 抵達時段的天氣 | opendata.cwa.gov.tw API（需授權碼） | Must | 超出預報涵蓋期間回報 UNKNOWN。現況：client 與預報快照已實作（以合成資料測試，`src/moto_copilot/sources/cwa.py`、`forecast.py`，SPEC-SRC）；授權碼由專題負責人填入未追蹤的 `.env`（D-3、D-14）；真實的回應只在結構探測中取得（§4.2 的規則 3，§9.7） |
+| 中央氣象署日出日沒 | 民用暮光終 | 氣象署開放資料 | Must | 現況：暮光終表已實作（以合成資料測試，`src/moto_copilot/sources/dusk.py`，SPEC-SRC 的 SRC-5）；W-SRC-PROBE-2 以一次請求取得 2026-12-01～2027-01-31 的日出日沒表（技術檢查，原始回應在 repo 之外）；產品中的即時取得尚未實作（§9.7） |
+| 中油加油站資料 | 位置、營業時間 | 政府資料開放平臺 data.gov.tw/dataset/6065，存成靜態快照 | Must | 記錄快照日期；台塑沒有開放資料，MVP 不涵蓋（§12）。現況：站點快照 `src/moto_copilot/sources/snapshots/stations-cpc-20261128.json` 在 git 中（資料集更新日期 2024-05-24，2026-11-28 取得；W-SRC-STATIONS、W-SRC-STATIONS-CONVERT），轉換程式 `src/moto_copilot/sources/stations.py` 已實作（以合成資料測試，SPEC-SRC 的 SRC-6）；正式入口還沒有接上（§9.7） |
 | 中央氣象署警特報 | 以官方名稱呈現的警特報 | 氣象署開放資料 | Should | 不和自訂的高降雨機率門檻混用（§4.2） |
 | 車輛規格 | 油箱容量、平均油耗 | BMW 車系規格，寫入 Rider Profile 與知識庫 | Must | 油耗以單一平均值計算（§12） |
-| 路況事件情境檔 | 規則 4、E2 的封路題 | 人工編寫 | Must | 每筆帶 `source`：`simulated`（模擬）或 `real`（真實公告，附出處） |
+| 路況事件情境檔 | 規則 4、E2 的封路題 | 人工編寫 | Must | 每筆帶 `source`：`simulated`（模擬）或 `real`（真實公告，附出處）。現況：情境檔的格式與讀取已實作（以合成資料測試，`src/moto_copilot/sources/road_events.py`，SPEC-SRC 的 SRC-3）；E2 的情境檔在 W-E2-BANK 撰寫，尚未建立 |
 | 交通部 TDX | 省道即時路況 | TDX API（需授權碼） | Should | |
 | Google Maps Platform | 地圖顯示、預估時間對照 | Maps JavaScript API、Routes API | 非必要依賴 | CR-01 D4：不做 Google 人工查詢，E1 Lite 不和 Google Maps 比較。Routes API 的條款不允許預先擷取與儲存，不作為路線引擎 |
 | 內政部 20 m DTM、公路局 GIS、OpenStreetMap | 坡度、急彎、道路等級特徵 | 政府資料開放平臺、OSMnx | Won't | 完整特徵工程不做 |
 | CODiS 歷史天氣 | 配速模型的天氣特徵 | CODiS | Won't | MVP 的配速不使用天氣特徵 |
 
-現況（2026-11-26）：上表中已有程式的只有歷史 GPX 的處理（`ingest`）、路線引擎的 client 與路線快照（`routing`）、目標路線 GPX、路線目錄（`routes`），都以合成資料測試；產品中的真實路線請求 NOT RUN。公路與地標詞彙表、鄉鎮對應、氣象署預報與日出日沒、加油站資料、路況事件情境檔的取得尚未實作或 BLOCKED（§9.7）。
+現況（2026-11-28，程式基線 `b4ed9c6`）：上表中已有程式的是歷史 GPX 的處理（`ingest`）、路線引擎的 client 與路線快照（`routing`）、目標路線 GPX、路線目錄與路段對應鄉鎮（`routes`）、氣象署預報與日出日沒、加油站快照、路況事件情境檔（`sources`），都以合成資料測試。以真實資料執行過的是：氣象署的結構探測（6 個請求）、加油站資料與鄉鎮界線的下載與轉換、E2 第二階段的路線請求（對公開地標，W-E2-ROUTE）；都不是產品的執行，產品中的真實路線請求 NOT RUN。公路與地標詞彙表尚未實作（§9.7）。
 
 ### 資料處理流程（GPX）
 
@@ -395,7 +405,7 @@ CR-01 之後有兩條資料流：歷史 GPX 建立 Profile；目標路線來自�
 5. 新上傳的檔案併入行程清單，以內容去重複；清單是 `trip_id` 的唯一來源，已指定的 `trip_id` 不變動，新檔接續編號；實驗腳本一律讀清單，不自行編號（CR-01；新檔案的上傳、合併與以內容去重複尚未實作，§9.7）。內容和保留行程或被排除的行程相同的檔案以內容去重複略過，不重新歸為配速行程
 6. 以配速行程重建配速表，輸出涵蓋度摘要：可用的行程數、各類別的路段數、累計公里（CR-01；配速表的重建已實作（以合成資料測試，SPEC-B1 的 #10），涵蓋度摘要在介面上只以合成資料示範（SPEC-APP），由上傳觸發的 Profile 更新尚未實作，§9.7）。研究凍結之前，`ingest` 與配速表的重建只處理配速行程，保留行程與被排除的行程的檔案不開啟（契約 1 之後的說明；§6.2）
 
-目標路線（CR-01；第 1、2、3、5 項已實作（以合成資料測試，`routing` 是 SPEC-R1，`routes` 是 SPEC-RTE）；第 4 項路段對應鄉鎮 BLOCKED，§9.7）：
+目標路線（CR-01；第 1、2、3、5 項已實作（以合成資料測試，`routing` 是 SPEC-R1，`routes` 是 SPEC-RTE）；第 4 項路段對應鄉鎮已實作（以合成資料測試，`routes/towns.py`，SPEC-WX 的 WX-1），§9.7）：
 
 1. 路線來自路線引擎的路線快照，或只讀幾何的目標 GPX（§4.1）。來回行程的去程與回程各送一次請求，存在同一個快照
 2. 路線切段並分類，方法和歷史 GPX 相同。來回路線在折返點切開，去程與回程分開切段，折返點是路段邊界；目標 GPX 的來回路線也一樣（騎士指定了合法的折返位置時用它；沒有指定而軌跡明確去回同路時取離起點最遠的軌跡點，§4.1）
@@ -654,7 +664,7 @@ v0.3 相對於 v0.2 改三處。(1) 共通規則的 ID 格式放寬（`route_id`
 
 ### 6.1 配速、ETA 與安全餘裕
 
-本節的定義與算式在 2026-11-15 定案（SB-2，專題負責人批准每個類別一個停等比例的做法；[SPEC-RESOLUTION-001](docs/spec/SPEC-RESOLUTION-001-sb2-sb8-sb9.md) 第 1 節與第 8 節）。**已實作（以合成資料測試）**：停等事件與三種分類在 `ingest`（SPEC-B1 的 #9），配速表的停等比例、分級門檻、餘裕係數與版本在 `pace`（#10），ETA 的停等寬放與安全餘裕在 `pace`（#11）；SPEC-B1 在 2026-11-18 phase-accepted（`docs/governance/records/decisions/decision-20261118-spec-b1-phase-acceptance.md`）。以真實行程執行這些程式的只有 E1 凍結前的重建與研究用配速表的建立（`docs/governance/records/worklog/20261120-e1-freeze.md` 第 9 節）；以真實行程估計 ETA 的誤差是 E1 Lite 的工作，NOT RUN。
+本節的定義與算式在 2026-11-15 定案（SB-2，專題負責人批准每個類別一個停等比例的做法；[SPEC-RESOLUTION-001](docs/spec/SPEC-RESOLUTION-001-sb2-sb8-sb9.md) 第 1 節與第 8 節）。**已實作（以合成資料測試）**：停等事件與三種分類在 `ingest`（SPEC-B1 的 #9），配速表的停等比例、分級門檻、餘裕係數與版本在 `pace`（#10），ETA 的停等寬放與安全餘裕在 `pace`（#11）；SPEC-B1 在 2026-11-18 phase-accepted（`docs/governance/records/decisions/decision-20261118-spec-b1-phase-acceptance.md`）。以真實行程執行這些程式的有 E1 凍結前的重建與研究用配速表的建立（`docs/governance/records/worklog/20261120-e1-freeze.md` 第 9 節），以及 E1 Lite 在 2026-11-28 的正式執行（`docs/governance/records/worklog/20261128-e1-run.md`）；以真實行程估計 ETA 的誤差是 E1 Lite 的工作，它的結果見 §11。
 
 **時間的定義。**
 
@@ -712,7 +722,7 @@ v0.3 相對於 v0.2 改三處。(1) 共通規則的 ID 格式放寬（`route_id`
 | 把短停留（每次不到 3 分鐘）算進實際時間 | 整趟誤差 −19.1%，幾乎每一趟都偏樂觀。短停留相當於移動時間的 17.0% |
 | 分級門檻 | 留一趟的 16 次出現 12 組不同的門檻，門檻不穩定 |
 
-- **對規則 1 的影響。** 檢查 C2 當時的 ETA（也是當時 Spike 版的算法）只算移動時間與排定的休息，所以實際抵達時間會比估計晚約兩成。停等寬放已經定義（本節開頭），並已實作（以合成資料測試，SPEC-B1 的 #10、#11）；以真實行程評估加了寬放之後的 ETA 是 E1 Lite 的工作，NOT RUN，所以規則 1 的可信度仍是已知限制（§12）。
+- **對規則 1 的影響。** 檢查 C2 當時的 ETA（也是當時 Spike 版的算法）只算移動時間與排定的休息，所以實際抵達時間會比估計晚約兩成。停等寬放已經定義（本節開頭），並已實作（以合成資料測試，SPEC-B1 的 #10、#11）；以真實行程評估加了寬放之後的 ETA 是 E1 Lite 的工作；E1 Lite 已在 2026-11-28 正式執行一次（結果見 §11），規則 1 的可信度仍是已知限制（§12）。
 - **停等寬放是 Must（審查處置 P-2；定義在 2026-11-15 定案）。** 定義與算式見本節開頭。順序與限制：(1) 先修正 `ingest` 的疑似 GPS 假停留（下一項），重建衍生路段表與配速表，速度會低約 3%；凍結之前的重建只處理配速行程，保留行程與被排除的行程的檔案不開啟（§5 契約 1、§6.2）；(2) `speed`、`stop_ratio`、`margin_coeff` 與分級門檻只由配速行程決定，不讀保留行程，也不得用保留行程調整；(3) 這些參數在正式 E1 之前凍結成一份 `research-` 配速表（§6.2）。已核准的契約變更：契約 1 新增 `short_stop_time_s`，契約 3 新增 `stop_ratio`，契約 4 新增 `stop_allow_s`（§5）；契約 3 表頭的 `margin_coeff`、`margin_basis` 與 `pace_version` 的格式是由裁決推導的，已核准（2026-11-15，O-3）。這些都已實作（以合成資料測試，SPEC-B1 的 #7、#10、#11）。回歸檢查（只用配速行程，實作後執行一次）：記錄範圍內騎乘時間誤差的留一趟平均帶符號誤差在 ±10% 之內。這個門檻訂於試算之後（試算是 −3.7%），不是獨立的檢查。沒通過時可以用配速行程檢查實作是否有誤，結果照實寫入限制；不得因此改用保留行程，也不得更換模型而不留紀錄。現況：回歸檢查（G-REG）已在 2026-11-20 的 E1 凍結之前以 16 趟配速行程執行一次，16 折計入，平均帶符號誤差 −3.7%，在 ±10% 之內，判定 PASS（`docs/governance/records/worklog/20261120-e1-freeze.md` 第 9.2、9.3 節）。這是凍結前的技術檢查，不是 E1 Lite 的結果。
 - **`ingest` 的已知問題。** `ingest` 的 Spike 版把疑似 GPS 假停留算成停留。配速行程中長度 1 秒的停等事件有 2,234 次；以 3 秒為界時，疑似 GPS 假停留共 2,491 次，占現行移動時間的 3.5%。這些檢查都沒有修改 `src/`，修正排入 Tickets，而且排在停等寬放之前（審查處置 P-2）。現況：這個問題已由 SPEC-B1 的 #9 修正（以合成資料測試）：不到 3 秒的停等事件算進移動時間。
 
@@ -748,7 +758,7 @@ Should：多元迴歸與 LightGBM 作為 E1 Lite 的額外比較列。Won't：�
 
 問題（研究問題 1）：依路段類別的個人配速表估計騎乘時間，誤差有多大？在山路段與沒騎過的路上，和單一平均速度、路線引擎的時間相比如何？CR-01 的文件把這個實驗簡稱 E1。
 
-現況（2026-11-26）：E1 Lite 的程式（`experiments/e1_lite/`）與分析計畫已由凍結清單 `FM-20261120-01` 凍結；正式執行 NOT RUN，保留給專題負責人的指示。凍結時地標檔是 `landmarks: null`，路線引擎的時間因此全部未比較（`docs/governance/records/decisions/decision-20261120-e1-freeze-preparation.md` 的 G-10）。本節沒有任何 E1 Lite 的結果（§11）。
+現況（2026-11-28）：E1 Lite 的程式（`experiments/e1_lite/`）與分析計畫已由凍結清單 `FM-20261120-01` 凍結（2026-11-20）。依專題負責人的 D-4、D-10、D-11、D-16（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 第 1、2、4、6 節），E1 Lite 在 2026-11-28 依凍結清單正式執行一次：先以配速行程產生報告，再讀保留行程一次產生最後的報告；兩份公開的結果表（只有彙總，不含行程代號、座標或檔名）在 `experiments/e1_lite/results/pace_only/` 與 `final/`，執行紀錄是 `docs/governance/records/worklog/20261128-e1-run.md`，independent audit 是 `docs/governance/records/audit/20261128-e1-run-c1-r1.md`（PASS）。凍結時地標檔是 `landmarks: null`，路線引擎的時間因此全部未比較（`docs/governance/records/decisions/decision-20261120-e1-freeze-preparation.md` 的 G-10）。結果的數字只寫在 §11，本節是設計。
 
 | 項目 | 設計 |
 | --- | --- |
@@ -761,7 +771,7 @@ Should：多元迴歸與 LightGBM 作為 E1 Lite 的額外比較列。Won't：�
 | 指標 | 兩種比較各自的 MAE、MAPE 與平均帶符號誤差，以趟為單位，只算可計時的路段，並依類別分層。騎乘時間誤差另報告「實際騎乘時間 ≤ 預測 × (1 + `margin_coeff`)」的趟數，只作描述。長停留不在任何一種比較裡；門到門的總歷時不評估 |
 | 分析計畫 | 指標、分層（熟悉與不熟悉的分界、`suspect` 路段的處理）、baseline、時間定義、分級門檻在每一折是否重算、餘裕係數怎麼定、路線引擎時間的路段選取規則，要在讀取任何保留行程的時間之前寫定並記錄日期，之後不改。兩種時間的定義、基準 B0 與 B1、騎乘時間的對照列、餘裕係數的規則與它的留一趟程序（每一折重算分級門檻；算不出配速的折不計入）已在 2026-11-15 寫定（§6.1），要寫入分析計畫；E1 Lite 在配速行程上的留一趟用同一個程序（每一折重算分級門檻；和檢查 C2 相同）。其餘項目當時尚未寫定；現況：分析計畫 `E1-AP-v1`（`experiments/e1_lite/ANALYSIS_PLAN.md`，寫定日期 2026-11-18）已寫定，並在 2026-11-20 由凍結清單 `experiments/freeze/FM-20261120-01.json` 凍結（SPEC-E1，`docs/governance/records/decisions/decision-20261119-spec-e1-phase-acceptance.md`；`docs/governance/records/worklog/20261120-e1-freeze.md`）。分析計畫寫定並記錄日期是 12/5 的凍結項目之一（§9.3）。任一分層少於 3 趟時只列趟數，不下結論 |
 
-**參數的來源與凍結（2026-11-15 裁決）。** 配速、`stop_ratio`、`margin_coeff` 與分級門檻都只由 16 趟配速行程決定，在讀取保留行程之前、正式 E1 之前凍結成一份 `research-` 開頭的配速表。4 趟保留行程由隔離的評估腳本在凍結之後讀取，產生一份封存的衍生資料，供兩個用途：E2 真實行程題的 Oracle 答案（§6.3）與 E1 Lite 的最後報告；之後不再讀原始檔。保留行程**不用來調整任何參數**。E1 與 E2 的腳本只讀凍結清單指定的那一個 `research-` 版本，拒絕 `user-` 版本；介面更新 Profile 只產生 `user-` 版本，不改寫研究用的檔案（§6.1）。凍結清單另記研究用配速表檔案與它所用的衍生路段表的 SHA-256，腳本執行前核對，不符就停止；凍結用的腳本遇到既有的 `research-` 版本時報錯，不覆寫。凍結之前，`ingest` 與配速表的重建只處理配速行程：保留行程與被排除的行程的檔案不開啟，衍生路段表中沒有 `trip_role = holdout` 的列；保留行程的列在凍結之後由隔離的評估腳本以凍結的 `ingest_version` 產生（§5 契約 1）。
+**參數的來源與凍結（2026-11-15 裁決）。** 配速、`stop_ratio`、`margin_coeff` 與分級門檻都只由 16 趟配速行程決定，在讀取保留行程之前、正式 E1 之前凍結成一份 `research-` 開頭的配速表。4 趟保留行程由隔離的評估腳本在凍結之後讀取，產生一份封存的衍生資料，供兩個用途：E2 真實行程題的 Oracle 答案（§6.3）與 E1 Lite 的最後報告；之後不再讀原始檔。依 D-6（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 第 1、2 節），E2 v1 不出真實行程題，封存資料中 E2 的部分定為「無」，這份資料只用於 E1 Lite 的最後報告。保留行程**不用來調整任何參數**。E1 與 E2 的腳本只讀凍結清單指定的那一個 `research-` 版本，拒絕 `user-` 版本；介面更新 Profile 只產生 `user-` 版本，不改寫研究用的檔案（§6.1）。凍結清單另記研究用配速表檔案與它所用的衍生路段表的 SHA-256，腳本執行前核對，不符就停止；凍結用的腳本遇到既有的 `research-` 版本時報錯，不覆寫。凍結之前，`ingest` 與配速表的重建只處理配速行程：保留行程與被排除的行程的檔案不開啟，衍生路段表中沒有 `trip_role = holdout` 的列；保留行程的列在凍結之後由隔離的評估腳本以凍結的 `ingest_version` 產生（§5 契約 1）。
 
 待驗證的假設 H1：在山路的代理路段（C2＋C3），就移動時間的比較而言，M1 的 MAPE 低於 B0。整趟與低曲率路段的誤差是診斷，用來判斷規則 1 可不可信。這個設定來自 CR-01 第 8 節，寫於檢查 C2 執行之前。H1 以 16 趟配速行程的留一趟判定；這是開發數字，不是事前預測（見下一段）。4 趟保留行程的結果只作描述，不用來判定假設。移動時間的定義在 2026-11-15 依配速行程的分布修訂過（3 秒的門檻，§6.1），晚於檢查 C2。
 
@@ -799,7 +809,7 @@ Should：多元迴歸與 LightGBM 作為 E1 Lite 的額外比較列。Won't：�
 
 問題：加上確定性工具與獨立驗證後，計畫的可行性是否提高？（即研究問題 2）
 
-現況（2026-11-26）：E2 尚未實作（`experiments/e2/` 尚未建立；題庫、Oracle、Runner 與三組設定的 Spec 沒有 derive），NOT RUN；E2 的 API 支出沒有授權（`docs/governance/records/decisions/decision-20261120-pd5-model.md` 第 2 節）。本節是設計，不是結果。
+現況（2026-11-28，程式基線 `b4ed9c6`）：E2 的程式已實作（以合成資料測試；`experiments/e2/`，SPEC-E2，phase-accepted 2026-11-28）：題庫與標準答案的格式、Oracle、E2 凍結清單與凍結腳本、A1／A2／A3 的執行與 Runner、指標與報告，以及分析計畫 `E2-AP-v3`（`experiments/e2/ANALYSIS_PLAN_v3.md`）。E2 的**第一階段凍結**（程式、提示與設定）記錄在 `docs/governance/records/decisions/decision-20261128-spec-e2-phase-acceptance.md` 第 4 節，兩階段之間只允許該 record 第 5 節的修改。**第二階段**（題庫、標準答案與資料快照）還沒有凍結：E2 的詞彙檔已建立，四條路線的地名查詢與路線請求已執行，鄉鎮的獨立腳本與凍結資料的組裝程式已實作（以合成資料測試；`docs/governance/records/decisions/derivation-e2-stage2-data.md` 第 3 節的 W-E2-VOCAB、W-E2-GEO、W-E2-ROUTE、E2D-1、E2D-2）；真實預報的取得（W-E2-WX）、凍結資料的產生、題庫與第二階段的凍結都還沒有進行。Pilot 與正式 E2 **NOT RUN**，E2 沒有任何結果；任何以合成資料得到的數字只證明程式的行為。E2 的 API 支出屬 D-1 的整體額度，Pilot 與正式執行各自的子額度要在它們的 derivation 中分配（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 第 2 節）。本節是設計，不是結果。
 
 | 組別 | 內容 |
 | --- | --- |
@@ -830,7 +840,7 @@ A2 與 A3 仍共用相同的路線快照、候選集合、工具與資料快照�
 
 **題目的最小格式。** 每題是一個路線代號加上條件；路線代號對應凍結的路線快照，真實行程題對應凍結的目標 GPX。每題附一段三組相同的路線文字描述（行程型態、里程、主要道路名稱），標示為題目給定的事實，不算工具輸出。A1 只收到這段文字描述與條件，沒有工具。任何一組都不會收到座標、折線、GPX 的路徑與檔名、騎乘的日期時間或其他私有幾何。真實行程題的路線描述含騎過的道路名稱，和路線幾何一樣不進版控。
 
-真實行程題最多 4 題（保留行程只有 4 趟）。其中來回行程的題數在讀取保留行程後才知道，可能是 0；屆時「回到出發點的時間誤差」記為不適用，來回行程在 E2 只由凍結快照上的模擬情境題檢查規則行為，不作時間準確度的宣稱。
+真實行程題最多 4 題（保留行程只有 4 趟）。其中來回行程的題數在讀取保留行程後才知道，可能是 0；屆時「回到出發點的時間誤差」記為不適用，來回行程在 E2 只由凍結快照上的模擬情境題檢查規則行為，不作時間準確度的宣稱。依 D-6（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 第 1、2 節），E2 v1 不出真實行程題：題庫只有模擬情境題，抵達時間的誤差記為不適用，E2 沒有使用保留行程，真實行程的時間準確度不在 E2 的結論內（`docs/governance/records/decisions/decision-20261128-spec-e2-phase-acceptance.md` 第 7 節）。
 
 **來回行程規則 3 的題目（2026-11-15 裁決，方案 A；§4.2）。** 題庫必備的是兩種時間不變題：範圍內有高降雨機率提醒（例如回程前段；預期規則 3 為 FAIL）；範圍內缺預報（預期 UNKNOWN）。「只有去程有提醒（預期 PASS）」在去回同路的路線上不可能是時間不變題（兩個方向經過相同的鄉鎮），只有在實作了時間相依的 Oracle 時才出題；沒有實作時不出這一題，報告寫明「去程有提醒而規則 3 為 PASS」的情形沒有測到。模擬預報 3 題的上限剛好被這幾種用完，單向行程的規則 3 FAIL 只能用真實預報出題；真實預報裡沒有時，報告寫明沒有測到。規則 3 是專題自訂的策略，不是物理事實。高降雨機率路段取決於抵達時段，抵達時段取決於出發時間、配速表、餘裕係數與鄉鎮對應，而 Oracle 不匯入這些工具的程式；所以預期狀態不能一律只由凍結的預報、折返點與範圍算出。**這類題目的預期狀態怎麼定，已在 2026-11-15 裁決（O-1；`docs/cr/CR-01-appendix/lead_dispositions_resolution.md` 第 5.1 節）**：不以「把完整策略寫入題目」作為唯一的解法；在整個候選抵達時間範圍內分類不變的預報情境，Oracle 可以獨立判定；跨預報時段的案例要正式計分時，Oracle 用凍結的輸入與獨立實作的 ETA 算式。規則如下表，第二輪聚焦審查後的修正（處置第 6.1 節的 G-1 至 G-8）已寫入；表中不是裁決原文的部分（兩類題目的定義）是 lead 依裁決寫定的，待確認；任務說明已依 Q-2 的裁決定案（2026-11-15）。題目在規則定案之後才寫，規則不因題目的結果回頭調整。真實行程題多半是單向，不受影響。
 
@@ -845,7 +855,7 @@ A2 與 A3 仍共用相同的路線快照、候選集合、工具與資料快照�
 | Oracle 的確認 | 兩種 Oracle 都以合成案例確認：每種結果（PASS、FAIL、UNKNOWN）至少一個案例，預期值由人工驗算並寫入題庫紀錄。時間相依的 Oracle 至少一個案例的抵達時段跨過預報時段的邊界；人工驗算的數值在執行 Oracle 之前寫入題庫紀錄 |
 | 三組的任務說明 | 三組收到相同的任務說明（2026-11-15，Q-2 的裁決）：A1、A2、A3 的任務說明共用五條規則的自然語言定義，三組相同；任務說明不提供個別題目的 Oracle 答案，也不提供不屬於該組的工具數值（A1 沒有工具，不會收到任何工具的輸出）。任務說明在題庫凍結前寫進 E2 的規格 |
 
-時間相依的 Oracle 是否實作尚未決定；沒有實作時依上表處理。
+時間相依的 Oracle 是否實作尚未決定；沒有實作時依上表處理。（現況：SPEC-E2 的 DD-E2-2 決定不實作時間相依的 Oracle，跨時段題不出題；`docs/governance/records/decisions/derivation-spec-e2.md` 第 5 節。）
 
 **模擬預報（Simulated Weather Scenario；2026-11-15 批准）。** 凍結的真實預報裡可能沒有任何降雨機率 ≥ 70% 的時段，所以允許**最多 3 題**使用模擬預報。這些題目明確標示為「Simulated Weather Scenario」，和真實預報的題目分開報告；A1、A2、A3 使用相同的資料；題庫與 Oracle 在正式 E2 之前凍結。模擬預報不是氣象署的預報，報告不得把這些題目的結果寫成真實預報下的結果。**題數的算法（2026-11-15 裁決，O-4；`docs/cr/CR-01-appendix/lead_dispositions_resolution.md` 第 5.4 節）**：模擬預報的題目計入正式的 12–15 題，最多 3 題。凡是天氣輸入和凍結的真實預報不同的題目（改值或刪除）都算 Simulated Weather Scenario，計入這 3 題；人工移除預報來製造 UNKNOWN 的題目也算。真實來源本身缺漏（例如日期超出預報涵蓋區間）不算人工模擬，不計入。題庫凍結時預先定義三個數：`N_total`（全部正式題目，12–15）、`N_weather_real`（預報沒有經過人工修改的題目）、`N_weather_sim`（預報經過人工修改或移除的題目，不超過 3）；`N_total = N_weather_real + N_weather_sim`。**H2 只以 `N_weather_real` 題目的主要結果表判讀**；全部題目的結果與模擬預報題的結果另外報告，不得用來改變 H2 的結論（見下面「指標」）。「使用相同的資料」指三組的題目文字相同、有工具的組別讀同一份凍結資料；A1 沒有工具，題目文字不另外附上預報值。
 
@@ -888,13 +898,13 @@ Oracle 違規率的分母是提出計畫的題數，所以一組即使全部拒�
 
 **時程、Pilot 與預算。**
 
-- E2 Oracle 的規格在 M2 啟動，不等到 M4。題目類型、標準答案格式、要凍結的資料快照清單與獨立性的檢查方式在 M2 完成初版；Runner、A1／A2 的執行方式、Oracle 腳本、題庫草稿與 Pilot 在 M3 完成（§9.3）；題庫內容、標準答案、路線快照與其他資料快照在 2026-12-05 凍結（§9.3），早於正式執行。規則 3 在來回行程上的範圍已在 2026-11-15 定案（方案 A，§4.2），早於題庫凍結。規則 3 題目的預期狀態怎麼定也已在 2026-11-15 裁決（O-1，見上面「來回行程規則 3 的題目」）。時間相依的 Oracle 是否實作尚未決定；沒有實作時，跨時段題不出題，或出題但不計分並標明（不計分的題目不是正式題目）。任務說明已依 Q-2 的裁決定案（2026-11-15）：三組共用五條規則的自然語言定義，不提供個別題目的 Oracle 答案，也不提供不屬於該組的工具數值；在題庫凍結之前寫進 E2 的規格。
+- E2 Oracle 的規格在 M2 啟動，不等到 M4。題目類型、標準答案格式、要凍結的資料快照清單與獨立性的檢查方式在 M2 完成初版；Runner、A1／A2 的執行方式、Oracle 腳本、題庫草稿與 Pilot 在 M3 完成（§9.3）；題庫內容、標準答案、路線快照與其他資料快照在 2026-12-05 凍結（§9.3），早於正式執行。依 D-7、D-9（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 第 1～3 節），凍結改為兩個階段：12/5 之前只凍結 E2 的程式、提示與設定（第一階段，已在 2026-11-28 記錄，`docs/governance/records/decisions/decision-20261128-spec-e2-phase-acceptance.md`）；題庫與資料快照在相關的工作完成後凍結（第二階段，約 12/9），規則 3、天氣工具與資料來源的產品程式可以在第二階段之前完成，提示與設定仍不改。規則 3 在來回行程上的範圍已在 2026-11-15 定案（方案 A，§4.2），早於題庫凍結。規則 3 題目的預期狀態怎麼定也已在 2026-11-15 裁決（O-1，見上面「來回行程規則 3 的題目」）。時間相依的 Oracle 是否實作尚未決定；沒有實作時，跨時段題不出題，或出題但不計分並標明（不計分的題目不是正式題目）。任務說明已依 Q-2 的裁決定案（2026-11-15）：三組共用五條規則的自然語言定義，不提供個別題目的 Oracle 答案，也不提供不屬於該組的工具數值；在題庫凍結之前寫進 E2 的規格。
 - Pilot 使用 3 題獨立的開發測試案例，三組各跑一次（3 題 × 3 組）。這 3 題不屬於正式的 12–15 題，結果不計入 E2。
-- Pilot 可以用於 Smoke Test、模型選型、成本估算與實作除錯，也可以據此調整提示、工具與設定；Pilot 在 12/4 之前完成，12/5 凍結之後不再調整。模型選型不得使用正式的 E2 題庫。
+- Pilot 可以用於 Smoke Test、模型選型、成本估算與實作除錯，也可以據此調整提示、工具與設定；Pilot 在 12/4 之前完成，12/5 凍結之後不再調整。模型選型不得使用正式的 E2 題庫。依 D-7 與第一階段的凍結（`docs/governance/records/decisions/decision-20261128-spec-e2-phase-acceptance.md` 第 5 節的 R-S6），第一階段之後的 Pilot 只作 smoke test 與成本估算，需要 RB-4 的子額度，它的結果不得用來修改提示或設定；Pilot 目前 NOT RUN。
 - 正式的 E2 題庫與 Oracle 在執行正式評估之前獨立凍結，不得沿用 Pilot 的題目。凍結之後若再修改任何一組的提示、工具或設定，已跑的正式結果作廢，三組全部重跑。
 - 公平比較條件：三組使用相同的模型 ID、effort、max_tokens、輸出格式、題庫、資料快照與重複次數。Claude 現行模型不接受自訂的取樣參數，所以沒有 temperature 可以固定。
 - 預算依 §9.1：累計達 US$24 時提醒，達 US$30 時停止新的實驗呼叫。題目的執行順序在題庫凍結時固定。執行時以題為單位，同一題的三組都跑完才進下一題；因預算而停止時，只報告三組都跑完的題目，三個 N（`N_total`、`N_weather_real`、`N_weather_sim`）都只算三組都跑完的題目，並寫明原訂的題數與實際完成的題數。
-- 正式的 E2 最晚 2026-12-08 開始（審查處置 P-10）。題數不足 12–15 題時，報告必須明示未達原訂的驗收條件，不可事後降低標準。
+- 正式的 E2 最晚 2026-12-08 開始（審查處置 P-10）。依 D-7（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 第 1、2 節），正式 E2 壓縮到 12/10–12/12，只在專題負責人的指示與 RB-4 的子額度下執行。題數不足 12–15 題時，報告必須明示未達原訂的驗收條件，不可事後降低標準。
 
 驗收標準：
 
@@ -918,7 +928,7 @@ Oracle 違規率的分母是提出計畫的題數，所以一組即使全部拒�
 | 補給看抵達時有沒有開 | 驗證規則 2 |
 | 山區道路狀態是動態的 | 驗證規則 4；沒有事件來源時回報 UNKNOWN |
 
-知識庫內容（最小集合）：氣象署預報與警特報說明、公路局行車資訊、騎乘安全資料、BMW 車系規格（油箱、油耗）。以關鍵字檢索，回答時附出處。CR-01 加入公路與地標詞彙表：公路名稱、別名與地標對到錨點，人工整理並附出處，先 5–8 條；路線工具用它把行程描述中的名稱對到座標。向量檢索等進階做法為 Should。現況（2026-11-26）：知識庫與詞彙表尚未實作（`src/moto_copilot/kb/` 尚未建立），而且 BLOCKED：詞彙表要納入哪些公路與地標由專題負責人決定，知識庫的 Spec 沒有 derive；`src/moto_copilot/planner/profile.py` 只有詞彙表的資料型別 `PlaceVocabulary`，沒有內容。回答的出處（`citations`）因此還沒有來源（§9.7）。
+知識庫內容（最小集合）：氣象署預報與警特報說明、公路局行車資訊、騎乘安全資料、BMW 車系規格（油箱、油耗）。以關鍵字檢索，回答時附出處。CR-01 加入公路與地標詞彙表：公路名稱、別名與地標對到錨點，人工整理並附出處，先 5–8 條；路線工具用它把行程描述中的名稱對到座標。向量檢索等進階做法為 Should。現況（2026-11-28，程式基線 `b4ed9c6`）：知識庫與產品的詞彙表尚未實作（`src/moto_copilot/kb/` 尚未建立），知識庫的 Spec 沒有 derive（G-KB、W-PLN-KB）；`src/moto_copilot/planner/profile.py` 只有詞彙表的資料型別 `PlaceVocabulary`，沒有內容。依 D-5（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 第 1、2 節），公路與地標的清單由 Agents 依公開知識草擬、專題負責人逐項審核；目前經專題負責人接受的只有 E2 的四條公開路線與它們的地標（D-23），寫成只供 E2 使用的詞彙檔 `experiments/e2/bank/E2-VOCAB-v1.json`（W-E2-VOCAB），不是產品的詞彙表。回答的出處（`citations`）因此還沒有來源（§9.7）。
 
 ## 8. Algorithm
 
@@ -1024,36 +1034,38 @@ Proposal 的 Algorithm 2（配速模型更新）在 MVP 簡化為 §5 的資料�
 
 ### 9.1 模組對應
 
-程式結構與它在程式基線 `9cc4773` 的位置（`git ls-tree -r --name-only 9cc4773 -- src app experiments tests`）。「尚未建立」表示該目錄在基線中不存在。各項的狀態用語（ST-\*）、依據與未完成的部分見 §9.7。
+程式結構與它在程式基線 `b4ed9c6` 的位置（`git ls-tree -r --name-only b4ed9c6 -- src app experiments tests`）。「尚未建立」表示該目錄在基線中不存在。各項的狀態用語（ST-\*）、依據與未完成的部分見 §9.7。
 
-| 模組 | 位置（程式基線 `9cc4773`） | 對應 | 範圍 |
+| 模組 | 位置（程式基線 `b4ed9c6`） | 對應 | 範圍 |
 | --- | --- | --- | --- |
 | GPX 匯入、裁切、清理、切段；清單合併與去重複、只讀幾何的 GPX 讀取（CR-01） | `src/moto_copilot/ingest/`：`gpx.py`、`segments.py`、`geometry.py`（只讀幾何的 GPX 讀取，SPEC-R1）、`__main__.py`（重建指令 `python -m moto_copilot.ingest`：需要先有行程清單，只開啟清單中的配速行程，SPEC-B1 的 #9）。停等事件與三種分類已實作（以合成資料測試，SPEC-B1 的 #9）；清單合併與以內容去重複尚未實作（§9.7） | FR2、NFR2、§5 | Must |
-| 路線解析：路線引擎、路線快照、國道檢查、目標 GPX，三個來源共用一個介面（CR-01） | `src/moto_copilot/routing/`：`snapshot.py`、`canonical.py`、`request_key.py`、`store.py`、`target_gpx.py`、`valhalla.py`、`adoption.py`、`source.py`（共用的介面 `get_route`）；真實的傳輸層在 `http_transport.py`（CL-R1-25）。已實作（以合成資料測試，SPEC-R1）；產品中的真實路線請求 NOT RUN | FR1、§4.1、§5 | Must |
-| 路線目錄；沿線檢查點、路段對應鄉鎮、配速資料中的路線涵蓋比例（CR-01） | `src/moto_copilot/routes/`：`segmenting.py`（切段與分類）、`checkpoints.py`（檢查點、加油站投影與路線目錄）、`coverage.py`（`ridden_share_pct`）、`rebuild.py`（RI-1～RI-3）；`catalog.py` 是 M1-B Spike 的示範路線目錄（`route_source = trip` 的 R01、R02）。已實作（以合成資料測試，SPEC-RTE）；路段對應鄉鎮 BLOCKED | FR1、FR5、§5 | Must |
+| 路線解析：路線引擎、路線快照、國道檢查、目標 GPX，三個來源共用一個介面（CR-01） | `src/moto_copilot/routing/`：`snapshot.py`、`canonical.py`、`request_key.py`、`store.py`、`target_gpx.py`、`valhalla.py`、`adoption.py`、`source.py`（共用的介面 `get_route`）；真實的傳輸層在 `http_transport.py`（CL-R1-25）。已實作（以合成資料測試，SPEC-R1）；產品中的真實路線請求 NOT RUN。E2 第二階段的 W-E2-ROUTE 以 `get_route` 對公開地標送出 18 個真實請求、取得四條路線的快照（快照在 repo 之外；`docs/governance/records/worklog/20261128-e2-route.md`），那是 E2 的資料準備，不是產品的執行 | FR1、§4.1、§5 | Must |
+| 路線目錄；沿線檢查點、路段對應鄉鎮、配速資料中的路線涵蓋比例（CR-01） | `src/moto_copilot/routes/`：`segmenting.py`（切段與分類）、`checkpoints.py`（檢查點、加油站投影與路線目錄）、`coverage.py`（`ridden_share_pct`）、`rebuild.py`（RI-1～RI-3）、`towns.py`（路段對應鄉鎮，SPEC-WX 的 WX-1）、`boundary_import.py`（鄉鎮界線檔的轉換，SPEC-WX 的 WX-2）；`catalog.py` 是 M1-B Spike 的示範路線目錄（`route_source = trip` 的 R01、R02）。已實作（以合成資料測試，SPEC-RTE、SPEC-WX）。`boundary_import.py` 以真實的界線檔執行過一次（W-RTE-TOWN-CONVERT），輸出的鄉鎮檔在 repo 之外、不進 git | FR1、FR5、§5 | Must |
 | 配速表、ETA、安全餘裕 | `src/moto_copilot/pace/table.py`：配速表（停等比例、分級門檻、餘裕係數、`research-`／`user-` 版本）與 ETA（停等寬放、安全餘裕）。已實作（以合成資料測試，SPEC-B1 的 #10、#11） | FR3、§6.1 | Must |
-| 資料工具：預報、暮光終、加油站與續航、路況事件 | `src/moto_copilot/sources/`：只有 `fuel.py`（油量的逐段計算，SPEC-VAL 的 VAL-2，以合成資料測試）；預報、暮光終、加油站資料與路況事件的取得尚未實作 | FR4、FR5、NFR4、NFR5 | Must |
-| Planner（LLM 與工具呼叫迴圈） | `src/moto_copilot/planner/`：主程式 `run.py`（`start_plan`、`continue_plan`）、`guard.py`、`form.py`、`types.py`、`profile.py`、`understand.py`、`breaks.py`、`evaluate.py`、`replan.py`、`assemble.py`；LLM 的三個步驟在 `llm/`（`steps.py`、`prompts.py`、`transport.py`、`budget.py`、`privacy.py`）。已實作（以合成資料測試，LLM 只以腳本化的 transport 測試；SPEC-PLN）；產品中的真實 LLM 呼叫 BLOCKED；Algorithm 1 第 08 行的工具呼叫迴圈尚未實作 | FR1、FR6、Architecture ③ | Must |
-| Validator（規則 1–5） | `src/moto_copilot/validator/`：`rules.py`（規則 1、4）、`rule2.py`、`rule3.py`（規則 3 的範圍判定）、`rule5.py`、`status.py`（計畫狀態與排序）、`results.py`。已實作（以合成資料測試，SPEC-B1 的 #8、SPEC-VAL）；規則 3 的產品判定 BLOCKED | FR6、NFR1、§4.2 | Must |
+| 資料工具：預報、暮光終、加油站與續航、路況事件 | `src/moto_copilot/sources/`：`fuel.py`（油量的逐段計算，SPEC-VAL 的 VAL-2）、`cwa.py`（氣象署開放資料的 client，授權碼只放在 header）、`forecast.py`（預報快照的解析、合併與降雨機率的查詢）、`dusk.py`（民用暮光終表）、`stations.py`（中油加油站資料的轉換）與站點快照 `snapshots/stations-cpc-20261128.json`、`road_events.py`（路況事件情境檔）。已實作（以合成資料測試；SPEC-SRC v1＋v2，phase-accepted 2026-11-28，`docs/governance/records/decisions/decision-20261128-spec-src-phase-acceptance.md`）。產品中預報與暮光終的即時取得尚未實作（W-PLN-ACQ）；目前沒有真實的路況事件來源 | FR4、FR5、NFR4、NFR5 | Must |
+| Planner（LLM 與工具呼叫迴圈） | `src/moto_copilot/planner/`：主程式 `run.py`（`start_plan`、`continue_plan`）、`guard.py`、`form.py`、`types.py`、`profile.py`、`understand.py`、`breaks.py`、`evaluate.py`、`replan.py`、`assemble.py`、`weather.py`（逐段天氣與路線終點的暮光縣市，SPEC-WX 的 WX-4）、`rule3_provider.py`（規則 3 的產品判定，SPEC-WX 的 WX-4）；LLM 的三個步驟在 `llm/`（`steps.py`、`prompts.py`、`transport.py`、`budget.py`、`privacy.py`）。已實作（以合成資料測試，LLM 只以腳本化的 transport 測試；SPEC-PLN、SPEC-WX）。LLM 的三個步驟以真實 API 執行過一次技術檢查（W-PLN-LIVE-1，`experiments/pln_live/`）；正式入口還沒有接上真實的 LLM 呼叫。Algorithm 1 第 08 行的工具呼叫迴圈尚未實作 | FR1、FR6、Architecture ③ | Must |
+| Validator（規則 1–5） | `src/moto_copilot/validator/`：`rules.py`（規則 1、4）、`rule2.py`、`rule3.py`（規則 3 的範圍判定）、`rule5.py`、`status.py`（計畫狀態與排序）、`results.py`。已實作（以合成資料測試，SPEC-B1 的 #8、SPEC-VAL）；規則 3 的產品判定由 `planner/rule3_provider.py` 以預報快照與路段對應鄉鎮組成，再呼叫這裡的 `judge_rule3`（以合成資料測試，SPEC-WX） | FR6、NFR1、§4.2 | Must |
 | 結果的 Schema、交叉檢查、固定表、固定文字與顯示格式 | `src/moto_copilot/plan/`：`schema.py`、`validate.py`、`tables.py`、`texts.py`、`display.py`。已實作（以合成資料測試，SPEC-CON） | FR6、FR7、NFR1 | — |
 | 知識庫；公路與地標詞彙表（CR-01） | `src/moto_copilot/kb/`：尚未建立（詞彙表的資料型別 `PlaceVocabulary` 在 `planner/profile.py`） | §7 | Must |
 | Streamlit 介面（Profile 上傳與涵蓋度摘要、三個畫面） | `app/`：正式入口 `main.py` 與頁面 `mtc_app/`（`backend.py`、`page.py`、`form.py`、`session.py`、`results.py`、`texts.py`）；示範入口 `demo.py` 與示範後端 `mtc_demo/`（`backend.py`、`cases.py`、`fixtures.py`、`scripted.py`）。頁面已實作（以合成資料測試，SPEC-APP）；示範入口是示範（模擬）；正式入口 v1 不能規劃；歷史 GPX 的上傳尚未實作 | FR2、FR7、§9.6 | Must |
 | UI-0 Mock-data Skeleton（CR-01 的 UI Delta Prototype） | `app/ui0_mock_app.py`、`ui0_scenarios.py`、`ui0_texts.py`、`ui0_guard.py`（SPEC-UI0；只用模擬資料，不進產品路徑） | §9.6 | — |
-| E1 Lite | `experiments/e1_lite/`：`freeze.py`、`metrics.py`、`geometry.py`、`holdout_eval.py`、`run_e1.py`、分析計畫 `ANALYSIS_PLAN.md`；凍結清單 `experiments/freeze/FM-20261120-01.json`；凍結前的檢查（R0、G-REG、AQ-1）`experiments/e1_prep/prefreeze_checks.py`。程式與分析計畫已凍結；正式執行 NOT RUN | §6.2、§11 | Must |
-| E2（題庫、Oracle、三組執行） | `experiments/e2/`：尚未建立 | §6.3、§11 | Must |
+| E1 Lite | `experiments/e1_lite/`：`freeze.py`、`metrics.py`、`geometry.py`、`holdout_eval.py`、`run_e1.py`、分析計畫 `ANALYSIS_PLAN.md`；凍結清單 `experiments/freeze/FM-20261120-01.json`；凍結前的檢查（R0、G-REG、AQ-1）`experiments/e1_prep/prefreeze_checks.py`；公開的結果表 `experiments/e1_lite/results/pace_only/`、`final/`（`e1-results.json`、`e1-results.md`）。程式與分析計畫已凍結；2026-11-28 正式執行一次（W-E1-RUN，結果見 §11） | §6.2、§11 | Must |
+| E2（題庫、Oracle、三組執行） | `experiments/e2/`：`bank.py`（題庫、標準答案與詞彙檔的格式）、`oracle.py`、`manifest.py` 與 `freeze_e2.py`（E2 凍結清單與凍結腳本）、`groups.py`、`prompts.py`、`tools.py`、`transport.py`（A1、A2 的執行與任務說明）、`runner.py`、`run_e2.py`（A3 與 Runner）、`metrics.py`、`report.py`；分析計畫 `ANALYSIS_PLAN.md`（v1）、`ANALYSIS_PLAN_v2.md`、`ANALYSIS_PLAN_v3.md`（第一階段凍結的是 `E2-AP-v3`）；詞彙檔 `bank/E2-VOCAB-v1.json`。凍結資料的組裝與鄉鎮的獨立腳本在 `experiments/e2_data/`（`build_data.py`、`town_oracle.py`，Lightweight 的 E2D-2、E2D-1）。已實作（以合成資料測試；SPEC-E2，phase-accepted 2026-11-28）；第一階段凍結見 `docs/governance/records/decisions/decision-20261128-spec-e2-phase-acceptance.md`；題庫、資料與第二階段凍結尚未完成；Pilot 與正式 E2 NOT RUN | §6.3、§11 | Must |
 | 資料契約 v0.3 的 Schema 與驗證；E1 凍結清單的格式 | `src/moto_copilot/contracts/`：`schemas.py`、`validate.py`、`__main__.py`（契約 CLI）、`freeze_manifest.py`（凍結清單的格式與核對，SPEC-E1 的 E1-2）。依 v0.3 檢查（SPEC-B1 的 #7、SPEC-R1 的 R1-1） | §5 | Pre-Spec Spike 的準備，不是產品功能 |
 | 測試 | `tests/`：各模組的測試與合成的 fixture（`tests/fixtures/`）；都使用合成資料，不讀 GPX、不呼叫 API | — | Must |
 | LLM Tool Calling Smoke Test | `experiments/llm_smoke_test/`：`smoke_test.py` 與 `results/`（2026-11-14 的本地驗證；2026-11-20 C3 的兩次真實 API 執行） | PD-5、驗收條件 L2–L6 | M0 驗證用，不是產品程式 |
 | CR-01 技術檢查的腳本 | `experiments/cr01_checks/`（已進版控；其中讀私有資料的腳本，沒有專題負責人的授權不執行） | §13.5 | 技術檢查用，不是產品程式，也不是 E1／E2 |
+| 氣象署的結構探測工具 | `experiments/cwa_probe/probe.py` 與摘要 `experiments/cwa_probe/results/`（SPEC-SRC 的 SRC-2；W-SRC-PROBE、W-SRC-PROBE-2 的三份摘要，原始回應在 repo 之外） | §4.2、§5 | 技術檢查用，不是產品程式，也不是 E1／E2 |
+| Planner 的真實 API 技術檢查 | `experiments/pln_live/live_check.py` 與報告 `experiments/pln_live/results/live-20261128-01.json`（W-PLN-LIVE-1；示範入口的 17 個合成案例） | PD-5、§9.7 | 技術檢查用，不是產品程式，也不是 E2 |
 | M1-B Spike 的腳本 | `experiments/m1b_spike/run_m1b.py` | §9.3 | — |
 
 「範圍」欄寫「—」的三列（`plan/`、UI-0 Skeleton、M1-B Spike 的腳本）是本次只補上位置的列，不新增任何 Must 或 Should；範圍以 §2.3 為準。
 
 Proposal 階段規劃的 `features/`（地形、曲率、道路等級特徵）不建立；路段類別的計算放在 `pace/`。原本的 `agents/` 拆成 `planner/` 與 `validator/`。
 
-技術選擇（依程式基線 `9cc4773` 的 `pyproject.toml`）：Python（`requires-python = ">=3.11"`；測試只在 Windows 的 Python 3.11.2 上執行過，其他版本與平台 NOT VERIFIED）、jsonschema、Streamlit 1.67.0（`ui` extra）；pandas 沒有使用。LLM 使用 Claude，透過 Anthropic 官方的 Python SDK（`llm` extra，`anthropic>=2.8`）呼叫；模型依 PD-5 的決定是 `claude-sonnet-5-5`（見下）。路線引擎暫定為公開的 Valhalla 伺服器（機車設定、避開國道；參數是 `use_highways: 0`，每個結果另做國道檢查），以 HTTP 呼叫，屬有條件批准（§3）。scikit-learn、statsmodels、LightGBM 只在做 Should 項目時加入。
+技術選擇（依程式基線 `b4ed9c6` 的 `pyproject.toml`，自 `9cc4773` 起沒有變更）：Python（`requires-python = ">=3.11"`；測試只在 Windows 的 Python 3.11.2 上執行過，其他版本與平台 NOT VERIFIED）、jsonschema、Streamlit 1.67.0（`ui` extra）；pandas 沒有使用。LLM 使用 Claude，透過 Anthropic 官方的 Python SDK（`llm` extra，`anthropic>=2.8`）呼叫；模型依 PD-5 的決定是 `claude-sonnet-5-5`（見下）。路線引擎暫定為公開的 Valhalla 伺服器（機車設定、避開國道；參數是 `use_highways: 0`，每個結果另做國道檢查），以 HTTP 呼叫，屬有條件批准（§3）。scikit-learn、statsmodels、LightGBM 只在做 Should 項目時加入。
 
-**LLM 選型（PD-5）。** 模型在真實 API 的 Smoke Test 與開發情境評估之後選定：**已選定 `claude-sonnet-5-5`**（專題負責人 2026-11-20；`docs/governance/records/decisions/decision-20261120-pd5-model.md`）。依據是 C3 的 LLM 半部在 2026-11-20 的第二次真實 API 執行（第一次因憑證被拒絕，沒有任何案例）：`claude-sonnet-5-5` 通過腳本的 L2–L6 與 P1–P4；`claude-haiku-5-5` 的 P1 是 8/9，沒有達標；`claude-opus-5-5` 依腳本的規則沒有測（`docs/governance/records/worklog/20261120-c3-smoke.md` 第 9 節）。這是技術檢查：工具是模擬的，每個案例只重複 3 次，不是 E1 Lite 或 E2 的結果，也不是產品的驗證。C3 整體不是 PASS：氣象署授權碼還沒有申請。§13.4、§13.5 寫的 NOT RUN 與 BLOCKED 是當時的紀錄。Smoke Test 使用假的工具與固定的少量提示，不連接真實資料。候選模型必須通過以下全部驗收條件：
+**LLM 選型（PD-5）。** 模型在真實 API 的 Smoke Test 與開發情境評估之後選定：**已選定 `claude-sonnet-5-5`**（專題負責人 2026-11-20；`docs/governance/records/decisions/decision-20261120-pd5-model.md`）。依據是 C3 的 LLM 半部在 2026-11-20 的第二次真實 API 執行（第一次因憑證被拒絕，沒有任何案例）：`claude-sonnet-5-5` 通過腳本的 L2–L6 與 P1–P4；`claude-haiku-5-5` 的 P1 是 8/9，沒有達標；`claude-opus-5-5` 依腳本的規則沒有測（`docs/governance/records/worklog/20261120-c3-smoke.md` 第 9 節）。這是技術檢查：工具是模擬的，每個案例只重複 3 次，不是 E1 Lite 或 E2 的結果，也不是產品的驗證。C3 整體不是 PASS：氣象署授權碼還沒有申請。（2026-11-28 的現況註記：授權碼已由專題負責人填入未追蹤的 `.env`（D-3、D-14，`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 第 1、5 節）；SPEC-SRC 把 W-SRC-PROBE 定為 C3 氣象署半部的執行（`docs/governance/records/decisions/derivation-spec-src.md` 第 5.4 節），它已在 2026-11-28 執行（independent audit PASS，`docs/governance/records/audit/20261128-src-probe-c1-r1.md`）；沒有任何紀錄把 C3 整體判定為 PASS。）§13.4、§13.5 寫的 NOT RUN 與 BLOCKED 是當時的紀錄。Smoke Test 使用假的工具與固定的少量提示，不連接真實資料。候選模型必須通過以下全部驗收條件：
 
 | 編號 | 驗收條件 |
 | --- | --- |
@@ -1090,6 +1102,7 @@ Proposal 階段規劃的 `features/`（地形、曲率、道路等級特徵）�
 - 累計達 US$24 時提醒；達 US$30 時停止發出新的實驗呼叫。
 - M3 開發與 Demo 期間的 LLM 費用不在這個上限內，另行估算與核准。
 - C3 的實際使用（2026-11-20）：兩次真實 API 執行合計估計 US$0.257251（第一次 US$0，第二次 US$0.257251），在已核准的 US$3 之內。這是腳本依 token 數與單價表推算的**估計，不是帳單**；實際帳單由專題負責人確認（`docs/governance/records/worklog/20261120-c3-smoke.md` 第 9.3、11.2 節）。
+- 依 D-1、D-2（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 第 1、2 節），專題負責人在 2026-11-27 授權整體 US$30 的額度，涵蓋 Planner 的開發與 Demo、E2 的 Pilot 與正式 E2；累計 US$24 提醒、US$30 停止；每個會花錢的 work item 由 Design Authority 分配子額度，程式的上限是子額度的 80%，跨次的累計記在 run record。上面「E2 的支出尚未核准」與「M3 開發與 Demo 期間的 LLM 費用不在這個上限內」是這項授權之前的條文。授權之後已使用的是 W-PLN-LIVE-1 的估計 US$0.205356（子額度 US$3.00；估計，不是帳單；`docs/governance/records/run/run-20261127-oc1-run7.md` 事件 122、129）。
 - L8 在 M0 只能粗估。完整 E2 的成本在 Pilot 之後重新估算（§6.3）；估算超過剩餘預算時先停下來，由使用者決定做法。若因此更換模型，要重做 Smoke Test，而且三組一起換。
 
 ### 9.2 模組依賴
@@ -1098,17 +1111,19 @@ Proposal 階段規劃的 `features/`（地形、曲率、道路等級特徵）�
 | --- | --- | --- |
 | `ingest` | 原始 GPX（版控外） | — |
 | `routing` | 公路與地標詞彙表（`kb`）；路線引擎或已凍結的路線快照；目標 GPX 的幾何讀取（`ingest`）。程式基線 `9cc4773` 匯入的是 `contracts.schemas`、`ingest.geometry`、`ingest.segments`；`kb` 尚未實作，路線請求的位置由呼叫者提供（正式的路線解析尚未實作，§9.7） | 不含 LLM。對外請求只使用公開地標，不送出私有 GPX 或住家位置。失敗時回傳明確的錯誤，不產生替代路線 |
-| `routes` | `routing` 的路線幾何；`ingest` 的衍生路段表與裁切後軌跡 | — |
+| `routes` | `routing` 的路線幾何；`ingest` 的衍生路段表與裁切後軌跡。程式基線 `b4ed9c6` 的 `towns.py` 匯入 `ingest.geometry` 與 `routes.segmenting`，鄉鎮檔由呼叫者提供；`boundary_import.py` 只用標準函式庫 | 路段對應鄉鎮在本機進行，不送出座標（§5） |
 | `pace` | `ingest`、`routes` | — |
-| `sources` | `routes`、`pace`（需要抵達時間） | 失敗時回傳 UNKNOWN，不拋出預設值 |
+| `sources` | `routes`、`pace`（需要抵達時間）。程式基線 `b4ed9c6` 的匯入：`cwa.py`、`forecast.py` 匯入 `contracts.freeze_manifest`；`dusk.py`、`stations.py`、`road_events.py` 另外匯入 `planner.types`；`fuel.py` 匯入 `contracts.validate` 與 `plan`。抵達時間由呼叫者傳入 | 失敗時回傳 UNKNOWN，不拋出預設值。氣象署的授權碼只放在請求的 header，不寫入 URL、檔案或輸出（`cwa.py`） |
 | `validator` | 結構化計畫、工具輸出 | **不得匯入** `planner` 或任何 LLM 客戶端 |
-| `planner` | `routing`、`pace`、`sources`、`kb`、`validator` 的結果。程式基線 `9cc4773` 另外匯入 `routes`、`plan`、`contracts.validate`；`kb` 尚未實作（§9.7） | 不能改寫 `validator` 的結果；不產生也不修改路線。送給語言模型的只有騎士自己輸入的行程文字、結構化的條件，以及不含座標與軌跡點的工具輸出（含計畫路線的道路名稱）；不送原始 GPX、逐趟的騎乘資料（含騎乘的日期時間）、GPX 的路徑與檔名、住家位置。起點只以出發錨點的名稱表示 |
+| `planner` | `routing`、`pace`、`sources`、`kb`、`validator` 的結果。程式基線 `9cc4773` 另外匯入 `routes`、`plan`、`contracts.validate`；`b4ed9c6` 的 `weather.py`、`rule3_provider.py` 匯入 `sources.forecast`、`sources.dusk`、`routes.towns`、`validator` 與 `plan`；`kb` 尚未實作（§9.7） | 不能改寫 `validator` 的結果；不產生也不修改路線。送給語言模型的只有騎士自己輸入的行程文字、結構化的條件，以及不含座標與軌跡點的工具輸出（含計畫路線的道路名稱）；不送原始 GPX、逐趟的騎乘資料（含騎乘的日期時間）、GPX 的路徑與檔名、住家位置。起點只以出發錨點的名稱表示 |
 | `kb` | 知識庫文件；公路與地標詞彙表 | 尚未實作（§9.7） |
 | `plan` | `contracts.schemas` | 結果的 Schema、固定表與固定文字；`validator`、`planner`、`sources`、`app` 都依賴它 |
 | `app` | `planner`；`ingest` 與 `pace`（Profile 上傳與涵蓋度摘要）；凍結後的 UI 規範與 UI 差異說明（§9.6）。程式基線 `9cc4773` 的匯入限制（DD-APP-3，`docs/governance/records/decisions/derivation-spec-app.md` 第 4 節）：正式入口 `app/main.py` 與頁面 `app/mtc_app/` 可以匯入 `streamlit`、標準函式庫、`moto_copilot.plan`、`moto_copilot.planner` 的 `run`、`form`、`types`、`profile`；其中只有 `mtc_app/backend.py` 另外匯入 `moto_copilot.pace` 的 `timed_rows`、`classify`（CL-APP-1）。示範入口 `app/demo.py` 與示範後端 `app/mtc_demo/` 另外可以匯入 `mtc_app`、`moto_copilot.planner.llm` 的 `steps`、`transport`（只用 `TransportFailure`）、`prompts`，`moto_copilot.routing`（Snapshot Mode、快照與目標 GPX 的函式）與 `moto_copilot.pace`（`build_pace_table`、`timed_rows`）。UI-0 Skeleton `app/ui0_*.py` 只用 `streamlit` 與標準函式庫。`ingest`（歷史 GPX 的上傳）還沒有接上 | 版面與元件依凍結的 Prototype 與 `docs/ui/UI_CR01_DELTA.md`（提案，待專題負責人確認），不另外增加互動。`mtc_app` 與 `app/main.py` 不匯入 `mtc_demo`、`app/ui0_*`、`moto_copilot.planner.llm`、`anthropic`、`experiments`、`moto_copilot.ingest`，也不匯入 `routing` 的 `valhalla` 與 `http_transport`；`mtc_demo` 與 `app/demo.py` 不匯入 `anthropic`、`app/ui0_*`、`experiments`；沒有任何 `app/` 程式提到 `SpendAuthorization`、`AnthropicTransport`、`ValhallaClient` 或任何 HTTP client（DD-APP-3）。經由允許的 `planner.run` 間接載入 `ingest`、`routing.valhalla` 不算違反（CL-APP-11） |
 | `experiments/e1_lite` | `ingest`、`pace`。程式基線 `9cc4773` 另外匯入 `contracts`（凍結清單）與 `routing`（`run_e1.py` 的路線引擎時間） | — |
 | `experiments/e1_prep` | `contracts`（凍結清單）、`ingest`、`pace` | 凍結前的檢查（R0、G-REG、AQ-1），只作描述，不是 E1 Lite 的結果 |
-| `experiments/e2` | `planner`（三組設定） | Oracle 腳本**不得匯入** `validator`、`planner`、`pace`、`sources`、`routing`、`routes`；路線的路段與檢查點由凍結的路線目錄檔案讀取（§6.3） |
+| `experiments/e2` | `planner`（三組設定）。程式基線 `b4ed9c6` 的 E2 程式另外匯入 `contracts`、`routing`、`routes`、`pace`、`sources.forecast`、`sources.fuel`、`ingest.geometry`；`oracle.py` 不匯入任何 `moto_copilot` 的模組 | Oracle 腳本**不得匯入** `validator`、`planner`、`pace`、`sources`、`routing`、`routes`；路線的路段與檢查點由凍結的路線目錄檔案讀取（§6.3） |
+| `experiments/e2_data` | `build_data.py`：`contracts`、`plan`、`planner.weather`、`planner.rule3_provider`、`routes`、`sources`；`town_oracle.py`：只有 `contracts.freeze_manifest` | 鄉鎮的獨立腳本 `town_oracle.py` 不匯入 `sources`、`routes`、`pace`、Validator、Planner（§6.3 的「路段對應鄉鎮的來源」） |
+| `experiments/cwa_probe`、`experiments/pln_live` | `probe.py`：`contracts.freeze_manifest`、`sources.cwa`；`live_check.py`：`planner`、`planner.llm`、`planner.form`、`planner.types` | 技術檢查用；只在專題負責人授權的 work item 中以真實網路或真實 API 執行（§10） |
 
 建置順序（CR-01 的關鍵路徑）：`ingest` → `routing`（路線來源與快照）→ `routes`（路線建立與檢查點）→ `pace` → `sources` → `validator` → `planner` → `app` → E2 凍結與執行；`kb` 可平行進行；E1 Lite 在 `pace` 之後，可以和關鍵路徑平行；E2 在 `planner` 之後。UI Prototype 使用 Mock Data，不依賴任何 `src/` 模組；E1 Lite 與 E2 不依賴 `app` 與 Prototype。
 
@@ -1201,7 +1216,7 @@ Should 項目不在合計內，全部做約再加 5–7 人日（多元迴歸 0.
 
 ### 9.5 期末必繳項目
 
-課程規範的 Final Handover Package 不因 Scope Reduction 刪減。目前**全部尚未完成**（2026-11-26）：`README.md` 與本文件正依 G-DOC 更新，Conclusion 的 Contributions 還沒有寫；Final PPT、Final Video 與任何繳交、發布不在 OC-1 的範圍內，由專題負責人進行。各模組的現況見 §9.7。
+課程規範的 Final Handover Package 不因 Scope Reduction 刪減。目前**全部尚未完成**（2026-11-28）：`README.md` 與本文件正依 SPEC-DOC v2 的第一部分（W-DOC-FINAL 的 DOC-5～DOC-7，Issues #72～#74；`docs/governance/records/decisions/derivation-spec-doc.md` 第 15 節）更新，E2 的結果、與它相關的限制與 README 的結果摘要在第二部分（DOC-8，正式 E2 之後），Conclusion 的 Contributions 還沒有寫；Final PPT、Final Video 與任何繳交、發布不在 OC-1 的範圍內，由專題負責人進行。各模組的現況見 §9.7。
 
 | 必繳項目 | 最低要求 | 對應 |
 | --- | --- | --- |
@@ -1221,7 +1236,7 @@ Should 項目不在合計內，全部做約再加 5–7 人日（多元迴歸 0.
 DESIGN → Grill with Docs → UI/UX Pro Max Prototype → Spec → Tickets → Implementation
 ```
 
-Prototype 排在 Grill 的主要需求釐清完成之後、Spec 凍結之前。Implementation 在 Spec 與 Tickets 之後；唯一的例外是 M1 的 Pre-Spec Technical Spike（§9.3）。**Prototype 與下列檔案已經建立，並在 2026-11-15 的 G3 凍結。** `docs/spec/SPEC-001-plan-schema.md` 仍是草稿（Draft v0.2），凍結沒有批准。之後的實作依 Outcome Contract OC-1 與 Design Authority derive 的 Specs 進行（`docs/governance/records/decisions/derivation-spec-*.md`），Tickets 是 GitHub Issues #7～#46；各 Spec 涵蓋的模組與現況見 §9.7。
+Prototype 排在 Grill 的主要需求釐清完成之後、Spec 凍結之前。Implementation 在 Spec 與 Tickets 之後；唯一的例外是 M1 的 Pre-Spec Technical Spike（§9.3）。**Prototype 與下列檔案已經建立，並在 2026-11-15 的 G3 凍結。** `docs/spec/SPEC-001-plan-schema.md` 仍是草稿（Draft v0.2），凍結沒有批准。之後的實作依 Outcome Contract OC-1 與 Design Authority derive 的 Specs 進行（`docs/governance/records/decisions/derivation-spec-*.md`），Tickets 是 GitHub Issues #7～#74（Run 7 建立的 #47～#74 列在 `docs/governance/records/run/run-20261127-oc1-run7.md` 第 4 節）；各 Spec 涵蓋的模組與現況見 §9.7。
 
 **CR-01 重開的 UI 項目。** Trip Planner 的輸入區（行程描述欄與期限的用語）、Trip Result 的路線摘要、新增的 Profile 區塊（歷史 GPX 上傳與涵蓋度摘要），以及隨精簡移除的項目（搜尋狀態、候選的選取、代表候選的兩種名稱）。差異記在 `docs/ui/UI_CR01_DELTA.md`（提案，待專題負責人確認）。原型不重做；其餘凍結的內容維持不變：狀態標籤、UNKNOWN 的呈現、來源證據、過期提示、無可行解的呈現。
 
@@ -1269,76 +1284,79 @@ Prototype 排在 Grill 的主要需求釐清完成之後、Spec 凍結之前。I
 
 時程見 §9.3，工作量見 §9.4。
 
-### 9.7 實作現況與未完成項目（截至 2026-11-26，程式基線 `9cc4773`）
+### 9.7 實作現況與未完成項目（截至 2026-11-28，程式基線 `b4ed9c6`）
 
-本節是現況的唯一彙整。依據的順序：程式基線 `9cc4773` 的追蹤中檔案；Design Authority 的 phase acceptance 與 run record；Lightweight work item 的 worklog 與 audit record（都在 `docs/governance/records/`）。狀態用語的意思：「已實作（以合成資料測試）」是程式在基線中、所屬 Spec 已 phase-accept 的能力，證據只來自合成資料與離線測試；「示範（模擬）」是合成資料與腳本化的 Planner，不是實際執行；「尚未實作」是基線中沒有程式；「BLOCKED」是缺憑證、付費授權、私有資料授權或外部條件而無法推進；「NOT RUN」是沒有執行過的實驗、真實 API、真實資料或真實路線請求；「NOT VERIFIED」是沒有證據的性質。本節沒有任何一項是 E1 Lite 或 E2 的結果，也不把 OC-1 的任何 acceptance boundary 記為 PASS。
+本節是現況的唯一彙整。依據的順序：程式基線 `b4ed9c6` 的追蹤中檔案；Design Authority 的 phase acceptance 與 run record（OC-1 Run 7 是 `docs/governance/records/run/run-20261127-oc1-run7.md`）；Lightweight work item 的 worklog 與 audit record；專題負責人的決定（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 的 D-1～D-26）。紀錄都在 `docs/governance/records/`，下表的 `worklog/`、`audit/`、`decisions/` 路徑都相對於它。狀態用語的意思：「已實作（以合成資料測試）」是程式在基線中、所屬 Spec 已 phase-accept 的能力，證據只來自合成資料與離線測試；「示範（模擬）」是合成資料與腳本化的 Planner，不是實際執行；「尚未實作」是基線中沒有程式；「BLOCKED」是缺憑證、付費授權、私有資料授權或外部條件而無法推進；「NOT RUN」是沒有執行過的實驗、真實 API、真實資料或真實路線請求；「NOT VERIFIED」是沒有證據的性質。「真實資料或請求」一欄的執行都是技術檢查或實驗的資料準備，不是產品的執行。本節沒有任何一項是 E2 的結果（E1 Lite 的結果只在 §11），也不把 OC-1 的任何 acceptance boundary 記為 PASS。
 
 **模組與能力的現況。**
 
 | 模組或能力 | 位置 | 狀態 | 說明 |
 | --- | --- | --- | --- |
-| `contracts`（資料契約 v0.3、E1 凍結清單的格式） | `src/moto_copilot/contracts/` | 已實作（以合成資料測試） | 契約 1、3、4 的 v0.3（SPEC-B1，phase-accepted 2026-11-18）；ID 樣式與契約 2 的 v0.3（SPEC-R1，2026-11-18）；`freeze_manifest.py`（SPEC-E1，2026-11-19）。契約 CLI 以合成的 fixture 檢查 |
-| `ingest`（停等事件、v0.3 欄位、只讀幾何的 GPX 讀取） | `src/moto_copilot/ingest/` | 已實作（以合成資料測試） | SPEC-B1 的 #9、SPEC-R1 的 R1-3。重建指令需要先有行程清單，只開啟清單中的配速行程。以真實行程執行過的只有 E1 凍結前的一次重建（`docs/governance/records/worklog/20261120-e1-freeze.md` 第 9 節） |
-| 歷史 GPX 的多檔上傳、合併、以內容去重複、Profile 更新 | — | 尚未實作 | G-ING：之後的 Spec，部分需要專題負責人的授權 |
-| `pace`（配速表、ETA、停等寬放、餘裕係數） | `src/moto_copilot/pace/table.py` | 已實作（以合成資料測試） | SPEC-B1 的 #10、#11；E1 的凍結清單另外使用它（SPEC-E1） |
-| `routing`（路線快照、國道檢查、目標 GPX、路線引擎 client） | `src/moto_copilot/routing/` | 已實作（以合成資料測試）；產品中的真實路線請求 NOT RUN | SPEC-R1（phase-accepted 2026-11-18）。真實道路名稱 NOT VERIFIED。CR-01 的技術檢查 C1、C4、C4b 曾對公開伺服器送出真實請求（§13.5），那是技術檢查，不是產品的執行 |
+| `contracts`（資料契約 v0.3、E1 凍結清單的格式） | `src/moto_copilot/contracts/` | 已實作（以合成資料測試） | 契約 1、3、4 的 v0.3（SPEC-B1，phase-accepted 2026-11-18）；ID 樣式與契約 2 的 v0.3（SPEC-R1，2026-11-18）；`freeze_manifest.py`（SPEC-E1，2026-11-19）。契約 CLI 以合成的 fixture 檢查（§10） |
+| `ingest`（停等事件、v0.3 欄位、只讀幾何的 GPX 讀取） | `src/moto_copilot/ingest/` | 已實作（以合成資料測試） | SPEC-B1 的 #9、SPEC-R1 的 R1-3。以真實行程執行過的是 E1 凍結前的一次重建（`worklog/20261120-e1-freeze.md` 第 9 節）與 E1 Lite 的正式執行（`worklog/20261128-e1-run.md`） |
+| 歷史 GPX 的多檔上傳、合併、以內容去重複、Profile 更新 | — | 尚未實作 | G-ING：Spec 沒有 derive；讀非保留行程的範圍已由 D-4 授權，明確路徑在它的 derivation 中列出 |
+| `pace`（配速表、ETA、停等寬放、餘裕係數） | `src/moto_copilot/pace/table.py` | 已實作（以合成資料測試） | SPEC-B1 的 #10、#11；E1 的凍結清單與 E1 Lite 的正式執行使用它（SPEC-E1） |
+| `routing`（路線快照、國道檢查、目標 GPX、路線引擎 client） | `src/moto_copilot/routing/` | 已實作（以合成資料測試）；產品中的真實路線請求 NOT RUN | SPEC-R1（phase-accepted 2026-11-18）。真實請求：CR-01 的技術檢查 C1、C4、C4b（§13.5）；E2 第二階段的 W-E2-ROUTE 依 D-22、D-26 對公開地標送出 18 個請求，四條路線都採用（R3 依 CL-S2-7），快照在 repo 之外（`worklog/20261128-e2-route.md`，audit PASS） |
 | `routes`（切段與分類、檢查點、加油站投影、`ridden_share_pct`、重新分類 RI-1～RI-3） | `src/moto_copilot/routes/` | 已實作（以合成資料測試） | SPEC-RTE（phase-accepted 2026-11-20）。200 m 的沿線門檻與投影方式沒有以真實資料驗證 |
-| 路段對應鄉鎮 | — | BLOCKED | 缺氣象署授權碼、C3 的氣象署半部與鄉鎮界線資料（SB-3；W-RTE-TOWN） |
+| `routes`：路段對應鄉鎮、鄉鎮界線檔的轉換 | `src/moto_copilot/routes/towns.py`、`boundary_import.py` | 已實作（以合成資料測試） | SPEC-WX 的 WX-1、WX-2（phase-accepted 2026-11-28，`decisions/decision-20261128-spec-wx-phase-acceptance.md`）。界線檔依 D-20 下載一次（W-RTE-TOWN-FETCH）並轉換一次（W-RTE-TOWN-CONVERT，audit PASS）；轉換後的鄉鎮檔在 repo 之外、不進 git（TI-WX-GIT）。補點 100 m、最近鄉鎮 200 m、邊界 1 m 是本專題自訂、沒有驗證的值；鄉鎮代號與氣象署的對應只在南投縣核對 |
 | `sources`：油量的逐段計算 | `src/moto_copilot/sources/fuel.py` | 已實作（以合成資料測試） | SPEC-VAL 的 VAL-2（phase-accepted 2026-11-21）；營業時間由呼叫者給定 |
-| `sources`：預報、暮光終、加油站資料、路況事件的取得 | — | 尚未實作 | G-SRC：之後的 Spec；部分需要憑證 |
+| `sources`：氣象署的 client、預報快照與降雨機率的查詢 | `src/moto_copilot/sources/cwa.py`、`forecast.py` | 已實作（以合成資料測試） | SPEC-SRC v1＋v2（phase-accepted 2026-11-28，`decisions/decision-20261128-spec-src-phase-acceptance.md`）：SRC-1、SRC-4、SRC-7、SRC-8、SRC-9。授權碼由專題負責人填入未追蹤的 `.env`（D-3、D-14），只放在請求的 header。產品中的即時取得尚未實作（W-PLN-ACQ） |
+| `sources`：民用暮光終表 | `src/moto_copilot/sources/dusk.py` | 已實作（以合成資料測試） | SPEC-SRC 的 SRC-5。產品中的即時取得尚未實作 |
+| `sources`：加油站快照 | `src/moto_copilot/sources/stations.py`；`src/moto_copilot/sources/snapshots/stations-cpc-20261128.json` | 已實作（以合成資料測試）；快照在 git 中 | SPEC-SRC 的 SRC-6。中油的資料集依 D-15 下載一次（W-SRC-STATIONS）並轉換（W-SRC-STATIONS-CONVERT，audit PASS）；資料集的更新日期是 2024-05-24，內容可能已過時；台塑的加油站不在其中。正式入口還沒有接上 |
+| `sources`：路況事件情境檔 | `src/moto_copilot/sources/road_events.py` | 已實作（以合成資料測試） | SPEC-SRC 的 SRC-3。沒有真實的事件來源，規則 4 在沒有來源時是 UNKNOWN |
 | `validator`：規則 1、2、4、5、計畫狀態與排序、規則 3 的範圍判定 | `src/moto_copilot/validator/` | 已實作（以合成資料測試） | SPEC-B1 的 #8、SPEC-VAL |
-| `validator`：規則 3 的產品判定 | — | BLOCKED | W-VAL-R3：缺氣象署的真實回應與授權碼、鄉鎮對應 |
-| `plan`（結果的 Schema、交叉檢查、固定文字、顯示格式） | `src/moto_copilot/plan/` | 已實作（以合成資料測試） | SPEC-CON（phase-accepted 2026-11-21） |
+| 規則 3 的產品判定與逐段天氣 | `src/moto_copilot/planner/rule3_provider.py`、`weather.py` | 已實作（以合成資料測試）；只接到 E2 的程式 | SPEC-WX 的 WX-3、WX-4、WX-5。真實預報只在結構探測中取得並離線解析過；示範入口與正式入口都沒有接上，介面的天氣顯示尚未實作（W-APP-WX，Spec 沒有 derive；TI-WX-APP） |
+| `plan`（結果的 Schema、交叉檢查、固定文字、顯示格式） | `src/moto_copilot/plan/` | 已實作（以合成資料測試） | SPEC-CON（phase-accepted 2026-11-21）；逐段天氣的欄位由 SPEC-WX 的 WX-3 補上 |
 | `planner`（主程式、表單檢查與輸入保護、解讀與追問、休息安排、候選評估、重新規劃、結果組裝、LLM 三步驟的介面） | `src/moto_copilot/planner/` | 已實作（以合成資料測試，LLM 只以腳本化的 transport 測試） | SPEC-PLN（phase-accepted 2026-11-21）。輸入保護是樣式比對，限制見 §12 |
-| `planner`：產品中的真實 LLM 呼叫 | `src/moto_copilot/planner/llm/` | BLOCKED | W-PLN-LIVE：沒有開發與 Demo 的 API 支出授權 |
-| `planner`：Algorithm 1 第 08 行的工具呼叫迴圈 | — | 尚未實作 | W-PLN-ACQ：目前工具的輸出由呼叫者注入；依賴 G-SRC |
-| `planner`：正式的路線解析（`resolve_route`） | — | 尚未實作 | W-PLN-RREQ：依賴詞彙表 |
-| `kb`（知識庫、公路與地標詞彙表） | `src/moto_copilot/kb/`：尚未建立 | 尚未實作；BLOCKED | W-PLN-KB、G-KB：詞彙表的內容由專題負責人決定，知識庫的 Spec 沒有 derive |
-| 詞彙表檔 | — | 尚未實作 | 資料型別 `PlaceVocabulary` 在 `planner/profile.py`；內容與檔案屬 `kb` 與正式入口的設定 |
-| Rider Profile 檔 | — | 尚未實作 | 資料型別 `RiderProfile` 在 `planner/profile.py`；檔案的格式與位置屬正式入口的設定 |
-| 示範入口 | `app/demo.py`、`app/mtc_demo/` | 示範（模擬） | 合成資料、腳本化的 Planner，不是實際執行；全頁標「模擬」；不呼叫任何 API（SPEC-APP，附條件 phase-accepted 2026-11-26；條件 PA-APP-C1、C2 已在 run 6 開始前解決） |
+| `planner`：LLM 三步驟的真實 API 呼叫 | `src/moto_copilot/planner/llm/`；`experiments/pln_live/` | 技術檢查已執行一次；正式入口沒有接上 | W-PLN-LIVE-1（D-12；子額度 US$3.00）：對示範入口的 17 個合成案例各執行一次三個 LLM 步驟，估計 US$0.205356（估計，不是帳單；`worklog/20261128-pln-live-run.md`，audit PASS）。不是 E2 的結果，也不是產品的驗證 |
+| `planner`：Algorithm 1 第 08 行的工具呼叫迴圈 | — | 尚未實作 | W-PLN-ACQ：工具的輸出目前由呼叫者注入 |
+| `planner`：正式的路線解析（`resolve_route`） | — | 尚未實作 | W-PLN-RREQ：依賴產品的詞彙表 |
+| `kb`（知識庫、公路與地標詞彙表） | `src/moto_copilot/kb/`：尚未建立 | 尚未實作 | G-KB、W-PLN-KB：Spec 沒有 derive。D-5 定了清單的做法（Agents 草擬、專題負責人審核）。E2 另有只供 E2 的詞彙檔（見下） |
+| 詞彙表檔、Rider Profile 檔（產品） | — | 尚未實作 | 資料型別 `PlaceVocabulary`、`RiderProfile` 在 `planner/profile.py`；檔案的格式與位置屬正式入口的設定 |
+| 示範入口 | `app/demo.py`、`app/mtc_demo/` | 示範（模擬） | 合成資料、腳本化的 Planner，不是實際執行；全頁標「模擬」；不呼叫任何 API（SPEC-APP，附條件 phase-accepted 2026-11-26；條件 PA-APP-C1、C2 已在 run 6 開始前解決）。`app/` 自 `9cc4773` 起沒有修改 |
 | 正式入口 | `app/main.py`、`app/mtc_app/` | 頁面已實作（以合成資料測試）；v1 不能規劃 | 按「規劃」只列出缺少的元件（SPEC-APP） |
-| 正式入口的設定 | — | 尚未實作 | W-APP-CONF：把固定值換成提供者、Profile 與詞彙表檔、目標 GPX 的讀取；依賴上列各項 |
-| UI-0 Mock-data Skeleton | `app/ui0_*.py` | 示範（模擬） | SPEC-UI0；UI Delta Gate 由專題負責人在 2026-11-20 裁決 PASS／ACCEPTED（`docs/governance/records/decisions/decision-20261120-ui-delta-gate.md`）；不進產品路徑 |
-| E1 Lite | `experiments/e1_lite/`；`experiments/freeze/FM-20261120-01.json` | 程式與分析計畫已凍結；正式執行 NOT RUN | SPEC-E1；凍結在 2026-11-20（`docs/governance/records/worklog/20261120-e1-freeze.md`）；正式執行保留給專題負責人的指示 |
-| E2 | `experiments/e2/`：尚未建立 | 尚未實作；NOT RUN | G-E2 沒有 derive |
-| C3（真實 API 的 smoke test 與氣象署授權碼） | `experiments/llm_smoke_test/` | LLM 半部：已以真實 API、模擬工具執行（技術檢查）；氣象署半部：BLOCKED；C3 整體不是 PASS | `claude-sonnet-5-5` 達到腳本門檻；兩次合計估計 US$0.257，是估計，不是帳單（`docs/governance/records/worklog/20261120-c3-smoke.md` 第 9、11 節）。不是 E1 Lite／E2 的結果 |
-| PD-5（Planner 的模型） | — | 已選定 `claude-sonnet-5-5` | 專題負責人 2026-11-20（`docs/governance/records/decisions/decision-20261120-pd5-model.md`）。這項選定不涵蓋 API 的支出授權 |
-| OC-1 的 acceptance boundary | — | 沒有任何一項是 PASS；AB-5、AB-9 BLOCKED | 各 phase acceptance 的「狀態」一節 |
+| 正式入口的設定 | — | 尚未實作 | W-APP-CONF：把固定值換成提供者、Profile 與詞彙表檔、目標 GPX 的讀取；Spec 沒有 derive |
+| UI-0 Mock-data Skeleton | `app/ui0_*.py` | 示範（模擬） | SPEC-UI0；UI Delta Gate 由專題負責人在 2026-11-20 裁決 PASS／ACCEPTED（`decisions/decision-20261120-ui-delta-gate.md`）；不進產品路徑 |
+| E1 Lite | `experiments/e1_lite/`；`experiments/freeze/FM-20261120-01.json`；結果表 `experiments/e1_lite/results/` | 程式與分析計畫已凍結；已正式執行一次 | 凍結在 2026-11-20（`worklog/20261120-e1-freeze.md`）；正式執行在 2026-11-28，依 D-4、D-10（明確路徑）、D-11、D-16（公開結果表進 git）；W-E1-RUN（`worklog/20261128-e1-run.md`，`audit/20261128-e1-run-c1-r1.md` PASS）。結果見 §11 |
+| E2 的程式（第一階段凍結） | `experiments/e2/` | 已實作（以合成資料測試）；第一階段已凍結 | SPEC-E2（E2-1～E2-10，phase-accepted 2026-11-28）；第一階段凍結的紀錄（分析計畫 `E2-AP-v3`、兩個 `prompts.py`、`MODEL`、`EFFORT`、`MAX_TOKENS`、`SETTINGS`）在 `decisions/decision-20261128-spec-e2-phase-acceptance.md` 第 4 節，之後只允許該 record 第 5 節的修改（D-7、D-9）。A3 的規則 3 與 A2 的天氣工具由 SPEC-WX 的 WX-5 接上 |
+| E2 的詞彙檔、地標與路線 | `experiments/e2/bank/E2-VOCAB-v1.json`；地標的座標與路線快照在 repo 之外 | 已執行（E2 的資料準備） | D-23 的四條公開路線；W-E2-VOCAB、W-E2-GEO（D-21：地名查詢 6 個請求）、W-E2-ROUTE（D-22、D-26：路線請求 18 個），audit 都是 PASS（`worklog/20261128-e2-vocab-geo.md`、`20261128-e2-route.md`） |
+| E2 的資料工具 | `experiments/e2_data/`：`build_data.py`、`town_oracle.py` | 已實作（以合成資料測試；Lightweight，audit PASS） | E2D-2（凍結資料的組裝）、E2D-1（鄉鎮的獨立腳本）；`decisions/derivation-e2-stage2-data.md` 第 3.5、3.6 節。還沒有對真實的檔執行（W-E2-DATA-RUN、W-E2-TOWN-RUN） |
+| 氣象署的結構探測 | `experiments/cwa_probe/probe.py`；摘要 `experiments/cwa_probe/results/` | 已執行（技術檢查） | W-SRC-PROBE（D-13、D-17：3 個請求）、W-SRC-PROBE-2（3 個請求，南投縣的鄉鎮資料集與 2026-12-01～2027-01-31 的日出日沒）；audit 都是 PASS。原始回應在 repo 之外（D-18）。依 SPEC-SRC，W-SRC-PROBE 也是 C3 氣象署半部的執行。這是回應結構的核對，不是預報準確度的驗證 |
+| C3（真實 API 的 smoke test 與氣象署授權碼） | `experiments/llm_smoke_test/` | LLM 半部：已以真實 API、模擬工具執行（技術檢查）；氣象署半部：由 W-SRC-PROBE 執行（技術檢查）；C3 整體沒有被判定為 PASS | `claude-sonnet-5-5` 達到腳本門檻；兩次合計估計 US$0.257，是估計，不是帳單（`worklog/20261120-c3-smoke.md` 第 9、11 節）。不是 E1 Lite／E2 的結果 |
+| PD-5（Planner 的模型） | — | 已選定 `claude-sonnet-5-5` | 專題負責人 2026-11-20（`decisions/decision-20261120-pd5-model.md`）。E2 第一階段凍結的 `MODEL` 也是它 |
+| API 的支出 | — | 整體 US$30 已授權（D-1、D-2）；已使用 US$0.205356（估計） | 授權之後只有 W-PLN-LIVE-1 有支出（run record 事件 122、129）；每個會花錢的 work item 由 Design Authority 分配子額度 |
+| OC-1 的 acceptance boundary | — | 沒有任何一項是 PASS | 各 phase acceptance 的「狀態」一節（SPEC-SRC、SPEC-WX、SPEC-E2 的 record 都寫明不記為 PASS） |
 
 **未完成、BLOCKED 與 NOT RUN 的項目。**
 
 | 項目 | 狀態 | 缺什麼 | 由誰解決 | 影響的需求 |
 | --- | --- | --- | --- | --- |
-| 真實 Planner 的呼叫與支出（W-PLN-LIVE） | BLOCKED | 開發與 Demo 的 API 支出授權（額度與用途） | 專題負責人的付費授權；之後設計（之後的 Spec） | FR1、FR6、NFR1 |
-| 規則 3 與逐段天氣（W-VAL-R3、W-CON-WX、路段對應鄉鎮） | BLOCKED | 氣象署授權碼與真實回應；鄉鎮界線資料的版本與授權條款 | 專題負責人（氣象署授權碼、界線資料的取得指示）；之後設計 | FR4、FR6、NFR4 |
-| 暮光終、加油站資料、路況事件的來源（G-SRC） | 尚未實作 | 資料來源的 Spec；部分需要憑證 | 設計（之後的 Spec）；憑證由專題負責人 | FR4、FR5、FR6、NFR4、NFR5 |
-| Algorithm 1 第 08 行的工具呼叫迴圈（W-PLN-ACQ） | 尚未實作 | G-SRC 的工具介面；預報部分另需氣象署授權碼；真實執行的支出 | 設計（之後的 Spec）；專題負責人（憑證與支出） | FR4、FR5、FR6 |
-| 知識庫與詞彙表（G-KB、W-PLN-KB） | 尚未實作；BLOCKED | 詞彙表要納入的公路與地標；知識庫的 Spec | 專題負責人（詞彙表的內容）；設計（之後的 Spec） | FR1、FR7、NFR1 |
-| 正式的路線解析（W-PLN-RREQ） | 尚未實作 | 詞彙表的公路與地標 | 專題負責人（詞彙表的內容）；設計（之後的 Spec） | FR1 |
-| 歷史 GPX 上傳與 Profile 更新（G-ING） | 尚未實作 | 上傳、合併與以內容去重複的 Spec；以真實 GPX 核對時需要私有騎乘資料的使用授權 | 設計（之後的 Spec）；專題負責人（私有騎乘資料的使用授權） | FR2、NFR2 |
+| E2 的真實預報（W-E2-WX） | NOT RUN | 取得日要在 2026-11-30 之後，使題目的規劃日期落在暮光終表與有值的預報之內（CL-SRC-30）；四個縣市、8 個請求（D-3 的範圍） | 設計（`derivation-e2-stage2-data.md` 第 3.4 節已寫定）；執行由 Orchestrator 依時程派工 | FR4；研究問題 2（§6.3） |
+| E2 凍結資料與鄉鎮紀錄的產生（W-E2-DATA-RUN、W-E2-TOWN-RUN） | NOT RUN | W-E2-WX 的預報；題目的草稿 | 設計（同上，第 3.7 節） | FR4、FR5；研究問題 2 |
+| E2 的題庫與標準答案（W-E2-BANK） | 尚未建立 | 上列兩項；研究用配速表的讀取（D-25 已授權兩個檔）；Rider Profile 的值（D-24 已定） | 設計（同上，第 3.8 節）；independent audit 必須 | FR6；研究問題 2 |
+| E2 的第二階段凍結（W-E2-FREEZE） | 尚未進行 | 上列各項；第一階段紀錄的比較（R-S7、R-S9） | 設計（`decision-20261128-spec-e2-phase-acceptance.md` 第 5 節）；約 12/9（D-7） | 研究問題 2 |
+| E2 的 Pilot（W-E2-PILOT） | NOT RUN | 第二階段的輸入；RB-4 的子額度與執行指示 | 專題負責人的執行指示與子額度（D-1 的整體額度之內）；設計（derivation） | 研究問題 2 |
+| 正式 E2（W-E2-RUN） | NOT RUN | 第二階段的凍結；RB-4 的子額度；專題負責人的執行指示（正式實驗只在指示下執行） | 專題負責人；設計（derivation）；12/10–12/12（D-7） | FR6；研究問題 2（§6.3） |
+| 知識庫是否在第二階段之前完成（AQ-E2-3） | 未決 | 知識庫的 Spec；完成並經審查的知識庫 | 設計（G-KB）；沒有完成時由專題負責人回答 AQ-E2-3（CL-E2-17） | FR7、NFR1 |
+| 產品中預報與暮光終的即時取得、Algorithm 1 第 08 行的工具呼叫迴圈（W-PLN-ACQ） | 尚未實作 | 工具呼叫的設計；真實執行的支出 | 設計（之後的 Spec）；專題負責人（支出的子額度） | FR4、FR5、FR6 |
+| 介面的天氣顯示與規則 3 提供者的接線（W-APP-WX） | 尚未實作 | Spec；鄉鎮檔的路徑設定 | 設計（之後的 Spec，TI-WX-APP） | FR4、FR7 |
+| 鄉鎮檔是否進 git（TI-WX-GIT） | 未決 | 授權的直接證據（授權代碼的對應目前是推定） | 設計；涉及公開內容時由專題負責人決定 | FR4、NFR1 |
+| 知識庫與產品的詞彙表（G-KB、W-PLN-KB） | 尚未實作 | 知識庫的 Spec；產品詞彙表的清單（D-5：Agents 草擬、專題負責人審核） | 設計（之後的 Spec）；專題負責人（清單的審核） | FR1、FR7、NFR1 |
+| 正式的路線解析（W-PLN-RREQ） | 尚未實作 | 產品的詞彙表 | 設計（之後的 Spec） | FR1 |
+| 歷史 GPX 上傳與 Profile 更新（G-ING） | 尚未實作 | 上傳、合併與以內容去重複的 Spec；讀取的明確路徑（D-4 已授權範圍） | 設計（之後的 Spec）；專題負責人（明確路徑的確認） | FR2、NFR2 |
 | 正式入口的設定（W-APP-CONF） | 尚未實作 | 上列各項；Profile 與詞彙表檔的格式與位置 | 設計（之後的 Spec）；專題負責人（以真實檔案核對時的授權） | FR1、FR2、FR7 |
 | 目標 GPX 的折返位置輸入（B2：先由 CLI 支援） | 尚未實作 | 讀取目標 GPX 路徑與折返位置的規劃入口；依賴正式入口的元件提供者（W-APP-CONF） | 設計（之後的 Spec，W-TGPX-TURN） | FR1 |
-| 產品中的真實路線請求 | NOT RUN；真實道路名稱 NOT VERIFIED | 正式入口能規劃；對外網路請求的指示 | 專題負責人的指示；設計 | FR1、FR7 |
-| E1 Lite 的正式執行 | NOT RUN | 專題負責人的執行指示（正式實驗只在指示下執行；保留行程在此之前不讀取） | 專題負責人 | FR3；研究問題 1（§6.2） |
-| E2 | 尚未實作；NOT RUN | 題庫、Oracle、Runner 與三組設定的 Spec；E2 的 API 支出授權 | 設計（之後的 Spec）；專題負責人的付費授權 | FR6；研究問題 2（§6.3） |
-| C3 的氣象署半部 | BLOCKED | 氣象署授權碼（尚未申請） | 專題負責人 | FR4 |
-| 以真實資料在介面上的表現（真實 GPX、檔名、住家附近的位置、真實 Profile） | NOT VERIFIED | 私有騎乘資料的使用授權 | 專題負責人 | FR2、FR7、NFR2 |
+| 產品中的真實路線請求與真實 LLM 呼叫 | NOT RUN | 正式入口能規劃（上列各項） | 設計；專題負責人（支出） | FR1、FR6、FR7 |
+| 以真實資料在介面上的表現（真實 GPX、檔名、住家附近的位置、真實 Profile） | NOT VERIFIED | 正式入口能規劃；私有騎乘資料的使用授權 | 專題負責人；設計 | FR2、FR7、NFR2 |
+| 氣象署開放資料的授權條款與出處文字 | NOT VERIFIED | 紀錄中沒有寫定氣象署資料的授權條款與 attribution | 設計（之後的 derivation） | NFR1 |
 
 ## 10. How to Run
 
-本節分成兩部分：「已驗證的步驟」是 2026-11-27 在全新的 checkout 與全新的虛擬環境中照文字執行過的指令（逐一的指令、exit code 與輸出在 `docs/governance/records/worklog/issue-46.md`）；「需要授權、本次沒有執行」列出需要私有騎乘資料、金鑰或付費 API 的指令，都是 NOT RUN。`README.md` 的安裝與執行步驟是第一部分的子集。程式的現況見 §9.7。
+本節分成三部分：「已驗證的步驟」是 2026-11-28 在程式基線的 checkout（只差本次的文件修改）上照文字實際執行過的指令（逐一的指令、exit code 與輸出摘要在 `docs/governance/records/worklog/issue-73.md`）；「需要網路、本次沒有重新執行」是安裝套件的步驟；「需要授權、本次沒有執行」列出需要私有騎乘資料、金鑰、付費 API 或對外網路的指令，都標明狀態。`README.md` 的安裝與執行步驟是前兩部分的子集。程式的現況見 §9.7。
 
 ### 已驗證的步驟
 
-**環境。** 只在 Windows、Git Bash、Python 3.11.2 上執行過。其他作業系統與 Python 版本 NOT VERIFIED；`pyproject.toml` 的 `requires-python = ">=3.11"` 只是宣告，3.13 以後的版本沒有執行過。以下指令都在 repo 根目錄、Git Bash 下執行，都不需要金鑰，也不讀取 `data/` 或任何私有的 GPX。
-
-**安裝**（需要連到 PyPI）。三個套件是 `pyproject.toml` 的依賴與 `dev`、`ui` 兩個 extras，Streamlit 固定為 1.67.0。`llm` extra 的 `anthropic` 只有 C3 的真實 API 測試需要（下一小節），測試與兩個入口都不需要它：
-
-```bash
-python -m venv .venv
-.venv/Scripts/python.exe -m pip install "jsonschema>=4.18" "pytest>=8" "streamlit==1.67.0"
-```
+**環境。** 只在 Windows、Git Bash、Python 3.11.2 上執行過。其他作業系統與 Python 版本 NOT VERIFIED；`pyproject.toml` 的 `requires-python = ">=3.11"` 只是宣告，3.13 以後的版本沒有執行過。以下指令都在 repo 根目錄、Git Bash 下執行，都不需要金鑰，也不讀取 `data/` 或任何私有的 GPX。2026-11-28 的執行使用既有的 `.venv`（套件版本記在上述 worklog），不是全新建立的虛擬環境。
 
 **測試**（只用合成資料，不連網，不需要金鑰）：
 
@@ -1358,13 +1376,13 @@ PYTHONPATH=src .venv/Scripts/python.exe -m moto_copilot.contracts tests/fixtures
 PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/demo.py
 ```
 
-**正式入口**（v1 按「規劃」只會列出缺少的元件，不能規劃）：
+**正式入口**（v1 按「規劃」只會列出缺少的元件，不能規劃；氣象署的預報、加油站快照與規則 3 的提供者都還沒有接到這個入口，§9.7）：
 
 ```bash
 PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/main.py
 ```
 
-兩個入口由 Streamlit 把 `app/` 放進匯入路徑，`PYTHONPATH=src` 提供 `moto_copilot`。啟動後以瀏覽器開啟終端機顯示的網址（預設是 `http://localhost:8501`），在終端機按 Ctrl+C 停止。`.streamlit/config.toml` 使伺服器只聽 `localhost`、不送使用統計，也不自動開啟瀏覽器。
+兩個入口由 Streamlit 把 `app/` 放進匯入路徑，`PYTHONPATH=src` 提供 `moto_copilot`。啟動後以瀏覽器開啟終端機顯示的網址（預設是 `http://localhost:8501`），在終端機按 Ctrl+C 停止。`.streamlit/config.toml` 使伺服器只聽 `localhost`、不送使用統計，也不自動開啟瀏覽器。2026-11-28 的核對是啟動之後以 `http://localhost:8501/_stcore/health` 取得 `ok`，再停止伺服器；畫面的操作沒有在這次重新核對。
 
 **UI-0 Mock-data Skeleton**（示範（模擬）；SPEC-UI0，不進產品路徑；不需要 `PYTHONPATH=src`）：
 
@@ -1378,16 +1396,30 @@ PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/main.py
 python -m http.server 8765 --bind 127.0.0.1 --directory prototype
 ```
 
+### 需要網路、本次沒有重新執行
+
+**安裝**（需要連到 PyPI）。三個套件是 `pyproject.toml` 的依賴與 `dev`、`ui` 兩個 extras，Streamlit 固定為 1.67.0。`llm` extra 的 `anthropic` 只有呼叫真實 API 的指令需要（下一小節），測試與兩個入口都不需要它：
+
+```bash
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install "jsonschema>=4.18" "pytest>=8" "streamlit==1.67.0"
+```
+
+這兩行在 2026-11-27 於全新的 checkout 與全新的虛擬環境中照文字執行過（`docs/governance/records/worklog/issue-46.md` 第 8.1 節）。2026-11-28 的文件工作不得連網，所以沒有重新執行；`pyproject.toml` 自那時起沒有變更。
+
 ### 需要授權、本次沒有執行
 
-下列指令的形式取自原始碼的 `argparse` 定義與檔首說明，本次沒有執行，也沒有執行 `experiments/` 下的任何腳本。都需要在 repo 根目錄、Git Bash 下、以 `PYTHONPATH=src` 執行（C-19-5）。`<…>` 是要換成實際值的參數。
+下列指令的形式取自原始碼的 `argparse` 定義、檔首說明與執行過的 work item 的 worklog，本次沒有執行，也沒有執行 `experiments/` 下的任何腳本。都需要在 repo 根目錄、Git Bash 下、以 `PYTHONPATH=src` 執行（C-19-5）。`<…>` 是要換成實際值的參數。
 
 | 指令 | 用途 | 狀態與所需的授權 |
 | --- | --- | --- |
-| `PYTHONPATH=src .venv/Scripts/python.exe -m moto_copilot.ingest --gpx-dir <GPX 資料夾> --out <不進版控的輸出資料夾> [--manifest <行程清單>] [--trips <trip_id> …]` | 以真實 GPX 重建衍生路段表並檢查契約；只開啟行程清單中的配速行程（`src/moto_copilot/ingest/__main__.py`） | **NOT RUN**。需要私有騎乘資料的使用授權（RB-7）；輸出含出發時間，必須放在不進版控的位置 |
-| `PYTHONPATH=src .venv/Scripts/python.exe experiments/e1_lite/run_e1.py <子命令> --manifest experiments/freeze/FM-20261120-01.json --frozen-dir <凍結表的資料夾> …`，子命令依序是 `pace-geometry`、`engine-pairs`、`fetch-engine-times`、`report`（各自的參數見該檔檔首）；保留行程只由 `experiments/e1_lite/holdout_eval.py` 讀取 | E1 Lite 的正式執行（SPEC-E1；§6.2） | **NOT RUN**。只在專題負責人的指示下執行；讀取私有騎乘資料（RB-7），保留行程在指示之前不讀取；`fetch-engine-times` 會對路線引擎送出真實請求 |
+| `PYTHONPATH=src .venv/Scripts/python.exe -m moto_copilot.ingest --gpx-dir <GPX 資料夾> --out <不進版控的輸出資料夾> [--manifest <行程清單>] [--trips <trip_id> …]` | 以真實 GPX 重建衍生路段表並檢查契約；只開啟行程清單中的配速行程（`src/moto_copilot/ingest/__main__.py`） | **NOT RUN**（本次）。需要私有騎乘資料的使用授權（RB-7，每個 work item 以明確路徑授權）；輸出含出發時間，必須放在不進版控的位置 |
+| `PYTHONPATH=src .venv/Scripts/python.exe experiments/e1_lite/run_e1.py <子命令> --manifest experiments/freeze/FM-20261120-01.json --frozen-dir <凍結表的資料夾> …`，子命令依序是 `pace-geometry`、`engine-pairs`、`fetch-engine-times`、`report`（各自的參數見該檔檔首）；保留行程只由 `experiments/e1_lite/holdout_eval.py` 讀取 | E1 Lite 的正式執行（SPEC-E1；§6.2） | **已在 2026-11-28 正式執行一次**（W-E1-RUN，D-4、D-10、D-11、D-16；`docs/governance/records/worklog/20261128-e1-run.md`；結果見 §11）。保留行程已依計畫讀過一次，不再重新執行；任何再次執行都需要專題負責人的指示與私有資料的明確路徑（RB-7） |
+| `PYTHONPATH=src .venv/Scripts/python.exe experiments/cwa_probe/probe.py --key-env-name CWA_API_KEY --request '<資料集代號>[;ElementName=<名稱>][;Date=<日期,…>]' … --raw-dir <repo 之外的空資料夾> --summary-out experiments/cwa_probe/results/<新檔>.json` | 氣象署開放資料的結構探測（SPEC-SRC 的 SRC-2；一次 1～6 個請求，各一次、不重試） | **NOT RUN**（本次）。需要氣象署授權碼（由專題負責人填入未追蹤的 `.env`，變數名稱 `CWA_API_KEY`，RB-3、D-3、D-14）與每次執行的請求範圍；網路只到 `opendata.cwa.gov.tw`。W-SRC-PROBE、W-SRC-PROBE-2 已各執行一次（`docs/governance/records/worklog/20261128-src-probe.md`、`20261128-src-probe-2.md`） |
+| `PYTHONPATH="src;app" .venv/Scripts/python.exe experiments/pln_live/live_check.py --cap-usd <上限，最多 2.40> --authorization-ref <授權紀錄的路徑> --out experiments/pln_live/results/<新檔>.json` | Planner 三個 LLM 步驟的真實 API 技術檢查（W-PLN-LIVE-1；示範入口的 17 個合成案例） | **NOT RUN**（本次）。會計費，只在專題負責人授權的子額度內執行（RB-4、D-12）；需要 `llm` extra 的 `anthropic`；金鑰只放在未追蹤的 `.env`，由專題負責人填入（RB-3）。2026-11-28 已執行一次（`docs/governance/records/worklog/20261128-pln-live-run.md`） |
+| `PYTHONPATH=src .venv/Scripts/python.exe experiments/e2/run_e2.py <verify\|run\|oracle\|report> --manifest <E2 凍結清單> --manifest-sha256 <雜湊> …`（各子命令的參數見該檔的 `argparse` 定義） | E2 的核對、執行、Oracle 的判定與報告（SPEC-E2；§6.3） | **NOT RUN**。需要第二階段凍結的題庫與資料（尚未完成，§9.7）、RB-4 的子額度與專題負責人的執行指示；`verify` 與 `run` 以 `--research-dir` 讀研究用配速表（RB-7，D-25 授權的兩個檔） |
 | `.venv/Scripts/python.exe -m pip install "anthropic>=2.8"` 之後 `.venv/Scripts/python.exe experiments/llm_smoke_test/smoke_test.py --provider anthropic --max-usd <上限>` | C3 的真實 API 測試（PD-5） | **NOT RUN**（本次）。會計費，只在專題負責人授權的額度內執行（RB-4）；金鑰只放在未追蹤的 `.env`，由專題負責人填入（RB-3）。2026-11-20 的 LLM 半部執行見 §11 |
-| `.venv/Scripts/python.exe experiments/llm_smoke_test/smoke_test.py --self-test` | Smoke test 腳本的本機驗證（依原始碼，這個模式以腳本化的模型執行，不呼叫 API） | **NOT RUN**（本次）。DOC-4 的派工不包含執行 `experiments/` 下的腳本 |
+| `.venv/Scripts/python.exe experiments/llm_smoke_test/smoke_test.py --self-test` | Smoke test 腳本的本機驗證（依原始碼，這個模式以腳本化的模型執行，不呼叫 API） | **NOT RUN**（本次）。文件工作的派工不包含執行 `experiments/` 下的腳本 |
 
 ## 11. Results
 
@@ -1626,6 +1658,7 @@ Future Work（本次列為 Won't 的項目）：279 趟全量與完整地形路�
 | 2026-11-26 | **G-DOC DOC-3（Issue #45）：Results 與 Limitations**（SPEC-DOC v1，`docs/governance/records/decisions/derivation-spec-doc.md`，含 §14 的 CL-DOC-4）。§11：E1 Lite 列改為程式與分析計畫已凍結（`FM-20261120-01`）、正式執行 NOT RUN；E2 列改為尚未實作、NOT RUN；E3、E4 列不變；新增「技術檢查（不是 E1 Lite／E2 的結果）」表（C1、C2、C3、C4、C4b、凍結前的 G-REG 與 AQ-1），文字與數字逐字取自紀錄。§12：依紀錄更新既有列的現況（停等寬放已實作（以合成資料測試）、G-REG 的結果、`research-01` 的建立、重新分類、詞彙表、折返位置、加油站資料），限制都沒有刪除；新增輸入保護的完整限制、規則 5 的 L1～L9 與 INV-T、沿線加油站的 FP-5／FP-7、曲率分類、`ridden_share_pct` 的 CL-RTE-2、內容去重複、起點加油站與折線長度、R2-31-01、`landmarks: null`、AQ-1、保留行程封存的 fsync、示範入口的出發油量欄位與回覆追問後的焦點、傳輸層的環境變數、只在 Windows／Python 3.11.2 執行過。另依 CL-DOC-4 修改兩處：§4.2 規則 2 第 1 項在「沒有提供時 Planner 追問」之後加上現況註記（缺出發油量時由表單的檢查擋下，原句保留）；§4.3 的 Plan 列改為與 Algorithm 1 第 05、08 行一致。Future Work 一行沒有修改。沒有修改程式與測試，沒有執行任何實驗或 API 呼叫；E1 Lite 與 E2 仍是 NOT RUN。逐列的依據在 `docs/governance/records/worklog/issue-45.md` |
 | 2026-11-27 | **G-DOC DOC-4（Issue #46）：README 與 How to Run**（SPEC-DOC v1，`docs/governance/records/decisions/derivation-spec-doc.md`，含 §14 的 CL-DOC-6）。`README.md` 全文改寫為專題介紹、目前狀態（摘要並指向 §9.7）、文件（保留 Proposal 的 PDF、PPTX 與影片連結）、安裝、執行、Demo（示範是合成資料與腳本化的 Planner，不是實際執行）、資料與隱私、AI 使用；刪除與現況及已接受的 Scope Reduction 不一致的說法（TI-APP-DOC-1、R-43-DOC4-1），Proposal 階段的架構圖不再嵌入。§10 改為「已驗證的步驟」（2026-11-27 在全新的 checkout 與全新的虛擬環境中照文字執行過）與「需要授權、本次沒有執行」兩個小節；只在 Windows、Python 3.11.2 執行過，其他環境 NOT VERIFIED。另依 CL-DOC-6 修改四處：§4.2 規則 5 列的定義、§4.1 的「先由 CLI 支援」與 §5 的「先由 CLI 指定」之後各加現況註記（原句保留），§9.7 第二表新增「目標 GPX 的折返位置輸入」一列（W-TGPX-TURN）。逐處的依據與執行紀錄在 `docs/governance/records/worklog/issue-46.md`。沒有修改程式與測試，沒有執行任何實驗或 API 呼叫；E1 Lite 與 E2 仍是 NOT RUN |
 | 2026-11-28 | **W-DOC-FINAL DOC-5（Issue #72）：Results 與 Limitations**（SPEC-DOC v2，`docs/governance/records/decisions/derivation-spec-doc.md` 第 15 節）。§11：E1 Lite 列改為已正式執行（2026-11-28，`FM-20261120-01`、`E1-AP-v1`），新增「E1 Lite 的結果」：配速行程的留一趟（開發的數字）與保留行程（描述性）分開列，數字逐字取自 `experiments/e1_lite/results/pace_only/e1-results.md` 與 `experiments/e1_lite/results/final/e1-results.md`，少於 3 趟的格只列趟數，H1 照結果檔記為 `supported`，路線引擎欄未比較（`landmarks: null`）；E2 列維持 NOT RUN，加註第一階段的凍結紀錄，沒有 E2 的數字；技術檢查的表不變。§12：新增六列（E1 Lite 結果的使用範圍、路線長度與圖資日期的說法 TI-S2-ROUTE-WORDING、規則 3 可判定的預報期間 TI-SRC-HORIZON、路段對應鄉鎮的參數沒有驗證、鄉鎮代號只在南投縣核對、E2 的模擬天氣情境 CL-S2-10）；更新六列既有列的現況（保留行程不是完全沒被看過、配速行程的留一趟、抵達時間偏樂觀、路線引擎、保留行程封存、真實的來回行程）；沒有刪除任何列，Future Work 一行不變 |
+| 2026-11-28 | **W-DOC-FINAL DOC-6（Issue #73）：現況、實作對應、How to Run 與 README**（SPEC-DOC v2，`docs/governance/records/decisions/derivation-spec-doc.md` 第 15 節）。依程式基線 `b4ed9c6` 與 Run 7 的紀錄更新狀態陳述：檔首新增 2026-11-28 的現況區塊，2026-11-26 的區塊逐字保留並標為歷史；§4.1、§4.2、§5、§6.1～§6.3、§7 的現況句改寫（`sources`、`routes.towns`、`planner.weather`、`planner.rule3_provider` 已實作（以合成資料測試）、規則 3 的產品判定不再是 BLOCKED 但只接到 E2、氣象署的結構探測、加油站快照、鄉鎮界線、E1 Lite 已正式執行、E2 第一階段凍結）；§9.1、§9.2 加入新模組與 `experiments/e2`、`e2_data`、`cwa_probe`、`pln_live`（範圍欄不改）；§9.5、§9.6 的狀態；§9.7 的兩張表以 `b4ed9c6` 重寫；§10 分成已驗證（2026-11-28 實際執行）、需要網路、需要授權三部分；`README.md` 的目前狀態、How to Run 與資料來源。專題負責人的決定以加句呈現，原文不改：D-1、D-2（§9.1 的預算）、D-4、D-10、D-11、D-16（§6.2）、D-5（§7）、D-6（§6.2、§6.3）、D-7、D-9（§6.3）、D-3、D-14（§5、§9.1）、D-12、D-13、D-15、D-17、D-18、D-20～D-26（§9.7、§10）；來源與逐句的依據在 `docs/governance/records/worklog/issue-73.md` |
 
 ### 13.1 Scope Reduction 紀錄（2026-11-14）
 
