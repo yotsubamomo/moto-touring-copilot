@@ -269,3 +269,9 @@ Decision: CL-WX-11（`raw_sha256` 由轉換器以輸入位元組計算，確認�
 | CL-WX-15 | DD-WX-13 的 `EV-FORECAST` `coverage`；DD-WX-6；CL-SRC-25 (3)；WX-4 的高風險類別；CL-WX-5；DD-WX-8 | **C-4 與 C-6：確認。** (1) **C-4**：`coverage` 描述的是預報資料本身（DD-WX-13「預報涵蓋 {start}–{end}；預報時段 {h} 小時一筆」，SPEC-001 7.13 第 7 項的涵蓋區間與時段長度），所以 `{h}` 是所用資料集的時段長度（3、12，以「、」連接），不是某一個較短的第一個時段的實際長度；個別時段的實際長度在 WeatherSegment 的 `forecast_resolution_h`（DD-WX-6 取採用時段中最大的實際長度）。時刻寫成 `YYYY-MM-DD HH:MM`（`+08:00` 的當地時間，時段的起訖都在整點，不需要捨入）是正確的讀法。(2) **C-6**：第 6.4 節的高風險類別寫了 H-4、H-3，但 CL-WX-5 之後 WX-4 的 `dusk_county_names` 讀路段的端點座標，`SegmentTowns` 也帶契約 2 的端點（CL-WX-7），所以 **H-2（判定 3.2）也適用於 WX-4**；本條把它加入。Executor 已依 DD-WX-8 測試隱私的條件，所以不需要額外的修改；#67 的 R1 照 H-2 的最低核對範圍（`decision-20261117-high-risk-categories.md` 第 5 節）核對輸出、錯誤訊息、`repr` 與 log 沒有座標 |
 
 Decision: CL-WX-14（Q-67-1 採 (A)：`Rule3Context` 加有預設值的 `eta_unknown_detail`，由 `evaluate._rule3` 傳入規則 1、2 已算出的同一個值；擴大 #67 的範圍到 `planner/types.py`、`planner/evaluate.py` 各一處，K-1～K-4 的 correction，R1 做 R-S9 (a)；不需要新的 Ticket 或 Issue）、CL-WX-15（`{h}` 是資料集的時段長度、時刻 `YYYY-MM-DD HH:MM` 正確；H-2 適用於 WX-4，R1 照它的最低核對）；沒有 escalation。
+
+**Clarification（2026-11-28，續六）。** 由 Design Authority 依 WX-5（#68）的 C-1 寫定（orch-default §7 P6；實作 `cb07ce9`，父 commit `88286d5`；worklog `docs/governance/records/worklog/issue-68.md`，`c0d53f8`）。C-2、C-3 約束第二階段的 work items，寫在 `derivation-e2-stage2-data.md` 的 CL-S2-8、CL-S2-9。Clarification（治理 §5.3 type 2），不改變 accepted 語義；**WX-5 在 R1 之前不需要 correction**。
+
+| ID | 適用 | 內容 |
+| --- | --- | --- |
+| CL-WX-16 | SPEC-E2 RN-6；WX-5 範圍 (2)、(3) 與 AC(3) | **RN-6 的讀法（C-1）：在契約內。** 每一次 `run`（合成的也一樣）都要求每題的凍結資料檔有可用的 `weather`（`check_weather` 在任何 transport 呼叫之前），因為 A2 的 T7 與 A3 的提供者都讀它；合成的執行仍可使用呼叫者給的合成提供者，`real` 的凍結清單只接受 `product_rule3_input`。這比 RN-6 的原文（「沒有產品提供者時拒絕 `real`」）嚴格，方向是 fail closed，不改變 A1、A2、A3 的公平（三組讀同一個凍結資料檔）。合成的端到端測試因此必須帶合成的 `weather`，這是 WX-5 AC(2) 的範圍 |
