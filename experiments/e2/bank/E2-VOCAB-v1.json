@@ -1,0 +1,102 @@
+{
+  "vocabulary_id": "E2-VOCAB-v1",
+  "options": [
+    {
+      "ref_id": "LM-01",
+      "kind": "landmark",
+      "name": "埔里酒廠",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "LM-02",
+      "kind": "landmark",
+      "name": "武嶺",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "LM-03",
+      "kind": "landmark",
+      "name": "東勢區公所",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "LM-04",
+      "kind": "landmark",
+      "name": "谷關",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "LM-05",
+      "kind": "landmark",
+      "name": "嘉義車站",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "LM-06",
+      "kind": "landmark",
+      "name": "阿里山車站",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "RD-01",
+      "kind": "road",
+      "name": "台14／台14甲",
+      "aliases": [
+        "台14",
+        "台14甲"
+      ],
+      "entries": [
+        [
+          "RD-01-A",
+          "埔里酒廠"
+        ],
+        [
+          "RD-01-B",
+          "武嶺"
+        ]
+      ]
+    },
+    {
+      "ref_id": "RD-02",
+      "kind": "road",
+      "name": "中橫西段",
+      "aliases": [
+        "台8"
+      ],
+      "entries": [
+        [
+          "RD-02-A",
+          "東勢區公所"
+        ],
+        [
+          "RD-02-B",
+          "谷關"
+        ]
+      ]
+    },
+    {
+      "ref_id": "RD-03",
+      "kind": "road",
+      "name": "阿里山公路",
+      "aliases": [
+        "台18"
+      ],
+      "entries": [
+        [
+          "RD-03-A",
+          "嘉義車站"
+        ],
+        [
+          "RD-03-B",
+          "阿里山車站"
+        ]
+      ]
+    }
+  ]
+}
