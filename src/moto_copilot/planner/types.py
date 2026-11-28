@@ -856,25 +856,41 @@ class Rule3Context:
 @dataclass(frozen=True, slots=True, repr=False)
 class Rule3Input:
     """TL-4: `evaluate(Rule3Context) -> dict` returns rule 3's RuleResult (checked by the
-    evaluation, PLN-3). There is no default implementation and no default value (fail closed until
-    W-VAL-R3). `evidence` is `EV-FORECAST` (TB-5, the rule 3 source) or None."""
+    evaluation, PLN-3). There is no default implementation and no default value for `evaluate` and
+    `evidence` (fail closed until W-VAL-R3). `evidence` is `EV-FORECAST` (TB-5, the rule 3 source)
+    or None.
+
+    SPEC-WX WX-3 adds two fields with defaults, so every existing way of building it is unchanged:
+    `weather(Rule3Context) -> list[dict]` gives the WeatherSegment of each segment for the same
+    context (`planner.evaluate` checks it against rule 3's result and the ETA), or None for no
+    weather (the candidate's `weather` stays empty); `area_evidence` is `EV-AREA` (the township
+    boundary file) or None, added to the PlanResult's Evidence by `planner.run`."""
 
     evaluate: Callable[[Rule3Context], dict]
     evidence: dict | None
+    weather: Callable[[Rule3Context], list[dict]] | None = None
+    area_evidence: dict | None = None
 
     def __post_init__(self) -> None:
         if not callable(self.evaluate):
             raise TypeError("Rule3Input.evaluate must be callable")
+        if self.weather is not None and not callable(self.weather):
+            raise TypeError("Rule3Input.weather must be callable or None")
         object.__setattr__(self, "evidence", _evidence(self.evidence, "EV-FORECAST", "Rule3Input.evidence"))
+        object.__setattr__(self, "area_evidence",
+                           _evidence(self.area_evidence, "EV-AREA", "Rule3Input.area_evidence"))
 
     def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
-        return _summary(self, has_evidence=self.evidence is not None)
+        return _summary(self, has_evidence=self.evidence is not None,
+                        has_weather=self.weather is not None,
+                        has_area_evidence=self.area_evidence is not None)
 
 
 def check_tool_evidence(data_mode: str, dusk: DuskInput, stations: StationInputs,
                         road_events: RoadEventsInput, rule3: Rule3Input) -> None:
-    """TL-5 with `data_mode`: in Snapshot Mode no injected Evidence may be `live_api` (S8).
-    Raises ValueError (fixed message) otherwise; returns None when the inputs are acceptable."""
+    """TL-5 with `data_mode`: in Snapshot Mode no injected Evidence may be `live_api` (S8); rule 3's
+    `area_evidence` (SPEC-WX WX-3) is checked as well. Raises ValueError (fixed message) otherwise;
+    returns None when the inputs are acceptable."""
     if type(data_mode) is not str or data_mode not in ("live", "snapshot"):
         raise ValueError("data_mode must be live or snapshot")
     for value, kind in ((dusk, DuskInput), (stations, StationInputs),
@@ -882,8 +898,10 @@ def check_tool_evidence(data_mode: str, dusk: DuskInput, stations: StationInputs
         if type(value) is not kind:
             raise TypeError(f"check_tool_evidence takes a {kind.__name__}")
     if data_mode == "snapshot":
-        for value in (dusk, stations, road_events, rule3):
-            if value.evidence is not None and value.evidence.get("source_type") == "live_api":
+        injected = [value.evidence for value in (dusk, stations, road_events, rule3)]
+        injected.append(rule3.area_evidence)
+        for evidence in injected:
+            if evidence is not None and evidence.get("source_type") == "live_api":
                 raise ValueError("Snapshot Mode does not accept live_api evidence")
 
 

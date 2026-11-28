@@ -359,6 +359,7 @@ GUIDE = {
     (2, "MISSING_INPUT"): "在 Rider Profile 補上油箱容量與平均油耗後重新規劃。",
     (3, "OUT_OF_COVERAGE"): "出發前查看氣象署的最新預報，確認抵達時段的降雨機率。",
     (3, "SOURCE_ERROR"): "出發前查看氣象署的最新預報，確認抵達時段的降雨機率。",
+    (3, "NO_SOURCE"): "出發前查看氣象署的最新預報，確認抵達時段的降雨機率。",  # R3_AREA_UNMAPPED (WX-3)
     (4, "NO_SOURCE"): "出發前到公路主管機關的路況資訊，確認沿線有沒有封閉或管制。",
     (1, "UPSTREAM_UNKNOWN"): "系統無法估計抵達時間，這條規則無法判定。請自行估計騎乘時間後再決定是否出發。",
     (2, "UPSTREAM_UNKNOWN"): "系統無法估計抵達時間，這條規則無法判定。請自行估計騎乘時間後再決定是否出發。",
@@ -379,8 +380,9 @@ def mk(code: str, reason_class=None, evidence=("EV-ETA",)) -> dict:
     return ok(make_rule_result(entry.rule_id, code, "合成的判定原因。", list(evidence), reason_class))
 
 
-def test_the_table_has_21_codes():
-    assert len(ALL_CODE_CLASS) == 22 and len(CLASSES_BY_CODE) == 21  # R1_DUSK_UNAVAILABLE has two
+def test_the_table_has_22_codes():
+    # R1_DUSK_UNAVAILABLE has two classes; R3_AREA_UNMAPPED is added by SPEC-WX WX-3
+    assert len(ALL_CODE_CLASS) == 23 and len(CLASSES_BY_CODE) == 22
 
 
 @pytest.mark.parametrize("code, cls", ALL_CODE_CLASS)
@@ -397,11 +399,11 @@ def test_s4_s5_every_code_and_class(code, cls):
         assert rr["reason_class"] is None and rr["manual_check_guidance"] is None
 
 
-@pytest.mark.parametrize("code", ["R3_AREA_UNMAPPED", "R9_ANYTHING", "r1_within_limit", "", None, 1,
+@pytest.mark.parametrize("code", ["R3_UNMAPPED", "R9_ANYTHING", "r1_within_limit", "", None, 1,
                                   ("R1_WITHIN_LIMIT",)])
 def test_a_code_not_in_tb2_is_an_error(code):
     with pytest.raises(ValueError):
-        make_rule_result(3 if code == "R3_AREA_UNMAPPED" else 1, code, "合成。", [], "NO_SOURCE")
+        make_rule_result(3 if code == "R3_UNMAPPED" else 1, code, "合成。", [], "NO_SOURCE")
 
 
 @pytest.mark.parametrize("rule_id, code", [(2, "R1_WITHIN_LIMIT"), (5, "R4_NO_EVENT"), (0, "R1_WITHIN_LIMIT")])

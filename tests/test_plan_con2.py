@@ -546,7 +546,7 @@ SC_VALUE_CASES = [
     (infeasible_result, ("infeasibility_report", "alternatives", 0, "verified"), 0, False),
     (plan_result, ("evaluation", "step_min"), 30, False),
     (plan_result, ("plan_schema_version",), "0.3", False),
-    (plan_result, ("candidates", 0, "rule_results", 0, "reason_code"), "R3_AREA_UNMAPPED", False),
+    (plan_result, ("candidates", 0, "rule_results", 0, "reason_code"), "R3_UNMAPPED", False),
     (plan_result, ("candidates", 0, "rule_results", 0, "reason_class"), "OTHER", False),
     (plan_result, ("rule5_log", 0, "attempt"), 4, False),
     (plan_result, ("rule5_log", 0, "attempt"), 0, False),
@@ -628,14 +628,15 @@ def test_sc7_clarification_shape():
 
 @pytest.mark.parametrize("item", [{}, {"seg_index": 0}, "x", None, 0, []], ids=repr)
 def test_sc3_weather_with_any_item_is_rejected(item):
+    """SPEC-WX WX-3 replaces SC-3: an item that is not a WeatherSegment is a V-1 violation."""
     r = plan_result()
     r["candidates"][1]["weather"] = [item]
-    assert "V-1: candidates/1/weather: breaks maxItems 0" in validate_plan_response(r)
+    assert any(m.startswith("V-1: candidates/1/weather/0") for m in validate_plan_response(r))
 
 
 def test_sc3_weather_is_an_empty_list():
     assert plan_result()["candidates"][0]["weather"] == []
-    assert S.CANDIDATE["properties"]["weather"] == {"type": "array", "maxItems": 0}
+    assert S.CANDIDATE["properties"]["weather"] == {"type": "array", "items": S.WEATHER_SEGMENT}
     r = plan_result()
     r["candidates"][0]["weather"] = None
     assert "V-1" in _ids(validate_plan_response(r))
@@ -792,7 +793,7 @@ def test_nested_spec_fields():
 def test_enumerations_come_from_the_tables():
     rp = S.RULE_RESULT["properties"]
     assert rp["reason_code"]["enum"] == list(tables.REASON_CODES)
-    assert "R3_AREA_UNMAPPED" not in rp["reason_code"]["enum"]
+    assert "R3_AREA_UNMAPPED" in rp["reason_code"]["enum"]  # SPEC-WX WX-3
     assert rp["reason_class"]["anyOf"][0]["enum"] == list(tables.REASON_CLASSES)
     assert S.EVIDENCE["properties"]["source_type"]["enum"] == list(tables.SOURCE_TYPES)
     assert S.EVALUATION["properties"]["step_min"] == {"type": "integer",
@@ -818,18 +819,17 @@ def test_schemas_are_valid_2020_12_schemas():
 
 def test_changing_the_public_schema_dicts_does_not_change_validation():
     """H-4: the validators hold private copies, so a caller cannot loosen them at run time."""
-    saved = copy.deepcopy(S.CANDIDATE["properties"]["weather"])
+    saved = copy.deepcopy(S.WEATHER_SEGMENT)
     try:
-        S.CANDIDATE["properties"]["weather"].pop("maxItems")
-        S.PLAN_RESULT["properties"]["candidates"]["items"]["properties"]["weather"].pop(
-            "maxItems", None)
+        S.WEATHER_SEGMENT["required"].clear()
+        S.WEATHER_SEGMENT["additionalProperties"] = True
         r = plan_result()
         r["candidates"][0]["weather"] = [{"seg_index": 0}]
         assert "V-1" in _ids(validate_plan_response(r))
     finally:
-        S.CANDIDATE["properties"]["weather"].clear()
-        S.CANDIDATE["properties"]["weather"].update(saved)
-    assert S.CANDIDATE["properties"]["weather"] == {"type": "array", "maxItems": 0}
+        S.WEATHER_SEGMENT.clear()
+        S.WEATHER_SEGMENT.update(saved)
+    assert S.WEATHER_SEGMENT == saved and S.WEATHER_SEGMENT["additionalProperties"] is False
 
 
 # ================================================================ AC(2): V-2 to V-16
@@ -1224,6 +1224,8 @@ def test_validate_rule_result():
         "V-4: manual_check_guidance: not the fixed guidance of TB-3"]
     unmapped = rr("R3_FORECAST_UNAVAILABLE")
     unmapped.update(reason_code="R3_AREA_UNMAPPED", reason_class="NO_SOURCE")
+    assert validate_rule_result(unmapped) == []  # SPEC-WX WX-3: in TB-2, (3, NO_SOURCE) guidance
+    unmapped.update(reason_code="R3_UNMAPPED")
     assert validate_rule_result(unmapped) == ["V-1: reason_code: not one of the allowed values"]
     extra = rr("R4_NO_EVENT")
     extra["overrun_s"] = 3
@@ -1854,7 +1856,7 @@ def test_r_29_3_tx_guard_file_is_verbatim():
 def test_r_29_3_tx_guard_file_follows_e7_and_the_other_texts_are_unchanged():
     assert con1._wording_violations(f'X = "{texts.TX_GUARD_FILE}"', con1.SPEC_5_5) == []
     assert con1._wording_violations((con1.PLAN_DIR / "texts.py").read_text(encoding="utf-8"),
-                                    con1.SPEC_5_5) == []
+                                    con1.WORDING_ALLOWED) == []
     public = {n for n in dir(texts) if n.isupper() and not n.startswith("_")}
     assert public - con1.TEXT_CONSTANT_NAMES == set()
     assert "TX_GUARD_FILE" in public

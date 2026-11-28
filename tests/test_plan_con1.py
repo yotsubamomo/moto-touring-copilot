@@ -34,6 +34,7 @@ PLAN_DIR = SRC_DIR / "moto_copilot" / "plan"
 SPEC_001 = ROOT / "docs" / "spec" / "SPEC-001-plan-schema.md"
 SPEC_CON = ROOT / "docs" / "governance" / "records" / "decisions" / "derivation-spec-con.md"
 SPEC_VAL = ROOT / "docs" / "governance" / "records" / "decisions" / "derivation-spec-val.md"
+SPEC_WX = ROOT / "docs" / "governance" / "records" / "decisions" / "derivation-spec-wx.md"
 UI0_TABLE = ROOT / "docs" / "cr" / "CR-01-appendix" / "ui0_decision_table.md"
 
 
@@ -93,6 +94,8 @@ SPEC_5_5 = _section(SPEC, "### 5.5", "## 6.")
 SPEC_6 = _section(SPEC, "## 6.", "## 7.")
 CON_4_4B = _section(_read(SPEC_CON), "**(b)", "### 4.5")
 VAL_4_3 = _section(_read(SPEC_VAL), "### 4.3", "### 4.4")
+# SPEC-WX WX-3: DD-WX-13 writes rule 3's TX_REASON texts and the EV-AREA / EV-FORECAST coverage.
+WX_DD_13 = next(line for line in _read(SPEC_WX).splitlines() if line.startswith("| DD-WX-13 |"))
 
 
 def _con_rows() -> dict[str, tuple[str, str]]:
@@ -194,17 +197,18 @@ def _spec_reason_rows() -> list[tuple[str, int, str, frozenset[str]]]:
     return rows
 
 
-def test_tb2_is_spec_5_2_without_r3_area_unmapped():
+def test_tb2_is_spec_5_2_with_r3_area_unmapped():
+    """SPEC-WX WX-3 adds `R3_AREA_UNMAPPED` (UNKNOWN, NO_SOURCE) at its SPEC-001 5.2 position."""
     spec_rows = _spec_reason_rows()
     assert len(spec_rows) == 22
-    expected = [row for row in spec_rows if row[0] != "R3_AREA_UNMAPPED"]
-    assert len(expected) == 21
+    expected = list(spec_rows)
+    assert ("R3_AREA_UNMAPPED", 3, "UNKNOWN", frozenset({"NO_SOURCE"})) in expected
     actual = [(code, *entry) for code, entry in tables.REASON_CODES.items()]
     assert actual == expected
     assert tables.REASON_CODES["R1_DUSK_UNAVAILABLE"].reason_classes == {"SOURCE_ERROR", "NO_SOURCE"}
 
 
-@pytest.mark.parametrize("code", ["R3_AREA_UNMAPPED", "R3_UNKNOWN", "r1_within_limit", "",
+@pytest.mark.parametrize("code", ["R3_UNMAPPED", "R3_UNKNOWN", "r1_within_limit", "",
                                   " R1_WITHIN_LIMIT", "R1_WITHIN_LIMIT\n"])
 def test_looking_up_a_code_outside_tb2_is_an_error(code):
     assert code not in tables.REASON_CODES
@@ -436,10 +440,13 @@ def test_tx_reason_templates_equal_spec_val_4_3():
     for code_cell, text in _val_rows().items():
         for code in _codes(code_cell) if code_cell.startswith("`") else []:
             expected[code] = text.split("（")[0] if code in ("R2_FUEL_OK", "R2_PROFILE_INCOMPLETE") else text
-    assert dict(texts.TX_REASON) == expected
-    assert {code: _fields(t) for code, t in texts.TX_REASON.items()} == REASON_FIELDS
-    # Every reason code of rules 1, 2, 4 and 5 has a template; rule 3 has none (W-VAL-R3).
-    assert set(texts.TX_REASON) == {c for c, e in tables.REASON_CODES.items() if e.rule_id != 3}
+    not_rule3 = {c: t for c, t in texts.TX_REASON.items() if tables.REASON_CODES[c].rule_id != 3}
+    assert not_rule3 == expected
+    assert {code: _fields(t) for code, t in not_rule3.items()} == REASON_FIELDS
+    # Every reason code of rules 1, 2, 4 and 5 has a SPEC-VAL 4.3 template; rule 3's come from
+    # SPEC-WX DD-WX-13 (W-CON-WX) and are compared with it in test_plan_wx.py.
+    assert set(not_rule3) == {c for c, e in tables.REASON_CODES.items() if e.rule_id != 3}
+    assert set(texts.TX_REASON) == set(tables.REASON_CODES)
 
 
 def test_tx_reason_variants_and_parts():
@@ -520,6 +527,8 @@ TEXT_CONSTANT_NAMES = {
     "TX_EXPL_LIST_SEPARATOR", "TX_REASON", "TX_REASON_R2_FUEL_OK_NO_STATIONS",
     "TX_REASON_MISSING_TANK", "TX_REASON_MISSING_CONSUMPTION", "TX_REASON_MISSING_BOTH",
     "TX_REASON_ETA_DETAIL_PART", "TX_REASON_ETA_DETAIL_SEPARATOR",
+    # SPEC-WX DD-WX-13 (WX-3); compared verbatim in test_plan_wx.py
+    "TX_EV_AREA_COVERAGE", "TX_EV_FORECAST_COVERAGE", "TX_EV_FORECAST_HOURS_SEPARATOR",
 }
 
 
@@ -544,13 +553,14 @@ def test_tb4_source_types_equal_spec_6():
     assert set(tables.SOURCE_TIME_FIELDS) == {v for v in expected.values() if v}
 
 
-def test_tb5_evidence_ids_equal_spec_6_without_ev_area():
+def test_tb5_evidence_ids_equal_spec_6_with_ev_area():
+    """SPEC-WX WX-3 adds `EV-AREA` at its SPEC-001 6 position."""
     rows = [row for row in _rows(SPEC_6) if len(row) == 4 and row[0].startswith("`EV-")]
     spec_ids = [re.findall(r"`(EV-[A-Z0-9-]+)`", row[0])[0] for row in rows]
     assert len(spec_ids) == 8
     assert "EV-AREA" in spec_ids
-    assert list(tables.EVIDENCE_IDS) == [e for e in spec_ids if e != "EV-AREA"]
-    for evidence_id in tables.EVIDENCE_IDS + ("EV-AREA", "EV-X1-2"):
+    assert list(tables.EVIDENCE_IDS) == spec_ids
+    for evidence_id in tables.EVIDENCE_IDS + ("EV-X1-2",):
         assert re.search(tables.EVIDENCE_ID_PATTERN, evidence_id)
     for bad in ("EV-", "EV-eta", "ev-ETA", "XEV-ETA", "EV-ETA\n", "EV-ETA ", "EV_ETA", "EV-ＥＴＡ"):
         assert re.search(tables.EVIDENCE_ID_PATTERN, bad) is None, bad
@@ -695,7 +705,7 @@ def test_error_messages_do_not_echo_the_value():
         (display.fmt_pct, "73.4567", ("73.4567",)),
         (display.fmt_date, "2031-02-30", ("2031",)),
         (tables.guidance, (9, "NO_SOURCE"), ("9",)),
-        (tables.reason_code_entry, "R3_AREA_UNMAPPED", ("R3_AREA_UNMAPPED", "AREA")),
+        (tables.reason_code_entry, "R3_AREA_NOT_A_CODE", ("R3_AREA_NOT_A_CODE", "AREA")),
         (texts.checkpoint_label, (None, "secret_kind_7731", "R01-CP03"), ("secret", "7731")),
     ]
     for function, argument, fragments in cases:
@@ -997,10 +1007,15 @@ def test_the_wording_scanner_catches_and_allows_correctly():
     assert _wording_violations('X = "這是官方警特報"', "這是官方警特報") == ["警特報"]  # not negative
 
 
+# The sentences a forbidden word may appear in (negative only): SPEC-001 5.5, and SPEC-WX DD-WX-13
+# for rule 3's 「…不是氣象署的警特報」 (WX-3 AC(7)).
+WORDING_ALLOWED = SPEC_5_5 + "\n" + WX_DD_13
+
+
 @pytest.mark.parametrize("filename", ["texts.py", "tables.py", "display.py", "__init__.py"])
 def test_plan_wording_follows_e7(filename):
     source = (PLAN_DIR / filename).read_text(encoding="utf-8")
-    assert _wording_violations(source, SPEC_5_5) == [], filename
+    assert _wording_violations(source, WORDING_ALLOWED) == [], filename
 
 
 def test_spec_5_5_has_no_forbidden_word_so_no_exception_is_in_use():

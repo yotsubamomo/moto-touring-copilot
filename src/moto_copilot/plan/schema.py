@@ -8,7 +8,9 @@ constants of `contracts.schemas`, so no code or text is defined twice (SCON-AC2)
 Not output, so not in the Schema (SC-5): `time_limit_basis`, `overrun_s` (P-9),
 `representative.label`, `representative.basis`, `explanation.origin` (replaced by CR-01) and
 `unplaced_breaks` (withdrawn). With `additionalProperties: false` any of them is a violation.
-Not defined (SC-3, W-CON-WX): WeatherSegment; `Candidate.weather` accepts only an empty list.
+WeatherSegment (SPEC-001 4.8; SPEC-WX WX-3, which replaces SC-3's `maxItems: 0`): the ten fields,
+closed; `Candidate.weather` is a list of them (empty when there is no forecast). Its cross-field
+rules are V-17 to V-20 of `validate.py`.
 Not in PlanResult: BreakRequest (SPEC-PLN) and RouteSnapshot (SPEC-R1).
 
 Two choices of `validate.py` complete these dicts, and the Schema is meant to be used through it:
@@ -36,6 +38,7 @@ from .tables import (
     EVIDENCE_ID_PATTERN,
     MAX_REPLANS,
     PLAN_SCHEMA_VERSION,
+    POP_CLASSES,
     REASON_CLASSES,
     REASON_CODES,
     SOURCE_TYPES,
@@ -208,7 +211,7 @@ RULE_RESULT = _record({
     "rule_id": {"type": "integer", "minimum": 1, "maximum": 5},
     "result": _enum(RULE_RESULTS),
     "reason_class": _nullable(_enum(REASON_CLASSES)),
-    "reason_code": _enum(REASON_CODES),  # SC-6: the keys of TB-2 (no R3_AREA_UNMAPPED)
+    "reason_code": _enum(REASON_CODES),  # SC-6: the keys of TB-2 (with R3_AREA_UNMAPPED, WX-3)
     "reason": TEXT,
     "evidence_ids": _list(EVIDENCE_ID),
     "manual_check_guidance": _nullable(TEXT),
@@ -237,6 +240,21 @@ FUEL_PLAN = _record({
     "checkpoints": _list(FUEL_CHECKPOINT),
 })
 
+# ------------------------------------------------------------------ 4.8 WeatherSegment (SPEC-WX WX-3)
+
+WEATHER_SEGMENT = _record({
+    "seg_index": COUNT,
+    "arrival_typ": _nullable(DATETIME),
+    "arrival_safe": _nullable(DATETIME),
+    "pop_pct": _nullable({"type": "integer", "minimum": 0, "maximum": 100}),
+    "pop_class": _nullable(_enum(POP_CLASSES)),
+    "forecast_period_start": _nullable(DATETIME),
+    "forecast_period_end": _nullable(DATETIME),
+    "forecast_resolution_h": _nullable(INTEGER),  # V-19: a positive int when pop_pct has a value
+    "in_rule3_range": BOOLEAN,
+    "evidence_id": _nullable(EVIDENCE_ID),       # V-19: EV-FORECAST when pop_pct has a value
+})
+
 # ------------------------------------------------------------------ 4.5 Candidate
 
 CANDIDATE = _record({
@@ -250,7 +268,7 @@ CANDIDATE = _record({
     "plan_status": _enum(PLAN_STATUSES),
     "rule_results": _list(RULE_RESULT, minItems=4, maxItems=4),  # SC-6: rules 1 to 4
     "fuel_plan": FUEL_PLAN,
-    "weather": {"type": "array", "maxItems": 0},  # SC-3 (W-CON-WX)
+    "weather": _list(WEATHER_SEGMENT),  # SPEC-WX WX-3 (replaces SC-3); V-17 to V-20
 })
 
 # ------------------------------------------------------------------ 4.9 ReplanRound

@@ -5,7 +5,8 @@ the field names are the ones the Spec writes. Which text is used, and with what 
 SPEC-VAL, SPEC-PLN and G-APP, not to this module. None of these texts is produced by an LLM.
 
 (a) is copied word for word from SPEC-001 5.5 (a placeholder written there as {`x`} is {x} here).
-(b) is the text that SPEC-CON 4.4(b) adds; TX-REASON-* is SPEC-VAL 4.3.
+(b) is the text that SPEC-CON 4.4(b) adds; TX-REASON-* is SPEC-VAL 4.3 for rules 1, 2, 4 and 5 and
+SPEC-WX DD-WX-13 for rule 3, which also writes the `coverage` texts of `EV-AREA` and `EV-FORECAST`.
 """
 from __future__ import annotations
 
@@ -96,7 +97,7 @@ GD-5). Added by decision-20261120-issue29-qda R-29-3 (CL-CON-2); not a SPEC-001 
 TX_FORECAST_PERIOD_NOTE = (
     "降雨機率是所列預報時段的數值，不是抵達那一刻的預報；各列採用的預報時段與時段長度見表中的欄位。"
 )
-"""Kept as a constant only; v1 does not use it (W-CON-WX)."""
+"""天氣表有降雨機率時使用 (used when the weather table has a rain probability; SPEC-WX WX-3)."""
 
 # ------------------------------------------------------------------ route errors (4.13)
 
@@ -287,8 +288,11 @@ TX_EXPL_LIST_SEPARATOR = "、"
 
 # ================================================================== TX-REASON-* (SPEC-VAL 4.3)
 
-# `reason` templates by reason code, rules 1, 2, 4 and 5 (rule 3 is W-VAL-R3).
-# R1_ETA_UNKNOWN and R2_ETA_UNKNOWN share one template.
+# `reason` templates by reason code: rules 1, 2, 4 and 5 from SPEC-VAL 4.3, rule 3 from SPEC-WX
+# DD-WX-13 (W-CON-WX; no value is filled into the rule 3 texts except the shared ETA one).
+# R1_ETA_UNKNOWN, R2_ETA_UNKNOWN and R3_ETA_UNKNOWN share one template. The rule 3 high rain
+# probability reminder is this project's own class, and its text says it is not an official warning
+# of the Central Weather Administration.
 TX_REASON = FixedTable("TX_REASON", {
     "R1_WITHIN_LIMIT": "保守抵達時間 {eta_safe_end} 不晚於時間限制 {time_limit}。",
     "R1_OVER_LATEST_ARRIVAL": "保守抵達時間 {eta_safe_end} 晚於{deadline_label} {latest_arrival}。",
@@ -305,6 +309,12 @@ TX_REASON = FixedTable("TX_REASON", {
     "R2_STATION_CLOSED": "抵達{cp}的時段 {arrival_typ}–{arrival_safe} 有部分不在營業時間內。",
     "R2_STATION_HOURS_UNKNOWN": "{cp}沒有營業時間的資料。",
     "R2_PROFILE_INCOMPLETE": "Rider Profile 缺少{missing}。",
+    "R3_NO_ALERT_IN_RANGE": "規則 3 的範圍內每個路段都有降雨機率，沒有高降雨機率提醒的路段。",
+    "R3_ALERT_IN_RANGE": "規則 3 的範圍內有路段是高降雨機率提醒（本專題自訂的分類，不是氣象署的警特報）。",
+    "R3_OUT_OF_COVERAGE": "規則 3 的範圍內有路段的抵達時段超出預報的涵蓋期間。",
+    "R3_FORECAST_UNAVAILABLE": "規則 3 的範圍內有路段取不到降雨機率的預報。",
+    "R3_AREA_UNMAPPED": "規則 3 的範圍內有路段對不到鄉鎮，或鄉鎮在預報中找不到對應的地點。",
+    "R3_ETA_UNKNOWN": "無法估計抵達時間：{eta_unknown_detail}。",
     "R4_NO_EVENT": "事件來源中沒有這條路線在 {plan_date} 的封閉或管制事件。",
     "R4_ROAD_EVENT": "路線上有 {n} 筆封閉或管制事件。",
     "R4_NO_SOURCE": "沒有可用的路況事件來源。",
@@ -325,3 +335,14 @@ TX_REASON_MISSING_BOTH = "油箱容量與平均油耗"
 # by TX_REASON_ETA_DETAIL_SEPARATOR. `{category_name}` is TB-6; k is computed by SPEC-PLN.
 TX_REASON_ETA_DETAIL_PART = "{category_name}的路段配速資料還差 {k} 個路段"
 TX_REASON_ETA_DETAIL_SEPARATOR = "；"
+
+# ================================================================ Evidence coverage (SPEC-WX DD-WX-13)
+
+TX_EV_AREA_COVERAGE = "路段對應鄉鎮用的界線檔（本機檔案，不是 API）。"
+"""`coverage` of `EV-AREA` (the township boundary file; a local file, never an API)."""
+
+TX_EV_FORECAST_COVERAGE = "預報涵蓋 {start}–{end}；預報時段 {h} 小時一筆。"
+"""`coverage` of `EV-FORECAST`. With more than one period length, `{h}` lists them joined by
+TX_EV_FORECAST_HOURS_SEPARATOR."""
+
+TX_EV_FORECAST_HOURS_SEPARATOR = "、"

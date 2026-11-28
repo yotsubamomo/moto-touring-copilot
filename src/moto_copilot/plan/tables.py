@@ -80,7 +80,8 @@ class ReasonCode(NamedTuple):
 
 _NONE: frozenset[str] = frozenset()
 
-# SPEC-001 5.2 in table order, without `R3_AREA_UNMAPPED` (draft, SB-3; W-CON-WX).
+# SPEC-001 5.2 in table order. `R3_AREA_UNMAPPED` (UNKNOWN, `NO_SOURCE`) is added by SPEC-WX WX-3
+# (W-CON-WX) at its SPEC-001 5.2 position, after `R3_FORECAST_UNAVAILABLE`.
 REASON_CODES = FixedTable("TB-2 REASON_CODES", {
     "R1_WITHIN_LIMIT": ReasonCode(1, "PASS", _NONE),
     "R1_OVER_LATEST_ARRIVAL": ReasonCode(1, "FAIL", _NONE),
@@ -97,6 +98,7 @@ REASON_CODES = FixedTable("TB-2 REASON_CODES", {
     "R3_ALERT_IN_RANGE": ReasonCode(3, "FAIL", _NONE),
     "R3_OUT_OF_COVERAGE": ReasonCode(3, "UNKNOWN", frozenset({"OUT_OF_COVERAGE"})),
     "R3_FORECAST_UNAVAILABLE": ReasonCode(3, "UNKNOWN", frozenset({"SOURCE_ERROR"})),
+    "R3_AREA_UNMAPPED": ReasonCode(3, "UNKNOWN", frozenset({"NO_SOURCE"})),
     "R3_ETA_UNKNOWN": ReasonCode(3, "UNKNOWN", frozenset({"UPSTREAM_UNKNOWN"})),
     "R4_NO_EVENT": ReasonCode(4, "PASS", _NONE),
     "R4_ROAD_EVENT": ReasonCode(4, "FAIL", _NONE),
@@ -107,7 +109,7 @@ REASON_CODES = FixedTable("TB-2 REASON_CODES", {
 
 
 def reason_code_entry(reason_code: str) -> ReasonCode:
-    """TB-2 lookup. A code that is not in the table (including `R3_AREA_UNMAPPED`) is an error."""
+    """TB-2 lookup. A code that is not in the table is an error."""
     if not isinstance(reason_code, str) or reason_code not in REASON_CODES:
         raise ValueError("reason_code is not in TB-2")
     return REASON_CODES[reason_code]
@@ -167,12 +169,34 @@ VERSION_REQUIRED_SOURCE_TYPES = frozenset({"local_config"})
 
 # ------------------------------------------------------------------ TB-5 (SPEC-001 6)
 
-# `EV-AREA` belongs to W-CON-WX and is not listed.
-EVIDENCE_IDS = ("EV-ETA", "EV-ROUTE", "EV-PROFILE", "EV-DUSK", "EV-FORECAST", "EV-STATION",
-                "EV-ROAD")
+# SPEC-001 6 in table order. `EV-AREA` (the township boundary file, SPEC-001 7.13 item 7) is added by
+# SPEC-WX WX-3 (W-CON-WX).
+EVIDENCE_IDS = ("EV-ETA", "EV-ROUTE", "EV-PROFILE", "EV-DUSK", "EV-FORECAST", "EV-AREA",
+                "EV-STATION", "EV-ROAD")
 # `^EV-[A-Z0-9-]+$`; `(?!\n)` keeps Python's `$` from accepting a trailing newline, as in
 # contracts/schemas.py.
 EVIDENCE_ID_PATTERN = r"^EV-[A-Z0-9-]+$(?!\n)"
+
+# ------------------------------------------------------------------ SPEC-001 4.8: pop_class
+
+# WeatherSegment `pop_class` by `pop_pct` (SPEC-001 4.8): (class, lowest pct, highest pct), in order.
+# `HIGH_ALERT` is this project's own "high rain probability reminder" class; it is not an official
+# weather warning of the Central Weather Administration.
+POP_CLASS_BANDS = (("LOW", 0, 39), ("MEDIUM", 40, 69), ("HIGH_ALERT", 70, 100))
+POP_CLASSES = tuple(band[0] for band in POP_CLASS_BANDS)
+
+
+def pop_class_of(pop_pct: int) -> str:
+    """SPEC-001 4.8: the `pop_class` of an int `pop_pct` from 0 to 100. Anything else (None, a bool,
+    a float, a value outside 0 to 100) is an error: a missing rain probability has no class and is
+    never taken as LOW (NFR4)."""
+    if type(pop_pct) is not int:
+        raise TypeError("pop_class_of takes an int pop_pct")
+    for name, low, high in POP_CLASS_BANDS:
+        if low <= pop_pct <= high:
+            return name
+    raise ValueError("pop_pct must be 0 to 100")
+
 
 # ------------------------------------------------------------------ TB-6 (DESIGN 4.2; U-5)
 

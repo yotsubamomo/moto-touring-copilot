@@ -1345,7 +1345,7 @@ def test_pd_io_replan_and_explain_shapes():
             T.ExplainOutput(text)
     rc = T.RuleCode(4, "R4_NO_SOURCE")
     with pytest.raises(ValueError):
-        T.RuleCode(4, "R3_AREA_UNMAPPED")
+        T.RuleCode(4, "R3_UNMAPPED")
     ex = T.ExplainInput(plan_status="CONDITIONAL", departure="08:00", eta_typ="12:00", eta_safe="12:30",
                         time_limit="17:00", margin_min="270", distance_km="84.0", road_names=["台 9 線"],
                         refuel_names=[], unknown_rules=[rc], deadline_label="最晚回到出發點時間", trip_type_label="來回")

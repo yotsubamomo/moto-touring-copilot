@@ -37,11 +37,11 @@ and `continue_plan(pending, answers, ctx)` return one `Outcome`:
 
 The flow (RN-2): the form check -> the vocabulary and Profile check
 (`check_vocabulary_for_profile`, R-34-PLN6-2) -> the road events evidence check (CL-PLN-16) -> the
-injected evidence check (TL-5, S8) -> UNDERSTAND through `ctx.planner` -> the interpretation and the
-questions (PLN-2) or -> `ctx.resolve_route` (a `RouteFailure` is a route error) -> the route
-preparation (PLN-3; an EV-4 failure is `evaluation_failed`, and nothing after it runs) -> the
-mapping of the rider's breaks (BR-*; a route catalog that does not fit is `evaluation_failed` at
-TX-STEP 「路線目錄的準備」) -> the break-free ETA of AR-2 (CL-PLN-15: `guarded_eta` with
+injected evidence check (TL-5, S8; rule 3's `area_evidence` included, SPEC-WX WX-3) -> UNDERSTAND
+through `ctx.planner` -> the interpretation and the questions (PLN-2) or -> `ctx.resolve_route` (a
+`RouteFailure` is a route error) -> the route preparation (PLN-3; an EV-4 failure is
+`evaluation_failed`, and nothing after it runs) -> the mapping of the rider's breaks (BR-*; a route
+catalog that does not fit is `evaluation_failed` at TX-STEP 「路線目錄的準備」) -> the break-free ETA of AR-2 (CL-PLN-15: `guarded_eta` with
 `departure_time = earliest_departure` and no break; a failure is `evaluation_failed` at TX-STEP-ETA
 of `earliest_departure`) -> round 0 (`arrange_round0` only, with BR-5's refuel breaks; R-36-PLN6-1)
 -> the evaluation and the replanning (`plan_rounds`, PLN-3 and PLN-4) -> the result (AS-*,
@@ -483,7 +483,7 @@ def _plan(understood: Understood, form: PlanForm, ctx: PlanContext):
     rows = evidence(resolved=resolved, prepared=prepared, profile=ctx.profile,
                     route_name_text=name,
                     injected=(ctx.dusk.evidence, ctx.stations.evidence, ctx.road_events.evidence,
-                              ctx.rule3.evidence),
+                              ctx.rule3.evidence, ctx.rule3.area_evidence),
                     now=ctx.now)
     earliest, latest = form.earliest_departure, form.latest_arrival
 

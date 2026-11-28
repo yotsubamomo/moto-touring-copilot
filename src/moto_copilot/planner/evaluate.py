@@ -35,9 +35,19 @@ Evaluation, `evaluate_round` (once per round):
   (`sources.compute_fuel_plan`) and rule 2 (`validator.judge_rule2`, given that very computation and
   the TX-CPLABEL label of every checkpoint of the route), rule 3 (the injected `Rule3Input`; its
   result must pass `plan.validate_rule_result` with `rule_id` 3), rule 4 (`validator.judge_rule4`),
-  and the plan status (`validator.plan_status`). `weather` is empty (SC-3). With an ETA of
-  `status = unknown`, the reason text names each category of the route without pace data and how
-  many segments it lacks (EV-7). A tool that reports UNKNOWN is a normal result, not a failure.
+  and the plan status (`validator.plan_status`). With an ETA of `status = unknown`, the reason text
+  names each category of the route without pace data and how many segments it lacks (EV-7). A tool
+  that reports UNKNOWN is a normal result, not a failure.
+- `weather` (SPEC-WX WX-3): empty when the `Rule3Input` has no `weather`. Otherwise it is
+  `rule3.weather` called with the very `Rule3Context` given to `rule3.evaluate`, and it is used only
+  after a cross-check: it must pass `plan.validate_weather_segments` for the route's segment count
+  (one WeatherSegment per segment, `seg_index` 0 to n - 1; V-17 to V-20); `validator.judge_rule3`,
+  given its `pop_class` values with the route's `cum_length_m`, the trip type and (round trip) the
+  turnaround's `after_seg_count` as the outbound count, must give each segment's `in_rule3_range`
+  and rule 3's RuleResult `result`; and each segment's `arrival_typ` and `arrival_safe` must equal
+  the `eta_typ` and `eta_safe` of that segment's ETA row. Any difference raises ValueError inside
+  the candidate, so that candidate is not output and the round is an EV-8 failure (the same
+  handling as a rule 3 result that does not pass `validate_rule_result`).
 - EV-8: an exception in any step of any candidate stops the round. The round keeps the candidates
   evaluated in full before it, `failure` is TX-EVAL-FAIL with the TX-STEP of that step and that
   candidate's departure time, and the result is an evaluation failure (D10). Nothing of the
@@ -81,6 +91,7 @@ from ..plan import (
     validate_rule_result,
 )
 from ..plan.schema import BREAK_ORIGINS, BREAK_PURPOSES, REFUEL_ORIGINS
+from ..plan.validate import validate_weather_segments
 from ..routes import RouteCatalog, build_catalog, check_category_scheme, compute_ridden_share
 from ..sources import compute_fuel_plan
 from ..validator import (
@@ -88,6 +99,7 @@ from ..validator import (
     evaluation_record,
     judge_rule1,
     judge_rule2,
+    judge_rule3,
     judge_rule4,
     plan_status,
     recommend,
@@ -616,7 +628,9 @@ def _end_times(eta_header: dict, eta_rows: list[dict], n_segments: int):
 
 
 def _rule3(rule3: Rule3Input, prepared: PreparedRoute, eta_header: dict, eta_rows: list[dict],
-           plan_date: date) -> dict:
+           plan_date: date) -> tuple[dict, list[dict]]:
+    """Rule 3's RuleResult and the candidate's `weather` (empty without `rule3.weather`), both from
+    the same `Rule3Context`."""
     route, segments, checkpoints = prepared.records()
     context = Rule3Context(route=route, route_segments=segments, checkpoints=checkpoints,
                            eta_header=eta_header, eta_segments=eta_rows,
@@ -624,7 +638,40 @@ def _rule3(rule3: Rule3Input, prepared: PreparedRoute, eta_header: dict, eta_row
     result = rule3.evaluate(context)
     if type(result) is not dict or validate_rule_result(result) or result.get("rule_id") != 3:
         raise ValueError("the rule 3 input did not give a rule 3 RuleResult")
-    return copy.deepcopy(result)
+    result = copy.deepcopy(result)
+    if rule3.weather is None:
+        return result, []
+    weather = rule3.weather(context)
+    return result, _checked_weather(weather, result, prepared, eta_rows)
+
+
+def _checked_weather(weather, rule3_result: dict, prepared: PreparedRoute,
+                     eta_rows: list[dict]) -> list[dict]:
+    """SPEC-WX WX-3 (6): the cross-check of the weather against the route, rule 3's result and the
+    ETA. Returns a deep copy; any difference raises ValueError (fixed message, no value)."""
+    if type(weather) is not list or not all(type(seg) is dict for seg in weather):
+        raise ValueError("the rule 3 input did not give a list of WeatherSegment dicts")
+    weather = copy.deepcopy(weather)
+    if validate_weather_segments(weather, prepared.n_segments):
+        raise ValueError("the weather does not pass plan.validate_weather_segments")
+    _, segments, _ = prepared.records()  # new records: nothing the rule 3 input saw or changed
+    outbound = None
+    if prepared.trip_type == "round_trip":
+        outbound = prepared._position[prepared.turnaround_checkpoint_id]
+    outcome = judge_rule3([s["cum_length_m"] for s in segments], prepared.trip_type,
+                          [seg["pop_class"] for seg in weather], outbound)
+    if [seg["in_rule3_range"] for seg in weather] != list(outcome.in_range):
+        raise ValueError("the weather's in_rule3_range is not rule 3's range")
+    if rule3_result["result"] != outcome.result:
+        raise ValueError("rule 3's result is not the one its weather gives")
+    rows = {}
+    for row in eta_rows:
+        rows[row["seg_index"]] = row
+    for seg in weather:
+        row = rows.get(seg["seg_index"])
+        if row is None or seg["arrival_typ"] != row["eta_typ"] or seg["arrival_safe"] != row["eta_safe"]:
+            raise ValueError("the weather's arrival times are not the ETA's")
+    return weather
 
 
 class _Inputs:
@@ -676,7 +723,7 @@ def _candidate(inp: _Inputs, departure: datetime, state: list) -> dict:
         ["EV-STATION"] if inp.has_planned_station and inp.stations.evidence is not None else [])
     rule2 = judge_rule2(computation, eta_unknown_detail=detail if computation.eta_unknown else None,
                         checkpoint_labels=prepared.checkpoint_labels(), evidence_ids=rule2_evidence)
-    rule3 = _rule3(inp.rule3, prepared, eta_header, eta_rows, inp.plan_date)
+    rule3, weather = _rule3(inp.rule3, prepared, eta_header, eta_rows, inp.plan_date)
     rule4 = judge_rule4(source_available=inp.road_events.source_available,
                         n_events=len(inp.road_events.events), plan_date=inp.plan_date,
                         evidence_ids=["EV-ROAD"] if inp.road_events.source_available else [])
@@ -692,7 +739,7 @@ def _candidate(inp: _Inputs, departure: datetime, state: list) -> dict:
         "plan_status": plan_status(rule_results),
         "rule_results": rule_results,
         "fuel_plan": computation.plan,
-        "weather": [],
+        "weather": weather,
     }
 
 

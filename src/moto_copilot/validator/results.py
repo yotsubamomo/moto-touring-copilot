@@ -72,7 +72,7 @@ def make_rule_result(rule_id: int, reason_code: str, reason: str, evidence_ids,
     `guidance(rule_id, reason_class)`. PASS and FAIL: `reason_class` must be None and the guidance is
     None. `reason` is a non-empty str. `evidence_ids` keeps the given order and has no repeats.
 
-    A code that is not in TB-2 (including `R3_AREA_UNMAPPED`), a rule that is not the code's, a
+    A code that is not in TB-2, a rule that is not the code's, a
     reason class that does not fit the code, or any other malformed input raises TypeError or
     ValueError. The finished dict must pass `plan.validate_rule_result`, or `RuleResultInvalid` is
     raised (DD-VAL-4)."""

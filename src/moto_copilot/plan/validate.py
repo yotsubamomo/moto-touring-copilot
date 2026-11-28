@@ -1,5 +1,5 @@
-"""Checks of Plan Schema v0.2 (SPEC-CON v1, V-1 to V-16; SPEC-001 S1 to S10, S16, 4.1 to 4.13, 7.2,
-7.3).
+"""Checks of Plan Schema v0.2 (SPEC-CON v1, V-1 to V-16; SPEC-WX WX-3, V-17 to V-20; SPEC-001 S1 to
+S10, S16, 4.1 to 4.13, 7.2, 7.3).
 
 `validate_plan_response`, `validate_rule_result` and `validate_evidence` first run the Schema of
 `schema.py` (V-1) and then the cross-field rules, and return every violation; an empty list means
@@ -21,6 +21,23 @@ themselves instead of converting to `datetime`.
 
 The three string predicates of V-9 are public (`has_coordinate_pair`, `has_gpx_name`,
 `starts_like_path`; CL-CON-2), so SPEC-PLN's input guard and LM-6 use the same implementation.
+
+WeatherSegment (SPEC-001 4.8; SPEC-WX WX-3) has four cross-field checks, each with its own V-ID:
+
+- V-17: a candidate's `weather` is empty, or its `seg_index` values are 0 to n - 1 in order. The
+  route's segment count n is not in a PlanResult, so `validate_plan_response` checks the order and
+  that every non-empty `weather` of the result has the same length (one route);
+  `validate_weather_segments(weather, n_segments)` also checks the length against n.
+- V-18: `pop_pct` and `pop_class` are both null, or `pop_class` is the SPEC-001 4.8 class of
+  `pop_pct` (a missing rain probability is never LOW).
+- V-19: with `pop_pct` null, `forecast_period_start`, `forecast_period_end`,
+  `forecast_resolution_h` and `evidence_id` are null; otherwise all four have a value, the start is
+  earlier than the end, the length is a positive int and `evidence_id` is `EV-FORECAST`.
+- V-20: `arrival_typ` and `arrival_safe` are both null or both have a value, and `arrival_typ` is
+  not later than `arrival_safe`.
+
+V-5 also follows each WeatherSegment `evidence_id` that is not null (SPEC-001 S6: every evidence
+reference points to an Evidence of the result).
 """
 from __future__ import annotations
 
@@ -41,6 +58,7 @@ from .tables import (
     SOURCE_TYPES,
     VERSION_REQUIRED_SOURCE_TYPES,
     guidance,
+    pop_class_of,
 )
 
 # ================================================================== V-1: the Schema
@@ -105,6 +123,7 @@ _PLAN_RESULT = _compile(S.PLAN_RESULT)
 _CLARIFICATION_REQUEST = _compile(S.CLARIFICATION_REQUEST)
 _RULE_RESULT = _compile(S.RULE_RESULT)
 _EVIDENCE = _compile(S.EVIDENCE)
+_WEATHER = _compile({"type": "array", "items": S.WEATHER_SEGMENT})
 
 _BOUND_KEYWORDS = ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minItems",
                    "maxItems", "minLength", "maxLength")
@@ -443,6 +462,8 @@ def _v5(r: dict) -> list[str]:
         refs += [(_path("candidates", i, "fuel_plan", "checkpoints", k, "station_evidence_id"),
                   cp["station_evidence_id"])
                  for k, cp in enumerate(fuel["checkpoints"]) if cp["station_evidence_id"] is not None]
+        refs += [(_path("candidates", i, "weather", k, "evidence_id"), seg["evidence_id"])
+                 for k, seg in enumerate(cand["weather"]) if seg["evidence_id"] is not None]
     if r["explanation"] is not None:
         refs += [(_path("explanation", "rule5", "evidence_ids", k), e)
                  for k, e in enumerate(r["explanation"]["rule5"]["evidence_ids"])]
@@ -746,6 +767,74 @@ def _v16(r: dict) -> list[str]:
     return out
 
 
+# ================================================================== V-17 to V-20: WeatherSegment
+
+_PERIOD_FIELDS = ("forecast_period_start", "forecast_period_end", "forecast_resolution_h",
+                  "evidence_id")
+_FORECAST_EVIDENCE_ID = "EV-FORECAST"
+
+
+def _weather_violations(weather: list, base: str, n_segments: int | None = None) -> list[str]:
+    """V-17 to V-20 for one Schema-valid `weather` list. With `n_segments`, V-17 also checks that a
+    non-empty list has exactly that many segments."""
+    out = []
+    if n_segments is not None and weather and len(weather) != n_segments:
+        out.append(_v("V-17", _path(base),
+                      "must be empty or hold exactly one segment for each segment of the route"))
+    for k, seg in enumerate(weather):
+        path = _path(base, k)
+        if seg["seg_index"] != k:
+            out.append(_v("V-17", _path(path, "seg_index"), "seg_index must be 0 to n - 1 in order"))
+        pct, cls = seg["pop_pct"], seg["pop_class"]
+        if (pct is None) != (cls is None):
+            out.append(_v("V-18", _path(path, "pop_class"),
+                          "pop_pct and pop_class are both null or both have a value"))
+        elif pct is not None and cls != pop_class_of(pct):
+            out.append(_v("V-18", _path(path, "pop_class"),
+                          "not the class of pop_pct (SPEC-001 4.8)"))
+        if pct is None:
+            for field in _PERIOD_FIELDS:
+                if seg[field] is not None:
+                    out.append(_v("V-19", _path(path, field), "must be null when pop_pct is null"))
+        else:
+            for field in _PERIOD_FIELDS:
+                if seg[field] is None:
+                    out.append(_v("V-19", _path(path, field),
+                                  "must have a value when pop_pct has a value"))
+            start, end = seg["forecast_period_start"], seg["forecast_period_end"]
+            if start is not None and end is not None and not _instant(start) < _instant(end):
+                out.append(_v("V-19", _path(path, "forecast_period_end"),
+                              "must be later than forecast_period_start"))
+            hours = seg["forecast_resolution_h"]
+            if hours is not None and hours < 1:
+                out.append(_v("V-19", _path(path, "forecast_resolution_h"),
+                              "must be a positive int"))
+            if seg["evidence_id"] is not None and seg["evidence_id"] != _FORECAST_EVIDENCE_ID:
+                out.append(_v("V-19", _path(path, "evidence_id"), "must be EV-FORECAST"))
+        typ, safe = seg["arrival_typ"], seg["arrival_safe"]
+        if (typ is None) != (safe is None):
+            out.append(_v("V-20", _path(path, "arrival_safe"),
+                          "arrival_typ and arrival_safe are both null or both have a value"))
+        elif typ is not None and _instant(typ) > _instant(safe):
+            out.append(_v("V-20", _path(path, "arrival_typ"),
+                          "must not be later than arrival_safe"))
+    return out
+
+
+def _v17_v20(r: dict) -> list[str]:
+    out = []
+    lengths = set()
+    for i, cand in enumerate(r["candidates"]):
+        weather = cand["weather"]
+        out += _weather_violations(weather, _path("candidates", i, "weather"))
+        if weather:
+            lengths.add(len(weather))
+    if len(lengths) > 1:
+        out.append(_v("V-17", "candidates",
+                      "every weather that is not empty has the same number of segments (one route)"))
+    return out
+
+
 # ================================================================== public functions
 
 
@@ -754,7 +843,7 @@ def _plan_result_violations(r: dict) -> list[str]:
     for check in (_v2, _v3, _v4, _v5, _v6_v7, _v8):
         out += check(r)
     out += _v9(r)
-    for check in (_v10, _v11, _v12, _v13, _v14, _v15, _v16):
+    for check in (_v10, _v11, _v12, _v13, _v14, _v15, _v16, _v17_v20):
         out += check(r)
     return out
 
@@ -811,3 +900,20 @@ def validate_evidence(obj) -> list[str]:
     if found:
         return found
     return _evidence_violations(obj, "") + _v9(obj)
+
+
+def validate_weather_segments(weather, n_segments) -> list[str]:
+    """One candidate's `weather` (SPEC-001 4.8; SPEC-WX WX-3) for a route of `n_segments` segments:
+    V-1 (the WeatherSegment Schema), V-17 with the length, V-18 to V-20 and V-9. Paths start at the
+    list (`0/pop_class`). Returns every violation; an empty list means it conforms. Never raises:
+    an object the checks cannot process, or an `n_segments` that is not an int of at least 1, is one
+    fixed violation."""
+    if type(n_segments) is not int or n_segments < 1:
+        return [_v("V-17", "(root)", "n_segments must be an int of at least 1")]
+    try:
+        found = _schema_violations(_WEATHER, weather)
+        if found:
+            return found
+        return _weather_violations(weather, "", n_segments) + _v9(weather)
+    except Exception:  # noqa: BLE001 - nothing of the exception is returned or kept
+        return [UNCHECKABLE]
