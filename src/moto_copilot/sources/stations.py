@@ -1,6 +1,6 @@
 """CPC fuel-station snapshot: dataset 6065 converted to the FP-1 station list and opening-hours rules
-(SPEC-SRC v2 SRC-6, section 12.3; DD-SRC-8, DD-SRC-10; SPEC-PLN TL-2; SPEC-VAL FU-6; SPEC-RTE FP-1 and
-CL-RTE-5 item 3; SPEC-001 4.11).
+(SPEC-SRC v2 SRC-6, section 12.3, with CL-SRC-22 to CL-SRC-24; DD-SRC-8, DD-SRC-10; SPEC-PLN TL-2;
+SPEC-VAL FU-6; SPEC-RTE FP-1 and CL-RTE-5 item 3; SPEC-001 4.11).
 
 **Source.** 台灣中油公司加油站服務資訊 of 台灣中油股份有限公司, data.gov.tw dataset 6065 (DESIGN.md
 section 5; Formosa Petrochemical stations are not covered). The dataset's last update is 2024-05-24,
@@ -14,25 +14,35 @@ have exactly the 29 keys of `FIELDS`; one record with another key set refuses th
 - FP-1: `station_ref` = `站代號` (a non-empty text, unique in the file), `name` = `站名` (a non-empty
   text), `lat` = `緯度`, `lon` = `經度` (an int is made a float), `on_freeway` = `國道高速公路 == 1`
   (the field must be the int 0 or 1).
-- Check: every record whose `站名` contains `服務區` must have `國道高速公路` 1; otherwise the whole
-  file is refused (`service_area`: the two fields disagree and which one is right cannot be told).
+- Service areas (CL-SRC-24): a record whose `站名` contains `服務區` but whose `國道高速公路` is 0 is
+  left out of the station list and counted (`excluded_service_area_unflagged`): the two fields
+  disagree, and listing it could send the rider to a freeway service area; it is never marked
+  `on_freeway`. With the flag 1 it is listed as a freeway station; a name without `服務區` takes the
+  flag as it is.
 - A record whose coordinates are outside [21.8, 26.5] x [118.0, 122.2] (bounds included) is left out
-  of the station list and counted (`excluded_out_of_bounds`).
-- `營業中`: the values found in the file must be exactly two, one from `OPERATING_VALUES` and one from
-  `NOT_OPERATING_VALUES`; anything else refuses the whole file (`operating_values`). A station that
-  is not operating gets the rule `not_operating`: no opening interval on any day (FU-6, closed all
-  day).
+  of the station list and counted (`excluded_out_of_bounds`). A record that is both an unflagged
+  service area and out of bounds is counted once, as an unflagged service area.
+- `營業中` (CL-SRC-23): every value in the file must be one of `OPERATING_VALUES`,
+  `NOT_OPERATING_VALUES` or `UNKNOWN_OPERATING_VALUES` (`3`, operating state unknown), and at least
+  one operating value must appear; anything else refuses the whole file (`operating_values`). A
+  station that is not operating gets the rule `not_operating`: no opening interval on any day (FU-6,
+  closed all day). A station whose value is `3` is listed with no hours data (`hours_rule` None,
+  whatever `營業時間` says), so rule 2 is UNKNOWN for it, never PASS.
 - `營業時間` -> `hours_rule` (`hours_rule`): only closed forms are understood. All day: `24小時`, `24H`,
-  `全天`. One interval a day: `HH:MM` or `HHMM` (both times in the same form, hours 00 to 23, minutes
-  00 to 59) joined by one of `-`, `~`, `～`, `－`, with no other character; the close may be earlier
-  than the open (the interval crosses midnight). Any other value (white space, `24:00`, the same open
-  and close, several intervals, a weekday, a blank, a non-text value) is `None`: there are no hours
-  data, rule 2 is UNKNOWN for that station, and the station is never assumed open.
+  `全天`, and `00:00-24:00` (`0000-2400`). One interval a day: `HH:MM` or `HHMM` (both times in the
+  same form, hours 00 to 23, minutes 00 to 59) joined by one of `-`, `~`, `～`, `－`, with no other
+  character; the close may be earlier than the open (the interval crosses midnight). `24:00`
+  (`2400`) is accepted as the close only (CL-SRC-22): open until the end of that day, the same rule
+  as a close of `00:00`. Any other value (white space, `24:00` as the open, `24:00-24:00`, `24:01`
+  or later, the same open and close, two forms mixed, several intervals, a weekday, a blank, a
+  non-text value) is `None`: there are no hours data, rule 2 is UNKNOWN for that station, and the
+  station is never assumed open.
 
 **Snapshot.** `convert_cpc` returns a dict with `format`, `station_snapshot_version`, `source` (the
 dataset name, the provider, the dataset ID and URL, the licence, the dataset's update date, the
 retrieval date and the SHA-256 of the raw file), `attribution` (one sentence for README and the
-interface), `note`, `record_count`, `excluded_out_of_bounds` and `stations` (ordered by
+interface), `note`, `record_count`, `excluded_out_of_bounds`, `excluded_service_area_unflagged` (a
+count only, no name or code) and `stations` (ordered by
 `station_ref`; each with the FP-1 keys and `hours_rule`). `station_snapshot_version` is
 `cpc-6065-<YYYYMMDD of the retrieval date>-<first 10 hex digits of the SHA-256 of the snapshot without
 this key>` (canonical JSON: sorted keys, no spaces, UTF-8), so two snapshots with different contents
@@ -51,7 +61,8 @@ the `station_snapshot_version` and, when `evidence` is True, the `EV-STATION` Ev
 
 What the data means (H-3): the opening hours, the operating state and the freeway flag are the
 dataset's own fields as published; this module does not check them against any other source. The
-`服務區` check only compares two fields of the same record.
+`服務區` rule only compares two fields of the same record, and the meaning of the `營業中` value `3`
+is not verified.
 
 Failures: `StationsError` with a fixed reason (`FAILURE_REASONS`) and fixed text that holds no value of
 the input; no partial snapshot is returned and no exception chain is kept. A wrong argument type is
@@ -81,6 +92,7 @@ __all__ = [
     "SEPARATORS",
     "SNAPSHOT_FORMAT",
     "SOURCE_NAME",
+    "UNKNOWN_OPERATING_VALUES",
     "StationsError",
     "attribution",
     "convert_cpc",
@@ -100,6 +112,7 @@ _FIELD_SET = frozenset(FIELDS)
 
 OPERATING_VALUES = ("營業中", "是", "Y", "1")
 NOT_OPERATING_VALUES = ("暫停營業", "休息中", "否", "N", "0")
+UNKNOWN_OPERATING_VALUES = ("3",)  # CL-SRC-23: operating state not known; listed without hours data
 ALL_DAY_FORMS = ("24小時", "24H", "全天")
 SEPARATORS = ("-", "~", "～", "－")
 SERVICE_AREA = "服務區"
@@ -118,14 +131,13 @@ SOURCE_NAME = "台灣中油公司加油站服務資訊（data.gov.tw dataset 606
 NOTE = ("加油站的位置、營業中與營業時間取自台灣中油公司加油站服務資訊（data.gov.tw dataset 6065）的靜態快照；"
         "資料集的更新日期是 2024-05-24，內容可能已過時；台塑石化的加油站不在其中。營業時間只認封閉的寫法，"
         "其他寫法記為 null（營業時間不明），規則 2 對該站是 UNKNOWN，不預設營業；國道高速公路的欄位是資料集本身的值，"
-        "沒有以其他來源核對。")
+        "沒有以其他來源核對。營業中為 3（狀態不明）的站營業時間記為 null；名稱含「服務區」而國道高速公路的欄位是 0 的站不列入，只計數。")
 
-FAILURE_REASONS = ("not_json", "structure", "service_area", "operating_values", "snapshot")
+FAILURE_REASONS = ("not_json", "structure", "operating_values", "snapshot")
 _FAILURE_MESSAGES = {
     "not_json": "the station data is not strict UTF-8 JSON",
     "structure": "the station data does not have the expected structure",
-    "service_area": "a service-area station is not marked as a freeway station",
-    "operating_values": "the operating values are not one operating and one not-operating value",
+    "operating_values": "the operating values are not the closed values with at least one operating value",
     "snapshot": "the station snapshot does not have the expected format",
 }
 
@@ -141,7 +153,8 @@ _VERSION = re.compile(r"cpc-6065-[0-9]{8}-[0-9a-f]{10}")
 
 ALL_DAY, DAILY, NOT_OPERATING = "all_day", "daily", "not_operating"
 _SNAPSHOT_KEYS = frozenset({"format", "station_snapshot_version", "source", "attribution", "note",
-                            "record_count", "excluded_out_of_bounds", "stations"})
+                            "record_count", "excluded_out_of_bounds", "excluded_service_area_unflagged",
+                            "stations"})
 _SOURCE_KEYS = frozenset({"dataset", "provider", "dataset_id", "url", "licence", "dataset_updated",
                           "retrieved", "raw_sha256"})
 _STATION_KEYS = frozenset({"station_ref", "name", "lat", "lon", "on_freeway", "hours_rule"})
@@ -185,8 +198,13 @@ def _in_bounds(lat, lon) -> bool:
 
 # ================================================================ opening hours
 
-def _clock(hour: str, minute: str) -> str | None:
+END_OF_DAY = "24:00"  # CL-SRC-22: accepted as a close only
+
+
+def _clock(hour: str, minute: str, *, closing: bool = False) -> str | None:
     h, m = int(hour), int(minute)
+    if closing and h == 24 and m == 0:
+        return END_OF_DAY
     if h > 23 or m > 59:
         return None
     return f"{h:02d}:{m:02d}"
@@ -202,8 +220,13 @@ def hours_rule(text) -> dict | None:
     match = _COLON_RULE.fullmatch(text) or _PLAIN_RULE.fullmatch(text)
     if match is None:
         return None
-    opens, closes = _clock(match.group(1), match.group(2)), _clock(match.group(3), match.group(4))
-    if opens is None or closes is None or opens == closes:
+    opens = _clock(match.group(1), match.group(2))
+    closes = _clock(match.group(3), match.group(4), closing=True)
+    if opens is None or closes is None:
+        return None
+    if closes == END_OF_DAY:  # CL-SRC-22: 00:00-24:00 is all day; otherwise open until the day ends
+        return {"kind": ALL_DAY} if opens == "00:00" else {"kind": DAILY, "open": opens, "close": "00:00"}
+    if opens == closes:
         return None
     return {"kind": DAILY, "open": opens, "close": closes}
 
@@ -254,11 +277,12 @@ def _version(content: dict, retrieved: date) -> str:
     return f"{VERSION_PREFIX}-{retrieved.year:04d}{retrieved.month:02d}{retrieved.day:02d}-{digest[:10]}"
 
 
-def _records(parsed) -> tuple[list[dict], int]:
-    """The station list (ordered by station_ref) and the number left out by the bounds."""
+def _records(parsed) -> tuple[list[dict], int, int]:
+    """The station list (ordered by station_ref), the number left out by the bounds and the number of
+    unflagged service areas left out."""
     if type(parsed) is not list:
         raise _Refused("structure")
-    refs, operating_values, stations, excluded = set(), set(), [], 0
+    refs, operating_values, stations, excluded, unflagged = set(), set(), [], 0, 0
     for record in parsed:
         if type(record) is not dict or set(record) != _FIELD_SET:
             raise _Refused("structure")
@@ -274,29 +298,32 @@ def _records(parsed) -> tuple[list[dict], int]:
             raise _Refused("structure")
         refs.add(ref)
         operating_values.add(operating)
-        if SERVICE_AREA in name and freeway != 1:
-            raise _Refused("service_area")
+        if SERVICE_AREA in name and freeway != 1:  # CL-SRC-24: left out, counted, never marked
+            unflagged += 1
+            continue
         if not _in_bounds(lat, lon):
             excluded += 1
             continue
         stations.append({"station_ref": ref, "name": name, "lat": float(lat), "lon": float(lon),
                          "on_freeway": freeway == 1, "_operating": operating,
                          "hours_rule": hours_rule(record["營業時間"])})
-    open_found = operating_values & set(OPERATING_VALUES)
-    closed_found = operating_values & set(NOT_OPERATING_VALUES)
-    if len(operating_values) != 2 or len(open_found) != 1 or len(closed_found) != 1:
-        raise _Refused("operating_values")
+    allowed = set(OPERATING_VALUES) | set(NOT_OPERATING_VALUES) | set(UNKNOWN_OPERATING_VALUES)
+    if not operating_values <= allowed or not operating_values & set(OPERATING_VALUES):
+        raise _Refused("operating_values")  # CL-SRC-23
     for station in stations:
-        if station.pop("_operating") in NOT_OPERATING_VALUES:
+        operating = station.pop("_operating")
+        if operating in NOT_OPERATING_VALUES:
             station["hours_rule"] = {"kind": NOT_OPERATING}
+        elif operating in UNKNOWN_OPERATING_VALUES:
+            station["hours_rule"] = None  # state unknown: no hours data, whatever 營業時間 says
     stations.sort(key=lambda s: s["station_ref"])
-    return stations, excluded
+    return stations, excluded, unflagged
 
 
 def convert_cpc(raw: bytes, *, retrieved: date) -> dict:
     """The station snapshot of one dataset 6065 file (`raw`, its bytes) retrieved on `retrieved` (a
     `datetime.date`). Raises TypeError for an argument of the wrong type and StationsError
-    (`not_json`, `structure`, `service_area`, `operating_values`) for a file that cannot be used; no
+    (`not_json`, `structure`, `operating_values`) for a file that cannot be used; no
     partial snapshot is ever returned. The same input always gives the same snapshot."""
     if type(raw) is not bytes:
         raise TypeError("stations: the station data must be given as bytes")
@@ -316,10 +343,11 @@ def convert_cpc(raw: bytes, *, retrieved: date) -> dict:
         reason = refused.reason
     if reason is not None:
         raise StationsError(reason)
-    stations, excluded = result
+    stations, excluded, unflagged = result
     content = {"format": SNAPSHOT_FORMAT, "source": _source(retrieved, rule_b_sha256(raw)),
                "attribution": attribution(retrieved), "note": NOTE, "record_count": len(parsed),
-               "excluded_out_of_bounds": excluded, "stations": stations}
+               "excluded_out_of_bounds": excluded, "excluded_service_area_unflagged": unflagged,
+               "stations": stations}
     return {"station_snapshot_version": _version(content, retrieved), **content}
 
 
@@ -351,9 +379,11 @@ def _check_snapshot(snapshot) -> date:
     if snapshot["attribution"] != attribution(retrieved):
         raise _Refused("snapshot")
     stations, count, excluded = snapshot["stations"], snapshot["record_count"], snapshot["excluded_out_of_bounds"]
-    if type(stations) is not list or type(count) is not int or type(excluded) is not int:
+    unflagged = snapshot["excluded_service_area_unflagged"]
+    if (type(stations) is not list or type(count) is not int or type(excluded) is not int
+            or type(unflagged) is not int):
         raise _Refused("snapshot")
-    if excluded < 0 or count != len(stations) + excluded:
+    if excluded < 0 or unflagged < 0 or count != len(stations) + excluded + unflagged:
         raise _Refused("snapshot")
     previous = None
     for station in stations:

@@ -1,6 +1,8 @@
 """SRC-6 (SPEC-SRC v2 section 12.3): CPC fuel-station snapshot, `moto_copilot.sources.stations`.
 
 AC(1) to AC(4) are each named in their tests; the snapshot file is in the `test_file_*` tests.
+The targeted correction of cycle 1 (CL-SRC-22 to CL-SRC-24) is in the `test_k1_*`, `test_k2_*` and
+`test_k3_*` tests and in the rewritten service-area, operating-value and null-hours tests.
 High-risk categories: H-4 (opening hours that are not understood give no hours data, so rule 2 is
 UNKNOWN for that station; a station is never assumed open) and H-3 (the statements about the data
 source and its limits).
@@ -34,6 +36,7 @@ from pathlib import Path
 import pytest
 
 from moto_copilot.ingest.geometry import GeoPoint
+from moto_copilot import plan
 from moto_copilot.plan import validate_evidence
 from moto_copilot.planner.types import (
     DuskInput,
@@ -46,6 +49,7 @@ from moto_copilot.routes import CatalogError, build_catalog
 from moto_copilot.routing import AdoptedLeg, AdoptedRoute
 from moto_copilot.sources import stations as ST
 from moto_copilot.sources.fuel import CLOSED, OPEN, UNKNOWN, compute_fuel_plan
+from moto_copilot.validator import judge_rule2
 from moto_copilot.sources.stations import (
     FIELDS,
     StationsError,
@@ -306,24 +310,29 @@ def test_ac1_the_fields_that_are_not_read_are_not_checked():
     assert MARK not in snapshot_to_json(snap)
 
 
-# ================================================================ AC(1): the service-area check
+# ================================================================ AC(1): the service-area check (CL-SRC-24)
 
-def test_ac1_a_service_area_station_must_be_a_freeway_station():
-    assert_failure(lambda: convert(rows_with(record("SYN0001", "測試服務區站", freeway=0))), "service_area")
+def test_ac1_an_unflagged_service_area_station_is_left_out_and_counted():
+    snap = convert(rows_with(record("SYN0001", "測試站甲"), record("SYN0002", "測試服務區站", freeway=0)))
+    assert "SYN0002" not in {s["station_ref"] for s in snap["stations"]}
+    assert snap["excluded_service_area_unflagged"] == 1 and snap["excluded_out_of_bounds"] == 0
+    assert snap["record_count"] == len(snap["stations"]) + 1
     assert one(freeway=1)["on_freeway"] is True
 
 
 @pytest.mark.parametrize("name", ["服務區", "測試服務區", "國道測試服務區站", "測試服務區（北上）"])
 def test_ac1_every_name_that_contains_the_word_is_checked(name):
-    assert_failure(lambda: convert(rows_with(record("SYN0001", name, freeway=0))), "service_area")
+    snap = convert(rows_with(record("SYN0001", "測試站甲"), record("SYN0002", name, freeway=0)))
+    assert [s["station_ref"] for s in snap["stations"]] == ["SYN0001", "SYN9000"]
+    assert snap["excluded_service_area_unflagged"] == 1
     snap = convert(rows_with(record("SYN0001", name, freeway=1)))
-    assert snap["stations"][0]["on_freeway"] is True
+    assert snap["stations"][0]["on_freeway"] is True and snap["excluded_service_area_unflagged"] == 0
 
 
-def test_ac1_the_service_area_check_also_covers_a_station_left_out_by_the_bounds():
-    assert_failure(lambda: convert(rows_with(record("SYN0001", "測試站甲"),
-                                             record("SYN0002", "測試服務區", freeway=0, lat=0, lon=0))),
-                   "service_area")
+def test_ac1_an_unflagged_service_area_out_of_the_bounds_is_counted_once_as_a_service_area():
+    snap = convert(rows_with(record("SYN0001", "測試站甲"), record("SYN0002", "測試服務區", freeway=0, lat=0, lon=0)))
+    assert snap["excluded_service_area_unflagged"] == 1 and snap["excluded_out_of_bounds"] == 0
+    assert snap["record_count"] == len(snap["stations"]) + 1
 
 
 @pytest.mark.parametrize("name", ["測試服務站", "測試區站", "測試服務 區", "測試服務中心站"])
@@ -379,10 +388,9 @@ def test_ac1_the_closed_lists_are_the_ones_of_the_ticket():
 
 
 @pytest.mark.parametrize("values", [
-    ("1",), ("0",), ("營業中",),
-    ("1", "營業中"), ("0", "N"), ("1", "0", "N"), ("1", "Y", "0"),
-    ("1", "3"), ("3", "0"), ("1", "營業"), ("y", "n"), ("1", " 0"), ("1 ", "0"), ("1", "０"), ("１", "0"),
-    ("1", "0", "3"), ("是", "不是"), ("1", MARK), ("Yes", "No"), ("true", "false"),
+    ("0",), ("0", "N"), ("3",), ("3", "0"), ("3", "N", "暫停營業"),
+    ("1", "營業"), ("y", "n"), ("1", " 0"), ("1 ", "0"), ("1", "０"), ("１", "0"), ("1", "3 "), ("1", "３"),
+    ("1", "2"), ("1", "4"), ("1", "未知"), ("是", "不是"), ("1", MARK), ("Yes", "No"), ("true", "false"),
 ], ids=repr)
 def test_ac1_other_operating_values_refuse_the_whole_file(values):
     rows = [record(f"SYN{n:04d}", "測試站", operating=v) for n, v in enumerate(values, start=1)]
@@ -421,7 +429,7 @@ def test_ac1_one_interval_a_day_in_either_form_and_with_every_separator(separato
 
 
 NULL_HOURS = [
-    "00:00-24:00", "0000-2400", "06:00-24:00", "24:00-06:00", "24:00-24:00", "06:00-22:60", "06:60-22:00",
+    "24:00-06:00", "24:00-24:00", "06:00-22:60", "06:60-22:00",
     "25:00-06:00", "99:99-00:00", "06:00-06:00", "0600-0600", "00:00-00:00",
     "06:00-2200", "0600-22:00", "6:00-22:00", "06:00-9:00", "06:0-22:00", "060-2200", "06000-2200",
     " 06:00-22:00", "06:00-22:00 ", "06:00 -22:00", "06:00- 22:00", "06:00 - 22:00", "06:00\t-22:00",
@@ -446,6 +454,159 @@ def test_h4_every_other_hours_value_has_no_hours_data(text):
 def test_h4_the_closed_forms_are_the_ones_of_the_ticket():
     assert ST.ALL_DAY_FORMS == ("24小時", "24H", "全天")
     assert ST.SEPARATORS == ("-", "~", "～", "－")
+
+
+# ================================================================ K-1 (CL-SRC-22): 24:00 as the close
+
+@pytest.mark.parametrize("separator", ["-", "~", "～", "－"])
+@pytest.mark.parametrize("text", ["00:00{}24:00", "0000{}2400"])
+def test_k1_00_00_to_24_00_is_all_day(separator, text):
+    assert hours_rule(text.format(separator)) == {"kind": "all_day"}
+
+
+@pytest.mark.parametrize("separator", ["-", "~", "～", "－"])
+@pytest.mark.parametrize("text, opens", [("06:00{}24:00", "06:00"), ("0600{}2400", "06:00"),
+                                         ("23:59{}24:00", "23:59"), ("00:01{}24:00", "00:01"),
+                                         ("1230{}2400", "12:30")])
+def test_k1_a_close_of_24_00_is_one_interval_to_the_end_of_that_day(separator, text, opens):
+    assert hours_rule(text.format(separator)) == {"kind": "daily", "open": opens, "close": "00:00"}
+    assert hours_rule(text.format(separator)) == hours_rule(f"{opens}{separator}00:00")
+
+
+def test_k1_the_fu6_intervals_of_the_24_00_forms():
+    snap = convert(rows_with(record("SYN0001", "測試站甲", hours="06:00-24:00"),
+                             record("SYN0002", "測試站乙", hours="00:00-24:00"),
+                             record("SYN0003", "測試站丙", hours="0000-2400")))
+    hours = station_inputs(snap, PLAN_DATE, evidence=True).hours
+    nxt = PLAN_DATE + timedelta(days=1)
+    assert hours["SYN0001"] == ((at(PLAN_DATE, 6), at(nxt, 0)),)
+    assert hours["SYN0002"] == hours["SYN0003"] == ((at(PLAN_DATE, 0), at(nxt, 0)),)
+
+
+K1_NULL = {
+    "24:00 as the open": "24:00-06:00", "24:00 as the open, HHMM": "2400-0600",
+    "24:00 as the open, close 22:00": "24:00-22:00", "24:00-24:00": "24:00-24:00", "2400-2400": "2400-2400",
+    "24:00-00:00": "24:00-00:00", "24:01 as the close": "06:00-24:01", "24:30 as the close": "06:00-24:30",
+    "24:59 as the close": "06:00-24:59", "2401 as the close": "0600-2401", "25:00 as the close": "06:00-25:00",
+    "mixed HH:MM and HHMM": "06:00-2400", "mixed HHMM and HH:MM": "0600-24:00", "mixed all day 1": "00:00-2400",
+    "mixed all day 2": "0000-24:00", "blank": "", "spaces and a dash": "     -     ",
+    "leading space": " 00:00-24:00", "trailing space": "00:00-24:00 ", "spaces around the dash": "00:00 - 24:00",
+    "seconds": "00:00-24:00:00", "hour only": "00:00-24", "one-digit hour": "0:00-24:00",
+    "em dash": "00:00—24:00", "full-width colon": "00:00-24：00", "two intervals": "06:00-12:00,13:00-24:00",
+}
+
+
+@pytest.mark.parametrize("text", list(K1_NULL.values()), ids=list(K1_NULL))
+def test_k1_every_other_24_form_is_still_null(text):
+    assert hours_rule(text) is None
+    snap = convert(rows_with(record("SYN0001", "測試站甲", hours=text)))
+    assert snap["stations"][0]["hours_rule"] is None
+    assert station_inputs(snap, PLAN_DATE, evidence=True).hours["SYN0001"] is None
+
+
+def test_k1_a_station_open_until_24_00_is_open_late_and_closed_early():
+    inputs = station_inputs(convert(rows_with(record("SYN0001", "測試站甲", lon=120.52, hours="06:00-24:00"))),
+                            PLAN_DATE, evidence=True)
+    assert fuel_plan(inputs, at(PLAN_DATE, 23, 30))[0]["SYN0001"] == OPEN
+    assert fuel_plan(inputs, at(PLAN_DATE, 5))[0]["SYN0001"] == CLOSED
+
+
+# ================================================================ K-2 (CL-SRC-23): the operating value 3
+
+def test_k2_the_unknown_operating_values_are_the_ones_of_the_clarification():
+    assert ST.UNKNOWN_OPERATING_VALUES == ("3",)
+
+
+@pytest.mark.parametrize("hours", ["24小時", "全天", "06:00-22:00", "00:00-24:00", "22:00-06:00", "", MARK, None])
+def test_k2_a_station_with_3_is_listed_without_hours_data_whatever_its_hours_say(hours):
+    snap = convert([record("SYN0001", "測試站甲", operating="1"),
+                    record("SYN0002", "測試站乙", operating="3", hours=hours)])
+    station = next(s for s in snap["stations"] if s["station_ref"] == "SYN0002")
+    assert station["hours_rule"] is None and station["on_freeway"] is False
+    inputs = station_inputs(snap, PLAN_DATE, evidence=True)
+    assert inputs.hours["SYN0002"] is None
+    assert "SYN0002" in {s["station_ref"] for s in inputs.stations}
+    assert MARK not in snapshot_to_json(snap)
+
+
+@pytest.mark.parametrize("values", [
+    ("1",), ("營業中",), ("Y", "Y"), ("1", "營業中"), ("1", "0", "N"), ("1", "Y", "0"), ("1", "3"), ("1", "0", "3"),
+    ("Y", "3", "休息中"), ("是", "否", "3", "暫停營業"),
+], ids=repr)
+def test_k2_the_closed_values_with_at_least_one_operating_value_are_accepted(values):
+    rows = [record(f"SYN{n:04d}", "測試站", operating=v, hours="24小時") for n, v in enumerate(values, start=1)]
+    snap = convert(rows)
+    expected = [{"kind": "all_day"} if v in ST.OPERATING_VALUES else
+                {"kind": "not_operating"} if v in ST.NOT_OPERATING_VALUES else None for v in values]
+    assert [s["hours_rule"] for s in snap["stations"]] == expected
+
+
+def _rule2(operating: str) -> dict:
+    """Rule 2 for a route whose only planned station is one synthetic station with `營業中` `operating`
+    and the hours 24小時 (the other station of the file is far off the route)."""
+    snap = convert([record("SYN0001", "測試站甲", operating=operating, lon=120.52, hours="24小時"),
+                    record("SYN0002", "測試站乙", operating="1", lat=23.2)])
+    inputs = station_inputs(snap, PLAN_DATE, evidence=True)
+    statuses, result, refs = fuel_plan(inputs, at(PLAN_DATE, 9))
+    assert statuses == {"SYN0001": UNKNOWN if operating == "3" else OPEN}
+    catalog = catalog_of(inputs)
+    labels = {c["checkpoint_id"]: plan.checkpoint_label(c["name"], c["kind"], c["checkpoint_id"])
+              for c in catalog.checkpoints}
+    rr = judge_rule2(result, eta_unknown_detail=None, checkpoint_labels=labels,
+                     evidence_ids=["EV-ETA", "EV-PROFILE", "EV-STATION"])
+    assert plan.validate_rule_result(rr) == []
+    return rr
+
+
+def test_k2_rule_2_is_unknown_for_a_station_with_3_and_never_pass():
+    rr = _rule2("3")
+    assert (rr["rule_id"], rr["result"], rr["reason_code"], rr["reason_class"]) == \
+        (2, "UNKNOWN", "R2_STATION_HOURS_UNKNOWN", "NO_SOURCE")
+    control = _rule2("1")  # the same station operating: the computation itself would give PASS
+    assert (control["result"], control["reason_code"]) == ("PASS", "R2_FUEL_OK")
+
+
+# ================================================================ K-3 (CL-SRC-24): the count of unflagged service areas
+
+def test_k3_the_count_holds_no_name_or_code():
+    snap = convert(rows_with(record("SYN0001", "測試站甲"),
+                             record("SYN" + MARK, "測試服務區" + MARK, freeway=0),
+                             record("SYN0003", "測試服務區乙", freeway=0)))
+    assert snap["excluded_service_area_unflagged"] == 2
+    assert type(snap["excluded_service_area_unflagged"]) is int
+    text = snapshot_to_json(snap)
+    assert MARK not in text and "測試服務區乙" not in text and "SYN0003" not in text
+    assert all(not s["on_freeway"] for s in snap["stations"])
+
+
+def test_k3_flagged_unflagged_and_other_stations_together():
+    rows = rows_with(record("SYN0001", "測試服務區甲", freeway=1), record("SYN0002", "測試服務區乙", freeway=0),
+                     record("SYN0003", "測試站丙", freeway=1), record("SYN0004", "測試站丁", freeway=0),
+                     record("SYN0005", "測試服務區戊", freeway=0, lat=0, lon=0), record("SYN0006", "測試站己", lat=0))
+    snap = convert(rows)
+    assert [(s["station_ref"], s["on_freeway"]) for s in snap["stations"]] == [
+        ("SYN0001", True), ("SYN0003", True), ("SYN0004", False), ("SYN9000", False)]
+    assert (snap["excluded_service_area_unflagged"], snap["excluded_out_of_bounds"]) == (2, 1)
+    assert snap["record_count"] == len(rows) == 4 + 2 + 1
+    assert load_snapshot(snapshot_to_json(snap).encode("utf-8")) == snap
+
+
+def test_k_the_note_and_the_module_state_the_corrected_rules():
+    assert "營業中為 3（狀態不明）的站營業時間記為 null" in ST.NOTE
+    assert "名稱含「服務區」而國道高速公路的欄位是 0 的站不列入，只計數" in ST.NOTE
+    doc = " ".join(ST.__doc__.split())
+    assert "the meaning of the `營業中` value `3` is not verified" in doc
+    assert "it is never marked `on_freeway`" in doc
+
+
+def test_k3_the_count_is_part_of_the_version_and_the_synthetic_file_has_none():
+    assert SNAP["excluded_service_area_unflagged"] == 0
+    rows = copy.deepcopy(SYNTHETIC_ROWS) + [record("SYN0011", "測試服務區", freeway=0)]
+    other = convert((json.dumps(rows, ensure_ascii=False, indent=2) + "\n").encode())
+    assert other["stations"] == SNAP["stations"]
+    assert other["excluded_service_area_unflagged"] == 1
+    assert other["station_snapshot_version"] != SNAP["station_snapshot_version"]
+    assert other["station_snapshot_version"] == _recomputed(other)
 
 
 # ================================================================ AC(1): the FU-6 hours of a date
@@ -697,7 +858,7 @@ def test_ac2_the_hours_pass_the_fu6_check_of_the_fuel_tool_at_night():
 
 def test_h4_unknown_hours_are_never_open_at_any_time_of_day():
     rows = rows_with(*(record(f"SYN{n:04d}", "測試站", lon=120.51 + 0.005 * n, hours=text)
-                       for n, text in enumerate(("00:00-24:00", "06:00 - 22:00", "", "24h"), start=1)))
+                       for n, text in enumerate(("24:00-06:00", "06:00 - 22:00", "", "24h"), start=1)))
     inputs = station_inputs(convert(rows), PLAN_DATE, evidence=True)
     for hour in range(0, 24, 3):
         statuses, result, refs = fuel_plan(inputs, at(PLAN_DATE, hour))
@@ -792,6 +953,12 @@ def _tamper(change: str) -> dict:
         snap["excluded_out_of_bounds"], snap["record_count"] = -1, snap["record_count"] - 2
     elif change == "count a bool":
         snap["excluded_out_of_bounds"] = True
+    elif change == "unflagged count":
+        snap["excluded_service_area_unflagged"] += 1
+    elif change == "unflagged negative":
+        snap["excluded_service_area_unflagged"], snap["record_count"] = -1, snap["record_count"] - 1
+    elif change == "unflagged a bool":
+        snap["excluded_service_area_unflagged"] = False
     elif change == "station extra key":
         first["opening_hours"] = "06:00-22:00"
     elif change == "station lat an int":
@@ -836,6 +1003,7 @@ def _tamper(change: str) -> dict:
 
 TAMPERS = ["extra key", "missing key", "format", "note", "attribution", "source licence", "source extra key",
            "source retrieved not a date", "source raw sha", "record_count", "excluded negative", "count a bool",
+           "unflagged count", "unflagged negative", "unflagged a bool",
            "station extra key", "station lat an int", "station out of bounds", "station on_freeway an int",
            "station name blank", "station order", "station twice", "service area not freeway",
            "rule unknown kind", "rule 24:00", "rule same open and close", "rule HHMM", "rule extra key",
@@ -906,7 +1074,7 @@ def test_arguments_keyword_only_and_the_signatures():
 
 
 def test_errors_the_reasons_are_closed():
-    assert ST.FAILURE_REASONS == ("not_json", "structure", "service_area", "operating_values", "snapshot")
+    assert ST.FAILURE_REASONS == ("not_json", "structure", "operating_values", "snapshot")
     with pytest.raises(ValueError):
         StationsError(MARK)
     assert issubclass(StationsError, ValueError)
@@ -917,7 +1085,7 @@ def test_errors_a_failure_raised_while_the_caller_handles_another_error_has_no_c
         raise KeyError("caller")
     except KeyError:
         with pytest.raises(StationsError) as caught:
-            convert([record("SYN0001", MARK + "服務區", freeway=0)])
+            convert([record("SYN0001", MARK, operating=MARK)])
     assert caught.value.__cause__ is None
     assert MARK not in str(caught.value)
 
@@ -1014,7 +1182,7 @@ def test_ac4_runtime_convert_query_and_text_touch_no_environment_and_no_file(mon
             station_inputs(snap, PLAN_DATE, evidence=flag)
         text = snapshot_to_json(snap)
         load_snapshot(text.encode("utf-8"))
-        for bad in (b"", encode([]), encode([record("SYN0001", "測試服務區", freeway=0)])):
+        for bad in (b"", encode([]), encode([record("SYN0001", "測試站甲", operating="3")])):
             with pytest.raises(StationsError):
                 convert_cpc(bad, retrieved=RETRIEVED)
     assert spy.log == []
