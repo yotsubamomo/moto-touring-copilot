@@ -97,3 +97,19 @@ DA 在 `derivation-spec-src.md` §11 CL-SRC-12（commit `2448c7e`）提出問題
 | D-18 | 原始回應（三個，公開資料）的保存方式 | 「../cwa-probe-raw/ (Recommended)」：保存在 repo 之外、與 repo 同一層的資料夾 `../cwa-probe-raw/`（不進 git；日出日沒的回應也放這裡）。acceptor 已被告知預報回應涵蓋全部縣市 |
 
 Decision (acceptor, 追加): 氣象署探測的原始回應保存在 `../cwa-probe-raw/`，不進 git。
+
+## 9. 追加：常設的委任——之後的 acceptor 問題採建議選項（2026-11-28，同一 session）
+
+acceptor 原文：「don't ask me , all use your recommends.」
+
+| # | 主題 | acceptor 的指示 |
+| --- | --- | --- |
+| D-19 | 之後 DA 或主 session 向 acceptor 提出、且標有建議選項的問題 | 不再提問；一律採建議（Recommended）的選項 |
+
+**範圍與記錄（主 session 轉錄時寫明的適用方式，不擴大授權）。**
+1. 適用於 DA 在 derivation 或 decision record 中寫出、標有 (Recommended) 的 acceptor 問題，以及主 session 依同一方式整理、標有建議選項的問題。每一次採用都在 run record 記一個事件，並在本檔追加一列（問題原文的出處、採用的選項），與先前由 acceptor 親自回答的列區分（標為「D-19 委任」）。
+2. 不因本指示而改變的事項：push、PR、merge 與 Issue 的關閉（RB-1）；超出 D-1 整體 US$30 或各子額度的支出；Bindings 或治理本身的修改；憑證的取得與輸入（由 acceptor 親自進行）；刪除資料。這些若出現在問題中，仍向 acceptor 確認。
+3. 沒有標出建議選項、或建議選項本身需要 acceptor 才能提供的內容（例如路徑、金額、名稱）時，主 session 仍向 acceptor 確認。
+4. acceptor 可隨時撤回本指示。
+
+Decision (acceptor, 追加): 之後標有建議選項的 acceptor 問題一律採建議選項，不再提問；第 2、3 項的事項除外。
