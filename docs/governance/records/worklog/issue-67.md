@@ -258,3 +258,94 @@
 - 沒有執行 `experiments/` 下的既有腳本；沒有讀取、列出或搜尋 `data/`、`.env`、GPX 或保留行程。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：需要 authority 決定的事項列在第 10 節。
+
+## 13. Correction（cycle 1，CL-WX-14、CL-WX-15）
+
+本節依 Orchestrator 的 targeted correction 指示追加（HEAD `9d17fd0` 時開始 commit；契約 `derivation-spec-wx.md` §15 的 CL-WX-14、CL-WX-15，commit `07b38e3`）；上文沒有改動。與檔首「狀態」列或上文不一致時以本節為準。
+
+### 13.1 契約
+
+- **CL-WX-14**（Q-67-1 採 (A)）：#67 的「檔」列擴大到 `src/moto_copilot/planner/types.py` 與 `src/moto_copilot/planner/evaluate.py`，各只限一處（R-S2 (b)／D-9；#66 不重開）。K-1：`Rule3Context` 在最後加 `eta_unknown_detail: str | None = None`，`__post_init__` 核對（`None` 或沒有控制字元的非空字串；ETA 是 `ok` 時必須是 `None`）。K-2：`_rule3` 傳入 `evaluate_round` 已為規則 1、2 算出的 `detail`。K-3：ETA 未知時是 UNKNOWN `R3_ETA_UNKNOWN`／`UPSTREAM_UNKNOWN`，DD-WX-13 的模板填入細節；細節是 `None` 時固定訊息的 `ValueError`；移除暫時的拒絕。K-4：測試。R-S9 適用。
+- **CL-WX-15**：C-4 確認（`{h}` 是資料集的時段長度，時刻 `YYYY-MM-DD HH:MM` 當地時間）；**H-2 適用於 WX-4**（判定 3.2；`dusk_county_names` 讀路段端點座標，`SegmentTowns` 帶契約 2 的端點），DD-WX-8 的既有測試即足夠。
+
+### 13.2 修改（correction commit `ad040dc`，parent `9d17fd0`）
+
+| 檔 | 修改 | K |
+| --- | --- | --- |
+| `src/moto_copilot/planner/types.py` | `Rule3Context` 的最後一個欄位 `eta_unknown_detail: str \| None = None`；`__post_init__` 的三項核對（不是 `str` → TypeError；空字串或含 U+0000～U+001F、U+007F～U+009F → ValueError；`eta_header["status"] == "ok"` 而不是 `None` → ValueError）；類別說明加一段。`repr` 不變（不列出內容） | K-1 |
+| `src/moto_copilot/planner/evaluate.py` | `_rule3` 多一個參數 `eta_unknown_detail`，建立 `Rule3Context` 時傳入；`_candidate` 以已算出的 `detail` 呼叫它（ETA 是 `ok` 時 `detail` 本來就是 `None`）。沒有其他修改 | K-2 |
+| `src/moto_copilot/planner/rule3_provider.py` | 移除暫時的拒絕；`R3_ETA_UNKNOWN` 時 `reason = TX_REASON["R3_ETA_UNKNOWN"].format(eta_unknown_detail=context.eta_unknown_detail)`，`context.eta_unknown_detail is None` 時拋「rule3_provider: an unknown ETA needs the context's eta_unknown_detail (CL-WX-14)」；模組說明的對應段落改寫 | K-3 |
+| `tests/test_planner_rule3_provider.py` | 新增 6 個測試函式（collect 新增 13 個測試）；本 Executor 自己的 `test_an_unknown_eta_gives_null_weather_and_evaluate_fails_closed` 依 K-3 改為 `test_an_unknown_eta_without_the_detail_gives_null_weather_and_evaluate_refuses`（核對的訊息由「Design Authority」改為「eta_unknown_detail」，其餘斷言相同）。`tests/test_planner_weather.py` 與 repo 中其他既有測試**都沒有修改** | K-4 |
+
+`git show --stat ad040dc`：只有上列四個檔（`types.py` 16 行、`evaluate.py` 10 行、`rule3_provider.py` 26 行、測試 102 行）；四個檔都是 `i/lf w/lf`。`weather.py` 不變。
+
+SHA-256（`git show ad040dc:<path> | sha256sum`，LF）：`types.py` `68f7aa93143e14bca6b132ad3f7a193d363ab90b2bac0b9444a8add8fbc9147e`；`evaluate.py` `b316ed5f95faba887ff4b9b431b7103b0399de8d6fb705ba3a8ab63607d7f986`；`rule3_provider.py` `a7a314f72ab4a2bdae37451a05b114bc26536853a183c36f25b1c27acf3b4955`；`tests/test_planner_rule3_provider.py` `d0cbcbb400cd0a48c88f3de09dce3c962d92d2a024145bf5e9c19643cdfa7dc3`。`weather.py` 與 `tests/test_planner_weather.py` 仍是第 11 節的值。
+
+### 13.3 K-4 的測試（`tests/test_planner_rule3_provider.py`）
+
+| 要求 | 測試 | 判定 |
+| --- | --- | --- |
+| 經 `evaluate_round` 的端到端：ETA 未知時規則 3 是 `R3_ETA_UNKNOWN`，細節與規則 1 完全相同 | `test_k4_through_evaluate_round_rule_3_has_rule_1s_detail`（`test_planner_pln3.py` EV-7 的同一做法：`min_segments = 10` 的合成配速表使 ETA 未知；每個候選的規則 3 是 UNKNOWN／`UPSTREAM_UNKNOWN`，`reason` 與規則 1、2 的 `reason` 逐字相同、細節非空；逐段天氣都是 `null`；round 完成） | PASS |
+| K-2：ETA 是 `ok` 時不傳細節 | `test_k2_an_ok_eta_passes_no_detail`（以 spy 記錄評估建立的每個 `Rule3Context`：全部是 `None`） | PASS |
+| K-3：細節填入模板 | `test_k3_an_unknown_eta_with_the_detail_is_r3_eta_unknown_with_the_template`（直接呼叫：`reason` ＝ `TX_REASON` 模板填入細節，原因分類、指引、Evidence；預報的 95 不出現在天氣中） | PASS |
+| K-3：細節是 `None` 時拒絕 | `test_an_unknown_eta_without_the_detail_gives_null_weather_and_evaluate_refuses`（固定訊息、沒有 chained exception；`weather` 照舊） | PASS |
+| K-1：欄位在最後、有預設值，既有的建立方式不變 | `test_k1_the_field_is_last_with_a_default_and_old_constructions_are_unchanged`（七個位置參數 → `None`；第八個位置參數；`repr` 不變且不含細節） | PASS |
+| K-1：型別、空字串、控制字元 | `test_k1_a_detail_that_is_not_a_non_empty_text_without_control_characters_is_refused[8]`（int、bytes、list → TypeError；`""`、`\n`、`\t`、`\x7f`、`\x85` → ValueError） | PASS |
+| K-1：`ok` 時不是 `None` | `test_k1_a_detail_with_an_ok_eta_is_refused` | PASS |
+| 既有的 `Rule3Context` 建立方式（`test_planner_pln2.py` 的七個位置參數、`test_app_backend.py` 的關鍵字等） | 既有測試沒有修改，在完整 pytest 中通過（第 13.6 節） | PASS |
+
+- 兩個 WX-4 測試檔：`205 passed`（主 checkout；`test_planner_rule3_provider.py` collect 90 個、函式 40 個；`test_planner_weather.py` 仍是 115 個）；與 `test_planner_wx.py` 一起 `268 passed`。
+- 建立 `Rule3Context` 或使用評估的既有測試檔（`test_e2_groups.py`、`test_e2_runner.py`、`test_integration_pln.py`、`test_planner_pln2.py`、`test_planner_pln3.py`、`test_planner_pln4.py`、`test_planner_pln5.py`、`test_planner_rule3_provider.py`、`test_planner_wx.py`、`test_pln_live.py`、`test_sources_fuel_val2.py`、`test_sources_road_events.py`）在 commit 之前：`2153 passed in 335.53s`。
+
+### 13.4 突變
+
+- **第 8.2 節的計數更正**：第一輪是 **56 個突變**（H-4 38、H-3 11、H-2 7）**加上 M00**，共 57 項；第 8.2 節與第一次的 return 寫成「57 個突變……另加 M00」是本 Executor 的計數錯誤（`mutation-results.json` 有 58 筆，含未突變的基準 `BASE`）。被抓到的結論不變。
+- 本輪：`…/scratchpad/wx4/mutate2.py`（SHA-256 `be2e016f134df3902e4f753713245f06c0fa50b1956b3531363d2fdb121fcab2`）以同一方式在 scratchpad 的 worktree（HEAD `1b3b0d5`，複製本 Ticket 的六個檔的工作版本）上執行，只改複本，結束時以 `cmp` 確認六個檔與主 checkout 相同，worktree 已移除。內容：第一輪的 56 個（兩項配合 K-3 改了要替換的字串：H4-30 改為「細節是 `None` 時不拒絕」，H3-01 改為 `reason = TX_REASON[code]` 那一行；意義相同）＋CL-WX-14 的 8 個＋M00。結果：**64 個突變與 M00 全部被抓到**（`mutation-results-2.json`，SHA-256 `eb12615aaead08d9e8f229441edeae8195fe1aee91d91b27a8723df530be657e`）。
+
+| # | 突變（CL-WX-14） | # | 突變（CL-WX-14） |
+| --- | --- | --- | --- |
+| K-01 | `_rule3` 不傳細節（指示的第一項） | K-05 | 接受含控制字元的細節 |
+| K-02 | 提供者以其他文字代替細節（第二項） | K-06 | 接受空字串 |
+| K-03 | ETA 是 `ok` 時接受非 `None` 的細節（第三項） | K-07 | 接受不是 `str` 的細節 |
+| K-04 | 評估傳入改過的細節 | K-08 | 欄位的預設值不是 `None` |
+
+### 13.5 R-S9、FM-6 與凍結的檔
+
+- **R-S9**（`planner/types.py` 在 `planner/llm` 的匯入閉包中）：以 `git -c core.autocrlf=false archive <commit> src` 匯出 `8242198` 與 `ad040dc`，在 `python -I` 下各自匯入 `moto_copilot.planner.llm.prompts`（同一腳本 `rs9.py`，SHA-256 `1b279a9a…a256`；`ad040dc` 的匯出中 `types.py` 確實含 `eta_unknown_detail`）。兩者**完全相同**：`UNDERSTAND_SYSTEM` `6d37f33a1bacd25a6dc5a43ca63e1415989eb34cc612d1225c63e78153089753`、`REPLAN_SYSTEM` `ff16e880e609e07c8987528dd31b3a3c2154431924fb4ad82f5e1530e943cda5`、`EXPLAIN_SYSTEM` `627c32d0d14912daf8c3b23a8882710e6f17d2ccb63f505476c3497231a02bc3`、`UNDERSTAND_OUTPUT_SCHEMA` `57d476123495a0a0e586ac4896685b04a8d0c694330c531141a85f2c389be250`、`REPLAN_OUTPUT_SCHEMA` `3b353404257bc4a8b847f425f0019168f4840e16edc00b6daf91999b7a474bb1`、`EXPLAIN_OUTPUT_SCHEMA` `74e6f058401ad18c15d7d137e181872824c610aa807b7830a241b2a3c1ec847d`（schema 是排序鍵、無空白的 canonical JSON）；兩者都沒有載入 `planner.weather`、`planner.rule3_provider`。結果檔 `ad040dc.json`（SHA-256 `24d9fd3e…19d9`）、`8242198-again.json`（`cfc3af7c…45ca`，與第 8.3 節的 `8242198.json` 位元相同）。
+- FM-6：`code_fingerprint` 的 16 個檔與 `FM-20261120-01.json` 完全相同、`manifest_violations` 是 `[]`；FM-6 不含 `planner/` 的檔。
+- `git diff --quiet 8242198 ad040dc -- experiments/e2/prompts.py src/moto_copilot/planner/llm/ src/moto_copilot/validator/ src/moto_copilot/contracts/ experiments/e2/manifest.py` 成立（不變）。`8242198..ad040dc` 中 `src/`、`tests/`、`experiments/e2/`、`app/` 的其他差異是本 Ticket 的 `4a70acd` 與其他 work item 的檔（`experiments/e2/bank/E2-VOCAB-v1.json`、`tests/test_e2_data_town_oracle.py`），本 Executor 沒有碰。
+- 私有資料閘門：`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → **0**。
+
+### 13.6 完整 pytest（LF worktree）
+
+- `git -c core.autocrlf=false -c core.longpaths=true worktree add --detach C:/Users/yotsu/AppData/Local/Temp/wx4c1 ad040dc`（repo 之外的短路徑；`src`、`tests` 的 163 個檔都是 `i/lf`）；venv 以 `python -m venv --without-pip` 離線建立，`.pth` 指向主 checkout 的 `.venv\Lib\site-packages`；`jsonschema 4.26.0`、`pytest 9.2.0`、`streamlit 1.67.0`；單獨的 `python` 匯入不到 `moto_copilot`。`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`，預設的暫存根目錄；16:28:17～16:44:10（+08:00）。
+- 結果：**15725 passed in 950.45s (0:15:50)**，exit 0；failed、error 的計數是 0。輸出檔 `…/scratchpad/wx4/full-pytest-2.txt`（SHA-256 `723697acd8f2c2de4c68a1db17a581a5d50ca773f6eaa73c8736a1bcd0fc96aa`，不進 git）。同一 checkout 中其他 Executor 同時在工作，耗時比第 8.4 節長。worktree 已以 `git worktree remove --force` 移除（`git worktree list` 與目錄都沒有它）。**沒有再執行 `git worktree prune`。**
+
+### 13.7 高風險類別（更新）
+
+| 類別 | 判定 | 依據與核對 |
+| --- | --- | --- |
+| H-2 | **涉及**（CL-WX-15 (2)；取代第 8.6 節「不涉及」的判定與 C-6） | 判定 3.2：`dusk_county_names` 讀契約 2 路段端點的座標，`SegmentTowns` 帶契約 2 的端點（CL-WX-7）。核對：輸出（WeatherSegment、RuleResult、Evidence、PlanResult）、錯誤訊息、`repr` 沒有座標、鄉鎮或縣市（AC(8)；H2-01～H2-07）；新的 `eta_unknown_detail` 不出現在 `Rule3Context` 的 `repr`（`test_k1_…`），它的內容是 EV-7 的類別名稱與段數，沒有座標；fixture 的座標都是合成的；閘門 0 |
+| H-3 | 涉及（不變） | `R3_ETA_UNKNOWN` 的文字是 DD-WX-13 的模板，細節是評估為規則 1、2 計算的同一個值（`test_k4_…`；K-02、K-04） |
+| H-4 | 涉及（不變） | ETA 未知時是 UNKNOWN，不是 PASS；沒有細節時拒絕，不以空的或其他文字代替（`test_an_unknown_eta_without_the_detail_…`；H4-30、K-01） |
+
+### 13.8 Concerns 的狀態
+
+| # | 狀態 |
+| --- | --- |
+| C-1 | **已處置**：DA 以 CL-WX-14 採 (A)，K-1～K-4 已實作（`ad040dc`）。AC(1) 的「ETA unknown」與規則 3 的 RuleResult 現在都是 PASS；第 5 節中的 BLOCKED 與第 7 節 D-67-1 的 fail closed 由本節取代 |
+| C-4 | **已確認**（CL-WX-15 (1)） |
+| C-6 | **由 DA 改判**：H-2 適用（CL-WX-15 (2)；第 13.7 節） |
+| C-2、C-3、C-5、C-8、C-9 | 不變（資訊） |
+| C-7 | 不變；本輪沒有再執行 `git worktree prune` |
+| C-10 | **新**：本 correction 擴大了 #67 的 subject——最終受審 subject 是 `4a70acd`（新模組）＋`ad040dc`（correction），R1 的 BASE 是 `8242198`。`types.py`、`evaluate.py` 的差異只有 K-1、K-2 | 
+
+### 13.9 Binding 與 bounded assignments
+
+- 自我觀測（不是派工者的正式核對）：agentId `a7d06ca908fe3767b` 的 `.jsonl` 在寫本節時是 {(`claude-opus-5-5`, `high`): 241 則}，只有一個元素。
+- 本輪也沒有派工任何 bounded assignment 或 subagent；沒有 escalation 或替代。
+
+### 13.10 Commit 與 remaining work
+
+- Correction（受審 subject 的一部分）：`ad040dc`（parent `9d17fd0`），以 `git add -- <四個檔>` 與 `git commit --only -m … -m … -- <四個檔>`；本節（record-only）在之後的 commit，只含本 worklog。沒有 stage 其他 Executor 的檔（`experiments/e2/bank/`、`experiments/e2_data/` 等）或 `docs/review/ui-delta-review-20261120.zip`；沒有 push。
+- Remaining：independent audit（R1，BASE `8242198`，subject `4a70acd`＋`ad040dc`；H-2、H-3、H-4 的最低核對與 R-S9 (a)）由 Orchestrator 派工；之後 WX-5。Push、PR、合併保留給 acceptor（RB-1）。
