@@ -253,3 +253,44 @@ Evidence（有值時）：`evidence_id = EV-DUSK`、`source = SOURCE_NAME`、`so
 - 沒有執行 `experiments/` 下的既有腳本；沒有讀取、列出或搜尋 `data/`、`.env`、GPX 或保留行程。
 - 沒有派工任何 subagent；沒有 push、PR 或合併。
 - 沒有裁決任何契約語義：需要 authority 確認的讀法列在第 10 節。
+
+## 13. Closure（P8，cycle 1）
+
+本節依 Orchestrator 的 P8 指示追加（run record 事件 177 之後）；上文沒有改動。與檔首「狀態」列不一致時以本節為準。
+
+### 13.1 R1 的結果
+
+- Audit record：`docs/governance/records/audit/issue-62-c1-r1.md`（commit `9ad275a`）；`primary_reviewer`：agy（fresh，worktree `ag62r1`，BASE `4659791`）。
+- **Verdict：PASS**；blocking findings 0、non-blocking findings 0。Reviewer 自行執行目標測試兩次（`230 passed`）、FM-6 核對（16 個檔相同，`manifest_violations` 是 `[]`）、私有資料閘門（0）、匯入閉包檢查，以及 16 項獨立的 H-4 突變（16 項都被抓到）。
+- Reviewer 記為 NOT VERIFIED 的項目：agy 派工的 binding 證據（由派工者核對）；完整 pytest（agy sandbox 中不執行；本 worklog 第 8.4 節的 `14160 passed` 是 Executor 的證據）；repo 之外的原始檔（DD-SRC-10）；帶日期參數的回應結構（C-1，見下）。
+- **最終受審 subject：實作 commit `19e5117`**（`src/moto_copilot/sources/dusk.py`、`tests/test_sources_dusk.py`）。R1 之後沒有 correction，subject 不變；之後的 commit 只有 `docs/governance/records/` 下的紀錄。
+
+### 13.2 Concerns 的最終狀態
+
+| # | 最終狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **由 DA 寫定為 CL-SRC-16 (1)～(3)**：W-SRC-PROBE-2 加一個離線步驟，以 `sources.dusk.parse_dusk_table` 解析 `A-B0062-001` 的回應；`structure`／`unsuccessful` 時停止並 route 至 DA，不修改 `dusk.py`。SRC-5 不需要 correction | `derivation-spec-src.md` CL-SRC-16（commit `4c4606b`） |
+| C-2 | **Within contract**（R1 判定）：`data_mode` 接受 planner 的 `live`／`snapshot`，`live_api` fail closed | `issue-62-c1-r1.md` 第 5 節 |
+| C-3 | **Within contract**（R1 判定）：缺鍵是整份 `structure`；值不合格（含 `null`）是該日 `SOURCE_ERROR` | 同上 |
+| C-4 | **Within contract**（R1 判定）：沒有可用值時不附 `EV-DUSK`（SPEC-001 4.6；`planner/evaluate.py` 的判斷一致） | 同上 |
+| C-5 | **由 DA 寫定為 CL-SRC-16 (4)**：`simulated = false` 正確，不改；模擬的暮光終由 W-E2-DATA 另外組成 TL-1，不經 `dusk_for` | `derivation-spec-src.md` CL-SRC-16（commit `4c4606b`） |
+| C-6 | **由 DA 寫定為 CL-WX-5**：暮光終取路線終點所在的縣市，由 WX-4 的 `dusk_county_names`、`dusk_for_route` 決定；WX-4 依賴 SRC-5 結案；縣市名稱的寫法由 W-RTE-TOWN-CONVERT 核對 | `derivation-spec-wx.md` CL-WX-5（commit `4c4606b`） |
+| C-7 | **Within contract**（R1 判定）：不檢查時刻的合理範圍 | `issue-62-c1-r1.md` 第 5 節 |
+| C-8 | 資訊；已結：Reviewer 以 run record 核對 Issue 內文的雜湊相符 | `issue-62-c1-r1.md` 檔首 |
+| C-9 | 資訊；**Orchestrator 已知悉**並記入 run record 事件 177（縣市名稱曾印到工具輸出與 scratchpad 檔，該檔已刪除，沒有值進 repo） | run record 事件 177 |
+| C-10 | 資訊；Orchestrator 已記入 run record 事件 177（完整套件排除 WX-1 未完成的 `tests/test_routes_towns.py`） | run record 事件 177 |
+
+沒有未解或未處置的 blocking finding；沒有需要 correction 的事項。
+
+### 13.3 Tracked items（不在本 Ticket 執行，owner 如列）
+
+| ID | 內容 | Owner |
+| --- | --- | --- |
+| TI-62-1（CL-SRC-16） | W-SRC-PROBE-2 以 `dusk.py` 的 `parse_dusk_table` 離線解析其 `A-B0062-001` 回應（日期參數的 2026-12-01～2027-01-31），摘要只記固定的結果代碼與計數；被拒絕時 route 至 DA | W-SRC-PROBE-2 的 Executor；DA |
+| TI-62-2（CL-WX-5） | WX-4 把路線對應到暮光終的縣市（`dusk_county_names`、`dusk_for_route`，路線終點所在的縣市；多個縣市取最早、任一沒有值即 UNKNOWN） | WX-4（DA derive 的範圍） |
+| TI-62-3（CL-WX-5 (4)） | W-RTE-TOWN-CONVERT 核對縣市名稱的寫法：快照的 `county_name` 與 `A-B0062-001` 的 `CountyName` 集合是否逐字相同（臺／台），worklog 只記個數與相同／不同；不同時 route 至 DA | W-RTE-TOWN-CONVERT 的 Executor；DA |
+
+### 13.4 Remaining work
+
+- Executor 的工作已完成。結案（completion checks）由 Orchestrator 依 Bindings 與治理 §3.8 進行；push、PR、合併保留給 acceptor（RB-1）。
+- 本節的 commit 只含本 worklog。
