@@ -78,3 +78,20 @@ W-PLN-LIVE-1 的實際紀錄：每次呼叫平均約 2,730 個輸入、190 個�
 不改變：只依 SPEC-E2 已接受的程式、凍結清單與規則執行；支出與私有資料的讀取都交 acceptor。**Escalation：沒有。**
 
 Decision: W-E2-PILOT 與 W-E2-RUN derived（Lightweight，各自 audit；不修改程式）；估計 Pilot 約 US$0.6（上界 3.3）、正式約 US$2.9（上界 16.5）；問題 Q-RUN-1（建議 Pilot 子額度 US$3.00 並授權讀研究用配速表）與 Q-RUN-2（建議正式子額度 US$15.00，Pilot 通過後才執行）都屬 acceptor（RB-4、RB-7）；沒有 escalation。
+
+## 7. Clarification（2026-12-03）
+
+由 Design Authority 依 W-E2-PILOT 的 BLOCKED（worklog `docs/governance/records/worklog/20261203-e2-pilot.md`，`5500c07`；沒有任何付費的呼叫，支出 US$0.00；Pilot 的凍結清單 `E2FM-20261203-01`，`25bde2c`；`verify` 通過）寫定。依據：`experiments/e2/run_e2.py` 與它的 transport 不載入金鑰，由 Anthropic SDK 讀行程環境中的 `ANTHROPIC_API_KEY`；W-PLN-LIVE-1（D-12）的已審查程式 `experiments/pln_live/live_check.py` 的 `load_api_key`：環境中沒有時，只從 repo 根目錄的 `.env` 讀 `ANTHROPIC_API_KEY` 這一個變數到該行程的環境，值不回傳、不印出、不寫入。
+
+| ID | 內容 |
+| --- | --- |
+| CL-RUN-1 | **(1) 更正第 5 節**：「API key 只經 D-14 的變數」是錯的——D-14 是氣象署的授權碼（`CWA_API_KEY`），E2 不使用它。第 5 節第二點改讀為：「Anthropic 的金鑰是 `ANTHROPIC_API_KEY`（W-PLN-LIVE-1 所用、acceptor 填在未追蹤的 `.env` 中的同一個）；由 Q-RUN-KEY 的回答所定的方式只在執行 `run` 的行程中取得；不讀出、不印出、不寫入任何檔、留存或 worklog」。(2) **三個做法的判斷**：金鑰與它的取得方式屬 acceptor（RB-3），E2 的派工沒有授權任何一種，所以三個都需要 acceptor 的回答。其中「以已審查的 `load_api_key` 在同一個行程中載入」與 acceptor 在 D-12 授權 W-PLN-LIVE-1 的做法相同（程式只讀 `.env` 的這一個變數、值留在記憶體中），是本 DA 的建議；Executor 自己不讀 `.env`，讀取只發生在已審查的函式中。(3) **若採用它**：啟動程式放在 repo 外的 scratch 目錄，內容只有：匯入 `experiments/pln_live/live_check.py` 的 `load_api_key`、以 repo 根目錄呼叫它、確認回傳 `True`（不印出值）、在同一個行程中呼叫 `run_e2` 的 `main` 並傳入 `run` 的參數；不修改任何追蹤中的檔；worklog 記錄啟動程式的 SHA-256 與內容摘要（不含金鑰）；W-E2-PILOT 的 audit 核對它。W-E2-RUN 用同一個做法。(4) 其他步驟照第 2、3 節；`verify` 不需要重做，除非資料或清單有變 |
+
+**問題 Q-RUN-KEY（acceptor 才能回答：憑證，RB-3；D-19 不適用）**
+
+> E2 的 Pilot 與正式執行要用 Anthropic 的金鑰（`ANTHROPIC_API_KEY`），但 E2 的執行程式不會自己載入金鑰，目前執行的環境中也沒有設定它，所以 Pilot 在付費呼叫之前停住（支出 US$0）。要怎麼提供金鑰？
+> - (A) 用 W-PLN-LIVE-1 已審查、你在 D-12 授權過的同一個方式：Agent 在 repo 外的一個小啟動程式中呼叫已審查的 `load_api_key`，它只從你填的 `.env` 讀 `ANTHROPIC_API_KEY` 這一個變數到該次執行的記憶體中，不讀出、不印出、不寫入；Pilot 與之後的正式 E2 都用這個方式 (Recommended)
+> - (B) 你自己在執行 `run_e2.py` 的環境中設定 `ANTHROPIC_API_KEY`（例如在你開的終端機中執行，或設定使用者層級的環境變數），Agent 不碰金鑰
+> - (C) 你自己執行 `run` 這個指令（Agent 準備好指令與資料、之後做 `oracle` 與 `report`）
+
+Decision: CL-RUN-1——第 5 節的「D-14 的變數」更正為 `ANTHROPIC_API_KEY`；金鑰的取得方式需要 acceptor 的回答 Q-RUN-KEY（建議 (A)：沿用 D-12 授權的已審查 `load_api_key`，在 repo 外的啟動程式中載入到記憶體）；沒有 escalation。
