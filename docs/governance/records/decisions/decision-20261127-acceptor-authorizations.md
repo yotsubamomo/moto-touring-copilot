@@ -129,6 +129,7 @@ Decision (acceptor, 追加): 之後標有建議選項的 acceptor 問題一律�
 | D-39 | `derivation-oc1-remaining.md` §5 Q-REM-1（時程與 12/5 之後的功能；前例 Q-WX-1） | (A) 12/5 之後可以為 OC-1 剩餘的 Must 加功能，新的功能截止是 12/12，12/13～12/15 只做文件、修錯與判定，12/16 交付；E1 的凍結檔（FM-6、`experiments/freeze/`、E1 的分析計畫）與 E2 的凍結檔（兩個 `prompts.py`、`budget.py`、`planner/llm/transport.py`、`experiments/e2/` 的程式與凍結清單）一律不修改，E2 的重現以凍結 commit 為準 | 2026-12-03，Run 7 事件 324 |
 | D-40 | `derivation-spec-kb.md` §11 Q-KB-2（W-KB-CONTENT 的網路請求；前例 D-27、D-28） | (A) Agent 取得公開說明頁各一次：最多 15 個 GET、不重試、通用 User-Agent、不送任何專案資料、座標或憑證；只連 `www.cwa.gov.tw`、`www.thb.gov.tw`、`www.cpc.com.tw`、`data.gov.tw`；原始網頁放在 repo 外 | 2026-12-03，Run 7 事件 324 |
 | D-41 | `derivation-spec-kb.md` §11 Q-KB-3（車款規格；揭露型處理，前例 D-36） | (A) 不放特定車款的規格；油箱與油耗以 Rider Profile 的值為準，知識庫只放油量與續航的一般知識，文件揭露最小集合少了這一類 | 2026-12-03，Run 7 事件 324 |
+| D-42 | `derivation-spec-conf.md` §11 Q-CONF-3（天氣表的列；介面呈現的選擇，前例 DELTA §10） | (A) 依規則 3 的範圍分兩組（來回：去程／回程；單向：範圍以外／最後 20%），相鄰而且預報時段、降雨機率、分類都相同的路段合成一列；每一格都是原始的值，不取平均或最大值 | 2026-12-03，Run 7 事件 334 |
 
 S2-2（條件式：只在 W-SRC-APIDOC 查無鄉鎮層級的預報時才適用）尚未觸發。
 
