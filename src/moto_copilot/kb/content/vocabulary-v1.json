@@ -1,0 +1,252 @@
+{
+  "format": "moto-vocabulary/1",
+  "vocabulary_version": "VOCAB-v1",
+  "sources": [
+    {
+      "name": "維基百科：台14線",
+      "url": "https://zh.wikipedia.org/zh-tw/%E5%8F%B014%E7%B7%9A",
+      "retrieved": "2026-12-04"
+    },
+    {
+      "name": "維基百科：中橫公路（由「中部橫貫公路」重新導向）",
+      "url": "https://zh.wikipedia.org/zh-tw/%E4%B8%AD%E9%83%A8%E6%A9%AB%E8%B2%AB%E5%85%AC%E8%B7%AF",
+      "retrieved": "2026-12-04"
+    },
+    {
+      "name": "維基百科：台18線",
+      "url": "https://zh.wikipedia.org/zh-tw/%E5%8F%B018%E7%B7%9A",
+      "retrieved": "2026-12-04"
+    },
+    {
+      "name": "維基百科：北橫公路（由「北部橫貫公路」重新導向）",
+      "url": "https://zh.wikipedia.org/zh-tw/%E5%8C%97%E9%83%A8%E6%A9%AB%E8%B2%AB%E5%85%AC%E8%B7%AF",
+      "retrieved": "2026-12-04"
+    },
+    {
+      "name": "維基百科：新中橫公路",
+      "url": "https://zh.wikipedia.org/zh-tw/%E6%96%B0%E4%B8%AD%E6%A9%AB%E5%85%AC%E8%B7%AF",
+      "retrieved": "2026-12-04"
+    },
+    {
+      "name": "維基百科：南橫公路（由「南部橫貫公路」重新導向）",
+      "url": "https://zh.wikipedia.org/zh-tw/%E5%8D%97%E9%83%A8%E6%A9%AB%E8%B2%AB%E5%85%AC%E8%B7%AF",
+      "retrieved": "2026-12-04"
+    },
+    {
+      "name": "維基百科：台11線",
+      "url": "https://zh.wikipedia.org/zh-tw/%E5%8F%B011%E7%B7%9A",
+      "retrieved": "2026-12-04"
+    },
+    {
+      "name": "維基百科：南迴公路",
+      "url": "https://zh.wikipedia.org/zh-tw/%E5%8D%97%E8%BF%B4%E5%85%AC%E8%B7%AF",
+      "retrieved": "2026-12-04"
+    }
+  ],
+  "options": [
+    {
+      "ref_id": "LM-01",
+      "kind": "landmark",
+      "name": "埔里酒廠",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "LM-02",
+      "kind": "landmark",
+      "name": "武嶺",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "LM-03",
+      "kind": "landmark",
+      "name": "東勢區公所",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "LM-04",
+      "kind": "landmark",
+      "name": "谷關",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "LM-05",
+      "kind": "landmark",
+      "name": "嘉義車站",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "LM-06",
+      "kind": "landmark",
+      "name": "阿里山車站",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "RD-01",
+      "kind": "road",
+      "name": "台14／台14甲",
+      "aliases": [
+        "台14",
+        "台14甲"
+      ],
+      "entries": [
+        [
+          "RD-01-A",
+          "埔里酒廠"
+        ],
+        [
+          "RD-01-B",
+          "武嶺"
+        ]
+      ]
+    },
+    {
+      "ref_id": "RD-02",
+      "kind": "road",
+      "name": "中橫西段",
+      "aliases": [
+        "台8"
+      ],
+      "entries": [
+        [
+          "RD-02-A",
+          "東勢區公所"
+        ],
+        [
+          "RD-02-B",
+          "谷關"
+        ]
+      ]
+    },
+    {
+      "ref_id": "RD-03",
+      "kind": "road",
+      "name": "阿里山公路",
+      "aliases": [
+        "台18"
+      ],
+      "entries": [
+        [
+          "RD-03-A",
+          "嘉義車站"
+        ],
+        [
+          "RD-03-B",
+          "阿里山車站"
+        ]
+      ]
+    },
+    {
+      "ref_id": "LM-07",
+      "kind": "landmark",
+      "name": "大溪區公所",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "RD-04",
+      "kind": "road",
+      "name": "北部橫貫公路",
+      "aliases": [
+        "北橫",
+        "台7"
+      ],
+      "entries": [
+        [
+          "RD-04-A",
+          "大溪區公所"
+        ]
+      ]
+    },
+    {
+      "ref_id": "LM-08",
+      "kind": "landmark",
+      "name": "水里車站",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "RD-05",
+      "kind": "road",
+      "name": "新中橫公路",
+      "aliases": [
+        "台21"
+      ],
+      "entries": [
+        [
+          "RD-05-A",
+          "水里車站"
+        ]
+      ]
+    },
+    {
+      "ref_id": "LM-09",
+      "kind": "landmark",
+      "name": "甲仙區公所",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "RD-06",
+      "kind": "road",
+      "name": "南部橫貫公路",
+      "aliases": [
+        "南橫",
+        "台20"
+      ],
+      "entries": [
+        [
+          "RD-06-A",
+          "甲仙區公所"
+        ]
+      ]
+    },
+    {
+      "ref_id": "LM-10",
+      "kind": "landmark",
+      "name": "花蓮大橋",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "RD-07",
+      "kind": "road",
+      "name": "花東海岸公路",
+      "aliases": [
+        "台11"
+      ],
+      "entries": [
+        [
+          "RD-07-A",
+          "花蓮大橋"
+        ]
+      ]
+    },
+    {
+      "ref_id": "LM-11",
+      "kind": "landmark",
+      "name": "楓港",
+      "aliases": [],
+      "entries": []
+    },
+    {
+      "ref_id": "RD-08",
+      "kind": "road",
+      "name": "南迴公路",
+      "aliases": [
+        "南迴"
+      ],
+      "entries": [
+        [
+          "RD-08-A",
+          "楓港"
+        ]
+      ]
+    }
+  ]
+}
