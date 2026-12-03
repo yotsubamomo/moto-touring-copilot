@@ -204,3 +204,13 @@ Decision: SPEC-ING v1 derived — ING-1（`history/reading.py`、`ledger.py`：�
 | CL-ING-1 | DD-ING-5；ING-1 AC(6) | `plan_merge` 依 `content_sha256` 由小到大（相同時依輸入位置）處理同一批的檔；每個檔的判定依它的輸入位置回報。DD-ING-2 的「同一批中先處理的檔」「先被接受的檔」都指這個順序。因此同一批中軌跡相同、位元組不同的檔，`content_sha256` 最小的被接受，其他記為 `track`。**ING-1 AC(6) 增加**：「排列測試的批次至少包含一組批內軌跡重複（位元組不同）；所有排列得到相同的『雜湊 → 代號』對應、相同的被接受集合與相同的各類計數。另以一個測試確認被接受的是 `content_sha256` 最小的那一份。」`test_ac6_track_duplicates_inside_one_batch_keep_the_first_in_input_order` 改為核對這條規則 |
 | CL-ING-2 | DD-ING-2、DD-ING-5；ING-1 AC(6) | 每個檔的判定先後：`reserved`（位元組等於清單中 `holdout` 或 `excluded` 的雜湊）→ `content`（位元組等於清單中其他項目或同批先處理的檔）→ 不可讀取（原因代碼）→ `track` → 接受。位元組的比對不需要解析，先於不可讀取的判定。**ING-1 AC(6) 增加**：「位元組等於保留項目而本身有原因代碼的檔，判定是 `reserved`、計入 `skipped_reserved`，不計入不可讀取；位元組等於清單中 `pace` 項目而有原因代碼的檔，判定是 `content`；同一批中位元組相同的兩個不可讀取的檔，處理順序在前的記原因代碼，另一個記 `content`。」 |
 | CL-ING-3 | DD-ING-4、DD-ING-11；ING-2 | ING-1 不修改：非 `pace` 的 `content_sha256` 依 DD-ING-4 原文接受大小寫，唯一性與合併的比對一律不分大小寫。ING-2 的 `--reserved-hashes` 接受任一大小寫的 64 個十六進位字元，**轉為小寫後**才交給 `seed_state`，使 `seed` 寫出的 `store.json` 只有小寫。**ING-2 AC(10) 增加**：「`--reserved-hashes` 中大寫的雜湊（例如 PowerShell `Get-FileHash` 的輸出）被接受，寫出的 `store.json` 中是小寫；之後上傳與它位元組相同的檔被判為 `reserved`。」 |
+
+## 17. Clarifications（2026-12-03，ING-2 #80 的 DA concern；`decision-20261203-issue80-qda.md`）
+
+本節只新增，不修改上面的文字。
+
+| ID | 補充的對象 | 內容 |
+| --- | --- | --- |
+| CL-ING-4 | DD-ING-7；ING-2 AC(5) | DD-ING-7「下一次成功的更新會建立更大的版本而恢復一致」**更正為**：中途失敗留下的檔不自動刪除，也不覆寫。以下兩種情形，下一次成功的更新會建立更大的版本而恢復一致：失敗發生在 `os.replace` 那一步；或者失敗沒有留下與下一版同名、位元組不同的檔。失敗發生在配速表那一步（`rows/<N>.json` 已寫、`pace/<N>.json` 沒寫）時，`current()` 仍回傳先前的表；以**同一組檔**重試會沿用位元組相同的列而成功，**不同的一批**則 `StoreInconsistent("rows")`，什麼都不寫。寫到一半的 `gpx/`、`rows/` 或 `pace/` 檔使相關的更新或讀取 fail closed。以上兩類情形都要依 CL-ING-5 手動處理。AC(5) 的「之後的一次更新成功並恢復一致」指以同一組檔重試。不刪除、不覆寫與 fail closed 的規則不變 |
+| CL-ING-5 | TI-ING-DOC（README、`DESIGN.md` §10、§12） | **已知限制**（§12）：(1) 中途失敗後的情形，見 CL-ING-4；(2) 程序被強制結束時會留下 `store.lock`，之後每一個讀取與更新都是「Profile 正在更新」，程式不判斷鎖是否過期；(3) 系統時鐘倒退時，以較早的時刻建立的配速表使 `current()` 不一致（不回傳任何表）。之後在正確的時鐘下加入新檔的更新會恢復。**手動處理**（README，TX-ING-INCONSISTENT 所指的說明；§10 引用）：1. 確定沒有 app 或 `seed` 正在執行，才移除 `store.lock`。2. 更新失敗後，先以同一組檔再更新一次。3. 仍然不一致或更新一直失敗時：先校正系統時鐘；把整個保存區資料夾備份；然後只保留 `store.json`、`store.json` 中 `pace` 行程的雜湊所對應的 `gpx/` 檔，以及 `store.json` 的 `pace_version` 所對應的 `rows/` 與 `pace/` 檔，其他檔（含 `store.json.*.tmp` 暫存檔、其他版本的 `rows/` 與 `pace/` 檔）都移出保存區。4. 仍然不一致時，以新的空資料夾重新建立保存區（`seed` 或重新上傳）。文件中不得寫成程式會自動恢復；手動處理沒有以真實資料驗證 |
+| CL-ING-6 | §6.0 第 9 項 | `test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes` 在 `tests/test_e2_runner.py`，不是 `tests/test_e2_groups.py`。§6.0 該項的要求（不修改且通過）照舊，只更正位置；依 §6.0 複製到 Issue 內文時使用正確的路徑 |
