@@ -274,3 +274,41 @@ Remaining work：R1（Orchestrator 派工）；C-1、C-2 交 DA；C-3 寫進 KB-
 - 沒有實作 KB-2（`kb_query.py`、`explain_kb.py`、`PlanContext.knowledge`）；沒有寫知識庫或詞彙表的內容檔（L1、L2）。
 - 沒有修改任何既有的檔、兩個 `prompts.py`、E2 或 FM-6 的檔。
 - 沒有 push、PR、合併；沒有讀或寫 GitHub Issue；沒有修改 run record。
+
+## 13. Closure（P8，cycle 1）
+
+本節依 Orchestrator 的 P8 指示追加（R1 record `e74030c` 之後）；上文沒有改動。與檔首「狀態」列不一致時以本節為準。**狀態：DONE。**
+
+### 13.1 R1 的結果
+
+- Audit record：`docs/governance/records/audit/issue-77-c1-r1.md`（commit `e74030c`，SHA-256 `5a6527ae4ec1b159777f686fec4b35c7451643c7c1c80ff50a6e60351bc0ff98`）；`primary_reviewer`：agy（fresh、`--new-project`，worktree 的 detached HEAD `1eeb07d`，BASE `fa6525f`；run record 事件 327）。
+- **Verdict：PASS**；blocking findings 0、non-blocking findings 0、routing signals 0。AC (1)～(6) 逐項 PASS；H-3、H-4 的最低核對通過；Executor 的 H-2「不涉及」判定、C-4（D-1～D-4、D-10）與 D-7（空的 `options`）都判定在契約內。
+- Reviewer 自行執行：五個 KB-1 檔的 SHA-256 與本 worklog 第 11.1 節一致；兩個測試檔兩次（`268 passed`，第二次加 `-rxX`，沒有 xfail／xpass／skip，也沒有這類標記）；`kb.store`、`kb.vocabulary` 的 `python -I` 匯入閉包；12 項獨立突變（12 項 KILLED）。
+- Reviewer 記為 NOT VERIFIED 的項目（required authority 都是 Orchestrator）：派工與 Executor 的正式 binding；完整 pytest 與 `test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes`（agy 的 sandbox 中不執行完整套件；本 worklog 第 8.4 節的 `16109 passed` 是 Executor 的證據）；git 的核對（sandbox 中 `git` 無法使用）。依 Orchestrator 的 P8 指示，git 的核對已由 Orchestrator 自行完成：`ade7051` 只變更五個 KB-1 檔；`fa6525f` 到 `1eeb07d` 之間，`docs/governance/records/` 以外只有這五個檔有變更；私有資料閘門是 0。本 Executor 在寫本節時以 `git diff --stat fa6525f 1eeb07d` 再看一次，結果相同（其餘 5 個檔都在 `docs/governance/records/` 下）；`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → 0。
+- **最終受審 subject：實作 commit `ade7051`**（`src/moto_copilot/kb/__init__.py`、`store.py`、`vocabulary.py`、`tests/test_kb_store.py`、`tests/test_kb_vocabulary.py`）。R1 之後沒有 correction，subject 不變；`git diff --name-only ade7051 HEAD -- src/moto_copilot/kb tests/test_kb_store.py tests/test_kb_vocabulary.py` 是空的。
+
+### 13.2 DA 的裁決與 concerns 的最終狀態
+
+DA 的 record：`docs/governance/records/decisions/decision-20261203-issue77-qda.md`（commit `1eeb07d`，SHA-256 `98fa329ab2bb5bba6e92c3d2ab8c63fb1b7ccc6e701b346a96afe86da88e7d0d`）；同一 commit 在 `derivation-spec-kb.md` 追加第 15 節（CL-KB-1、CL-KB-2；SPEC-KB 的版本不變）。
+
+| # | 最終狀態 | 依據 |
+| --- | --- | --- |
+| C-1 | **由 DA 寫定為 CL-KB-1：在契約內，維持**。分數依兩個清單的元素各自計數，同一字串同時在 `tags` 與 `road_names` 算 2，兩個清單不先合併去重（D-6；對應測試 `test_ac3_a_string_in_both_tags_and_road_names_counts_twice`）。不需要 correction | `decision-20261203-issue77-qda.md` 第 1 節、CL-KB-1 |
+| C-2 | **由 DA 寫定為 CL-KB-2：在契約內，維持**。控制字元的拒絕規則只適用於 `title`、`excerpt`；KB-1、KB-2 都不另加規則或過濾。內容層級的核對（每個字串值沒有 `Cc`、`tags` 與 `road_names` 不重疊）由 L1、L2 的 worklog 記錄。不需要 correction | 同上第 2 節、CL-KB-2 (1)～(3) |
+| C-3 | **未裁決，照原安排**：KB-2 寫 Citation 時以 `dict(...)` 轉換 `KbExcerpt.citation`；DA record 第 4 節寫明由 Orchestrator 寫進 KB-2 的派工 | `decision-20261203-issue77-qda.md` 第 4 節（KB-2 列） |
+| C-4 | **在契約內**（R1 判定，無 finding） | `issue-77-c1-r1.md` 第 4.3 節 |
+| C-5 | **交給 binding 核對**：transcript 中 1 則 `<synthetic>` 是網路錯誤時 harness 產生的訊息；正式核對由 Orchestrator 記入 run record | `issue-77-c1-r1.md` 第 6 節（binding 為 NOT VERIFIED，屬派工者） |
+
+沒有未解或未處置的 blocking finding；沒有需要 correction 的事項。
+
+### 13.3 Tracked items（不在本 Ticket 執行）
+
+| ID | 內容 | Owner |
+| --- | --- | --- |
+| TI-77-1（C-3） | KB-2 在 `rule5_gate` 填 `explanation.citations` 時，以 `dict(excerpt.citation)` 取得一般 dict | Orchestrator（KB-2 的派工）；KB-2 的 Executor |
+| TI-77-2（CL-KB-2 (2)、(3)） | L1 的 worklog 記錄 `kb-v1.json` 每個字串值沒有 `Cc` 字元、`tags` 與 `road_names` 沒有相同的字串；L2 的 worklog 記錄 `vocabulary-v1.json` 的 `sources[].name`、`sources[].url` 沒有 `Cc` 字元；不合格時改內容，不改載入器 | W-KB-CONTENT、W-KB-VOCAB 的 Executor；SPEC-KB 的 SIA |
+
+### 13.4 Remaining work
+
+- Executor 的工作已完成。本節沒有修改程式或測試，也沒有重新執行測試（P8 指示）。結案（completion checks）由 Orchestrator 依 Bindings 與治理 §3.8 進行；push、PR、合併保留給 acceptor（RB-1）。
+- 本節的 commit 只含本 worklog。同一 checkout 中的 ING-1 Executor 的檔（例如 `docs/governance/records/worklog/issue-79.md`）沒有讀寫或 stage。
