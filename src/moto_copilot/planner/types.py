@@ -37,6 +37,8 @@ from ..plan.schema import (
     REFUEL_ORIGINS,
     REST_POLICIES,
 )
+from ..kb.store import _DOC_ID as _KB_DOC_ID  # DD-KB-2's one `doc_id` pattern (DD-KB-1: kb.store only)
+from ..kb.store import KbExcerpt
 from ..plan.tables import REASON_CODES
 from .profile import RESERVED_REF_ID, PlaceOption, check_text
 
@@ -100,6 +102,10 @@ CONFLICT_FIELDS_FROM_PLANNER = ("trip_type", "plan_date", "earliest_departure", 
                                 "start_fuel_pct")
 MINUTES_MIN, MINUTES_MAX = 1, 600
 EXPLAIN_TEXT_MAX = 600
+KB_EXCERPTS_MAX = 3
+"""DD-KB-6 (2): an EXPLAIN input has 0 to 3 knowledge base excerpts (the search limit, DD-KB-3)."""
+CITED_DOC_IDS_MAX = 3
+"""DD-KB-6 (3): `cited_doc_ids` has 0 to 3 distinct codes of the DD-KB-2 form."""
 
 
 # ================================================================ small checks
@@ -581,7 +587,11 @@ class ReplanOutput:
 
 @dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class ExplainInput:
-    """LM-9 EXPLAIN input. The values are DF strings or None; the names are display names."""
+    """LM-9 EXPLAIN input. The values are DF strings or None; the names are display names.
+
+    `kb_excerpts` (DD-KB-6 (2)): the 0 to 3 results of the knowledge base search (`kb.store.KbExcerpt`,
+    distinct `doc_id`s), in the order of the search. Empty, the default, means no knowledge base:
+    the input is the LM-9 one, unchanged (DD-KB-6 (3))."""
 
     plan_status: str
     departure: str | None
@@ -595,6 +605,7 @@ class ExplainInput:
     unknown_rules: tuple[RuleCode, ...]
     deadline_label: str
     trip_type_label: str
+    kb_excerpts: tuple[KbExcerpt, ...] = ()
 
     def __post_init__(self) -> None:
         _enum(self.plan_status, PLAN_STATUSES, "ExplainInput.plan_status")
@@ -607,6 +618,12 @@ class ExplainInput:
                            _tuple_of(self.unknown_rules, RuleCode, "ExplainInput.unknown_rules"))
         check_text(self.deadline_label, "ExplainInput.deadline_label")
         check_text(self.trip_type_label, "ExplainInput.trip_type_label")
+        excerpts = _tuple_of(self.kb_excerpts, KbExcerpt, "ExplainInput.kb_excerpts")
+        if len(excerpts) > KB_EXCERPTS_MAX:
+            raise ValueError("ExplainInput.kb_excerpts must have 0 to 3 items")
+        if len({x.doc_id for x in excerpts}) != len(excerpts):
+            raise ValueError("ExplainInput.kb_excerpts must have distinct doc_ids")
+        object.__setattr__(self, "kb_excerpts", excerpts)
 
     def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
         return _summary(self, plan_status=self.plan_status, n_unknown_rules=len(self.unknown_rules))
@@ -614,15 +631,25 @@ class ExplainInput:
 
 @dataclass(frozen=True, slots=True, repr=False)
 class ExplainOutput:
-    """LM-9 EXPLAIN output `{text}`: 1 to 600 characters."""
+    """LM-9 EXPLAIN output `{text}`: 1 to 600 characters. With a knowledge base (DD-KB-6 (3)) the
+    output is `{text, cited_doc_ids}`: 0 to 3 distinct codes of the DD-KB-2 form; whether they are
+    codes of the excerpts that were sent is checked by the step and again by AS-4 (DD-KB-6 (4)).
+    Without a knowledge base `cited_doc_ids` is empty, its default."""
 
     text: str = field(repr=False)
+    cited_doc_ids: tuple[str, ...] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:
         if type(self.text) is not str:
             raise TypeError("ExplainOutput.text must be a str")
         if not 1 <= len(self.text) <= EXPLAIN_TEXT_MAX:
             raise ValueError("ExplainOutput.text must be 1 to 600 characters")
+        cited = _tuple_of(self.cited_doc_ids, str, "ExplainOutput.cited_doc_ids")
+        if len(cited) > CITED_DOC_IDS_MAX or len(set(cited)) != len(cited):
+            raise ValueError("ExplainOutput.cited_doc_ids must have 0 to 3 distinct items")
+        if not all(_KB_DOC_ID.fullmatch(code) for code in cited):
+            raise ValueError("ExplainOutput.cited_doc_ids items must be knowledge base codes")
+        object.__setattr__(self, "cited_doc_ids", cited)
 
     def __repr__(self) -> str:  # CL-PLN-14: no unchecked or trip-description string
         return _summary(self)

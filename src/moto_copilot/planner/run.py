@@ -73,6 +73,15 @@ adopted and no plan is made (DD-PLN-5). Nothing of an exception is kept.
 Single LLM (RN-3): one plan calls UNDERSTAND at most once (`start_plan` only), REPLAN at most twice
 (PLN-4) and EXPLAIN at most once (AS-4, only when the template passed rule 5).
 
+The knowledge base (SPEC-KB DD-KB-6). `ctx.knowledge` is None by default, and then nothing of this
+paragraph happens: the run is the same as before SPEC-KB. With a `kb.store.KnowledgeBase`, a plan
+with a recommended candidate searches it once before AS-4 with the terms of
+`planner.kb_query.query_terms` (rule results, reason codes, plan status, trip type and the
+template's road names; DD-KB-5) and gives the 0 to 3 excerpts to EXPLAIN with the EXPLAIN input.
+The excerpts' sources reach the result only as the Citations of an attached Planner text
+(`assemble.rule5_gate`, DD-KB-6 (5)). UNDERSTAND and REPLAN do not use it (DD-KB-8). The knowledge
+base is given by the caller as an object; this module opens no file.
+
 This module makes no `SpendAuthorization` and imports nothing of `moto_copilot.planner.llm`, no
 LLM client, no HTTP client and not `moto_copilot.pace` (DD-PLN-2, R-37-PLN6-1, R-35-PLN6-3): the
 Planner is the caller's `ctx.planner`, and every ETA comes from `planner.evaluate`. In memory only:
@@ -86,6 +95,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from ..kb.store import KnowledgeBase, search
 from ..plan import fmt_date, fmt_time, texts, validate_plan_response
 from ..routing import RouteFailure
 from .assemble import (
@@ -116,6 +126,7 @@ from .evaluate import (
     prepare_route,
 )
 from .form import FormError, PlanForm, check_form
+from .kb_query import query_terms
 from .profile import PlaceVocabulary, RiderProfile, check_ref_id, check_vocabulary_for_profile
 from .replan import plan_rounds
 from .types import (
@@ -326,6 +337,8 @@ def _check_context(ctx) -> None:
                 check_ref_id, ctx.request_id, "PlanContext.request_id")
     if not _aware(ctx.now):
         raise _fixed(TypeError, "PlanContext.now must be an aware datetime")
+    if ctx.knowledge is not None and type(ctx.knowledge) is not KnowledgeBase:
+        raise _fixed(TypeError, "PlanContext.knowledge must be a KnowledgeBase or None")
 
 
 @_guarded
@@ -333,8 +346,10 @@ def _check_context(ctx) -> None:
 class PlanContext:
     """RN-1 `ctx`: the Rider Profile, the vocabulary, the Planner (`PlannerSteps`, injected by the
     caller; R-37-PLN6-1), the resolver, the pace table, the TL-1 to TL-4 tool inputs (rule 3 is
-    required and has no default, TL-4), the request ID (1 to 64 characters, SC-1) and the time of
-    this run. Checked when it is built and again by each entry point."""
+    required and has no default, TL-4), the request ID (1 to 64 characters, SC-1), the time of
+    this run and, last, the knowledge base (`kb.store.KnowledgeBase`) or None, the default (SPEC-KB
+    DD-KB-6 (1): with None everything is as before). Checked when it is built and again by each
+    entry point."""
 
     profile: RiderProfile
     vocabulary: PlaceVocabulary
@@ -347,6 +362,7 @@ class PlanContext:
     rule3: Rule3Input
     request_id: str
     now: datetime
+    knowledge: KnowledgeBase | None = None
 
     def __post_init__(self) -> None:
         _check_context(self)
@@ -550,10 +566,15 @@ def _plan(understood: Understood, form: PlanForm, ctx: PlanContext):
     elif stop == "found":
         recommended = last.recommended            # validator.recommend over the last round
         template = compose_template(recommended, summary, checkpoints)
+        excerpts = ()                             # DD-KB-6 (2): the search, before AS-4
+        if ctx.knowledge is not None:
+            excerpts = _call_fixed("the knowledge base search failed", search, ctx.knowledge,
+                                   query_terms(recommended, summary, prepared.trip_type))
         gate = rule5_gate(template.text, candidate=recommended, route=summary,
                           masks=mask_names(ctx.vocabulary, ctx.profile, checkpoints),
                           explain=ctx.planner.explain,
-                          request=explain_input(recommended, summary, template, prepared.trip_type),
+                          request=explain_input(recommended, summary, template, prepared.trip_type,
+                                                kb_excerpts=excerpts),
                           checked_at=ctx.now)
         result = plan_result(result_kind="plan" if gate.passed else "output_validation_error",
                              recommended_plan_id=recommended["plan_id"],

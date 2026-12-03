@@ -25,6 +25,16 @@ transport or the model does. Each step:
    integers; `additionalProperties: false`), then built into the `planner.types` output. Any failure is `invalid_output`. There is
    no retry and nothing is generated again: one step is at most one call.
 
+EXPLAIN with a knowledge base (SPEC-KB DD-KB-6 (3), (4)). When the `ExplainInput` has no
+`kb_excerpts`, everything above is unchanged: the same input dict, `EXPLAIN_SYSTEM` and the
+schemas of `planner.llm.prompts`, so what is sent is bit for bit what was sent before. When it has
+excerpts, `explain_payload` adds `kb_excerpts` (`{doc_id, excerpt}` each), the input is checked
+against `explain_kb.EXPLAIN_KB_INPUT_SCHEMA` and LM-6 in the same way, the system prompt is
+`explain_kb.EXPLAIN_KB_SYSTEM` and the reply is read with `EXPLAIN_KB_OUTPUT_SCHEMA`
+(`{text, cited_doc_ids}`). A cited code that is not the `doc_id` of an excerpt that was sent makes
+the reply `invalid_output` (fail closed; the caller treats it as `not_generated`). A failure keeps
+the step name `explain`. `parse_reply` still knows the three steps only.
+
 What the caller does with a failure is LM-8 (PLN-6, PLN-4): UNDERSTAND -> `PlannerUnavailable`;
 REPLAN -> `no_valid_change` (an empty `changes` is a well-formed proposal: PLN-4 ends with
 `not_materially_different`); EXPLAIN -> `not_generated`. The meaning of an UNDERSTAND output (UN-1,
@@ -61,7 +71,7 @@ from ..types import (
     UnderstandInput,
     UnderstandOutput,
 )
-from . import _fixed, _guarded, _no_chain, prompts
+from . import _fixed, _guarded, _no_chain, explain_kb, prompts
 from .privacy import outgoing_problem, serialized_problem
 from .transport import TRANSPORT_FAILURE_REASONS, TransportFailure
 
@@ -113,6 +123,12 @@ _SYSTEM = {
     "replan": prompts.REPLAN_SYSTEM,
     "explain": prompts.EXPLAIN_SYSTEM,
 }
+# DD-KB-6 (3): the EXPLAIN variant used only when the input has knowledge base excerpts. Kept apart
+# from the three tables above, so `parse_reply` and an EXPLAIN input with no excerpt are unchanged.
+_KB = "explain_kb"
+_KB_INPUT = _compile(explain_kb.EXPLAIN_KB_INPUT_SCHEMA)
+_KB_OUTPUT = _compile(explain_kb.EXPLAIN_KB_OUTPUT_SCHEMA)
+_KB_SYSTEM = explain_kb.EXPLAIN_KB_SYSTEM
 
 
 def _valid(validator, instance) -> bool:
@@ -179,10 +195,12 @@ def replan_payload(request: ReplanInput) -> dict:
 def explain_payload(request: ExplainInput) -> dict:
     """LM-9 EXPLAIN input, with the field names of `planner.types.ExplainInput`. `road_names` and
     `refuel_names` are passed as given, in their order (the lists of CL-PLN-4 point 4, made by
-    PLN-6); nothing is added, dropped or rewritten here."""
+    PLN-6); nothing is added, dropped or rewritten here. With no knowledge base excerpt the dict is
+    exactly the LM-9 one; with excerpts (DD-KB-6 (3)) `kb_excerpts` is added last, each excerpt as
+    `{doc_id, excerpt}` in the order given (no title, locator or source is sent)."""
     if type(request) is not ExplainInput:
         raise _fixed(TypeError, "explain_payload takes an ExplainInput")
-    return {
+    payload = {
         "plan_status": request.plan_status,
         "departure": request.departure,
         "eta_typ": request.eta_typ,
@@ -196,22 +214,31 @@ def explain_payload(request: ExplainInput) -> dict:
         "deadline_label": request.deadline_label,
         "trip_type_label": request.trip_type_label,
     }
+    if request.kb_excerpts:
+        payload["kb_excerpts"] = [{"doc_id": x.doc_id, "excerpt": x.excerpt} for x in request.kb_excerpts]
+    return payload
 
 
 _BUILD = {"understand": understand_payload, "replan": replan_payload, "explain": explain_payload}
 
 
-def _outgoing_text(step: str, request) -> str | None:
-    """Step 1 of the module text: the JSON text to send, or None (`privacy_block`)."""
-    text, ok = None, False
+def _outgoing(step: str, request) -> tuple[str | None, str, tuple[str, ...]]:
+    """Step 1 of the module text: the JSON text to send (or None: `privacy_block`), the table it
+    was checked with (`step`, or `explain_kb` for an EXPLAIN input with knowledge base excerpts,
+    DD-KB-6 (3)) and the `doc_id`s of the excerpts in the text that is sent (DD-KB-6 (4))."""
+    text, ok, kind, sent_ids = None, False, step, ()
     try:
         payload = _BUILD[step](request)
-        if _valid(_INPUT[step], payload) and not outgoing_problem(payload):
+        if step == "explain" and "kb_excerpts" in payload:
+            kind = _KB
+            sent_ids = tuple(x["doc_id"] for x in payload["kb_excerpts"])
+        schema = _KB_INPUT if kind == _KB else _INPUT[step]
+        if _valid(schema, payload) and not outgoing_problem(payload):
             text = json.dumps(payload, ensure_ascii=False, allow_nan=False)
             ok = type(text) is str and not serialized_problem(text)    # CL-PLN-21, CL-PLN-22
     except Exception:  # noqa: BLE001 - what cannot be built and checked is not sent
         ok = False
-    return text if ok else None
+    return (text if ok else None), kind, sent_ids
 
 
 # ================================================================ LM-2: reading the reply
@@ -252,10 +279,11 @@ def _parse(text: str, step: str) -> dict | None:
     if start < 0 or end < start:
         return None
     data, ok = None, False
+    schema = _KB_OUTPUT if step == _KB else _OUTPUT[step]
     try:
         data = json.loads(text[start:end + 1], object_pairs_hook=_no_repeated_keys,
                           parse_constant=_no_constant, parse_float=_finite_float)
-        ok = type(data) is dict and not _has_surrogate(data) and _valid(_OUTPUT[step], data)
+        ok = type(data) is dict and not _has_surrogate(data) and _valid(schema, data)
     except Exception:  # noqa: BLE001 - LM-2: any failure is invalid_output
         ok = False
     return data if ok else None
@@ -301,18 +329,28 @@ def _explain_output(d: dict) -> ExplainOutput:
     return ExplainOutput(d["text"])
 
 
-_CONVERT = {"understand": _understand_output, "replan": _replan_output, "explain": _explain_output}
-_OUTPUT_TYPE = {"understand": UnderstandOutput, "replan": ReplanOutput, "explain": ExplainOutput}
+def _explain_kb_output(d: dict) -> ExplainOutput:
+    return ExplainOutput(d["text"], tuple(d["cited_doc_ids"]))
 
 
-def _output(step: str, text: str):
-    """Step 3 of the module text: the `planner.types` output, or None (`invalid_output`)."""
+_CONVERT = {"understand": _understand_output, "replan": _replan_output, "explain": _explain_output,
+            _KB: _explain_kb_output}
+_OUTPUT_TYPE = {"understand": UnderstandOutput, "replan": ReplanOutput, "explain": ExplainOutput,
+                _KB: ExplainOutput}
+
+
+def _output(step: str, text: str, sent_ids: tuple[str, ...] = ()):
+    """Step 3 of the module text: the `planner.types` output, or None (`invalid_output`). For
+    `explain_kb`, every cited code must be the `doc_id` of an excerpt that was sent (`sent_ids`);
+    a code that was not sent makes the output not valid (DD-KB-6 (4), fail closed)."""
     out, ok = None, False
     try:
         data = _parse(text, step)
         if data is not None:
             out = _CONVERT[step](data)
             ok = type(out) is _OUTPUT_TYPE[step]
+            if ok and step == _KB:
+                ok = all(code in sent_ids for code in out.cited_doc_ids)
     except Exception:  # noqa: BLE001 - a reply that does not build the output is invalid_output
         ok = False
     return out if ok else None
@@ -333,12 +371,13 @@ def _reason(reply) -> str:
 
 
 def _run(step: str, request, transport):
-    text = _outgoing_text(step, request)
+    text, kind, sent_ids = _outgoing(step, request)
     if text is None:
         return StepFailure(step, "privacy_block")             # LM-6: nothing is sent
+    system = _KB_SYSTEM if kind == _KB else _SYSTEM[step]    # DD-KB-6 (3)
     reply, failed = None, False
     try:
-        reply = transport.send(_SYSTEM[step], text)          # one call; no retry (LM-2)
+        reply = transport.send(system, text)                 # one call; no retry (LM-2)
     except Exception:  # noqa: BLE001 - LM-5, DD-PLN-5: the exception is not kept
         failed = True
     if failed:
@@ -347,7 +386,7 @@ def _run(step: str, request, transport):
         return StepFailure(step, _reason(reply))
     if type(reply) is not str:
         return StepFailure(step, "api_error")
-    output = _output(step, reply)
+    output = _output(kind, reply, sent_ids)                  # the failure keeps the step name
     return StepFailure(step, "invalid_output") if output is None else output
 
 

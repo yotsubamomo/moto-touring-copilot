@@ -29,7 +29,12 @@ The pieces of a PlanResult, each from the structured outputs of the tools and of
   error, CL-PLN-4 point 5, R-32-PLN6-3). (2) EXPLAIN is called once; a text is checked (`planner`):
   it is attached after the template with nothing in between when it passes, `rejected` and never
   shown when it does not; a `StepFailure`, an exception of the step, or anything that is not an
-  `ExplainOutput` of 1 to 600 characters is `not_generated` (no log entry). (3) The whole text
+  `ExplainOutput` of 1 to 600 characters is `not_generated` (no log entry). With knowledge base
+  excerpts in the EXPLAIN input (SPEC-KB DD-KB-6), an output that cites a code that is not one of
+  them is `not_generated` too (DD-KB-6 (4); checked here as well as in the step), and the
+  explanation's `citations` are the Citations of the cited codes, in the order of the excerpts,
+  only when the text is `attached`; otherwise, and always without a knowledge base, they are an
+  empty list (DD-KB-6 (5)). (3) The whole text
   shown is checked once more (`final_output`); a FAIL is `output_validation_error`. The untraceable
   fragments are kept only in `rule5_log`; they are never shown and never sent. The Planner's text
   is never read for anything else: it cannot change a status, a rule result or a candidate.
@@ -399,7 +404,8 @@ def evidence(*, resolved: ResolvedRoute, prepared: PreparedRoute, profile: Rider
              route_name_text: str | None, injected: Sequence[dict | None], now: datetime) -> list[dict]:
     """AS-6: `EV-ETA`, `EV-PROFILE`, `EV-ROUTE`, then each injected Evidence that is not None, as
     given (TL-5). `route_name_text` is the RT-1 name of a `routing` route (None for `target_gpx`).
-    `citations` belong to the explanation and are always empty (W-PLN-KB)."""
+    A knowledge base entry is not an Evidence row: its source is a Citation of the explanation,
+    given by `rule5_gate` only with an attached Planner text (SPEC-KB DD-KB-6 (5), W-PLN-KB)."""
     header, _ = prepared.pace()
     n_trips, version = header.get("n_trips"), header.get("pace_version")
     if type(n_trips) is not int or type(version) is not str or not version:
@@ -557,9 +563,12 @@ def compose_template(candidate: Mapping, route: Mapping, checkpoints: Sequence[M
 
 
 @_no_chain
-def explain_input(candidate: Mapping, route: Mapping, template: Template, trip_type: str) -> ExplainInput:
+def explain_input(candidate: Mapping, route: Mapping, template: Template, trip_type: str, *,
+                  kb_excerpts: Sequence = ()) -> ExplainInput:
     """LM-9 EXPLAIN input with CL-PLN-4 point 4: the values in DF formats from the recommended
-    candidate and the route summary; `road_names` and `refuel_names` are the template's lists."""
+    candidate and the route summary; `road_names` and `refuel_names` are the template's lists.
+    `kb_excerpts` are the results of the knowledge base search (DD-KB-6 (2); empty without a
+    knowledge base), given as they are, in their order."""
     if type(template) is not Template:
         raise _fixed(TypeError, "explain_input takes the Template of the candidate")
     if trip_type not in _TRIP_TYPES:
@@ -579,6 +588,7 @@ def explain_input(candidate: Mapping, route: Mapping, template: Template, trip_t
         unknown_rules=template.unknown_rules,
         deadline_label=DEADLINE_LABELS[trip_type],
         trip_type_label=TRIP_TYPE_LABELS[trip_type],
+        kb_excerpts=tuple(kb_excerpts),
     )
 
 
@@ -658,8 +668,32 @@ def _planner_text(output) -> str | None:
     return text
 
 
-def _ask_explain(explain, request: ExplainInput) -> str | None:
-    """One EXPLAIN call. An exception of the step is a step that produced nothing (DD-PLN-5)."""
+def _citations(output, request: ExplainInput) -> list[dict] | None:
+    """DD-KB-6 (4), (5): the Citations (SPEC-001 4.10) of the codes the `ExplainOutput` cites, in
+    the order of the request's `kb_excerpts`, each a plain dict (`dict(...)` of the read-only
+    mapping, TI-77-1); or None when the cited codes are not distinct codes of the excerpts that were
+    given (also when there were none), so the text is not used (fail closed). Read again: a frozen
+    object can still be changed. Nothing of an error is kept."""
+    citations, ok = None, False
+    try:
+        cited = object.__getattribute__(output, "cited_doc_ids")
+        excerpts = object.__getattribute__(request, "kb_excerpts")
+        if type(cited) is tuple and type(excerpts) is tuple and all(type(c) is str for c in cited):
+            given = [x.doc_id for x in excerpts]
+            ok = len(set(cited)) == len(cited) and all(code in given for code in cited)
+            if ok:
+                citations = [dict(x.citation) for x in excerpts if x.doc_id in cited]
+                ok = all(list(c) == ["doc_id", "title", "locator"] and c["doc_id"] in cited
+                         for c in citations) and len(citations) == len(cited)
+    except Exception:  # noqa: BLE001 - what cannot be read is not cited
+        ok = False
+    return citations if ok else None
+
+
+def _ask_explain(explain, request: ExplainInput) -> tuple[str, list[dict]] | None:
+    """One EXPLAIN call: the text and its Citations, or None. An exception of the step is a step
+    that produced nothing (DD-PLN-5); so is a text whose cited codes are not codes of the given
+    excerpts (DD-KB-6 (4))."""
     failed, output = False, None
     try:
         output = explain(request)
@@ -667,7 +701,13 @@ def _ask_explain(explain, request: ExplainInput) -> str | None:
         failed = True
     if failed:
         return None
-    return _planner_text(output)
+    text = _planner_text(output)
+    if text is None:
+        return None
+    citations = _citations(output, request)
+    if citations is None:
+        return None
+    return text, citations
 
 
 @_no_chain
@@ -692,19 +732,20 @@ def rule5_gate(template_text: str, *, candidate: Mapping, route: Mapping, masks:
 
     if check(template_text, "template").result != "PASS":      # (1); CL-PLN-4 point 5
         return Rule5Gate(False, None, log, 0)
-    planner_text = _ask_explain(explain, request)                # (2): one call
-    status, attached = "not_generated", None
-    if planner_text is not None:
+    answer = _ask_explain(explain, request)                      # (2): one call
+    status, attached, citations = "not_generated", None, []
+    if answer is not None:
+        planner_text, cited = answer
         if check(planner_text, "planner").result == "PASS":
-            status, attached = "attached", planner_text
+            status, attached, citations = "attached", planner_text, cited
         else:
-            status = "rejected"                                  # never shown
+            status = "rejected"                                  # never shown, no citation
     final = template_text + (attached or "")                     # nothing in between
     final_check = check(final, "final_output")                   # (3)
     if final_check.result != "PASS":
         return Rule5Gate(False, None, log, 1)
     explanation = {"text": template_text, "planner_text": attached, "planner_text_status": status,
-                   "rule5": rule5_result(final_check), "citations": []}
+                   "rule5": rule5_result(final_check), "citations": citations}  # DD-KB-6 (5)
     return Rule5Gate(True, explanation, log, 1)
 
 
