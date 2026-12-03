@@ -297,3 +297,57 @@ FAILED tests/test_app_results.py::test_ac4_rs6_attached_shows_the_template_then_
 - 本 correction 的 commit：`tests/test_planner_kb.py` 是 `87a4d3f`（`87a4d3f6b08498b20f4b866b6fda2ee66212af66`，parent `b3f156a`；只有這個檔），本節追加的 worklog 是之後的 record-only commit。
 - 剩餘：派工者在乾淨的 worktree 執行權威的完整 pytest；R1（Orchestrator 派工；核對只有這一個函式被改、斷言如上、其他 KB 測試不變）。
 - 本節的「PASS」只是 self-verification 的結果，不是 audit 結論。沒有派工 subagent；沒有讀取 `data/` 或 `.env`；沒有網路。
+
+## 13. R1 結果與 worklog 的結束（P8；2026-12-03）
+
+以下是追加的紀錄，上文沒有修改。派工：Orchestrator，run record 事件 367。
+
+### 13.1 R1
+
+- R1 record：`docs/governance/records/audit/issue-84-c1-r1.md`（commit `6cdfcd5`；SHA-256 `738717937ccab489ebe6f5949149ede65a1b813b35fe66409641f1ae8f1f19a4`，與派工所記的值相同）。
+- 結果：**Verdict: PASS**；沒有 blocking finding，也沒有 non-blocking finding（R1 record 第 86、99 行）。R1 record 自己列出的已知事項（§12.7 的 parent 誤記、共用工作樹中歸屬 CONF-4 的失敗、CL-CONF-6／CL-CONF-7）依派工與 DA 裁決不列為 finding。
+- 本 Executor 沒有撰寫、改寫或篩選 R1 record，只引用它的結論。
+
+### 13.2 派工者的完整 pytest
+
+- 派工者在乾淨的 worktree 於 `423fa43` 執行完整 pytest（`fs84`，run record 事件 365）：**17082 passed**。
+- 派工者的核對（派工訊息所記）：`a69a786` 與 `87a4d3f` 只修改 CONF-3 的檔與 CL-CONF-6 的那一個函式；凍結路徑、`app/`、`planner/llm/`、`experiments/` 都沒有被它們修改；私有資料 gate 是 0。
+- 這取代了第 12.4 節在共用工作樹中的結果（`1 failed, 17081 passed`，失敗歸屬 CONF-4）。
+
+### 13.3 最終的受審 subject
+
+- 實作 `a69a786`（`a69a7867219782be45c98b0d5d091ecb690c17d5`）＋ targeted correction `87a4d3f`（`87a4d3f6b08498b20f4b866b6fda2ee66212af66`）。worklog 的 commit（`509a28c`、`423fa43` 與本節的 commit）是 record-only。
+
+### 13.4 第 12.7 節的更正
+
+- 第 12.7 節寫 `87a4d3f` 的 parent 是 `b3f156a`，**這是錯的**：實際的 parent 是 `7852e3b`（`git log -1 --format=%P 87a4d3f`）。兩者之間的 commit `7852e3b` 只修改 run record（`run-20261127-oc1-run7.md`）與 `worklog/issue-85.md`（`git diff --stat b3f156a 7852e3b`），沒有修改 `src/`、`tests/` 或 CONF-3 的任何檔。第 12.4 節乾淨副本的核對結論不受影響。
+
+### 13.5 最終的 AC 狀態
+
+| AC | 狀態 |
+| --- | --- |
+| (1)（依 CL-CONF-6 讀） | **PASS**：派工者乾淨 worktree 的完整 pytest 17082 passed（13.2）；既有測試只修改了 DD-CONF-13 (3) 的 `EV-ROUTE` 斷言與 CL-CONF-6 的那一個函式；`route_tools` 是 None 時的位元比對 PASS。第 5 節的「FAIL → BLOCKED（C-1）」與第 12.5 節的「待派工者結果」由本列取代 |
+| (2)～(6) | PASS（第 5 節；R1 PASS） |
+| (7) | PASS（第 8.3 節的 23 個突變全部 KILLED；第 12.3 節的欄位順序突變 KILLED；R1 另有獨立突變） |
+| DD-CONF-10 (1)、(2)；DD-CONF-11 (6)、(7) | PASS（第 5 節） |
+| H-4、H-3 | 涉及，已處理（第 0 節；R1 逐項核對為通過） |
+
+以上 PASS 由 R1 的 independent audit 支持；不是 Executor 自己的 audit 結論。
+
+### 13.6 O-1～O-3 的處置（`decision-20261203-issue84-qda.md` 第 3 節，照裁決）
+
+- **O-1**：以 CL-CONF-7 (1) 更正，`test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes` 在 `tests/test_e2_runner.py`；不需要 correction。
+- **O-2**：在契約內，附條件接受（CL-CONF-7 (2)）：`EV-AREA` 的 `source` 只在設定的鄉鎮檔是內政部國土測繪中心 1140318 版時正確。
+- **O-3**：在契約內，照現狀接受（CL-CONF-7 (3)）：兩縣市的路線是 `R3_AREA_UNMAPPED`（UNKNOWN），不新增代碼。
+
+### 13.7 繼續追蹤的事項
+
+- **O-2 的條件**：W-LIVE-2 必須使用 1140318 版的鄉鎮檔（TI-CONF-LIVE2-FILES）；改用其他版本之前，須由另一個 work item 更新 `product/route_tools.py` 的 `AREA_SOURCE`（H-3 的資料來源宣稱）。
+- **TI-CONF-DOC**：CONF-3 沒有產生需要交給 SPEC-DOC v3 的新事項。供文件撰寫參考的既有事實：`PlanContext.route_tools` 是路線解析之後、路線準備之前的確定性綁定（DD-CONF-10），不是 PLANNER_ACQUIRE；`routing` 路線的 `EV-ROUTE` 出處文字含 OpenStreetMap 貢獻者與 ODbL（DD-CONF-13 (1)）。是否寫入 SPEC-DOC v3 由該 Spec 決定。
+- CONF-4（介面的 OSM caption）與 CONF-5（產品的 `new_context` 使用 `placeholder_tools()` 與 `ProductRouteTools`）不在本 Ticket。
+
+### 13.8 結束
+
+- 沒有剩下的 blocking 或 non-blocking finding；C-1 已依 CL-CONF-6 處理並經 R1 核對；沒有未解的 concern。
+- 本 worklog 到此結束。Ticket（Issue #84）的關閉由 Orchestrator 依 Bindings 進行；本 Executor 沒有修改 Issue、沒有 push。
+- 沒有派工 subagent；沒有讀取 `data/` 或 `.env`；沒有網路。
