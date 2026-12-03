@@ -11,6 +11,8 @@
 | 受審 subject | **`340ea0e`**（實作與測試）；本 worklog 在之後的 record-only commit |
 | 日期 | 2026-12-03（本機時間 `+08:00`） |
 
+> **第 11 節（targeted correction，事件 345）取代本表的「狀態」與「受審 subject」列、第 9 節的 C-1～C-6 與第 10 節**：目前狀態 DONE，受審 subject `434ac3c`。
+
 ## 0. 高風險類別的涉及判定（`decision-20261117-high-risk-categories.md` §4）
 
 Formal：DA 已在 SPEC-ING §6.3 標示 H-2、H-3，依 §4 第 3 項不自行降級。結案前以最終 diff 重新判定，結論不變。
@@ -175,3 +177,89 @@ Formal：DA 已在 SPEC-ING §6.3 標示 H-2、H-3，依 §4 第 3 項不自行�
 - DA 裁決 C-1～C-3 之後，依裁決修改那三個既有測試（或由 DA 指定的方式），再執行完整 pytest 以關閉 AC(11)。
 - C-4～C-6 依 DA 裁決，必要時做 targeted correction。
 - 正式 audit 由 Orchestrator 依 Bindings 第 3.7 節派工。
+
+## 11. Targeted correction（cycle 1，Run 7 事件 345；DA 裁決之後）
+
+本節取代第 9 節的 C-1～C-6、第 10 節與檔首表格的「狀態」列（原文保留作為紀錄）。
+
+### 11.1 依據
+
+| 文件 | 識別（SHA-256 是 `git show 892e428:<path>`） |
+| --- | --- |
+| DA record `docs/governance/records/decisions/decision-20261203-issue81-qda.md` | `4c6dfdc38a4cd018a898feee7fc841b4c9d1bcd352a2fb53e1ecf41820d07b36`（`892e428`） |
+| SPEC-ING `derivation-spec-ing.md` §18 CL-ING-7～CL-ING-10 | `34fb5b78bef91db18df4ae1c93d1e4ac8e592803be946d16ece8eaab6eabc65c`（`892e428`） |
+
+派工（事件 345）的追加限制：可修改 ING-3 的檔（`app/mtc_app/backend.py`、`page.py`、`session.py`、`texts.py`、`app/mtc_demo/backend.py`、`tests/test_app_profile_upload.py`）；`tests/test_app_backend.py` 只限 CL-ING-7 (1)(2)；`tests/test_app_results.py` 只限 CL-ING-7 (3)：`old` 行由 `git show 635b077:tests/test_app_page.py` 取出、不手打，`APP2_PAGE_TEST_`434ac3c`56` 不重算，起始行不是 `[321, 511, 1045, 1160, 1448]` 或還原雜湊不符時停止；`tests/test_app_page.py`、`tests/app_support.py` 不再修改。
+
+### 11.2 處理
+
+| Concern | 裁決 | 修改 |
+| --- | --- | --- |
+| C-1 | CL-ING-7 (1) | `tests/test_app_backend.py` 的 `_allowed`：`mtc_app/backend.py` 可以匯入 `moto_copilot.history` 與其子模組（任何名稱），`moto_copilot.history.__main__` 除外。`test_e8_the_import_check_catches_what_it_must` 加三項反例：`page.py` 匯入 `moto_copilot.history.store`、`mtc_demo/backend.py` 匯入 `moto_copilot.history`、`backend.py` 匯入 `moto_copilot.history.__main__`。`FORBIDDEN_MODULES` 與測試名稱不變 |
+| C-2 | CL-ING-7 (2) | `test_ac7_dm1_no_string_has_a_gpx_path_or_a_drive_letter`：常數 `NONE_SELECTED_TEXT = "還沒有選取任何 .gpx 檔。"`，並斷言它等於 `mtc_app.texts.TX_ING_NONE_SELECTED`；`.gpx` 的斷言只豁免與它完全相等的字串；磁碟代號與 `plan.starts_like_path` 的斷言仍適用於每一個字串；另斷言豁免至多套用到一個不同的字串值。`test_ac7_dm1_the_checks_catch_what_they_must` 不變 |
+| C-3 | CL-ING-7 (3) | `tests/test_app_results.py`：`AUTHORIZED_LINES` 加兩組 `(old, new)`，由 scratchpad 的腳本以 `git show 635b077:tests/test_app_page.py` 與 `git show 340ea0e:tests/test_app_page.py` 的第 321、511 行（含行首空白與 `\n`）以 `repr` 寫入，沒有手打。寫入之前先以同一套計算乾跑：`635b077` 的內容雜湊等於 `APP2_PAGE_TEST_`434ac3c`56`；加入兩組之後還原的雜湊等於 APP-2；起始行是 `[321, 511, 1045, 1160, 1448]`；都符合才寫入。期望值改為 `[321, 511, 1045, 1160, 1448]`；`APP2_PAGE_TEST_`434ac3c`56` 不變；第 1092～1094 行的註解加上 ING-3 的兩行（`decision-20261203-issue81-qda`、CL-ING-7）。測試名稱與 `test_r41_1_the_page_test_still_passes_in_full` 不變 |
+| C-4 | CL-ING-8 | `texts.py` 新增 `TX_ING_INVALID_ROWS`；`page.py` 的 `_REFUSAL_TEXTS["invalid_rows"]` 改為它，與其他拒絕一樣以 `st.warning` 顯示（移除 `st.error` 的分支）；`st.status` 標題是 TX-ING-STATUS-UNCHANGED；保存區不變、不清除結果、不顯示 TX_APP_INTERNAL |
+| C-5 | CL-ING-9 | `texts.py` 新增 `TX_ING_CLARIFY_CANCELLED`；`session.RunNotes` 加 `by_profile`；`cancel_if_profile_changed` 取消時設定它，`render_clarification` 這時顯示 TX-ING-CLARIFY-CANCELLED。SS-7 的優先：`render` 先呼叫 `cancel_if_changed`（SS-7），它取消時已清除 `PENDING`，`cancel_if_profile_changed` 不再成立，所以同一次執行中表單也修改時只顯示 TX-APP-CLARIFY-CANCELLED |
+| C-6 | CL-ING-10 | `texts.py` 新增 `TX_ING_STALE_UNREADABLE`；`session.stale_reason`：目前版本是 `PACE_UNKNOWN` 時理由是它，其他版本不同時仍是 TX-ING-STALE-PROFILE，Profile 的理由在欄位理由之前。fail-closed 的行為不變 |
+
+`page.py`、`session.py` 的模組說明同步更新。`backend.py`、`app/mtc_demo/backend.py` 沒有修改。
+
+**實作決定（C-6 與 CL-ING-9 的一致性）**：CL-ING-10 寫明讀取不到時「目前的版本視為未知、與存下的版本不同」。所以 `cancel_if_profile_changed` 的條件改為 `pace_version == PACE_UNKNOWN or stored(RESULT_PACE) != pace_version`：存下的版本本身也是 `PACE_UNKNOWN` 時（在讀取不到時規劃而得到追問），同樣視為不同而取消。結果是保存區讀取不到的期間，追問無法回覆。這與 `stale_reason` 的處理一致（讀取不到時一律標為過期），見 C-7。
+
+### 11.3 修改的既有斷言（第 6 節的補充）
+
+`tests/test_app_page.py`、`tests/app_support.py` 這次沒有修改。
+
+| 檔 | 測試 | 修改 |
+| --- | --- | --- |
+| `tests/test_app_backend.py` | `_allowed`（被 `test_e8_dd_app3_the_imports_are_the_allowed_ones` 使用） | 新增一條允許規則（C-1） |
+| `tests/test_app_backend.py` | `test_e8_the_import_check_catches_what_it_must` | 新增 3 個 `assert not _allowed(...)` |
+| `tests/test_app_backend.py` | `test_ac7_dm1_no_string_has_a_gpx_path_or_a_drive_letter` | `assert ".gpx" not in s.lower()` 改為只對不等於 `NONE_SELECTED_TEXT` 的字串；新增 `NONE_SELECTED_TEXT == TX_ING_NONE_SELECTED` 與 `len(exempted) <= 1` 兩個斷言 |
+| `tests/test_app_results.py` | `test_r41_1_the_page_test_differs_from_app2_only_in_the_two_authorized_lines` | `AUTHORIZED_LINES` 加兩組；`assert changed == [1045, 1160, 1448]` 改為 `assert changed == [321, 511, 1045, 1160, 1448]` |
+
+`tests/test_app_profile_upload.py`（本 Ticket 的檔）：
+
+- `test_ac5_invalid_rows_shows_the_internal_error_and_the_store_is_unchanged` 改名為 `test_ac5_invalid_rows_shows_its_text_and_the_store_and_the_result_are_unchanged`。它先規劃，再核對 TX-ING-INVALID-ROWS 是 warning、頁面沒有 TX_APP_INTERNAL、status 是 UNCHANGED／`error`、結果是同一個物件、沒有過期提示。
+- `test_ac6_an_update_cancels_a_pending_clarification`：核對的文字改為 TX-ING-CLARIFY-CANCELLED，並確認沒有 TX-APP-CLARIFY-CANCELLED。
+- `test_ac6_a_store_that_cannot_be_read_counts_as_changed`：理由改為 TX-ING-STALE-UNREADABLE，並在欄位也修改時核對它排在前面、不含 TX-ING-STALE-PROFILE。
+- 新增 `test_ac6_a_changed_field_and_an_update_in_one_run_show_only_the_ss7_text`（SS-7 的優先）。
+- 新增 `test_ac6_a_store_that_cannot_be_read_cancels_a_pending_clarification`。
+- `test_dd_ing_13_the_texts_are_word_for_word_the_record` 擴充：三個新常數必須以 `名稱：`文字`` 的 code span 出現在 §18 對應的 CL-ING-8／9／10 列。
+- AC(9) 的隱私宣稱檢查以 `TX_ING_` 前綴取常數，自動涵蓋三個新常數。
+
+這個檔現在有 35 個測試函式，collect 49 個測試。
+
+### 11.4 突變（AC(12) 與派工指定）
+
+方法同第 7.2 節，副本建在另一個 scratchpad 資料夾。每個突變另以副本執行 `tests/test_app_backend.py -k "(e8 or dm1) and not use_lf"`。排除 `use_lf`，是因為副本不在 Git 中，而 Windows checkout 複製出來的檔是 CRLF，LF 檢查在控制組也會失敗，與突變無關。結束後確認沒有殘留的副本。
+
+| 突變 | 新測試檔 | `test_app_backend` e8＋dm1 | 抓到的測試 |
+| --- | --- | --- | --- |
+| M0 控制組 | 41 passed | 12 passed | — |
+| M1 更新後不清除上傳元件 | 6 failed | 12 passed | `test_ac3_three_files_…`、`test_ac5_a_refused_update_…`、`test_ac7_an_exception_of_the_update_…` |
+| M2a 過期判定不比較 `pace_version` | 2 failed | 12 passed | `test_ac6_an_update_after_a_plan_…`、`test_ac6_a_plan_after_an_update_…` |
+| M2b 追問取消不比較 `pace_version` | 2 failed | 12 passed | `test_ac6_an_update_cancels_…`、`test_ac6_a_store_that_cannot_be_read_cancels_…` |
+| M2c 存結果時不存 `pace_version` | 4 failed | 12 passed | `test_ac5_invalid_rows_…`、`test_ac6_a_plan_after_an_update_…`、`test_ac6_a_store_that_cannot_be_read_counts_…`、`test_ac6_only_duplicates_…` |
+| M3a `update` 例外時不清除結果 | 1 failed | 12 passed | `test_ac7_an_exception_of_the_update_…` |
+| M3b 摘要讀取例外時不清除結果 | 1 failed | 12 passed | `test_ac7_an_exception_of_the_summary_after_an_update` |
+| M3c 過期判定例外時不清除結果 | 1 failed | 12 passed | `test_ac7_an_exception_of_the_stale_check` |
+| M4 在 `on_click` 中處理更新 | 7 failed | 12 passed | `test_ac8_…`、`test_ac3_three_files_…`、`test_ac5_a_refused_update_…`、`test_ac7_an_exception_of_the_update_…` |
+| **M5（派工 (i)）** 讀取不到時的理由改回 TX-ING-STALE-PROFILE | 1 failed | 12 passed | `test_ac6_a_store_that_cannot_be_read_counts_as_changed` |
+| **M6（派工 (ii)）** Profile 取消追問時顯示 TX-APP-CLARIFY-CANCELLED | 2 failed | 12 passed | `test_ac6_an_update_cancels_…`、`test_ac6_a_store_that_cannot_be_read_cancels_…` |
+| M7 `invalid_rows` 改回 TX_APP_INTERNAL | 1 failed | 12 passed | `test_ac5_invalid_rows_…` |
+| **C-1 控制突變** `page.py` 加入 `from moto_copilot.history.store import ProfileStore` | 1 failed | **1 failed** | `test_e8_dd_app3_the_imports_are_the_allowed_ones`、`test_ac10_only_the_backend_imports_the_history_package` |
+| **C-2 控制突變** `texts.py` 加入另一個含 `.gpx` 的字串 | 41 passed | **1 failed** | `test_ac7_dm1_no_string_has_a_gpx_path_or_a_drive_letter` |
+
+所有突變都被抓到，控制組全部通過。
+
+### 11.5 完整 pytest 與 §6.0
+
+- 完整 pytest（`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider -rf`，repo 根目錄，最終程式碼，提交前的 working tree，內容與 `434ac3c` 相同）：**`16676 passed in 1152.27s`**，0 failed。其中 `tests/test_e2_runner.py::test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes` 通過，`test_app_results.py::test_r41_1_the_page_test_still_passes_in_full` 也通過。
+- 實作 commit `434ac3c`（parent `6188544`，CONF-2 的 commit）之後：`git diff --stat 34aabe2..HEAD -- src/moto_copilot/ingest src/moto_copilot/pace src/moto_copilot/contracts experiments src/moto_copilot/history src/moto_copilot/planner/llm/prompts.py src/moto_copilot/planner/llm/budget.py src/moto_copilot/planner/llm/transport.py tests/test_e2_runner.py` 是空的（E1、E2 的凍結檔不變，D-39）；`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` 是 0 行；6 個提交的檔在 index 中都是 `i/lf`。`tests/test_app_page.py`、`tests/app_support.py` 與 `340ea0e` 相同。
+- 自我觀測的 binding：agentId `ad9cedfaa878d87ff` 的 `.jsonl` 是 `{('claude-opus-5-5', 'high'): 379}`，只有一個元素（不是派工者的正式核對）。
+
+### 11.6 狀態與 concerns
+
+- **狀態：DONE**。AC(1)～AC(12) 都通過，AC(11) 的完整 pytest 也通過。C-1～C-6 已依 `decision-20261203-issue81-qda` 與 CL-ING-7～10 處理。受審 subject 是實作 commit `434ac3c`。
+- **C-7（新，非阻擋）**：依 CL-ING-10「未知視為不同」，保存區讀取不到的期間，任何待回覆的追問都會被取消，包括在讀取不到時才規劃而得到的追問；`stale_reason` 也一律把結果標為過期。實作與 CL-ING-9、CL-ING-10 的字面一致。若 DA 希望「在讀取不到時規劃而得到的追問」不被取消，需要另作裁決。
+- **剩餘工作**：R1 由 Orchestrator 依 Bindings 第 3.7 節派工，subject 是 `434ac3c`。
