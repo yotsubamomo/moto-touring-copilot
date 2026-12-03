@@ -241,9 +241,11 @@ def test_ac1_with_no_excerpt_a_reply_with_cited_doc_ids_is_invalid_output_as_bef
 
 
 def test_ac1_plan_context_knowledge_is_the_last_field_and_defaults_to_none():
+    # `knowledge` was the last field at KB-2; SPEC-CONF CL-CONF-6 adds `route_tools` after it (DD-CONF-10 (2)).
     fields = dataclasses.fields(PlanContext)
-    assert fields[-1].name == "knowledge" and fields[-1].default is None
-    assert [f.name for f in fields][:-1] == ["profile", "vocabulary", "planner", "resolve_route", "pace", "dusk",
+    assert fields[-1].name == "route_tools" and fields[-1].default is None
+    assert fields[-2].name == "knowledge" and fields[-2].default is None
+    assert [f.name for f in fields][:-2] == ["profile", "vocabulary", "planner", "resolve_route", "pace", "dusk",
                                              "stations", "road_events", "rule3", "request_id", "now"]
 
 
