@@ -6,7 +6,7 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-kb.md` 第 3 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 329 是本次派工；同一 checkout 中 ING-1 的 Executor 與 Orchestrator 並行 commit，各自只 commit 自己的檔。本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-4**、**H-3**、**H-2**（SPEC-KB §6.2 的標示；第 0 節逐項判定） |
-| 狀態 | cycle 1：實作 `dd01eb0`；DA 裁決（Run 7 事件 335，`docs/governance/records/decisions/decision-20261203-issue78-qda.md`、`derivation-spec-kb.md` 第 16 節，`be24137`）之後的 targeted correction `e78db6b`（CL-KB-3 的四處既有測試修改）。新測試 89 passed；突變 25 個中 24 KILLED、1 個等價突變；修正後的完整 pytest **16351 passed in 967.67s (0:16:07)**（第 8.4 節）。**DONE_WITH_CONCERNS**（第 10 節；C-3、C-4 交 R1） |
+| 狀態 | cycle 1：實作 `dd01eb0`；DA 裁決（Run 7 事件 335，`docs/governance/records/decisions/decision-20261203-issue78-qda.md`、`derivation-spec-kb.md` 第 16 節，`be24137`）之後的 targeted correction `e78db6b`（CL-KB-3 的四處既有測試修改）。新測試 89 passed；突變 25 個中 24 KILLED、1 個等價突變；修正後的完整 pytest **16351 passed in 967.67s (0:16:07)**（第 8.4 節）。R1（agy，`docs/governance/records/audit/issue-78-c1-r1.md`，`b699672`）**PASS**，0 blocking、0 non-blocking；C-3、C-4 判定在契約內。**P8 closure（cycle 1）：結案，待派工者在新的 worktree 執行完整 pytest**（第 14 節） |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `a22c60b`；工作期間 ING-1 的 Executor 與 Orchestrator 在同一 checkout 加了 `50c62a2`、`6beefdb`、`439c087`、`1074393`、`aa2758e`（只動 ING-1 的檔與紀錄；`git diff --quiet a22c60b aa2758e -- src/moto_copilot/planner src/moto_copilot/kb experiments tests/test_planner_pln2.py tests/test_planner_pln5.py tests/test_integration_pln.py tests/test_plan_con1.py tests/test_planner_pln3.py` 成立）。實作 commit 的 parent 是 `aa2758e` |
 | 受審 subject | 實作 commit **`dd01eb0`** 加 targeted correction **`e78db6b`**（第 11 節、第 13 節）。本 worklog 在之後的 record-only commit |
 | 日期 | 2026-12-03（本機時間 `+08:00`） |
@@ -239,16 +239,18 @@
 
 本 work item 是 Formal 的 Ticket，涉及 H-2、H-3、H-4：**需要 independent audit（R1）**，由 Orchestrator 依 Bindings 第 3.7 節派工（subject 是 `dd01eb0`＋`e78db6b`；R1 另加的核對項目見 DA record 第 4 節）。本 worklog 的驗證是 self-verification，不是 audit。
 
+**R1 結果**：PASS（`docs/governance/records/audit/issue-78-c1-r1.md`，commit `b699672`；第 14 節）。
+
 ## 10. Concerns、routing signals 與 remaining work
 
 | ID | 內容 | Required authority |
 | --- | --- | --- |
 | C-1 | **已處置**（`docs/governance/records/decisions/decision-20261203-issue78-qda.md`，CL-KB-3）。原內容：四個既有測試（LM-7 的欄位清單、`steps.py`、PLN2、PLN6 的匯入允許清單）與 §6.2 規定的設計衝突，`dd01eb0` 時完整 pytest 4 failed。DA 判定衝突來自 derivation 漏列的檔，允許只做四處修改；已在 `e78db6b` 完成（第 13 節），修正後完整 pytest 0 failed | DA（已裁決） |
 | C-2 | **已處置**（`docs/governance/records/decisions/decision-20261203-issue78-qda.md`，CL-KB-4）：D-1 的做法在契約內，DD-KB-6 (6) 由逐字包含的既有數字規則承擔，`EXPLAIN_KB_SYSTEM` 不另加句子；沒有修改 | DA（已裁決） |
-| C-3 | D-4：`types.py`、`explain_kb.py` 匯入其他模組的私有名稱（`kb.store._DOC_ID`；`prompts._ROLE`、`_COMMON_RULES`、`_schema_text`、`_object`）。這是凍結 `prompts.py` 下重用唯一定義的做法；`explain_kb` 在 `EXPLAIN_SYSTEM` 的結構改變時匯入即失敗 | R1 核對 |
-| C-4 | 突變的複本不是 git repo，所以排除 `test_lf_line_endings`（它在主 checkout 中通過） | R1 知悉 |
+| C-3 | **已處置**（R1 判定 within contract，不構成 finding；`issue-78-c1-r1.md` 第 5 節）。原內容：D-4：`types.py`、`explain_kb.py` 匯入其他模組的私有名稱（`kb.store._DOC_ID`；`prompts._ROLE`、`_COMMON_RULES`、`_schema_text`、`_object`）。這是凍結 `prompts.py` 下重用唯一定義的做法；`explain_kb` 在 `EXPLAIN_SYSTEM` 的結構改變時匯入即失敗 | R1（已判定） |
+| C-4 | **已處置**（R1 判定 within contract，不構成 finding；`issue-78-c1-r1.md` 第 5 節）。原內容：突變的複本不是 git repo，所以排除 `test_lf_line_endings`（它在主 checkout 中通過） | R1（已判定） |
 
-Remaining work：R1（Orchestrator 派工；subject `dd01eb0`＋`e78db6b`）；C-3、C-4 由 R1 核對。
+Remaining work：派工者在新的 worktree 執行完整 pytest（第 14.3 節）；本 Executor 沒有其他剩餘工作。
 
 ## 11. Artifacts、commit 與最終驗證
 
@@ -301,3 +303,31 @@ Remaining work：R1（Orchestrator 派工；subject `dd01eb0`＋`e78db6b`）；C
 ### 13.3 判定
 
 AC(1)～(8) 都 PASS（第 5 節）。C-1、C-2 已處置；C-3（私有名稱的匯入）、C-4（突變複本排除 `test_lf_line_endings`）照 DA record 交 R1。CL-KB-3 的允許項以模組為單位，不構成對私有名稱用法的認可（DA record 第 1.1 節第 5 點）。
+
+## 14. Closure（P8，cycle 1）
+
+### 14.1 R1 的結果
+
+| 項目 | 內容 |
+| --- | --- |
+| Record | `docs/governance/records/audit/issue-78-c1-r1.md`（commit `b699672`；`git show b699672:<path> \| sha256sum` → `a08027ece939850278f010c99b9ef82c580aaa6942255e61c707c2d4a00132d6`） |
+| Reviewer | `primary_reviewer`，agy `gemini-4-neon-medium`（Bindings O-7；session 層級的 binding 證據由派工者核對，記於 run record） |
+| Subject | `a416df3`（BASE `aa2758e`）：實作 `dd01eb0`＋targeted correction `e78db6b`，`c40a845`、`a416df3` 只動本 worklog |
+| Verdict | **PASS**；0 blocking、0 non-blocking |
+| C-3、C-4 | 都判定 within contract，不構成 finding（該 record 第 5 節） |
+| 備註 | R1 的目標 pytest 在 agy 的 sandbox 中有 18 個 `test_lf_line_endings[...]` 因 worktree 的 `.git` 指向 sandbox 外而 exit 128；其餘 960 個通過（該 record 第 2.2 節）。這是審查環境的限制，不是 subject 的失敗；主 checkout 的完整 pytest 全部通過（第 8.4 節） |
+
+### 14.2 派工者的核對（dispatcher evidence，不是本 Executor 的驗證）
+
+以下由 Orchestrator 核對並轉達，本 Executor 沒有重做，照錄：
+
+- 凍結檔：`aa2758e..a416df3` 中，兩個 `prompts.py`、`budget.py`、`planner/llm/transport.py`、`experiments/` 都沒有改動（0 個檔）。
+- `e78db6b` 只動三個測試檔，相對於 `dd01eb0` 的 diff 恰為 CL-KB-3 的 (a)～(d) 四處。
+- 私有資料閘門：`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` = 0。
+
+### 14.3 最終狀態
+
+- **Cycle 1 結案（P8）**：AC(1)～(8) PASS；C-1、C-2 由 DA 處置（CL-KB-3、CL-KB-4），C-3、C-4 由 R1 判定在契約內；沒有未解的 finding 或 concern。
+- **待辦（派工者）**：在新的 worktree 對結案後的 commit 執行完整 pytest，作為最終的 full-suite evidence；結果由派工者記錄，不在本 worklog。
+- Tracked items：沒有本 Ticket 新增的。L1（W-KB-CONTENT）、L2（W-KB-VOCAB）、SPEC-KB 的 SIA、W-LIVE-2 屬其他 work items（SPEC-KB 第 7～10 節）。**AB-9 不因 KB-2 記為 PASS。**
+- 本 closure 只修改本 worklog；沒有 push、PR、合併；沒有修改 run record、ING-2 的檔或其他檔。
