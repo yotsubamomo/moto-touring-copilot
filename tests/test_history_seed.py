@@ -272,6 +272,124 @@ def test_ac10_a_role_status_other_than_confirmed_refuses(tmp_path, monkeypatch, 
     assert list(case.store.iterdir()) == []
 
 
+# ---------------------------------------------------------------- CL-ING-12 (W-ING-SEED-FIX)
+# `role_status` refuses only as a `provisional` mark (any letter case, surrounding white space) or
+# a value that is not text. A manifest of the real shape has a free-text `role_status` on every
+# entry; the texts here are synthetic and are not copies of any real value.
+
+SYNTHETIC_STATUS = ("synthetic: role assigned by a rule", "synthetic: role kept from an earlier list")
+REFUSED_STATUS = {"provisional": "provisional", "Provisional": "Provisional", "PROVISIONAL": "PROVISIONAL",
+                  "spaced-provisional": " provisional\n", "null": None, "zero": 0, "true": True, "list": [],
+                  "object": {}}
+WHERE = {"pace": "T004", "holdout": "T002", "other-role": "T010"}
+
+_LISTED: list | None = None
+
+
+def _audit_listing(event: str, args: tuple) -> None:
+    if _LISTED is not None and event in ("os.listdir", "os.scandir") and isinstance(args[0], (str, os.PathLike)):
+        _LISTED.append(Path(args[0]).name.casefold())
+
+
+sys.addaudithook(_audit_listing)
+
+
+class Listings:
+    """Records the names of the folders listed (`os.listdir`, `os.scandir`) while active."""
+
+    def __enter__(self):
+        global _LISTED
+        _LISTED = []
+        self.names: list[str] = _LISTED
+        return self
+
+    def __exit__(self, *exc):
+        global _LISTED
+        _LISTED = None
+        return False
+
+
+def real_shape_trips(target: str | None = None, status=None) -> list[dict]:
+    """`TRIPS` with a free-text `role_status` on every entry (two different synthetic texts, none
+    equal to `confirmed` or `provisional`); the entry `target`, when given, gets `status` instead."""
+    trips = []
+    for n, trip in enumerate(TRIPS):
+        trip = dict(trip, role_status=SYNTHETIC_STATUS[n % 2])
+        if trip["trip_id"] == target:
+            trip["role_status"] = status
+        trips.append(trip)
+    return trips
+
+
+def test_cl_ing_12_a_real_shape_manifest_with_free_text_role_status_seeds(tmp_path, monkeypatch):
+    trips = real_shape_trips()
+    assert {trip["role_status"] for trip in trips} == set(SYNTHETIC_STATUS)
+    assert all("role_status" in trip for trip in trips)
+    case = Case(tmp_path, trips=trips)
+    with Touches(monkeypatch) as touches, Listings() as listings:
+        store = case.seed()
+    state = store_state(case)
+    assert state.pace_version == "user-01"
+    assert [(e.trip_id, e.trip_role) for e in state.trips] == [
+        ("T001", "pace"), ("T002", "holdout"), ("T004", "pace"), ("T005", "excluded"), ("T006", "holdout"),
+        ("T009", "pace"), ("T010", "excluded")]
+    assert store.status() == S.StoreStatus(pace=3, holdout=2, excluded=2, unknown_hash=0)
+    assert store.current().header["trip_ids"] == ["T001", "T004", "T009"]
+    assert not touches.names() & _non_pace_names(), touches.names() & _non_pace_names()
+    assert {name.casefold() for name in PACE} <= touches.names("open")
+    assert case.gpx_dir.name.casefold() in listings.names       # the listing watch does see a listing
+
+
+def test_cl_ing_12_the_command_seeds_a_real_shape_manifest_and_prints_counts_only(tmp_path, capsys):
+    case = Case(tmp_path, trips=real_shape_trips())
+    assert main(case.argv()) == 0
+    out, err = capsys.readouterr()
+    assert out == "seeded | pace: 3 | holdout: 2 | excluded: 2 | unknown hash: 0 | pace_version: user-01\n"
+    assert err == ""
+    _scan(out, case)
+    assert store_state(case).pace_version == "user-01"
+
+
+@pytest.mark.parametrize("where", sorted(WHERE))
+@pytest.mark.parametrize("name", list(REFUSED_STATUS))
+def test_cl_ing_12_a_provisional_or_non_text_role_status_refuses_before_any_file_is_touched(
+        tmp_path, monkeypatch, name, where):
+    case = Case(tmp_path, trips=real_shape_trips(WHERE[where], REFUSED_STATUS[name]))
+    with Touches(monkeypatch) as touches, Listings() as listings:
+        with pytest.raises(SeedRefused) as caught:
+            case.seed()
+    assert caught.value.reason == "role_status" and caught.value.__cause__ is None
+    gpx_names = {name.casefold() for name in (*PACE, *NON_PACE)}
+    assert not touches.names() & gpx_names                      # no GPX opened, stat-ed or named
+    assert case.reserved.name.casefold() not in touches.names()    # the reserved-hash file is not opened
+    assert case.gpx_dir.name.casefold() not in listings.names      # the GPX folder is not listed
+    assert list(case.store.iterdir()) == []
+
+
+def test_cl_ing_12_the_command_refuses_a_provisional_role_status_with_exit_code_2(tmp_path, capsys):
+    case = Case(tmp_path, trips=real_shape_trips(WHERE["holdout"], "Provisional"))
+    assert main(case.argv()) == 2
+    out, err = capsys.readouterr()
+    assert out == "refused: role_status\n"
+    _scan(out + err, case)
+    assert list(case.store.iterdir()) == []
+
+
+def test_cl_ing_12_the_order_of_the_checks_is_unchanged(tmp_path):
+    case = Case(tmp_path, trips=real_shape_trips(WHERE["pace"], "provisional"))
+    (case.store / "synthetic-old.txt").write_bytes(b"x")           # store folder not empty
+    with pytest.raises(SeedRefused) as caught:
+        case.seed()
+    assert caught.value.reason == "store_folder"
+    (case.store / "synthetic-old.txt").unlink()
+    trips = real_shape_trips(WHERE["pace"], "provisional")
+    case.manifest.write_text(json.dumps({"trips": [*trips, dict(trips[0])]}), encoding="utf-8")   # trip id twice
+    with pytest.raises(SeedRefused) as caught:
+        case.seed()
+    assert caught.value.reason == "manifest"
+    assert list(case.store.iterdir()) == []
+
+
 def test_ac10_the_store_folder_must_exist_and_be_empty(tmp_path):
     case = Case(tmp_path)
     (case.store / "synthetic-old.txt").write_bytes(b"x")

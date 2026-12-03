@@ -480,10 +480,57 @@ def test_seed_maps_the_roles_keeps_the_trip_ids_and_ignores_other_keys():
     assert "synthetic" not in dump_store(dataclasses.replace(state, pace_version="user-01")).decode()
 
 
-@pytest.mark.parametrize("status", ["proposed", "", None, "Confirmed"])
-def test_seed_refuses_a_role_status_other_than_confirmed(status):
+# CL-ING-12: only a `provisional` mark (any letter case, surrounding white space) or a value that is
+# not text refuses; any other text, or no `role_status`, does not. The free texts are synthetic.
+_NO_STATUS = object()
+SYNTHETIC_STATUS_A = "synthetic: role assigned by a rule"
+SYNTHETIC_STATUS_B = "synthetic: role kept from an earlier list"
+ACCEPTED_STATUS = {"no-key": _NO_STATUS, "confirmed": "confirmed", "empty": "", "proposed": "proposed",
+                   "Confirmed": "Confirmed", "synthetic-a": SYNTHETIC_STATUS_A, "synthetic-b": SYNTHETIC_STATUS_B}
+REFUSED_STATUS = {"provisional": "provisional", "Provisional": "Provisional", "PROVISIONAL": "PROVISIONAL",
+                  "spaced-provisional": " provisional\n", "null": None, "zero": 0, "true": True, "list": [],
+                  "object": {}}
+
+
+def _seed_entries(status_of) -> list[dict]:
+    """The entries of `test_seed_maps_the_roles_keeps_the_trip_ids_and_ignores_other_keys`, each
+    with the `role_status` that `status_of(trip_id)` gives (none for `_NO_STATUS`)."""
+    entries = [manifest_entry("T005", "pace", HA, HB), manifest_entry("T002", "holdout", HC),
+               manifest_entry("T009", "too_short_ride"), manifest_entry("T001", "excluded", None),
+               manifest_entry("T003", "pace", HD, HE)]
+    for item in entries:
+        status = status_of(item["trip_id"])
+        if status is not _NO_STATUS:
+            item["role_status"] = status
+    return entries
+
+
+@pytest.mark.parametrize("name", list(ACCEPTED_STATUS))
+def test_seed_accepts_any_role_status_text_other_than_provisional(name):
+    status = ACCEPTED_STATUS[name]
+    state = seed_state(_seed_entries(lambda trip_id: status))     # on every pace and non-pace entry
+    assert [(e.trip_id, e.trip_role, e.origin) for e in state.trips] == [
+        ("T001", "excluded", "seed"), ("T002", "holdout", "seed"), ("T003", "pace", "seed"),
+        ("T005", "pace", "seed"), ("T009", "excluded", "seed")]
+    assert state.pace_version is None
+
+
+def test_seed_accepts_two_different_free_texts_in_one_list():
+    texts = {"T005": SYNTHETIC_STATUS_A, "T002": SYNTHETIC_STATUS_B, "T009": SYNTHETIC_STATUS_A,
+             "T001": SYNTHETIC_STATUS_B, "T003": SYNTHETIC_STATUS_B}
+    state = seed_state(_seed_entries(texts.__getitem__))
+    assert [(e.trip_id, e.trip_role) for e in state.trips] == [
+        ("T001", "excluded"), ("T002", "holdout"), ("T003", "pace"), ("T005", "pace"), ("T009", "excluded")]
+
+
+@pytest.mark.parametrize("where", ["pace", "holdout", "other-role"])
+@pytest.mark.parametrize("name", list(REFUSED_STATUS))
+def test_seed_refuses_a_provisional_or_non_text_role_status(name, where):
+    status = REFUSED_STATUS[name]
+    target = {"pace": "T003", "holdout": "T002", "other-role": "T009"}[where]
+    entries = _seed_entries(lambda trip_id: status if trip_id == target else SYNTHETIC_STATUS_A)
     with pytest.raises(StoreFormatError) as caught:
-        seed_state([manifest_entry("T001", "pace", HA, HB), manifest_entry("T002", "holdout", role_status=status)])
+        seed_state(entries)
     assert caught.value.rule == "role_status"
 
 

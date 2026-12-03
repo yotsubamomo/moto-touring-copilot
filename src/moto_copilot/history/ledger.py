@@ -337,10 +337,13 @@ def seed_state(entries: Iterable[Mapping]) -> StoreState:
     and the hashes `content_sha256` and `track_sha256` (only `pace` entries have a track hash; a
     non-`pace` entry's content hash is null when unknown). Other keys (such as `source_file`) are
     ignored and never copied. Roles: `pace` -> `pace`, `holdout` -> `holdout`, any other ->
-    `excluded`; `trip_id` is kept as it is; `origin` is `seed`. An entry with a `role_status` other
-    than `confirmed`, or a list that breaks DD-ING-4 (two `pace` entries with the same bytes or
-    track included), is refused as a whole with `StoreFormatError`. The returned state has no
-    `pace_version` yet.
+    `excluded`; `trip_id` is kept as it is; `origin` is `seed`. The list is refused as a whole with
+    `StoreFormatError` when any entry (of any role) has a `role_status` that is not text, or whose
+    text, stripped and case-folded, is `provisional` (rule `role_status`, CL-ING-12), or when it
+    breaks DD-ING-4 (two `pace` entries with the same bytes or track included). Any other
+    `role_status` text, or none, is not a reason to refuse: `role_status` is free text that is not
+    read further, and it is not evidence that the roles are confirmed (the caller binds the
+    confirmed manifest by its hash). The returned state has no `pace_version` yet.
     """
     if isinstance(entries, (str, bytes, Mapping)):
         raise StoreFormatError("type")
@@ -348,8 +351,10 @@ def seed_state(entries: Iterable[Mapping]) -> StoreState:
     for item in entries:
         if not isinstance(item, Mapping):
             raise StoreFormatError("type")
-        if "role_status" in item and item["role_status"] != "confirmed":
-            raise StoreFormatError("role_status")
+        if "role_status" in item:
+            status = item["role_status"]
+            if not isinstance(status, str) or status.strip().casefold() == "provisional":
+                raise StoreFormatError("role_status")
         role = item.get("trip_role")
         if not isinstance(role, str) or not role:
             raise StoreFormatError("trip_role")

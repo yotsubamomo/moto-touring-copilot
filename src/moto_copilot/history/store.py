@@ -607,7 +607,11 @@ def seed_store(directory, *, trip_manifest, gpx_dir, reserved_hashes=None, now: 
     """Build a store from an existing trip manifest and its GPX folder (DD-ING-11).
 
     In order: the store folder must exist and be empty; the manifest is loaded (`ingest`'s
-    `load_manifest`); every `role_status` must be `confirmed`; the reserved-hash file, when given,
+    `load_manifest`); no entry (of any role) may have a `role_status` that is not text, or whose
+    text, stripped and case-folded, is `provisional` (CL-ING-12; any other text, or none, is not
+    a reason to refuse). `role_status` is free text and is not evidence that the roles are
+    confirmed: the caller must first check that the manifest's hash is the one of the manifest
+    whose roles were confirmed, and not run otherwise. Then the reserved-hash file, when given,
     must list every non-`pace` entry exactly once (any letter case, kept in lower case); the
     manifest's `pace` entries must pass `select_pace_trips` and `check_pace_entries` before any GPX
     file is opened; then only the `pace` entries are opened, under their exact listed names. Non-`pace`
@@ -629,8 +633,11 @@ def seed_store(directory, *, trip_manifest, gpx_dir, reserved_hashes=None, now: 
         trips = load_manifest(Path(trip_manifest))
     except ManifestError:
         raise SeedRefused("manifest") from None
-    if any("role_status" in trip and trip["role_status"] != "confirmed" for trip in trips):
-        raise SeedRefused("role_status")
+    for trip in trips:
+        if "role_status" in trip:
+            status = trip["role_status"]
+            if not isinstance(status, str) or status.strip().casefold() == "provisional":
+                raise SeedRefused("role_status")
     non_pace = [trip["trip_id"] for trip in trips if trip["trip_role"] != _PACE]
     hashes = {} if reserved_hashes is None else _load_reserved_hashes(Path(reserved_hashes), non_pace)
     try:
