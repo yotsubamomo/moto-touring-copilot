@@ -6,7 +6,7 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-conf.md` 第 3 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 336 是本次派工；並行度 2，同一 checkout 中有 ING-2（#80）與 KB-2（#78）的工作。本 Executor 沒有讀、修改或 stage 這份 run record） |
 | 高風險類別 | **H-2**、**H-4**（SPEC-CONF §6.2 的標示；第 0 節逐項判定）。FM-6 不觸及 |
-| 狀態 | **CONCERNS**：實作與 self-verification 完成（AC(1)～(9) 全部有測試且通過；突變 11 個全部 KILLED；完整 pytest 見第 8.6 節）；**C-1 需要 Design Authority 裁決**（出發錨點作為起點時，依 DD-CONF-7 (2) 的原文是 `routing_unavailable`），C-2、C-3 是給 DA／Reviewer 的揭露。Independent audit（R1）尚未派工 |
+| 狀態 | **R1 PASS，等派工者在新的 worktree 執行完整 pytest**（第 13 節）。經過：AC(1)～(9) 實作與 self-verification（第 0～11 節）→ C-1～C-3 由 DA 裁決，CL-CONF-1 以 targeted correction 實作，新增 AC(10)（第 12 節）→ R1（agy，事件 344）PASS，沒有 finding（第 13 節） |
 | 起點 | branch `oc1-run7-e2`，派工的基線 `b699672`；工作期間其他 session 加了 `948c370`～`4b15cd7`（8 個 commit，只改 `docs/governance/records/`，`src/`、`tests/` 沒有變更）。實作 commit 的 parent 是 `4b15cd7` |
 | 受審 subject | 實作 commit **`29a9659`**（第 3 節的三個檔；commit 中的 blob SHA-256 等於第 3 節所列）；本 worklog 在之後的 record-only commit |
 | 日期 | 2026-12-03（本機時間 `+08:00`） |
@@ -259,3 +259,29 @@ Formal：DA 已在 SPEC-CONF §6.2 標示 H-2、H-4，依 §4 第 3 項不自行
 - **受審 subject（R1）**：`29a9659` 加上 `7014834`（三個檔在 `7014834` 的內容）。
 - 狀態：**DONE**。AC(1)～(10) 都有測試且通過，21 個突變全部 KILLED；C-1～C-3 已由 DA 裁決，沒有未解的 concern。
 - 剩餘：R1（由 Orchestrator 依 Bindings 第 3.7 節派工，範圍含 CL-CONF-1～3 與 AC(10)）。CONF-5 以 Rider Profile 檔的 `start_anchor` 建構 resolver（CL-CONF-1、CONF-5 的 AC(14)），不屬於本 Ticket。
+
+## 13. R1 結果與結案（P8）
+
+本節依 Orchestrator 的結案指示追加；檔首的「狀態」列同時更新。第 9 節（尚未派工）與第 12.7 節的「剩餘：R1」以本節為準。
+
+### 13.1 R1
+
+- **Audit**：R1（cycle 1，OC-1 Run 7 的事件 344；Reviewer 是 agy，由 Orchestrator 依 Bindings 第 3.7 節派工）。受審 subject：`29a9659` 加上 `7014834`，基線 `b699672`。
+- **結論：PASS**。沒有 blocking，也沒有 non-blocking 的 finding；因此沒有需要 targeted correction 的項目。
+- **Record**：`docs/governance/records/audit/issue-83-c1-r1.md`，commit `bf32462`，SHA-256 `f43110aabef96a87b4eae40ee1991a13abc6b90fce056a15d867d3361fb692f2`（本 Executor 以 `Get-FileHash` 核對工作樹中的檔，與 Orchestrator 給的值相同；檔的最後一次變更是 `bf32462`）。本 Executor 沒有修改、篩選或改寫這份 record。
+
+### 13.2 派工者對 agy 的 NOT VERIFIED 項目的核對
+
+agy 的 sandbox 中無法執行 git，所以它把以 git 確認的項目標為 NOT VERIFIED。派工者（Orchestrator）補做了以下核對，全部通過。下列是派工者轉告的結果，本 Executor 沒有重新執行：
+
+- 從 `b699672` 到 `01f6715` 都沒有變更的範圍：
+  - `routing/`、`routes/`、`planner/`、`validator/`、`plan/`、`history/`、`kb/`、`ingest/`、`pace/`、`contracts/`、`experiments/`；
+  - 兩個 `prompts.py`、`budget.py` 與 `planner/llm/transport.py`。
+- 受審的 commit 只改 CONF-2 的三個檔（`product/__init__.py`、`product/resolver.py`、`tests/test_product_resolver.py`）。
+- 私有資料的 gate（`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` 的筆數）是 0。
+
+### 13.3 狀態與剩餘工作
+
+- **R1 PASS**，本 work item 沒有未解的 concern 或 finding。
+- **剩下**：派工者在新的 worktree、以含本節的 commit 執行完整 pytest。結果由派工者記錄；本 worklog 不預先寫入它的結果。
+- 本節只改 worklog；沒有修改程式、測試或其他人的檔。同一個 checkout 中 ING-3 的檔（`app/`、`tests/test_app_*.py`、`tests/app_support.py`）沒有讀取、修改、stage 或測試。
