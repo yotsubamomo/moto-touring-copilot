@@ -174,3 +174,14 @@ Decision: SPEC-KB v1 derived — KB-1（`kb/store.py` 的知識庫格式、讀�
 | CL-KB-2 | DD-KB-2、DD-KB-4；KB-1；W-KB-CONTENT（L1）、W-KB-VOCAB（L2） | (1) 「沒有控制字元」的拒絕規則只適用於 DD-KB-2 寫明的 `title` 與 `excerpt`；`locator`、`source.publisher`、`source.url`、`road_names` 與 DD-KB-4 的 `sources[].name`、`sources[].url` 在載入時不核對控制字元，KB-1 與 KB-2 都不另加這條規則或過濾。(2) L1 的 worklog 記錄一次內容核對的結果：`kb-v1.json` 中每一個字串值（鍵名以外）都不含 Unicode 類別 `Cc` 的字元。L2 的 worklog 對 `vocabulary-v1.json` 的 `sources[].name`、`sources[].url` 記錄同樣的核對（options 的值由 `PlaceVocabulary` 核對）。核對不合格時改內容，不改載入器。(3) L1 的同一次核對另確認：沒有任何條目的 `tags` 與 `road_names` 含相同的字串 |
 
 Decision: CL-KB-1（DD-KB-3 依清單元素計數，重疊算 2）與 CL-KB-2（控制字元的拒絕規則只在 `title`、`excerpt`；L1、L2 的 worklog 記錄內容核對）寫定；KB-1 不需要 targeted correction；不改變 accepted 語義；沒有 escalation。
+
+## 16. Clarifications（2026-12-03，KB-2）
+
+以下是 SPEC-KB v1 的 clarification（治理 §5.3 第 2 類，不改變 accepted 語義，SPEC-KB 的版本不變），由 Design Authority 依 KB-2（#78）worklog 的 C-1、C-2 寫定；完整的裁決與對進行中工作的指示在 `docs/governance/records/decisions/decision-20261203-issue78-qda.md`。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-KB-3 | §6.0、§6.2 的「檔」；KB-2 AC(1) | KB-2 另外只能修改下列三個既有測試檔中的四處，每處只做所寫的增改，不刪除或改寫其他項目、斷言或測試：(a) `tests/test_planner_pln5.py` 的 `test_ac3_lm7_the_usage_is_only_given_to_the_caller`：`["text"]` 改為 `["text", "cited_doc_ids"]`；(b) 同檔的 `LLM_ALLOWED_PROJECT["steps.py"]`：加一項 `"moto_copilot.planner.llm.explain_kb"`；(c) `tests/test_planner_pln2.py` 的 `PLN2_ALLOWED_PROJECT`：加一項 `"moto_copilot.kb.store"`；(d) `tests/test_integration_pln.py` 的 `PLN6_ALLOWED_PROJECT`：加兩項 `"moto_copilot.kb.store"`、`"moto_copilot.planner.kb_query"`。`LLM_FILES`、`LLM_ALLOWED_OTHER`、兩個 `CL_PLN_11_FORBIDDEN`、`FORBIDDEN_STDLIB` 與三個「檢查器會抓到該抓的」負面測試不修改。不得以動態匯入、`TYPE_CHECKING` 或函式內的匯入避開這些檢查 |
+| CL-KB-4 | DD-KB-6 (6)、DD-KB-7 | DD-KB-6 (6) 的「`EXPLAIN_KB_SYSTEM` 另規定不得寫出輸入沒有的數字」，由 DD-KB-7 逐字包含的 `EXPLAIN_SYSTEM` 規則「- 不寫輸入沒有的數字，包括序號與次數。」承擔（`kb_excerpts` 是輸入的一部分）。`EXPLAIN_KB_SYSTEM` 在 DD-KB-7 的文字之外不另加句子 |
+
+Decision: CL-KB-3（KB-2 只能另外修改三個既有測試檔中的四處允許清單與欄位清單）與 CL-KB-4（DD-KB-6 (6) 由逐字包含的既有數字規則承擔）寫定；KB-2 做 targeted correction；不改變 accepted 語義；沒有 escalation。
