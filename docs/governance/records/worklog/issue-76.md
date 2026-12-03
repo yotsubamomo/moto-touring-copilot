@@ -362,3 +362,32 @@
 - 狀態：**DONE_WITH_CONCERNS**（C-1～C-4 都是記錄用）。
 - Commits：`DESIGN.md` `6ff1ed3`；本 worklog 在之後的 record-only commit。沒有 push。
 - 之後：DOC-9 的 R1（agy），然後 SPEC-DOC v2 SIA 的 cycle 1 R2 與 phase acceptance（CL-DOC-10 (1)）。
+
+## 13. 結案（R1 之後；只追加，第 0～12 節與 `DESIGN.md` 都不改寫）
+
+| 欄位 | 內容 |
+| --- | --- |
+| R1 | `docs/governance/records/audit/issue-76-c1-r1.md`（commit `625daeb`，run record 事件 319 之前的 commit）；`primary_reviewer`：agy；受審 subject：worktree 的 detached HEAD `a54860e`，BASE `c48a6c0`，實作 commit `6ff1ed3` |
+| Verdict | **PASS**，blocking 0；AC (1)～(6) 成立，第 11 節的 C-1～C-4 都判為可以接受 |
+| 最終 subject | `DESIGN.md` 是 `6ff1ed3` 的版本（blob SHA-256 `589e395d…3714`）；`README.md` 沒有修改；本節之後沒有修改 |
+| 狀態 | **DONE** |
+
+### 13.1 R1 的 finding
+
+| ID | Severity | 內容 | 處理 |
+| --- | --- | --- | --- |
+| R1-76-01 | Low，non-blocking，Accept-as-is | §3 元件對照表的標題（`DESIGN.md` 第 194 行）仍寫「（2026-11-28，程式基線 `2141ab4`；…與 §9.7 的基線 `b4ed9c6` 相同）」，而 §9.7 的基線現在是 `d5f157b` | 依 Orchestrator 的指示不修改 `DESIGN.md`；由 SPEC-DOC v2 SIA 的 R2 判定。說明：程式自 `b4ed9c6` 起沒有 `.py` 的變更（第 1 節），該標題的實作對照在內容上仍然成立；掃描的八個標記沒有命中這一行，所以第 8 節沒有列出它 |
+
+### 13.2 第 11 節 concerns 的結果
+
+| Concern | 結果 | 依據 |
+| --- | --- | --- |
+| C-1（§10 前言 L1375） | R1 判為可以接受（within contract）：該句定義「已驗證的步驟」的執行日期，且是 SIA-SDOC2-02 (3) 點名的行 | `issue-76-c1-r1.md` |
+| C-2（Change Log 的 DOC-8 列不修改） | R1 判為可以接受：符合 CL-DOC-10 (2)「不修改 DOC-8 的列，只在表尾新增」；CL-DOC-9 與 D-36 記在 DOC-9 的列 | 同上；CL-DOC-10 (2) |
+| C-3（R1-75-02 不在範圍） | R1 判為可以接受：CL-DOC-10 (2) 的 §12 只限鄉鎮代號列 | 同上 |
+| C-4（§3 小標題保留 2026-11-28） | R1 判為可以接受：小標題是新增模組清單的整理日期，其下兩句已標 `現況（2026-12-03）` | 同上 |
+
+### 13.3 剩餘
+
+- 本 Ticket 沒有剩餘的工作。之後是 SPEC-DOC v2 SIA 的 cycle 1 R2（範圍：SIA-SDOC2-01、-02、DOC-9 改的檔與 R1-76-01）與 Design Authority 的 phase acceptance（CL-DOC-10 (1)），不屬本 Executor。
+- 本節以 `git commit --only` 只 commit 本檔；沒有 push。
