@@ -316,3 +316,50 @@ TI-E2-TIME-SECONDS：derivation §16.2 沒有列出（派工：「if the derivat
 - 狀態：**DONE_WITH_CONCERNS**。
 - Commits：文件 `3da7fd7`；本 worklog 在之後的 record-only commit。沒有 push。
 - 剩餘工作：SPEC-DOC v2 的 Spec Integration Audit（DOC-5～DOC-8）與 DA 的 phase acceptance（§16.2「之後」列）；C-1～C-3、C-9 交 DA。
+
+## 13. Targeted correction（cycle 1，R1 之前；CL-DOC-9；只追加，第 0～12 節不改寫）
+
+| 欄位 | 內容 |
+| --- | --- |
+| 依據 | Orchestrator 的 targeted correction 指示（事件 312 之後）；`derivation-spec-doc.md` §16 的 **CL-DOC-9**（`8ff3e59`）；D-36（`decision-20261127-acceptor-authorizations.md` 第 10 節，`60b3a25`） |
+| 起點 | HEAD `60b3a25`（`60b3a2575f6a7a6d213caa2ce7877ca2740e5229`）；`DESIGN.md`、`README.md` 與 `3da7fd7` 的內容相同（`7cf49aa5…5f9a`、`8ed95092…344b`） |
+| Subject | commit **`12aff6d`**（parent `60b3a25`）：`DESIGN.md` blob SHA-256 `2ce722fbdc7ff59535fb547ce9a948a44c0dc5e02124217b251cf31515d86dcd`、`README.md` `4f59cf26ee7e407735179dcb29dc090078b08b04350c05ae5484461474ed9f09`；兩者沒有 CR，與工作目錄位元相同 |
+| 狀態 | **DONE**（第 11 節的 C-1、C-3、C-9 由 CL-DOC-9 處理；C-2 由 CL-DOC-9 (3) 接受） |
+| Binding | 同一個 agent（agentId `a526fbb3cb3970bfb`，`gov-executor`，`claude-opus-5-5`／`high`）續做；沒有 bounded assignments |
+
+### 13.1 變更（舊文字 → 新文字）
+
+所有替換都由腳本以「舊字串恰好出現一次」的斷言執行；CL-DOC-9 的三段文字由腳本從 `derivation-spec-doc.md` 的 CL-DOC-9 列的「」中直接擷取，不重打。
+
+| # | 位置（`12aff6d` 的行） | 舊文字（`3da7fd7`） | 新文字 | 依據 |
+| --- | --- | --- | --- | --- |
+| 1 | `DESIGN.md` §6.3 第 909 行，原句之後 | CL-DOC-8 (1) 的句子（「…模擬預報題中沒有一題的方案 A 與方案 B 結果不同（Q11 在兩個方案下都是 FAIL），模擬預報那一列是 0／0；…」） | CL-DOC-9 (1) 的 §6.3 替換句（「…模擬預報那一列的兩個數都是 0：Q11 在兩個方案下都是 FAIL；Q12 的規則 3 在方案 A 是 UNKNOWN、在方案 B 是 PASS，但它不是額外的規則 3 FAIL，兩個方案的預期狀態也都是 CONDITIONAL。上一句『必然至少是 1』…」），逐字 | CL-DOC-9 (1) |
+| 2 | `DESIGN.md` §12「方案 A／B 的敏感度分析在本次的題目上沒有資訊」列的「限制」欄（第 1701 行） | CL-DOC-8 (3) 的句子（「…真實預報題沒有規則 3 的 FAIL，模擬題的設計沒有使兩個方案的結果不同（audit F-1）。」） | CL-DOC-9 (1) 的 §12 替換列（「…真實預報題在兩個方案下的規則 3 都是 PASS；模擬題中 Q11 …，Q12 的規則 3 雖然不同（方案 A UNKNOWN、方案 B PASS），但不是額外的 FAIL、預期狀態也相同，所以兩列的『額外的規則 3 FAIL』與『由可行轉為不可行』都是 0（audit F-1）。」），逐字；同列「對策」欄的引用由「CL-DOC-8」改為「CL-DOC-8、CL-DOC-9」 | CL-DOC-9 (1) |
+| 3 | `DESIGN.md` §11 第 1623 行，S-2 之後的說明 | 只寫「模擬的 Q11 在兩個方案下都是 FAIL」 | 在該說明的句末（引用的括號之後）加 CL-DOC-9 的句子「Q12 的規則 3 在兩個方案下不同（UNKNOWN 與 PASS），但不計入這兩個數」並標「（CL-DOC-9）」 | CL-DOC-9 (1) |
+| 4 | `DESIGN.md` §10「需要授權、本次沒有執行」表的 E2 列（第 1440 行），只改「狀態與所需的授權」欄 | 「**NOT RUN**。需要第二階段凍結的題庫與資料（尚未完成，§9.7）、RB-4 的子額度與專題負責人的執行指示；`verify` 與 `run` 以 `--research-dir` 讀研究用配速表（RB-7，D-25 授權的兩個檔）」 | 「**已正式執行一次**（2026-12-03，W-E2-RUN，D-34、D-35；結果見 §11）。之後的任何執行都需要 RB-4 的子額度與專題負責人的執行指示；`verify` 與 `run` 以 `--research-dir` 讀研究用配速表（RB-7，D-25 授權的兩個檔）」 | CL-DOC-9 (2)（第 11 節的 C-1） |
+| 5a | `DESIGN.md` §9.7 的 `kb` 列（第 1332 行） | 「E2 在沒有知識庫的情況下凍結與執行：A2 沒有知識庫工具，A3 的說明沒有出處（E2 報告的揭露，§12）。」 | 「E2 在沒有知識庫的情況下執行（A2 沒有知識庫工具，A3 的說明沒有知識庫的出處），依 D-36（`decisions/decision-20261127-acceptor-authorizations.md` 第 10 節；在正式 E2 執行之後才記錄），報告與 §12 揭露。」 | CL-DOC-9 (4)；D-36 |
+| 5b | `DESIGN.md` §12「E2 沒有知識庫（CL-E2-17）」列（第 1697 行） | 「限制」欄「…不存在：A2 沒有知識庫工具，A3 的說明沒有出處。」；「對策」欄以「知識庫尚未實作（§9.7）」結束 | 「限制」欄改為「…不存在：E2 在沒有知識庫的情況下執行（A2 沒有知識庫工具，A3 的說明沒有知識庫的出處）。」；「對策」欄句尾加「依 D-36（…第 10 節），AQ-E2-3 的回答是 (A)：在沒有知識庫的情況下凍結與執行 E2 並揭露；這一列在正式 E2 執行之後才記錄（程序上的缺口，CL-DOC-9 (4)）」 | CL-DOC-9 (4)；D-36 |
+| 5c | `DESIGN.md` §9.7 前言（第 1307 行）的專題負責人決定 | 「D-1～D-35」 | 「D-1～D-36」 | D-36 |
+| 6a | `README.md` 第 32 行（「結果摘要」的敏感度說明） | 「真實預報題沒有規則 3 的 FAIL（…0–39），模擬題的設計也沒有使方案 A 與方案 B 的結果不同，所以…」（與 CL-DOC-8 (3) 同樣的錯誤事實） | 「真實預報題在兩個方案下的規則 3 都是 PASS（…0–39）；模擬題中 Q11 在兩個方案下都是 FAIL，Q12 的規則 3 雖然不同（方案 A UNKNOWN、方案 B PASS），但不是額外的 FAIL、預期狀態也相同。所以敏感度分析的兩個數都是 0，…」 | CL-DOC-9 (1)（README 受影響） |
+| 6b | `README.md` 第 96 行 | 「（該表的狀態欄是 2026-11-28 的紀錄，各項的現況以 §9.7 為準）」 | 「（該表的狀態欄除了 E2 那一列都是 2026-11-28 的紀錄，各項的現況以 §9.7 為準）」 | 第 4 項使原句不再正確 |
+
+檔首、§9.2 與 Change Log 沒有修改（Change Log 的 DOC-8 列寫「依 CL-DOC-8 在敏感度分析的段落句尾之後加一句（原句不改）」，句子的位置與做法不變，沒有改寫該列）。`README.md` 沒有提到知識庫，所以第 5 項不影響它。
+
+### 13.2 範圍與保留的文字
+
+- `git diff --stat 9094530 12aff6d -- DESIGN.md README.md`（等於 `3da7fd7..12aff6d` 的兩個檔）：`DESIGN.md | 14`、`README.md | 4`，`9 insertions(+), 9 deletions(-)`。`git diff -U0` 的 hunk：`DESIGN.md` 的 `-909`、`-1307`、`-1332`、`-1440`、`-1623`、`-1697`、`-1701`（各一行換一行）；`README.md` 的 `-32`、`-96`。就是上表的各處。
+- 以章節切開比較 `3da7fd7` 與新版本：44 節中只有 §6.3、§9.7、§10 的「需要授權、本次沒有執行」小節、§11、§12 五節不同，各節內的行數不變、不同的行就是上表的行；其餘 39 節的串接位元相同。§10 的其他小節（`## 10. How to Run` 的前言、「已驗證的步驟」、「需要網路、本次沒有重新執行」）與該表的其他列都沒有改，HR-\* 的內容不變。
+- 保留區塊的 SHA-256（`d5f157b`、`3da7fd7`、新版本三者相同）：Algorithm 1 區塊 `698acddebff6343c…`、兩個 Mermaid 區塊 `2e32b9d88e324b06…`、`### 13.1` 到檔尾 `e8d2e24c0099436e…`、檔首的三個歷史區塊 `6287369854d1b8bf…`、§6.3 第 899 行的原句 `9ee2a13f389002ba490d0432291a87e326b0df94574946e71997cfbb8aabbc75`（新檔第 909 行仍以它為前綴）。
+- 逐字核對（腳本）：§6.3 第 909 行原句之後的文字等於 CL-DOC-9 的 §6.3 替換句（True）；§12 該列的「限制」欄等於 CL-DOC-9 的 §12 替換列（True）；CL-DOC-9 的 Q12 句子在 §11 中（True）。
+- 用語與私有資料（新增的 9＋2 行）：`P90`、`百分位`、`警特報`、`Google`、`已驗證`、`證明`、`否定`、`只留在`、`不離開本機`、`完成` 都是 0；`PASS` 7 個命中都是規則 3 的判定結果或「不把…記為 PASS」的否定句。座標樣式 0；`C:/Users`、OS 使用者名稱、`data/private`、`sk-ant-` 0。`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → 0。
+
+### 13.3 測試
+
+- 讀取文件的 13 個測試檔（第 9.4 節的同一份清單，`git grep -l -e "DESIGN.md" -e "README.md" tests`），在最終內容上：`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider <13 個檔>` → **`2123 passed in 314.51s (0:05:14)`**，exit 0；沒有 skipped 或 xfail。
+- 契約 CLI：四項 `OK`，exit 0。
+- 完整 pytest 沒有重跑（只改文件；第 9.4 節的完整執行之後沒有程式變更）。
+
+### 13.4 Commit
+
+- 文件：`12aff6d`，`git commit --only -m "[Modify] – Apply the CL-DOC-9 correction to the DOC-8 text (Issue #75)" -m "[Fix] …" -- DESIGN.md README.md`；commit 之前 `git diff --cached --name-only` 是空的；message 沒有 attribution（`grep -ciE "co-authored|claude"` → 0）。
+- 本節在之後的 record-only commit。沒有 push；`docs/review/ui-delta-review-20261120.zip` 沒有 stage。
