@@ -215,3 +215,85 @@ FAILED tests/test_planner_kb.py::test_ac1_plan_context_knowledge_is_the_last_fie
 - DA 對 C-1 的裁決，之後的 targeted correction 與完整 pytest 重跑。
 - R1（Orchestrator 派工）。
 - CONF-4（介面的 OSM caption，DD-CONF-13 (2)）與 CONF-5（產品的 `new_context` 使用 `placeholder_tools()` 與 `ProductRouteTools`）不在本 Ticket。
+
+## 12. Targeted correction（cycle 1，C-1；2026-12-03）
+
+以下是追加的紀錄，上文沒有修改（上文第 5 節 AC(1) 的「FAIL → BLOCKED（C-1）」與第 10 節的 C-1 是當時的狀態，本節取代它們作為目前的狀態）。
+
+### 12.1 依據
+
+- DA 裁決 `docs/governance/records/decisions/decision-20261203-issue84-qda.md`（commit `2ff0770`；SHA-256 `79ccf40a5dae1b5e3307bef74c61e1800a9c6bd04321042a6bb3e612791fa187`，與派工所記的值相同）第 2、3 節；SPEC-CONF `derivation-spec-conf.md` §18 的 CL-CONF-6、CL-CONF-7。
+- 派工：Orchestrator，run record 事件 360（commit `c2307b8`）。
+- 範圍：只改 `tests/test_planner_kb.py::test_ac1_plan_context_knowledge_is_the_last_field_and_defaults_to_none` 的函式本體；函式名稱不變；同檔其他測試、其他檔、產品程式都沒有修改。
+
+### 12.2 修改前後的斷言
+
+修改前（`509a28c` 時的第 244～247 行）：
+
+```python
+    fields = dataclasses.fields(PlanContext)
+    assert fields[-1].name == "knowledge" and fields[-1].default is None
+    assert [f.name for f in fields][:-1] == ["profile", "vocabulary", "planner", "resolve_route", "pace", "dusk",
+                                             "stations", "road_events", "rule3", "request_id", "now"]
+```
+
+修改後：
+
+```python
+    # `knowledge` was the last field at KB-2; SPEC-CONF CL-CONF-6 adds `route_tools` after it (DD-CONF-10 (2)).
+    fields = dataclasses.fields(PlanContext)
+    assert fields[-1].name == "route_tools" and fields[-1].default is None
+    assert fields[-2].name == "knowledge" and fields[-2].default is None
+    assert [f.name for f in fields][:-2] == ["profile", "vocabulary", "planner", "resolve_route", "pace", "dusk",
+                                             "stations", "road_events", "rule3", "request_id", "now"]
+```
+
+`git diff --stat -- tests/test_planner_kb.py`：`1 file changed, 4 insertions(+), 2 deletions(-)`。
+
+### 12.3 突變
+
+在 repo 外的副本（`src/`、`tests/`、`pyproject.toml`，以及 `git ls-files` 列出的 `docs/spec`、`docs/cr`、`docs/governance/records/decisions`）中，把 `planner/run.py` 的 `route_tools` 欄位移到 `knowledge` 之前：
+
+| 版本 | 結果 |
+| --- | --- |
+| 沒有突變的副本 | `1 passed` |
+| `route_tools` 在 `knowledge` 之前 | **KILLED**：`1 failed`，`AssertionError: assert ('knowledge' == 'route_tools'` |
+
+子行程確認載入的是副本的 `run.py`；副本已刪除。之後 `git diff --stat -- tests/test_planner_kb.py src` 只有 `tests/test_planner_kb.py` 的上述變更。
+
+### 12.4 完整 pytest
+
+`PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`（開始時 HEAD `c2307b8`，加上 12.2 的未 commit 修改；該檔的內容與之後的 correction commit 相同）：
+
+```
+FAILED tests/test_app_results.py::test_ac4_rs6_attached_shows_the_template_then_the_planner_text_and_its_caption
+1 failed, 17081 passed in 985.39s (0:16:25)
+```
+
+**揭露**：這次執行開始時，同一 checkout 的工作樹中有平行的 CONF-4 Executor 未 commit 的修改：`app/mtc_app/results.py`、`app/mtc_app/texts.py`、`tests/test_app_results.py`（修改）與 `tests/test_app_weather.py`（未追蹤）。執行期間 CONF-4 又 commit 了 `54d904e`（這些檔），之後的 `28eed0e`、`ced08f1`、`b3f156a` 是 CONF-4 的 DA 紀錄；工作樹中也出現 `tests/test_app_page.py` 等的修改（CONF-4 的 correction）。本 Executor 沒有修改、stage 或還原其中任何檔。
+
+**唯一的失敗的歸屬**：`tests/test_app_results.py::test_ac4_rs6_attached_shows_the_template_then_the_planner_text_and_its_caption` 在 CONF-4 修改的檔中（`54d904e` 也修改了 `tests/test_app_results.py`）。核對方式：在 repo 外以 `git -c core.autocrlf=false archive <ref>` 建立乾淨的副本，換上本 correction 的 `tests/test_planner_kb.py`，執行 `tests/test_app_results.py tests/test_planner_kb.py`：
+
+| ref | 結果 |
+| --- | --- |
+| `c2307b8`（CONF-4 commit 之前） | `3 failed, 193 passed`；`test_ac4_rs6_…` 與 `test_ac1_plan_context_knowledge_is_the_last_field_and_defaults_to_none` **通過** |
+| `b3f156a`（含 CONF-4 的 `54d904e`） | `3 failed, 193 passed`；同上兩個測試**通過** |
+
+兩次的 3 個失敗都是 `test_planner_kb.py::test_lf_line_endings[...]`：它以 `git ls-files` 核對 index，副本不是 git repository，所以必然失敗（副本的人為結果）；在 repo 中的完整 pytest 這 3 個都通過。因此 `test_ac4_rs6_…` 的失敗只由執行當時 CONF-4 未 commit（或正在修改）的檔造成，不是 CONF-3 的修改造成；依派工指示不修正。權威的完整 pytest 由派工者在乾淨的 worktree 執行。
+
+### 12.5 AC(1) 的狀態（CL-CONF-6）
+
+依 CL-CONF-6 讀的 AC(1)：**PASS（self-verification；權威結果待派工者在乾淨 worktree 的完整 pytest）**。依據：(a) CL-CONF-6 允許修改的斷言已改，該測試在完整 pytest 中通過，且突變 KILLED（12.3）；(b) 完整 pytest 的其他 17081 個測試通過，唯一的失敗 `test_ac4_rs6_…` 經 12.4 的乾淨副本核對，歸屬於 CONF-4 當時未 commit 的檔，不是 CONF-3；(c) `route_tools` 是 None 時的位元比對（第 8.2 節、`test_ac1_without_route_tools_the_plan_result_is_the_one_before_conf3[5]`）仍然 PASS；(d) 除了 DD-CONF-13 (3) 的 `EV-ROUTE` 斷言與 CL-CONF-6 的這一個函式，沒有修改任何既有測試。上文第 5 節 AC(1) 的「FAIL → BLOCKED（C-1）」由本節取代。
+
+### 12.6 O-1～O-3 的處置（`decision-20261203-issue84-qda.md` 第 3 節）
+
+- **O-1**：以 CL-CONF-7 (1) 更正，§6.0 的檔名是 `tests/test_e2_runner.py`；不需要 correction。本 worklog 第 8.5 節已以實際檔名記錄。
+- **O-2**：在契約內，附條件接受（CL-CONF-7 (2)）：`EV-AREA` 的 `source` 只在設定的鄉鎮檔是內政部國土測繪中心 1140318 版時正確；W-LIVE-2 必須使用該版本，改用其他版本之前須由另一個 work item 更新這個字串。CONF-3 不修改。
+- **O-3**：在契約內，照現狀接受（CL-CONF-7 (3)）：兩縣市的路線得到 `R3_AREA_UNMAPPED`（UNKNOWN），不新增代碼。
+
+### 12.7 狀態與剩餘工作
+
+- C-1：已依 CL-CONF-6 處理（12.2～12.5）。
+- 本 correction 的 commit：`tests/test_planner_kb.py` 是 `87a4d3f`（`87a4d3f6b08498b20f4b866b6fda2ee66212af66`，parent `b3f156a`；只有這個檔），本節追加的 worklog 是之後的 record-only commit。
+- 剩餘：派工者在乾淨的 worktree 執行權威的完整 pytest；R1（Orchestrator 派工；核對只有這一個函式被改、斷言如上、其他 KB 測試不變）。
+- 本節的「PASS」只是 self-verification 的結果，不是 audit 結論。沒有派工 subagent；沒有讀取 `data/` 或 `.env`；沒有網路。
