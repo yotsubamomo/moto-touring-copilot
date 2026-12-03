@@ -1981,7 +1981,8 @@ PLN6_ALLOWED_PROJECT = ("moto_copilot.plan", "moto_copilot.validator", "moto_cop
                         "moto_copilot.planner.breaks", "moto_copilot.planner.evaluate",
                         "moto_copilot.planner.form", "moto_copilot.planner.profile",
                         "moto_copilot.planner.replan", "moto_copilot.planner.types",
-                        "moto_copilot.planner.understand")
+                        "moto_copilot.planner.understand", "moto_copilot.kb.store",
+                        "moto_copilot.planner.kb_query")
 CL_PLN_11_FORBIDDEN = ("anthropic", "openai", "httpx", "requests", "urllib3", "aiohttp", "urllib.request",
                        "http.client", "socket", "ssl", "experiments", "moto_copilot.planner.llm")
 

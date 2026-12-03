@@ -657,7 +657,7 @@ def test_ac3_spln_ac4_nothing_in_src_makes_a_spend_authorization():
 def test_ac3_lm7_the_usage_is_only_given_to_the_caller():
     planner, transport, _ = anthropic_planner(FakeResponse(reply_text("explain")))
     output = planner.explain(explain_from_plan_result())
-    assert [f.name for f in dataclasses.fields(output)] == ["text"]
+    assert [f.name for f in dataclasses.fields(output)] == ["text", "cited_doc_ids"]
     assert type(transport.usage()) is B.UsageTotals
     assert repr(transport) == "AnthropicTransport(calls=1)"
 
@@ -1514,7 +1514,8 @@ LLM_ALLOWED_PROJECT = {
                    "moto_copilot.planner.guard.has_high_precision_decimal", _NO_CHAIN, _FIXED),
     "prompts.py": ("moto_copilot.plan.schema", "moto_copilot.plan.tables", "moto_copilot.planner.types"),
     "steps.py": ("moto_copilot.planner.types", "moto_copilot.planner.llm.prompts", "moto_copilot.planner.llm.privacy",
-                 "moto_copilot.planner.llm.transport", _NO_CHAIN, _FIXED, _GUARDED),
+                 "moto_copilot.planner.llm.transport", "moto_copilot.planner.llm.explain_kb", _NO_CHAIN, _FIXED,
+                 _GUARDED),
     "transport.py": ("moto_copilot.planner.llm.budget", _NO_CHAIN, _FIXED, _GUARDED),
 }
 LLM_ALLOWED_OTHER = {

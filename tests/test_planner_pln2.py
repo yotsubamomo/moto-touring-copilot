@@ -1578,7 +1578,7 @@ FORBIDDEN_ATTRIBUTES = {"write", "write_text", "write_bytes", "writelines", "ope
 PLN2_ALLOWED_PROJECT = ("moto_copilot.plan", "moto_copilot.planner.form", "moto_copilot.planner.guard",
                         "moto_copilot.planner.profile", "moto_copilot.planner.types",
                         "moto_copilot.planner.understand", "moto_copilot.routing.AdoptedRoute",
-                        "moto_copilot.routing.RouteFailure")
+                        "moto_copilot.routing.RouteFailure", "moto_copilot.kb.store")
 LLM_OR_HTTP = ("anthropic", "openai", "httpx", "requests", "urllib3", "aiohttp", "http", "urllib", "socket", "ssl",
                "moto_copilot.planner.llm")
 
