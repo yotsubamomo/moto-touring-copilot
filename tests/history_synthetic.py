@@ -95,3 +95,50 @@ def gpx_with_points(trkpts: str, *, namespace: str = GPX11) -> bytes:
 def valid_gpx(n: int = 0, *, style: str = "compact", metres: float = 9000.0) -> bytes:
     """A usable synthetic GPX, different for each `n` (another day and another start position)."""
     return gpx_bytes(ride(metres, start=day(n), lon0=LON0 + 0.01 * n), style=style)
+
+
+# ---------------------------------------------------------------- ING-2 additions (SPEC-ING v1 §6.2)
+
+def curved_ride(metres: float, speed: float = 25.0, *, turn_deg_per_km: float = 0.0, start: dt.datetime = T0,
+                lat0: float = LAT0, lon0: float = LON0, every_s: int = 1, stop_at_m: float | None = None,
+                stop_s: int = 0) -> list[TrackPoint]:
+    """A synthetic ride that turns at a steady rate (0: straight), one point every `every_s` seconds,
+    with an optional stand-still of `stop_s` seconds (one point per second) once `stop_at_m` is reached.
+
+    The heading changes by `turn_deg_per_km` per kilometre ridden, so the segments of one ride share
+    one curvature and rides with other rates fall into other categories. An `every_s` above the
+    `gap_s` of `IngestParams` makes every step a ridden recording gap: every segment is then
+    `suspect` and none is a timed segment.
+    """
+    to_rad = 1.0 / EARTH_RADIUS_M
+    points: list[TrackPoint] = []
+    lat, lon, heading, done, second, stopped = lat0, lon0, 90.0, 0.0, 0, False
+    step = speed * every_s
+    while done <= metres:
+        points.append(TrackPoint(lat, lon, start + dt.timedelta(seconds=second)))
+        second += every_s
+        if stop_at_m is not None and not stopped and done >= stop_at_m:
+            for _ in range(stop_s):
+                points.append(TrackPoint(lat, lon, start + dt.timedelta(seconds=second)))
+                second += 1
+            stopped = True
+        heading += turn_deg_per_km * step / 1000.0
+        lat += math.degrees(step * math.cos(math.radians(heading)) * to_rad)
+        lon += math.degrees(step * math.sin(math.radians(heading)) * to_rad / math.cos(math.radians(lat)))
+        done += step
+    return points
+
+
+def curved_gpx(n: int, metres: float = 9000.0, *, turn_deg_per_km: float = 0.0, style: str = "compact",
+               **kwargs) -> bytes:
+    """Synthetic GPX bytes of a `curved_ride`, different for each `n` (another day and start)."""
+    return gpx_bytes(curved_ride(metres, turn_deg_per_km=turn_deg_per_km, start=day(n),
+                                 lon0=LON0 + 0.01 * n, **kwargs), style=style)
+
+
+def snapshot(folder) -> dict[str, bytes]:
+    """Every file under `folder` (a `tmp_path` store), by its relative path, with its bytes."""
+    from pathlib import Path
+    root = Path(folder)
+    return {path.relative_to(root).as_posix(): path.read_bytes()
+            for path in sorted(root.rglob("*")) if path.is_file()}
