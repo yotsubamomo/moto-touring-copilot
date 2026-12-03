@@ -323,3 +323,11 @@ Decision: SPEC-CONF v1 derived — CONF-1（`product/` 的設定檔 `moto-app-co
 | ID | 依據；適用 | 內容 |
 | --- | --- | --- |
 | CL-CONF-8 | DD-CONF-12 (3)、DD-CONF-19、§6.4 AC(3)、AC(7) 與檔表；SPEC-APP E-7、APP-4 AC(4)；DELTA §10；CONF-4、CONF-5 | **「警特報」只能出現在否定句。** §6.4 的檔表增列三個既有測試函式（只限函式本體）：`tests/test_app_page.py::test_e7_no_forbidden_wording_in_the_page_texts`、`tests/test_app_page.py::test_r40_2_no_forbidden_wording`、`tests/test_app_results.py::test_e7_no_forbidden_wording_in_results_or_texts`。它們改為與 `tests/test_app_e2e.py` 的 `check_wording` 相同的規則：`FORBIDDEN_WORDING` 中其他的詞照舊禁止；每個字串移除所有符合 `不是[^。]*警特報` 的片段之後不得再含「警特報」。共用常數 `FORBIDDEN_WORDING` 與其他既有測試不改；不得以拆開字串或執行時組合規避。之後 `app/mtc_app/texts.py` 以一個逐字等於 UI-0 `HIGH_RAIN_CLASSIFICATION_NOTE` 的字串常數加入第二句（`app/` 不匯入 `ui0_texts`）。CONF-4 在 R1 之前以 targeted correction 處理並重跑完整 pytest（細節見 `decision-20261203-issue85-qda.md` 第 3 節）；CONF-5 的全頁用語掃描使用同一規則 |
+
+## 20. Clarifications（2026-12-03，CONF-4 #85 的 DA concern C-2；`decision-20261203-issue85-qda-2.md`）
+
+由 Design Authority 依 #85 的 C-2 寫定；上文沒有改動。CL-CONF-9 補正 CL-CONF-8 遺漏的位元固定；不改變 accepted 語義（治理 §5.3 第 2 類）；SPEC-APP 的 phase acceptance 不重開。
+
+| ID | 依據；適用 | 內容 |
+| --- | --- | --- |
+| CL-CONF-9 | CL-CONF-8；§6.4 的檔表；SPEC-APP R-41-1（CL-APP-14 (i)、CL-APP-22）；前例 CL-ING-7 (3)；CONF-4 | **R-41-1 的允許清單。** §6.4 的檔表再增列 `tests/test_app_results.py` 的兩個模組常數，只限：(1) `AUTHORIZED_LINES` 在既有 5 對之後追加 2 對，分別是 CL-CONF-8 授權的 `test_e7_no_forbidden_wording_in_the_page_texts` 與 `test_r40_2_no_forbidden_wording` 的 (APP-2 版本 `635b077` 中被取代的本體文字, 修改後的文字)，只涵蓋該函式本體之內的行；(2) `test_r41_1_the_page_test_differs_from_app2_only_in_the_two_authorized_lines` 中期望的起始行清單改為原本的 `[321, 511, 1045, 1160, 1448]` 加上以守衛同樣的 difflib 算出、只落在那兩個函式本體內的新起始行（不符時停止並回報）。`APP2_PAGE_TEST_SHA256`、既有的 5 對、守衛函式的其他部分與名稱都不改。CL-CONF-8 的其他內容不變。`tests/` 中沒有其他固定 `tests/test_app_results.py` 或 `tests/test_app_page.py` 內容的雜湊；LF 的檢查與 `test_r41_1_the_page_test_still_passes_in_full` 仍適用。R1 的五項核對見該 decision record 第 3 節 |
