@@ -6,12 +6,12 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-ing.md` 第 3 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（Run 7 Orchestrator 派工；並行度 2，同一 checkout 中有 CONF-2（#83）的 Executor。本 Executor 沒有修改、沒有 stage run record 或 CONF-2 的檔） |
 | 高風險類別 | **H-2**、**H-3**（SPEC-ING §6.3 的標示；第 0 節逐項判定） |
-| 狀態 | **CONCERNS**：AC(1)～(10)、(12) 的實作與測試完成且通過；**AC(11)「完整 pytest 通過」未達成**：3 個既有測試因契約要求的變更而失敗（C-1～C-3），依派工不修改這些測試、不繞過，交 Design Authority 裁決 |
+| 狀態 | **R1 PASS，待派工者的完整 pytest**（R1：agy，事件 348，0 blocking、1 non-blocking R1-81-01 已在本 worklog 修正；第 12 節）。cycle 1 的經過：實作 `340ea0e` 回報 CONCERNS（C-1～C-6），DA 裁決（`decision-20261203-issue81-qda`、CL-ING-7～10）之後的 targeted correction `434ac3c`（第 11 節），C-7 依該 record 第 10 節維持 |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `34aabe2`；工作期間 CONF-2 的 Executor 在同一 checkout 加了 `7014834`、`88b57ce`、`95b096f`（都不碰本 Ticket 的檔）。實作 commit 的 parent 是 `95b096f` |
-| 受審 subject | **`340ea0e`**（實作與測試）；本 worklog 在之後的 record-only commit |
+| 受審 subject | **`340ea0e` + `434ac3c`**（base `34aabe2`）；worklog 在之後的 record-only commit |
 | 日期 | 2026-12-03（本機時間 `+08:00`） |
 
-> **第 11 節（targeted correction，事件 345）取代本表的「狀態」與「受審 subject」列、第 9 節的 C-1～C-6 與第 10 節**：目前狀態 DONE，受審 subject `434ac3c`。
+> **目前狀態（第 12 節，P8）：R1 PASS（agy，事件 348；0 blocking、1 non-blocking 已修正），待派工者在新 worktree 執行完整 pytest。** 受審 subject `340ea0e` + `434ac3c`（base `34aabe2`）。第 11 節取代本表的「狀態」與「受審 subject」列、第 9 節的 C-1～C-6 與第 10 節；第 12 節取代第 11.6 節的狀態。
 
 ## 0. 高風險類別的涉及判定（`decision-20261117-high-risk-categories.md` §4）
 
@@ -189,7 +189,7 @@ Formal：DA 已在 SPEC-ING §6.3 標示 H-2、H-3，依 §4 第 3 項不自行�
 | DA record `docs/governance/records/decisions/decision-20261203-issue81-qda.md` | `4c6dfdc38a4cd018a898feee7fc841b4c9d1bcd352a2fb53e1ecf41820d07b36`（`892e428`） |
 | SPEC-ING `derivation-spec-ing.md` §18 CL-ING-7～CL-ING-10 | `34fb5b78bef91db18df4ae1c93d1e4ac8e592803be946d16ece8eaab6eabc65c`（`892e428`） |
 
-派工（事件 345）的追加限制：可修改 ING-3 的檔（`app/mtc_app/backend.py`、`page.py`、`session.py`、`texts.py`、`app/mtc_demo/backend.py`、`tests/test_app_profile_upload.py`）；`tests/test_app_backend.py` 只限 CL-ING-7 (1)(2)；`tests/test_app_results.py` 只限 CL-ING-7 (3)：`old` 行由 `git show 635b077:tests/test_app_page.py` 取出、不手打，`APP2_PAGE_TEST_`434ac3c`56` 不重算，起始行不是 `[321, 511, 1045, 1160, 1448]` 或還原雜湊不符時停止；`tests/test_app_page.py`、`tests/app_support.py` 不再修改。
+派工（事件 345）的追加限制：可修改 ING-3 的檔（`app/mtc_app/backend.py`、`page.py`、`session.py`、`texts.py`、`app/mtc_demo/backend.py`、`tests/test_app_profile_upload.py`）；`tests/test_app_backend.py` 只限 CL-ING-7 (1)(2)；`tests/test_app_results.py` 只限 CL-ING-7 (3)：`old` 行由 `git show 635b077:tests/test_app_page.py` 取出、不手打，`APP2_PAGE_TEST_SHA256` 不重算，起始行不是 `[321, 511, 1045, 1160, 1448]` 或還原雜湊不符時停止；`tests/test_app_page.py`、`tests/app_support.py` 不再修改。
 
 ### 11.2 處理
 
@@ -197,7 +197,7 @@ Formal：DA 已在 SPEC-ING §6.3 標示 H-2、H-3，依 §4 第 3 項不自行�
 | --- | --- | --- |
 | C-1 | CL-ING-7 (1) | `tests/test_app_backend.py` 的 `_allowed`：`mtc_app/backend.py` 可以匯入 `moto_copilot.history` 與其子模組（任何名稱），`moto_copilot.history.__main__` 除外。`test_e8_the_import_check_catches_what_it_must` 加三項反例：`page.py` 匯入 `moto_copilot.history.store`、`mtc_demo/backend.py` 匯入 `moto_copilot.history`、`backend.py` 匯入 `moto_copilot.history.__main__`。`FORBIDDEN_MODULES` 與測試名稱不變 |
 | C-2 | CL-ING-7 (2) | `test_ac7_dm1_no_string_has_a_gpx_path_or_a_drive_letter`：常數 `NONE_SELECTED_TEXT = "還沒有選取任何 .gpx 檔。"`，並斷言它等於 `mtc_app.texts.TX_ING_NONE_SELECTED`；`.gpx` 的斷言只豁免與它完全相等的字串；磁碟代號與 `plan.starts_like_path` 的斷言仍適用於每一個字串；另斷言豁免至多套用到一個不同的字串值。`test_ac7_dm1_the_checks_catch_what_they_must` 不變 |
-| C-3 | CL-ING-7 (3) | `tests/test_app_results.py`：`AUTHORIZED_LINES` 加兩組 `(old, new)`，由 scratchpad 的腳本以 `git show 635b077:tests/test_app_page.py` 與 `git show 340ea0e:tests/test_app_page.py` 的第 321、511 行（含行首空白與 `\n`）以 `repr` 寫入，沒有手打。寫入之前先以同一套計算乾跑：`635b077` 的內容雜湊等於 `APP2_PAGE_TEST_`434ac3c`56`；加入兩組之後還原的雜湊等於 APP-2；起始行是 `[321, 511, 1045, 1160, 1448]`；都符合才寫入。期望值改為 `[321, 511, 1045, 1160, 1448]`；`APP2_PAGE_TEST_`434ac3c`56` 不變；第 1092～1094 行的註解加上 ING-3 的兩行（`decision-20261203-issue81-qda`、CL-ING-7）。測試名稱與 `test_r41_1_the_page_test_still_passes_in_full` 不變 |
+| C-3 | CL-ING-7 (3) | `tests/test_app_results.py`：`AUTHORIZED_LINES` 加兩組 `(old, new)`，由 scratchpad 的腳本以 `git show 635b077:tests/test_app_page.py` 與 `git show 340ea0e:tests/test_app_page.py` 的第 321、511 行（含行首空白與 `\n`）以 `repr` 寫入，沒有手打。寫入之前先以同一套計算乾跑：`635b077` 的內容雜湊等於 `APP2_PAGE_TEST_SHA256`；加入兩組之後還原的雜湊等於 APP-2；起始行是 `[321, 511, 1045, 1160, 1448]`；都符合才寫入。期望值改為 `[321, 511, 1045, 1160, 1448]`；`APP2_PAGE_TEST_SHA256` 不變；第 1092～1094 行的註解加上 ING-3 的兩行（`decision-20261203-issue81-qda`、CL-ING-7）。測試名稱與 `test_r41_1_the_page_test_still_passes_in_full` 不變 |
 | C-4 | CL-ING-8 | `texts.py` 新增 `TX_ING_INVALID_ROWS`；`page.py` 的 `_REFUSAL_TEXTS["invalid_rows"]` 改為它，與其他拒絕一樣以 `st.warning` 顯示（移除 `st.error` 的分支）；`st.status` 標題是 TX-ING-STATUS-UNCHANGED；保存區不變、不清除結果、不顯示 TX_APP_INTERNAL |
 | C-5 | CL-ING-9 | `texts.py` 新增 `TX_ING_CLARIFY_CANCELLED`；`session.RunNotes` 加 `by_profile`；`cancel_if_profile_changed` 取消時設定它，`render_clarification` 這時顯示 TX-ING-CLARIFY-CANCELLED。SS-7 的優先：`render` 先呼叫 `cancel_if_changed`（SS-7），它取消時已清除 `PENDING`，`cancel_if_profile_changed` 不再成立，所以同一次執行中表單也修改時只顯示 TX-APP-CLARIFY-CANCELLED |
 | C-6 | CL-ING-10 | `texts.py` 新增 `TX_ING_STALE_UNREADABLE`；`session.stale_reason`：目前版本是 `PACE_UNKNOWN` 時理由是它，其他版本不同時仍是 TX-ING-STALE-PROFILE，Profile 的理由在欄位理由之前。fail-closed 的行為不變 |
@@ -263,3 +263,46 @@ Formal：DA 已在 SPEC-ING §6.3 標示 H-2、H-3，依 §4 第 3 項不自行�
 - **狀態：DONE**。AC(1)～AC(12) 都通過，AC(11) 的完整 pytest 也通過。C-1～C-6 已依 `decision-20261203-issue81-qda` 與 CL-ING-7～10 處理。受審 subject 是實作 commit `434ac3c`。
 - **C-7（新，非阻擋）**：依 CL-ING-10「未知視為不同」，保存區讀取不到的期間，任何待回覆的追問都會被取消，包括在讀取不到時才規劃而得到的追問；`stale_reason` 也一律把結果標為過期。實作與 CL-ING-9、CL-ING-10 的字面一致。若 DA 希望「在讀取不到時規劃而得到的追問」不被取消，需要另作裁決。
 - **剩餘工作**：R1 由 Orchestrator 依 Bindings 第 3.7 節派工，subject 是 `434ac3c`。
+
+## 12. R1 結果與結案（P8；cycle 1，Run 7 事件 348）
+
+### 12.1 R1
+
+| 項目 | 內容 |
+| --- | --- |
+| Reviewer | agy（`primary_reviewer`），cycle 1，Run 7 事件 348 |
+| Subject | `340ea0e` + `434ac3c`，base `34aabe2` |
+| Verdict | **PASS**：0 blocking、1 non-blocking（R1-81-01） |
+| Record | `docs/governance/records/audit/issue-81-c1-r1.md`，commit `eec7cdd`，SHA-256 `74f048b8902c67f12a8e8a418e14408404d65f16bca4b8d890a067ae7a74b2b6`（`git show eec7cdd:<path>`，本 Executor 已核對與派工所記的 `74f048b8…b2b6` 相符） |
+| Reviewer 的突變 | agy 自己做了 13 個突變，全部被殺死（依 R1 record；本 Executor 沒有重做） |
+| 未在 R1 中執行的項目 | AppTest 測試與完整 pytest 在 agy 的 sandbox 中 **NOT RUN**（sandbox 封鎖 loopback）。派工者將在本 worklog 的 commit 之後，於新的 worktree 執行完整 pytest |
+
+本 Executor 沒有改寫、篩選或摘要 R1 record 的判斷；以上只是派工者提供的事實與 record 的識別。
+
+### 12.2 C-7 的裁決
+
+`decision-20261203-issue81-qda.md` 第 10 節（commit `cb34976`）：**(a) 在契約內，不修改**，也不修改 derivation。第 11.2 節的實作決定（保存區讀取不到時，`cancel_if_profile_changed` 一律取消待回覆的追問，`stale_reason` 一律標為過期）維持不變。C-7 關閉。
+
+### 12.3 派工者補做的核對（agy 未核對的項目；派工者回報全部通過）
+
+以下由派工者執行，本 Executor 只轉錄派工者回報的結果：
+
+- 受審的 commit 不觸及 `history/`、`ingest/`、`pace/`、`contracts/`、`product/`、`planner/`、`experiments/`、`tests/test_e2_runner.py`、`prompts.py`、`budget.py`、`transport.py`。
+- 只修改 ING-3 與 CL-ING-7 列出的檔。
+- `tests/test_app_page.py` 相對於 `34aabe2` 只有 2 行變更。
+- `AUTHORIZED_LINES` 新增的兩個 `old` 行等於 `635b077` 的第 321、511 行。
+- `APP2_PAGE_TEST_SHA256` 不變。
+- 私有資料閘門的計數是 0。
+
+### 12.4 R1-81-01 的修正（non-blocking，只改 worklog）
+
+第 11 節（第 192、200 行附近）把常數名稱 `APP2_PAGE_TEST_SHA256` 誤寫了 3 處，每處都把名稱中的「SHA2」替換成了實作 commit 的 SHA。原因是本 Executor 以字串替換填入 worklog 的佔位符 `SHA2` 時，同時命中了常數名稱。
+
+本次把這 3 處改回 `APP2_PAGE_TEST_SHA256`。修正後，以 `APP2_PAGE_TEST_` 搜尋本檔，只剩正確的名稱。程式與測試沒有受影響，也沒有修改：`tests/test_app_results.py` 中的常數名稱與值都正確。
+
+### 12.5 狀態
+
+- **R1 PASS，待派工者的完整 pytest。** AC(1)～AC(12) 在本 Executor 的驗證中都通過（第 7、11 節；完整 pytest `16676 passed`）。派工者在新 worktree 的完整 pytest 結果記在 run record，不由本 Executor 預先記錄。
+- 沒有未解的 concern：C-1～C-6 依 `decision-20261203-issue81-qda` 與 CL-ING-7～10 處理；C-7 依該 record 第 10 節維持。
+- 自我觀測的 binding：agentId `ad9cedfaa878d87ff` 只有 `claude-opus-5-5`／`high`（見第 11.5 節；本次只修改 worklog）。
+- 本次只修改本 worklog。沒有 stage、修改或測試 CONF-1 Executor 在本 checkout 新增的未追蹤檔，也沒有 stage `docs/review/ui-delta-review-20261120.zip`。
