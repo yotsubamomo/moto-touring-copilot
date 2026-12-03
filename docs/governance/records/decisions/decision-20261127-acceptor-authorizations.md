@@ -125,6 +125,7 @@ Decision (acceptor, 追加): 之後標有建議選項的 acceptor 問題一律�
 | D-27 | `decision-20261128-issue73-qda.md` Q-DOC-1（W-DOC-LIC 的網路請求；DOC-6 C-3） | (A) Agent 取得氣象署開放資料、OpenStreetMap（經 Valhalla 與 Nominatim 使用）的公開說明頁各一次：最多 6 個 GET、不重試、不送任何專案資料、座標或憑證；只連該紀錄列出的主機；只記錄條款的名稱、網址、attribution 的要求與使用限制，並核對本專案已有的請求是否符合；原始網頁放在 repo 外 | 2026-11-28，Run 7 事件 262 |
 | D-28 | `decision-20261128-doc-lic-qda.md` Q-DOC-2（W-DOC-LIC-2 的網路請求；W-DOC-LIC C-8） | (A) 補取 OSMF 的 Attribution Guidelines、OSMF 的 Terms of Use、氣象署的使用說明頁各一次：最多 3 個 GET、不重試、通用 User-Agent、不送任何專案資料；只記錄條款的名稱、網址、出處的要求與使用限制；原始網頁放在 repo 外 | 2026-11-28，Run 7 事件 267 |
 | D-32 | `decision-20261129-e2-freeze-readiness.md` Q-FRZ-1（W-E2-FREEZE 第二階段的執行方式） | (A) 授權 Agent 以真實輸入執行凍結腳本；該紀錄第 2 節的核對（CL-S2-8 (4)、R-S7、R-S9、`freeze_e2.py` 本身的檢查、資料處理）全部成立之後才寫出 E2 的凍結清單並本機 commit（SA-1）；私有檔只讀 D-25 的兩個明確路徑並先核對雜湊；push 仍屬 acceptor（RB-1）。前提：W-E2-WX＋TOWN-RUN＋DATA-RUN 與 W-E2-BANK 的 audit 都 PASS | 2026-11-29，Run 7 事件 295 |
+| D-36 | AQ-E2-3（`derivation-spec-e2.md` G2-17、CL-E2-17 (2)：凍結時知識庫不存在的處理）；DA 在 `derivation-spec-doc.md` §16 CL-DOC-9（`8ff3e59`）指出這一題在第二階段凍結之前就應提出而沒有提出 | (A) 在沒有知識庫的情況下凍結與執行 E2，並在報告與文件中揭露（A2 沒有知識庫工具，A3 的說明沒有知識庫的出處）。**本列在正式 E2 執行之後才記錄**（2026-12-03，事件 312）；這是程序上的缺口，照實記錄；E2 不需要重跑 | 2026-12-03，Run 7 事件 312 |
 
 S2-2（條件式：只在 W-SRC-APIDOC 查無鄉鎮層級的預報時才適用）尚未觸發。
 
