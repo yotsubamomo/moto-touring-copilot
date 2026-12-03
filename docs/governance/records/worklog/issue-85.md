@@ -171,3 +171,42 @@ DD-CONF-12 (3) 要求 HIGH_ALERT 時的 caption 是「『高降雨機率提醒�
 - C-1 的 DA 裁決與之後的 targeted correction（AC(3) 的否定句、三個 E-7 掃描）。
 - 完整 pytest：派工者在新 worktree 執行（NOT RUN by Executor）。
 - R1（派工者依 Bindings 第 3.7 節派工）。
+
+## 11. Targeted correction（cycle 1，Run 7 事件 362；CL-CONF-8）
+
+### 11.1 依據
+
+- `docs/governance/records/decisions/decision-20261203-issue85-qda.md`（`ced08f1`；SHA-256 `29571b703eae40a67d54c047619c41ba32a443fc620676865ee712c3312d60f4`，與派工所記相同）與 `derivation-spec-conf.md` §19 CL-CONF-8。
+- 派工的範圍：三個掃描函式的本體；`texts.py` 加入第二句（一個完整、逐字的字串常數）；`results.py` 的 caption；`tests/test_app_weather.py` 的自我檢查；本 worklog 的追加。共用常數 `FORBIDDEN_WORDING` 與其他既有測試不改；不跑完整 pytest（CONF-3 的 Executor 在同一 checkout 中執行它的完整 pytest）。
+
+### 11.2 做了什麼（工作樹中，**沒有 commit**，見 11.5）
+
+| 項目 | 修改前 | 修改後 |
+| --- | --- | --- |
+| `tests/test_app_page.py::test_e7_no_forbidden_wording_in_the_page_texts` | `APP2_FILES` 的每一個字串常數不含 `FORBIDDEN_WORDING` 的任何詞（含「警特報」，否定句也不行） | 「警特報」以外的詞照舊；「警特報」：`assert "警特報" not in re.sub(r"不是[^。]*警特報", "", text)` |
+| `tests/test_app_page.py::test_r40_2_no_forbidden_wording` | `UI0_WORDING + FORBIDDEN_WORDING` 全部禁止；之後的「有『警特報』時必須含『不是氣象署的警特報』」兩行永遠到不了 | 同上的規則；原有的兩行保留，現在會執行 |
+| `tests/test_app_results.py::test_e7_no_forbidden_wording_in_results_or_texts` | `results.py`、`texts.py` 的每一個字串常數不含 `FORBIDDEN_WORDING` 的任何詞 | 同上的規則 |
+| `app/mtc_app/texts.py` | — | `TX_WX_HIGH_NOTE = "它是本專題自訂的分類，不是氣象署的警特報，也不表示降雨強度。"`（一個完整的常數；不匯入 `ui0_texts`） |
+| `app/mtc_app/results.py` | `st.caption(T.TX_WX_HIGH_CAPTION)` | `st.caption(T.TX_WX_HIGH_CAPTION + T.TX_WX_HIGH_NOTE)`（DD-CONF-12 (3) 的兩句） |
+| `tests/test_app_weather.py` | — | `test_ac7_cl_conf_8_the_scan_judgement_rejects_and_accepts_what_it_must`（三個函式的原始碼都含同一個判定式；「這是官方的警特報」「高降雨機率提醒是警特報。」「它不是預報。它是警特報。」被拒絕，UI-0 的句子被接受）；AC(3) 的 caption 斷言改為兩句的全文；`TX_WX_HIGH_NOTE` 與 `ui0_texts.HIGH_RAIN_CLASSIFICATION_NOTE` 的位元組相同（只在測試中匯入） |
+
+### 11.3 驗證
+
+- `tests/test_app_weather.py` 與三個掃描、`test_app_results.py::test_e7_the_screens_have_no_forbidden_wording`（畫面掃描，沒有修改）：**45 passed**。
+- 突變（`texts.py` 就地加一個常數，之後寫回原位元組並核對 SHA-256 `81012b9f…1d45` 相同）：`"高降雨機率提醒是警特報。"` → 三個掃描 **3 failed**；`"它不是預報。它是警特報。"` → **3 failed**。
+- 突變（`results.py` 的 caption 去掉第二句，之後還原、雜湊相同）：`test_ac3_round_trip_with_an_outbound_alert_has_the_outbound_sentence_badge_and_caption` **failed**（1 failed, 40 passed）。
+- `PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_app_backend.py tests/test_app_e2e.py tests/test_app_page.py tests/test_app_profile_upload.py tests/test_app_results.py tests/test_app_weather.py tests/test_ing_integration.py` → **`1 failed, 489 passed in 168.76s`**：
+  `FAILED tests/test_app_results.py::test_r41_1_the_page_test_differs_from_app2_only_in_the_two_authorized_lines`。
+
+### 11.4 Concern C-2（BLOCKED；required authority＝Design Authority，boundary determination）
+
+`tests/test_app_results.py::test_r41_1_the_page_test_differs_from_app2_only_in_the_two_authorized_lines`（R-41-1；CL-APP-14 (i)、CL-APP-22）把 `tests/test_app_page.py` 固定為 APP-2 版本（`APP2_PAGE_TEST_SHA256 = 7ffad655…5ba98`）加上 `AUTHORIZED_LINES` 列出的逐行替換，並要求變更的起始行恰好是 `[321, 511, 1045, 1160, 1448]`。CL-CONF-8 授權修改 `test_app_page.py` 的兩個函式本體，任何這樣的修改都使這個守門測試失敗（實際輸出：還原後的 SHA-256 是 `447bfa4e…75663`，不等於 `7ffad655…5ba98`）。這是失敗的唯一原因（其餘 489 個通過）。
+
+decision-20261203-issue85-qda §3 寫「不得修改……這三個函式以外的任何既有測試」，所以本 Executor 不修改這個守門測試，也不以其他方式繞過它。可能的處理（供 DA 判斷）：與 ING-3 的前例相同（`AUTHORIZED_LINES` 已含 ING-3 的兩行），在 `AUTHORIZED_LINES` 增列 CL-CONF-8 的兩個函式本體的替換，並更新變更起始行的清單；這需要 DA 把該測試的這兩個常數列入 CONF-4 的檔表。
+
+### 11.5 處置
+
+- 因為 C-2，修正**沒有 commit**：commit 會使完整 pytest 失敗。為了不讓同一 checkout 中 CONF-3 正在執行的完整 pytest 看到這個失敗，本 Executor 把自己的五個檔（`app/mtc_app/texts.py`、`results.py`、`tests/test_app_page.py`、`tests/test_app_results.py`、`tests/test_app_weather.py`）以 `git checkout HEAD -- <這五個路徑>` 回到 HEAD；沒有碰 CONF-3 的 `tests/test_planner_kb.py` 或 `docs/review/ui-delta-review-20261120.zip`。
+- 修正的內容保存為 patch（Executor 的 scratchpad，`conf4-cl-conf-8.patch`，7719 bytes，SHA-256 `3e4c94990bfb2ce139f70c37fac326d6ccfa79f0dd6b183ee1991a164e0fa871`；`git apply --check` 在目前的 HEAD 上通過）。scratchpad 可能被清除；DA 裁決之後以 11.2 的表即可重做（改動共 48 行增、5 行刪）。
+- 只 commit 本 worklog 的追加。
+- **AC(3)：仍是 BLOCKED**（第二句沒有在 HEAD 中顯示）。AC(7) 依 CL-CONF-8 的三個掃描也待 C-2。完整 pytest：NOT RUN（派工者在乾淨的 worktree 執行，代替 DA 所寫「在位元等於 HEAD 的 checkout 上的完整 pytest」；在 C-2 解決之前沒有可受審的 correction subject）。
