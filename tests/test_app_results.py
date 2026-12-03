@@ -549,7 +549,8 @@ def test_ac4_rs6_attached_shows_the_template_then_the_planner_text_and_its_capti
     at, result, _ = show_case("feasible-attached")
     explanation = result["explanation"]
     assert explanation["planner_text_status"] == "attached"
-    assert not explanation["text"].endswith(explanation["planner_text"] + "X")
+    # TI-APP-TEST-1 (CONF-4 AC(8)): the two texts differ, so the order check below tells them apart.
+    assert explanation["planner_text"] and explanation["planner_text"] != explanation["text"]
     items = [(k, v) for k, v in leaves(tab(at, 0)) if k in ("Subheader", "Markdown", "Caption")]
     start = items.index(("Subheader", T.TITLE_EXPLANATION))
     assert items[start + 1:start + 4] == [("Markdown", explanation["text"]),
@@ -782,7 +783,10 @@ def test_rs13_unknown_values_fail_closed_or_show_a_dash():
     show(result2, meta, fails=True)
 
 
-# ================================================================ AC(9): RS-14
+# ================================================================ AC(9): RS-14 (replaced by SPEC-CONF DD-CONF-12)
+#
+# The demo has no weather segments, so its screens are as RS-14 says; the weather table itself is tested
+# in tests/test_app_weather.py (CONF-4).
 
 def test_ac9_rs14_no_rain_probability_and_no_high_rain_alert():
     for case_id in ("feasible-attached", "conditional-rejected", "round-trip-break-direction"):
@@ -800,7 +804,7 @@ def test_ac9_rs14_no_rain_probability_and_no_high_rain_alert():
         assert "降雨機率" not in rest
     result, meta = demo_result("feasible-attached")
     recommended(result)["weather"] = [{"seg_index": 0}]
-    show(result, meta, fails=True)                                                # W-CON-WX: fail closed
+    show(result, meta, fails=True)                         # DD-CONF-12: a segment without its fields fails closed
 
 
 # ================================================================ AC(10): RS-19 (R-PLN-APP-3)

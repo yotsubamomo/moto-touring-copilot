@@ -25,6 +25,12 @@ Never shown and never read here (RS-19): `rule5_log` (with `untraceable_values`)
 Texts of the result are shown as they are; because Streamlit reads markdown in these elements, every
 text of the result is escaped (`md`) so that it is shown literally. No file, log, network or session
 state is used here.
+
+SPEC-CONF v1 (CONF-4): `render_weather(candidate, trip_type)` is DD-CONF-12, which replaces RS-14: the
+recommended candidate's WeatherSegments in two groups by `in_rule3_range`, one row for each run of
+adjacent segments whose period, length, rain probability and class are the same (Q-CONF-3 = (A),
+D-42); every cell is the formatted field, never an average or a maximum, and a null is UNKNOWN, never
+「低降雨機率」. The route block of a `routing` route ends with TX-CONF-OSM (DD-CONF-13 (2)).
 """
 from __future__ import annotations
 
@@ -49,8 +55,10 @@ from moto_copilot.plan.texts import (
     TX_DEFAULT_MARGIN,
     TX_ETA_NOTE,
     TX_EVALUATION_FAILED,
+    TX_FORECAST_PERIOD_NOTE,
     TX_LEG_LENGTH_DIFF,
     TX_OPT_OUTBOUND,
+    TX_OUTBOUND_HIGH_RAIN,
     TX_OPT_RETURN,
     TX_REST_POLICY,
     TX_RIGHT_OF_WAY_GPX_OR_TRIP,
@@ -243,6 +251,7 @@ def render_route_block(result: dict, area) -> None:
             st.info(md(TX_LEG_LENGTH_DIFF.format(leg_length_diff_pct=fmt_pct1(route["leg_length_diff_pct"]))))
         if route["route_source"] == "routing":
             st.caption(md(TX_RIGHT_OF_WAY_ROUTING))
+            st.caption(T.TX_CONF_OSM)                 # DD-CONF-13 (2): last in the block
         else:
             st.caption(md(TX_RIGHT_OF_WAY_GPX_OR_TRIP))
 
@@ -337,7 +346,7 @@ def render_trip_plan(result: dict, result_meta, mode: str) -> None:
     render_explanation(result)
     render_conditions(result)
     render_fuel(result, candidate)
-    render_weather(candidate)
+    render_weather(candidate, result["route"]["trip_type"])
     render_sources(result, mode)
 
 
@@ -417,12 +426,103 @@ def render_fuel(result: dict, candidate: dict) -> None:
     st.table([{md(k): md(v) for k, v in row.items()} for row in fuel_rows(result, candidate)], hide_index=True)
 
 
-def render_weather(candidate: dict) -> None:
-    """RS-14: v1 has no weather segments (W-CON-WX); no rain probability is shown."""
+# DD-CONF-12 (1): the two groups by `in_rule3_range` (false, true) for each trip type.
+WEATHER_GROUPS = {
+    "round_trip": (TX_OPT_OUTBOUND, T.TX_WX_GROUP_RETURN),
+    "one_way": (T.TX_WX_GROUP_OUTSIDE, T.TX_WX_GROUP_LAST),
+}
+# DD-CONF-12 (2), D-42: the fields whose values must all be the same for adjacent segments to share a row.
+_WX_SAME = ("forecast_period_start", "forecast_period_end", "forecast_resolution_h", "pop_pct", "pop_class")
+
+
+def weather_runs(weather: list) -> list[list[dict]]:
+    """DD-CONF-12 (2), Q-CONF-3 = (A) (D-42): the segments in order, each run being adjacent segments
+    (consecutive `seg_index`) with the same `in_rule3_range` and the same values of `_WX_SAME`."""
+    runs: list[list[dict]] = []
+    for seg in weather:
+        if not isinstance(seg["in_rule3_range"], bool):
+            raise ValueError("in_rule3_range is not a bool")
+        last = runs[-1][-1] if runs else None
+        if (last is not None and seg["seg_index"] == last["seg_index"] + 1
+                and seg["in_rule3_range"] is last["in_rule3_range"]
+                and all(seg[field] == last[field] for field in _WX_SAME)):
+            runs[-1].append(seg)
+        else:
+            runs.append([seg])
+    return runs
+
+
+def _time_range(start, end) -> str:
+    return T.TX_WX_RANGE.format(start=fmt_time(start), end=fmt_time(end))
+
+
+def weather_row(run: list[dict]) -> dict:
+    """DD-CONF-12 (2): one row of the weather table; every cell is the formatted field of the run's
+    segments (the run shares every value but the arrival times), never an average or a maximum. A null
+    rain probability, class or period is UNKNOWN, never 「低降雨機率」 (H-4)."""
+    first, last = run[0], run[-1]
+    a, b = first["seg_index"] + 1, last["seg_index"] + 1
+    typ, safe = first["arrival_typ"], last["arrival_safe"]
+    start, end, hours = first["forecast_period_start"], first["forecast_period_end"], first["forecast_resolution_h"]
+    pct, cls = first["pop_pct"], first["pop_class"]
+    if (pct is None) != (cls is None):
+        raise ValueError("pop_pct and pop_class are not both null or both set")
+    if hours is not None and (isinstance(hours, bool) or not isinstance(hours, int) or hours < 1):
+        raise ValueError("forecast_resolution_h is not a positive int")
+    return {
+        T.LABEL_WX_SEGMENT: T.TX_WX_SEGMENT_ONE.format(a=a) if a == b else T.TX_WX_SEGMENT_RANGE.format(a=a, b=b),
+        T.LABEL_WX_ARRIVAL: NONE if typ is None or safe is None else _time_range(typ, safe),
+        T.LABEL_WX_PERIOD: T.TX_WX_UNKNOWN if start is None or end is None else _time_range(start, end),
+        T.LABEL_WX_LENGTH: NONE if hours is None else T.TX_WX_HOURS.format(h=hours),
+        T.LABEL_WX_POP: T.TX_WX_UNKNOWN if pct is None else T.TX_PCT.format(pct=fmt_pct(pct)),
+        T.LABEL_WX_CLASS: T.TX_WX_UNKNOWN if cls is None else T.TX_WX_CLASSES[cls],
+    }
+
+
+def weather_groups(candidate: dict, trip_type: str) -> list[tuple[str, list[list[dict]]]]:
+    """DD-CONF-12 (1): (group name, runs) for the groups that have segments, outside rule 3's range
+    first. An unknown trip type or segments out of order fail closed."""
+    if trip_type not in WEATHER_GROUPS:
+        raise ValueError("the route has a trip type the weather table does not know")
+    weather = candidate["weather"]
+    if [seg["seg_index"] for seg in weather] != list(range(len(weather))):
+        raise ValueError("the weather segments are not 0 to n - 1 in order")
+    runs = weather_runs(weather)
+    groups = []
+    for in_range, name in zip((False, True), WEATHER_GROUPS[trip_type]):
+        mine = [run for run in runs if run[0]["in_rule3_range"] is in_range]
+        if mine:
+            groups.append((name, mine))
+    return groups
+
+
+def render_weather(candidate: dict, trip_type: str) -> None:
+    """DD-CONF-12 (replaces RS-14): no segments → TX-APP-WEATHER-NONE only (as before); otherwise the
+    group tables, the high rain probability badge and caption, the outbound sentence of a round trip,
+    TX_FORECAST_PERIOD_NOTE when a probability is shown and always TX-CONF-HORIZON."""
     st.subheader(T.TITLE_WEATHER)
-    if candidate["weather"]:
-        raise ValueError("weather segments are not shown in v1 (W-CON-WX)")
-    st.info(T.TX_APP_WEATHER_NONE)
+    weather = candidate["weather"]
+    if not weather:
+        st.info(T.TX_APP_WEATHER_NONE)
+        return
+    high = []
+    for name, runs in weather_groups(candidate, trip_type):
+        rows = [weather_row(run) for run in runs]
+        st.markdown(f"**{md(name)}**")
+        st.dataframe(rows, hide_index=True)
+        high += [row[T.LABEL_WX_SEGMENT] for run, row in zip(runs, rows) if run[0]["pop_class"] == "HIGH_ALERT"]
+    if high:
+        badges = st.container(horizontal=True)
+        with badges:
+            st.badge(T.TX_WX_HIGH_LABEL, color="yellow")
+            st.markdown(md(T.TX_LIST_SEPARATOR.join(high)))
+        st.caption(T.TX_WX_HIGH_CAPTION)
+    if trip_type == "round_trip" and any(seg["pop_class"] == "HIGH_ALERT" and seg["in_rule3_range"] is False
+                                         for seg in weather):
+        st.warning(md(TX_OUTBOUND_HIGH_RAIN))
+    if any(seg["pop_pct"] is not None for seg in weather):
+        st.caption(md(TX_FORECAST_PERIOD_NOTE))
+    st.caption(T.TX_CONF_HORIZON)
 
 
 def source_type_cell(row: dict, mode: str) -> str:

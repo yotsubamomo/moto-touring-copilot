@@ -1,0 +1,173 @@
+# Worklog — Issue #85（CONF-4）：逐段天氣與出處的顯示（`app/mtc_app/results.py`、`texts.py`）
+
+| 欄位 | 內容 |
+| --- | --- |
+| Work item | CONF-4（GitHub Issue #85），SPEC-CONF v1 的第四張 Ticket（§6.4），cycle 1 |
+| Lane | Formal（`derivation-spec-conf.md` 第 3 節；OC-1 Run 7） |
+| Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（派工＝事件 358；並行度 2，同一 checkout 中有 CONF-3（#84）的 Executor。本 Executor 沒有修改、stage 或 revert CONF-3 的任何檔，也沒有碰 run record） |
+| 高風險類別 | **H-3**、**H-4**（§6.4 的標示；第 0 節） |
+| 狀態 | **BLOCKED（部分）**：AC(3) 中 caption 的否定句「不是氣象署的警特報」無法在本 Ticket 的檔案範圍內完成（C-1，第 9 節，required authority＝Design Authority）。其餘 AC(1)、(2)、(3) 的其他部分、(4)～(10) 已實作並自我驗證 |
+| 起點 | branch `oc1-run7-e2`，派工時 HEAD `a0aa6c3`（事件 358）；工作期間 CONF-3 的 Executor 與派工者加了 `a69a786`、`509a28c`、`ee0022c`、`2ff0770`、`c2307b8`（都不碰本 Ticket 的檔）。實作 commit 的 parent 是 `c2307b8` |
+| 日期 | 2026-12-03（本機時間 `+08:00`） |
+
+## 0. 高風險類別的涉及判定（`decision-20261117-high-risk-categories.md` §4）
+
+| 類別 | 判定 | 依據 |
+| --- | --- | --- |
+| H-1 憑證、機密與付費呼叫 | 不涉及 | 沒有新的 client、端點、環境變數或 log；所有 AppTest 在 `no_network_no_llm` 與 Anthropic 建構計數之下 |
+| H-2 私有騎乘資料與位置 | 不涉及 | 只用合成的 WeatherSegment（2030-06-01 的時刻）與示範後端的合成結果；畫面沒有座標（AC(9) 的掃描） |
+| H-3 實驗與宣稱的誠信 | **涉及**（DA 標示） | 降雨機率門檻與官方警特報、預報期間的宣稱：TX_FORECAST_PERIOD_NOTE、TX-CONF-HORIZON 逐字；禁用說法掃描（AC(7)）。「不是氣象署的警特報」的否定句見 C-1 |
+| H-4 決策關卡的 fail-closed 語義 | **涉及**（DA 標示） | null 的降雨機率與分類顯示 UNKNOWN，從不顯示「低降雨機率」（AC(1)，M1、M14）；不認得的分類、行程型態、順序錯的路段、不一致的 `pop_pct`／`pop_class` 都 raise，頁面只顯示 TX-APP-INTERNAL（AC(9)） |
+
+## 1. Contract reference
+
+契約鏈：OC-1 → SPEC-CONF v1 → Issue #85（含 Q-CONF-3 的 comment）→ D-42。
+
+| 層 | 檔案或位置 | 識別（SHA-256 是 `git show HEAD:<path>` 的位元組；最後的變更） |
+| --- | --- | --- |
+| Outcome Contract | OC-1，`docs/governance/records/outcome-contract.md` | `f5119e4855dce72fca6497df16841191a05bdf9c47b405856dc49b991c302416`（`01f3ea4`） |
+| Spec | SPEC-CONF v1，`derivation-spec-conf.md`（§6.0、§6.4、DD-CONF-12、DD-CONF-13 (2)、DD-CONF-18、DD-CONF-19、§10、§17 CL-CONF-5；工作期間 `2ff0770` 只新增 §18，不涉及 §6.4） | `5f83b761ce4c54eb9dfcb244fbc2ff91f836139b3b5851f27e098b76c2302026`（`2ff0770`） |
+| Q-CONF-3 | `decision-20261127-acceptor-authorizations.md` §10，D-42＝(A) | `14f5e21f8343b5395d6ff5bd53fea323c4eace7a614ff00ee297bcb5981c5300`（`2efa216`） |
+| SPEC-APP | `derivation-spec-app.md`（RS-3、RS-14、§4.10）；`decision-20261126-spec-app-phase-acceptance.md` §6（TI-APP-TEST-1、TI-APP-ERR-2） | `9c4de6c2…d144`（`8712690`）；`29f02e57…1567`（`70356dd`） |
+| UI | `docs/ui/UI_CR01_DELTA.md` §10（唯讀，G3 凍結） | `97efe47b…1894`（`5a66287`） |
+| 高風險類別 | `decision-20261117-high-risk-categories.md` | `4c03b642…36d1eb`（`23d5524`） |
+| Bindings | `docs/governance/project-bindings.md` | `301617da…a71a8`（`169cf9c`） |
+| Ticket | GitHub Issue #85 | Body SHA-256 `0c8bb531e3163204d81f8082533643812fdba0bb6e4f9db96e6db93a8505d5bf`（以 `gh issue view` 取得後計算，與 run record §4 相同）；1 則 comment（Q-CONF-3 的答案） |
+
+**派工的追加限制**：只修改 `app/mtc_app/results.py`、`texts.py`；新增 `tests/test_app_weather.py`；`tests/test_app_results.py` 只限 RS-14 的斷言與 `line 552`（TI-APP-TEST-1）；加上本 worklog。CONF-3 的檔不碰；凍結檔（D-39）、`experiments/`、`history/`、`docs/requirement/` 不碰；不讀 `data/`、`.env`；不連網、不呼叫 API／LLM；不執行完整 pytest（派工者在新 worktree 執行）。
+
+## 2. Executing role and binding reference
+
+- 角色：Executor（`gov-executor` definition），subagent，fresh context。agentId 與觀測到的 model／effort 由派工者依 Bindings 第 3.6 節核對：本 Executor 的環境宣告的模型是 `claude-opus-5-5`；agent 的 transcript 在 repo 之外，派工禁止讀 repo 外的資料夾，所以本 worklog 不自行觀測。
+- Bounded assignments：**沒有派工**任何 `gov-investigator` 或 `gov-bounded-worker`，也沒有其他 subagent 或 skill。
+- Escalation／替代：沒有。
+- 程序紀錄：Bash 工具在本機無法啟動（環境的 set-up 過長），全部指令改以 PowerShell 在 repo 根目錄執行；沒有 `cd` 進任何子資料夾。
+
+## 3. 範圍與排除
+
+**修改**：
+
+- `app/mtc_app/texts.py`：新增 DD-CONF-12 的組名、欄名、分類名與格式（`TX_WX_*`、`LABEL_WX_*`）、`TX_WX_HIGH_CAPTION`、DD-CONF-18 的 `TX_CONF_HORIZON`、`TX_CONF_OSM`。「去程」是 `plan.texts.TX_OPT_OUTBOUND`（(S) 文字，在 `results.py` 匯入，不複製，E-7）。
+- `app/mtc_app/results.py`：`render_weather(candidate, trip_type)`（DD-CONF-12，取代 RS-14）與 `WEATHER_GROUPS`、`weather_runs`、`weather_row`、`weather_groups`；`render_trip_plan` 改為傳入 `route.trip_type`；`render_route_block` 在 `routing` 路線的區塊最後加上 `st.caption(TX_CONF_OSM)`（DD-CONF-13 (2)）。
+- `tests/test_app_weather.py`（新）：40 個測試（第 7.1 節）。
+- `tests/test_app_results.py`：第 6 節列出的三處。
+
+**排除**：DD-CONF-13 (1)（`EV-ROUTE` 的 `source`）屬 CONF-3；正式入口的組裝屬 CONF-5；`docs/ui/`、`prototype/` 不修改（DELTA 是否記錄天氣表屬 TI-CONF-DOC）。
+
+## 4. Work performed
+
+1. 讀契約（第 1 節）、`results.py`、`texts.py`、`tests/test_app_results.py`、`tests/app_support.py`、`plan/schema.py` 的 WeatherSegment、`plan/validate.py` V-17～V-20、`plan/texts.py` 的天氣文字、UI-0 Skeleton 的 `weather_tables` 與合成天氣表（`app/ui0_mock_app.py`、`ui0_scenarios.py`、`ui0_texts.py`，只讀）、`tests/test_app_page.py` 的 E-7／E-9 掃描。
+2. 文字先寫入 `texts.py`，並以腳本核對每一個新文字逐字出現在 `derivation-spec-conf.md`（之後成為測試 `test_ac4_the_new_texts_are_word_for_word_dd_conf_18_and_dd_conf_12`）。
+3. 實作 `results.py`，先跑既有的 `tests/test_app_results.py`（107 passed），再寫 `tests/test_app_weather.py`；兩個測試的寫法第一次失敗是測試本身的錯（ER-1 的掃描包含了 Profile 區的 metric；`break-blocked` 是追問而沒有答案表），修正測試的範圍後全部通過。
+4. TI-APP-TEST-1：先試「`planner_text` 不在 `text` 之中」，但示範的 `planner_text`（「計畫狀態：FEASIBLE。」）是模板的前綴，斷言不成立；改為順序檢查真正需要的性質「兩段文字不同」（第 6 節）。
+5. 發現 C-1（第 9 節），以就地實驗證明（第 7.4 節），停止該部分。
+6. 突變（第 7.2 節）、自我驗證（第 7.3 節）、邊界檢查（第 7.4 節）。
+
+## 5. AC 表
+
+測試都在 `tests/test_app_weather.py`（除非另寫）。指令：`PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q tests/test_app_weather.py tests/test_app_results.py`（PowerShell 以 `$env:PYTHONUTF8="1"` 設定）。
+
+| AC | 結果 | 證據（測試名稱） |
+| --- | --- | --- |
+| (1) 合成 PlanResult（單向、來回各一；含 LOW、MEDIUM、HIGH_ALERT、null，通過 `validate_plan_response`）：分組與組名；逐格比對；null 是 UNKNOWN、從不是「低降雨機率」 | PASS | `test_ac1_ac2_the_groups_and_every_cell_of_both_trip_types[round_trip…]`、`[one_way…]`（整張表逐字寫出，另以 `check_every_cell` 由欄位重新計算每一格）、`test_ac1_a_null_rain_probability_is_unknown_and_never_low`、`test_ac1_nfr1_every_time_and_percentage_of_the_weather_area_traces_to_a_segment` |
+| (2) 合併只在顯示值完全相同的相鄰路段；`in_rule3_range` 不同不同列 | PASS | `test_ac2_merging_is_only_of_adjacent_equal_segments_unit`（時段、長度、機率、分類、範圍、`seg_index` 不相鄰各自分列）、`test_ac2_one_range_per_row_even_with_equal_values`、`check_every_cell`（相鄰兩列至少一個值不同＝D-42 的合併是最大的） |
+| (3) 去程有 HIGH_ALERT → TX_OUTBOUND_HIGH_RAIN；單向或只有回程 → 沒有；有 HIGH_ALERT → badge 與 caption（含否定句） | **部分**：outbound 句、badge、caption 的第一句 PASS；**caption 的否定句 BLOCKED（C-1）** | `test_ac3_round_trip_with_an_outbound_alert_has_the_outbound_sentence_badge_and_caption`、`test_ac3_only_the_return_or_a_one_way_trip_has_no_outbound_sentence`、`test_ac3_without_an_alert_no_badge_and_no_alert_caption` |
+| (4) 有降雨機率 → TX_FORECAST_PERIOD_NOTE；一律 TX-CONF-HORIZON；`weather` 空 → TX_APP_WEATHER_NONE、沒有表 | PASS | `test_ac4_the_period_note_with_a_probability_and_the_horizon_note_always`、`test_ac4_an_empty_weather_shows_the_none_text_and_no_table`、`test_ac4_the_new_texts_are_word_for_word_dd_conf_18_and_dd_conf_12` |
+| (5) `routing` 路線有 TX-CONF-OSM（兩個連結的文字完全相同）；目標 GPX 沒有 | PASS | `test_ac5_a_routing_route_ends_its_block_with_the_osm_attribution`（區塊最後一個元素；連結各出現一次且與 DD-CONF-18 相同）、`test_ac5_a_target_gpx_route_has_no_osm_attribution` |
+| (6) 示範入口全部情境照舊；正式入口照舊不能規劃 | PASS | `test_ac6_every_demo_case_plans_as_before_with_no_weather_table[17 個情境]`（`app/demo.py`；`routing` 情境有 OSM、`target-gpx` 沒有）、`test_ac6_the_formal_entry_still_cannot_plan`；既有的 `tests/test_app_page.py`、`test_app_e2e.py`、`test_app_results.py`、`test_app_profile_upload.py`、`test_app_backend.py` 不修改（第 6 節的三處除外）而通過 |
+| (7) 禁用說法掃描（`P90`、「百分位」、「警特報」只在否定句、「Google Maps」、「已驗證」、「一週」） | PASS（目前畫面上沒有「警特報」，見 C-1） | `test_ac7_the_weather_screens_and_the_new_texts_have_no_forbidden_wording`、`test_ac7_the_check_catches_what_it_must` |
+| (8) TI-APP-TEST-1：`test_app_results.py:552` | PASS | 第 6 節；就地檢查：兩段文字相同時舊斷言成立、新斷言不成立（第 7.2 節） |
+| (9) ER-1：天氣表格式化中注入例外 → 只有 TX-APP-INTERNAL，沒有部分結果 | PASS | `test_ac9_an_exception_in_the_weather_formatting_shows_only_the_internal_text[weather_row/weather_runs/weather_groups]`（經 `app/demo.py`；對照組 `test_ac9_control_the_injected_segments_reach_the_weather_table_through_the_page` 證明注入的路段確實到達天氣表）、`test_ac9_bad_segments_fail_closed_in_the_result_area` |
+| (10) 突變至少涵蓋：null 顯示為低、合併不同的時段、不顯示 TX-CONF-HORIZON | PASS | 第 7.2 節 M1、M2、M3（另 M4～M15） |
+
+### D-42（Q-CONF-3 = (A)）的套用
+
+- 分組：`in_rule3_range` false／true；來回「去程」／「回程（規則 3 的範圍：折返點之後的全部回程）」，單向「規則 3 的範圍以外」／「最後 20%（規則 3 的範圍）」；沒有路段的組不顯示。
+- 合併：`seg_index` 相鄰、`in_rule3_range` 相同，而且 `forecast_period_start`、`forecast_period_end`、`forecast_resolution_h`、`pop_pct`、`pop_class` 的**原始值**都相同。D-42 寫「預報時段、降雨機率、分類」，DD-CONF-12 (2) 另列「時段長度」；採兩者的聯集，使每一格都只有一個原始值（D-42「每一格都是原始的值」）。比原始值而不比格式化後的文字：原始值相同必然顯示相同，因此符合 AC(2)「只在顯示值完全相同」。
+- 每一格：區段「第 {a} 段」／「第 {a}–{b} 段」；抵達時段＝第一段的 `arrival_typ`–最後一段的 `arrival_safe`（任一為 null →「—」）；其他格是該列路段共同的值，不取平均或最大值。
+
+## 6. 修改的既有斷言（`tests/test_app_results.py`）
+
+| 位置 | 修改前 | 修改後 | 理由 |
+| --- | --- | --- | --- |
+| `test_ac4_rs6_attached_shows_the_template_then_the_planner_text_and_its_caption`（原 552 行） | `assert not explanation["text"].endswith(explanation["planner_text"] + "X")`（幾乎恆真） | `assert explanation["planner_text"] and explanation["planner_text"] != explanation["text"]`，加一行註解 | TI-APP-TEST-1／AC(8)：下一行的順序比對要能分辨模板與 Planner 文字；兩者相同時（例如頁面把模板畫兩次）順序比對無法抓到。舊斷言在兩者相同時仍成立，新斷言不成立（第 7.2 節） |
+| `test_ac9_rs14_no_rain_probability_and_no_high_rain_alert` 上方的區段標題 | `# … AC(9): RS-14` | 標明 RS-14 由 DD-CONF-12 取代、天氣表在 `tests/test_app_weather.py` 測試（註解） | 斷言本身不變：示範沒有 `weather`，畫面照 RS-14 |
+| 同一測試的最後一行 | `show(result, meta, fails=True)  # W-CON-WX: fail closed` | 斷言不變，註解改為 `# DD-CONF-12: a segment without its fields fails closed` | 非空的 `weather` 不再一律拒絕；缺欄位的路段仍 fail closed（`KeyError` → raise） |
+
+沒有修改其他既有測試。
+
+## 7. Evidence
+
+### 7.1 新測試
+
+`tests/test_app_weather.py`：40 passed（`PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q tests/test_app_weather.py`，16 秒）。合成資料：示範後端的 `feasible-attached`（來回）與 `conditional-rejected`（單向）結果，推薦候選的 `weather` 換成 9 段／6 段合成路段（2030-06-01 的時刻，`EV-FORECAST` 是結果中既有的模擬 Evidence），每次都先通過 `validate_plan_response`。
+
+### 7.2 突變（AC(10) 與每個 AC 的關鍵斷言）
+
+做法：腳本把 `app/mtc_app/results.py` 就地改一處，跑 `tests/test_app_weather.py`（M11 只跑 AC(9) 的測試），再寫回原位元組並核對 SHA-256（`86c21bb3…ed92f`，與突變前相同）。
+
+| # | 突變 | 結果 |
+| --- | --- | --- |
+| M1 | null 的分類顯示「低降雨機率」（AC(10)） | killed：5 failed |
+| M2 | 合併不比較預報時段（AC(10)） | killed：5 failed |
+| M3 | 不顯示 TX-CONF-HORIZON（AC(10)） | killed：1 failed |
+| M4 | 合併不比較 `in_rule3_range`（AC(2)） | killed：7 failed |
+| M5 | 單向行程也顯示 TX_OUTBOUND_HIGH_RAIN（AC(3)） | killed：1 failed |
+| M6 | 沒有黃色 badge（AC(3)） | killed：2 failed |
+| M7 | 沒有降雨機率時也顯示 TX_FORECAST_PERIOD_NOTE（AC(4)） | killed：1 failed |
+| M8 | `weather` 空時也顯示 TX-CONF-HORIZON（AC(4)、AC(6)） | killed：9 failed |
+| M9 | 目標 GPX 也顯示 TX-CONF-OSM（AC(5)） | killed：2 failed |
+| M10 | 不顯示 TX-CONF-OSM（AC(5)、AC(6)） | killed：10 failed |
+| M11 | `weather_groups` 的例外被吞掉、改顯示 TX_APP_WEATHER_NONE（部分結果；AC(9)） | killed：2 failed（`weather_runs`、`weather_groups` 的注入；`weather_row` 的注入不在被吞的範圍，照舊通過，符合預期） |
+| M12 | 抵達時段取最後一段的典型時間（AC(1)） | killed：3 failed |
+| M13 | 兩組的組名對調（AC(1)） | killed：6 failed |
+| M14 | null 的降雨機率顯示「0%」（AC(1)、H-4） | killed：6 failed |
+| M15 | 合併不比較時段長度（AC(2)） | killed：3 failed |
+
+AC(8)：以 `{"text": "計畫狀態：FEASIBLE。", "planner_text": "計畫狀態：FEASIBLE。"}` 評估：舊斷言 True、新斷言 False。
+
+### 7.3 自我驗證的 pytest
+
+- `tests/test_app_results.py`：107 passed（修改後）。
+- `tests/test_app_backend.py tests/test_app_e2e.py tests/test_app_page.py tests/test_app_profile_upload.py tests/test_app_results.py tests/test_app_weather.py tests/test_ing_integration.py`：489 passed（第 7.5 節）。
+- 完整 pytest：**NOT RUN**（派工者在新 worktree 執行）。工作中的 checkout 含 CONF-3 尚未 commit 的修改（`tests/test_planner_kb.py` 等），所以這裡的結果是「本 Ticket 的檔＋當時的工作樹」。
+
+### 7.4 §6.0 與邊界檢查
+
+- `git diff --stat HEAD -- src/moto_copilot/ingest src/moto_copilot/pace src/moto_copilot/contracts experiments src/moto_copilot/planner/llm src/moto_copilot/history docs/requirement docs/ui prototype`：空。
+- `git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` 的行數：0。
+- 修改的 `app/` 檔沒有 `print`、`logging`；`results.py` 沒有 `try`／`except`（既有 E-8 測試）；新文字沒有路徑、檔名、座標或設定值。
+- `tests/test_app_results.py` 的 `test_e7_no_plan_text_is_copied_into_results_or_texts`、`test_e8_*`、`test_e9_*` 照舊通過（「去程」匯入、不複製；`results.py` 只匯入 `moto_copilot.plan`）。
+- C-1 的就地實驗：在 `texts.py` 暫時加上一個含 DD-CONF-12 (3) 註記（UI-0 的 `HIGH_RAIN_CLASSIFICATION_NOTE` 原文）的常數，執行 `tests/test_app_page.py::test_e7_no_forbidden_wording_in_the_page_texts`、`tests/test_app_page.py::test_r40_2_no_forbidden_wording`、`tests/test_app_results.py::test_e7_no_forbidden_wording_in_results_or_texts` → **3 failed**；之後寫回原位元組並核對 SHA-256 相同。
+
+### 7.5 結案前的重新檢查
+
+最後一次（所有修改完成之後、突變腳本已還原 `results.py`）：`PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q tests/test_app_backend.py tests/test_app_e2e.py tests/test_app_page.py tests/test_app_profile_upload.py tests/test_app_results.py tests/test_app_weather.py tests/test_ing_integration.py` → **489 passed**（174 秒）。結案前以最終 diff 重新判定第 0 節，結論不變。
+
+## 8. Implementation decisions（契約內的 HOW）
+
+1. **null 的「採用的預報時段」顯示 UNKNOWN、「時段長度」顯示「—」**：DD-CONF-12 只寫定抵達時段、降雨機率與分類的 null；這兩格依 UI-0 Skeleton 已審查的合成天氣表（`ui0_scenarios.py` 的「UNKNOWN」「—」）與 DELTA §10「路段對不到鄉鎮時顯示 UNKNOWN」。V-19 使這兩格與降雨機率同時為 null。
+2. **caption 的引號**：DD-CONF-12 在「」中寫『高降雨機率提醒』（巢狀引號）；畫面用「高降雨機率提醒」，與 UI-0 Skeleton 的 caption 相同。
+3. **沒有路段的組不顯示**（例如所有路段都在規則 3 的範圍內）。
+4. **badge** 在所有組的表格之後一次列出全部 HIGH_ALERT 列的區段（UI-0 的做法），沒有 icon。
+5. **合併的抵達時段**：組內路段的抵達時間有 null 也有值時（例如一列中第一段有、最後一段沒有），依 DD-CONF-12「第一段的 `arrival_typ` 到最後一段的 `arrival_safe`；null →『—』」顯示「—」。合併的條件不含抵達時間（D-42 沒有列）；ETA 無法估計時通常所有路段都是 null，混合的情形是邊緣情況，照實記錄。
+6. **fail closed**：不認得的 `pop_class`、`trip_type`，`seg_index` 不是 0～n−1，`in_rule3_range` 不是 bool，`pop_pct`／`pop_class` 不同時為 null，`forecast_resolution_h` 不是正整數 → raise；頁面的 ER-1 只顯示 TX-APP-INTERNAL。
+7. **TX-CONF-OSM、TX-CONF-HORIZON 不經 `md()`**：它們是固定的 DA 文字（與既有 `T.TX_APP_SELF_CHECK` 等相同），連結由 Streamlit 自動連結；畫面上的文字與 DD-CONF-18 逐字相同。
+
+## 9. Concerns（交 Design Authority）
+
+**C-1（BLOCKED，AC(3) 的一部分；required authority＝Design Authority，boundary determination）。**
+DD-CONF-12 (3) 要求 HIGH_ALERT 時的 caption 是「『高降雨機率提醒』是降雨機率 70% 以上的路段。」＋UI-0 的 `HIGH_RAIN_CLASSIFICATION_NOTE`（「它是本專題自訂的分類，不是氣象署的警特報，也不表示降雨強度。」），AC(3) 要求 caption 含「不是氣象署的警特報」的否定句。可是：
+
+- E-9（`tests/test_app_results.py::test_e9_*`、`tests/test_app_page.py` 的 E-9）禁止 `app/mtc_app` 載入 `ui0_texts`，所以文字必須放在 `app/mtc_app/` 中（或由 `moto_copilot.plan` 匯入；`plan` 沒有這句）；
+- 三個既有的 E-7 掃描對 `app/mtc_app/` 的字串常數**完全**禁止「警特報」（沒有否定句的例外）：`tests/test_app_page.py::test_e7_no_forbidden_wording_in_the_page_texts`（`texts.py`）、`tests/test_app_page.py::test_r40_2_no_forbidden_wording`（`app/mtc_app/*.py`；其中「不是氣象署的警特報」的例外分支因前一個斷言而永遠到不了）、`tests/test_app_results.py::test_e7_no_forbidden_wording_in_results_or_texts`（`results.py`、`texts.py`）。第 7.4 節的實驗證明加上這句就使三者失敗；
+- 本 Ticket 的檔表不含 `tests/test_app_page.py`，`tests/test_app_results.py` 只限 RS-14 與 552 行。
+
+以字串拼接等方式躲過掃描是弱化驗證，不做。因此本 commit **不含**這句註記；caption 目前只有第一句（不構成「是官方警特報」的宣稱，DD-CONF-19 不受影響）。
+建議（供 DA 判斷，不是本 Executor 的決定）：與 CL-CONF-6 同類的檔表增列——允許 CONF-4 把上述三個 E-7 掃描的「警特報」改為 AC(7) 與 `tests/test_app_e2e.py` 的 `check_wording` 已採用的規則（「警特報」只在「不是…警特報」的句子中），之後以 targeted correction 在 `texts.py` 加上註記、在 caption 中接上，並補測試與突變。
+
+## 10. 剩餘工作
+
+- C-1 的 DA 裁決與之後的 targeted correction（AC(3) 的否定句、三個 E-7 掃描）。
+- 完整 pytest：派工者在新 worktree 執行（NOT RUN by Executor）。
+- R1（派工者依 Bindings 第 3.7 節派工）。

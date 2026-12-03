@@ -412,3 +412,41 @@ TX_APP_CP_UNKNOWN = "檢查點（{checkpoint_id}）"
 # RS-4 and RS-16. A negative margin is the overrun in minutes rounded up.
 TX_MARGIN = "{minutes} 分"
 TX_MARGIN_NEGATIVE = "-{minutes} 分"
+
+
+# ================================================================ (DA) derivation-spec-conf DD-CONF-12, DD-CONF-13 (2) (CONF-4)
+#
+# The segment weather table of DD-CONF-12 (replaces RS-14; rows by Q-CONF-3 = (A), D-42) and the
+# OpenStreetMap attribution of the route block (DD-CONF-13 (2)), word for word DD-CONF-12 and DD-CONF-18.
+# The group, column and class names are the UI-0 Skeleton's reviewed words (DD-CONF-18); the outbound
+# group 「去程」 is the (S) word `plan.texts.TX_OPT_OUTBOUND`, imported where it is used.
+
+TX_WX_GROUP_RETURN = "回程（規則 3 的範圍：折返點之後的全部回程）"     # round trip, `in_rule3_range` true
+TX_WX_GROUP_OUTSIDE = "規則 3 的範圍以外"                             # one way, `in_rule3_range` false
+TX_WX_GROUP_LAST = "最後 20%（規則 3 的範圍）"                        # one way, `in_rule3_range` true
+LABEL_WX_SEGMENT = "區段"
+LABEL_WX_ARRIVAL = LABEL_FUEL_WINDOW                                 # 「抵達時段」
+LABEL_WX_PERIOD = "採用的預報時段"
+LABEL_WX_LENGTH = "時段長度"
+LABEL_WX_POP = "降雨機率"
+LABEL_WX_CLASS = "分類"
+TX_WX_SEGMENT_ONE = "第 {a} 段"                                       # `seg_index + 1`
+TX_WX_SEGMENT_RANGE = "第 {a}–{b} 段"
+TX_WX_RANGE = "{start}–{end}"                                        # HH:MM–HH:MM
+TX_WX_HOURS = "{h} 小時"
+TX_WX_UNKNOWN = "UNKNOWN"                                            # a null value: never 「低降雨機率」
+TX_WX_CLASSES = MappingProxyType({
+    "LOW": "低降雨機率",
+    "MEDIUM": "中降雨機率",
+    "HIGH_ALERT": "高降雨機率提醒",
+})
+TX_WX_HIGH_LABEL = TX_WX_CLASSES["HIGH_ALERT"]                        # the yellow badge
+TX_WX_HIGH_CAPTION = "「高降雨機率提醒」是降雨機率 70% 以上的路段。"
+
+# DD-CONF-18: TX-CONF-HORIZON (TI-SRC-HORIZON, under every weather table) and TX-CONF-OSM (the route
+# block of a `routing` route).
+TX_CONF_HORIZON = ("規則 3 只在預報涵蓋的時段內判定；抵達時間超出預報涵蓋時段的路段是 UNKNOWN，不表示不會下雨。"
+                   "這裡使用的是預報快照取得當時的內容，涵蓋的時段見來源證據的 EV-FORECAST。")
+TX_CONF_OSM = ("地圖資料 © OpenStreetMap 貢獻者（© OpenStreetMap contributors），以 Open Database License（ODbL）"
+               "提供：https://www.openstreetmap.org/copyright 。路線由 FOSSGIS e.V. 營運的公開 Valhalla 路線服務計算；"
+               "地圖資料的錯誤可在 https://www.openstreetmap.org/fixthemap 回報。")
