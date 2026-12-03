@@ -363,3 +363,39 @@ TI-E2-TIME-SECONDS：derivation §16.2 沒有列出（派工：「if the derivat
 
 - 文件：`12aff6d`，`git commit --only -m "[Modify] – Apply the CL-DOC-9 correction to the DOC-8 text (Issue #75)" -m "[Fix] …" -- DESIGN.md README.md`；commit 之前 `git diff --cached --name-only` 是空的；message 沒有 attribution（`grep -ciE "co-authored|claude"` → 0）。
 - 本節在之後的 record-only commit。沒有 push；`docs/review/ui-delta-review-20261120.zip` 沒有 stage。
+
+## 14. 結案（R1 之後；只追加，第 0～13 節與 `DESIGN.md` 都不改寫）
+
+| 欄位 | 內容 |
+| --- | --- |
+| R1 | `docs/governance/records/audit/issue-75-c1-r1.md`（commit `414f132`，run record 事件 314 之前的 commit）；`primary_reviewer`：agy；受審 subject：worktree 的 detached HEAD `d5472eb`，BASE `d5f157b`，實作 commit `3da7fd7` 與 `12aff6d` |
+| Verdict | **PASS**，blocking 0；第 11 節的 C-4～C-8 都判為可以接受 |
+| 完整 pytest（Orchestrator 在全新的 worktree，`d5472eb`） | `15841 passed` |
+| 最終 subject | `DESIGN.md`、`README.md` 是 `12aff6d` 的版本（blob SHA-256 `2ce722fb…6dcd`、`4f59cf26…9f09`）；本節之後沒有修改 |
+| 狀態 | **DONE** |
+
+### 14.1 R1 的 findings（都是 Low、non-blocking，disposition 是 Accept-as-is）
+
+| ID | 內容 | 本 Executor 的處理 |
+| --- | --- | --- |
+| R1-75-01 | Change Log 的 DOC-8 列（`DESIGN.md` 第 1769 行）在 `12aff6d` 之後沒有補上 CL-DOC-9、§10 E2 列的更新與 D-36 的引用（只寫 CL-DOC-8） | 不修改（Accept-as-is）。這三項的依據與逐處的變更記在第 13 節 |
+| R1-75-02 | §12「Planner 的說明常被拒絕，只顯示固定模板」列（第 1679 行）保留原句「…產品中的真實 LLM 呼叫 BLOCKED（W-PLN-LIVE）…」，並在句尾附加現況 | 不修改（Accept-as-is）。附加的「現況」句是第 7.2 節的狀態更新（D-75-6、C-8）；原句依「既有的列不刪改，只更新狀態」保留 |
+
+### 14.2 第 11 節 concerns 的結果
+
+| Concern | 結果 | 依據 |
+| --- | --- | --- |
+| C-1（§10 的 E2 列） | 已處理：CL-DOC-9 (2) 把 §10 的 E2 那一列加入 DOC-8 的區段；`12aff6d` 把它改為已正式執行並指向 §11（第 13.1 節第 4 項） | `derivation-spec-doc.md` §16 CL-DOC-9 (2) |
+| C-2（出處的位置） | 接受：§5 不分配給 DOC-8；E2 的出處在 §11、§9.7、§12、`README.md` 與兩個 `ATTRIBUTION.md` | CL-DOC-9 (3) |
+| C-3（AQ-E2-3） | 已處理：DA 確認措辭正確並記錄程序上的缺口；AQ-E2-3 依 D-19 採 (A)，記為 **D-36**（在正式 E2 執行之後才記錄，E2 不重跑）；`12aff6d` 在 §9.7 與 §12 引用 D-36（第 13.1 節第 5 項） | CL-DOC-9 (4)；`decision-20261127-acceptor-authorizations.md` 第 10 節的 D-36 |
+| C-4（鄉鎮代號的核對） | R1 判為可以接受；該列沒有修改 | `issue-75-c1-r1.md` |
+| C-5（TI-E2-TIME-SECONDS 不在 §16.2） | R1 判為可以接受 | 同上 |
+| C-6（新的外部連結 NOT VERIFIED） | R1 判為可以接受 | 同上；CL-DOC-7 |
+| C-7（README 再執行時的連接埠與 Python） | R1 判為可以接受 | 同上 |
+| C-8（§12 的四處非 E2 狀態更新） | R1 判為可以接受（與 §9.7 的事實相符）；相關的 R1-75-02 見第 14.1 節 | 同上 |
+| C-9（CL-DOC-8 (1) 的事實） | 已處理：DA 確認 CL-DOC-8 的「沒有一題的結果不同」是錯的（Q12 的規則 3 是 UNKNOWN 對 PASS，只是不計入兩個數），以 CL-DOC-9 (1) 的文字替換 §6.3 的加句、§12 的列，並在 §11 補 Q12 的句子；`README.md` 同步（第 13.1 節第 1～3、6a 項） | CL-DOC-9 (1) |
+
+### 14.3 剩餘
+
+- 本 Ticket 沒有剩餘的工作。之後是 SPEC-DOC v2 的 Spec Integration Audit（DOC-5～DOC-8）與 Design Authority 的 phase acceptance（§16.2 的「之後」列），不屬本 Executor。
+- 本節以 `git commit --only` 只 commit 本檔；沒有 push。
