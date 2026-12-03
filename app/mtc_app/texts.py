@@ -9,7 +9,7 @@ Four kinds of text (derivation-spec-app section 3.4 item 4):
 - (DA) texts of derivation-spec-app section 4.10 ("DA, derivation-spec-app §4.10"), word for word;
   TX-APP-STATION follows CL-APP-4 (`NOT_APPLICABLE` is 「不適用」). The texts of the Profile update
   (TX-ING-*, ING-3) are those of derivation-spec-ing DD-ING-13 and §18 (CL-ING-8 to CL-ING-10),
-  word for word.
+  word for word. The TX-CONF-* texts are those of derivation-spec-conf DD-CONF-18, word for word.
 
 The field labels at the end come from FI-1, FI-2 and the field column of UI_CR01_DELTA section 4;
 those that are words of `plan.texts.CONFLICT_FIELD_LABELS` are imported from it.
@@ -453,3 +453,13 @@ TX_CONF_HORIZON = ("規則 3 只在預報涵蓋的時段內判定；抵達時間
 TX_CONF_OSM = ("地圖資料 © OpenStreetMap 貢獻者（© OpenStreetMap contributors），以 Open Database License（ODbL）"
                "提供：https://www.openstreetmap.org/copyright 。路線由 FOSSGIS e.V. 營運的公開 Valhalla 路線服務計算；"
                "地圖資料的錯誤可在 https://www.openstreetmap.org/fixthemap 回報。")
+
+# DD-CONF-18 (CONF-5): the formal entry's Snapshot Mode (DD-CONF-9), its target route GPX by path
+# (DD-CONF-8, FI-6), the BE-3 name of `knowledge` (DD-CONF-4) and a road's entry (#41 C-3,
+# DD-CONF-15 (7)).
+TX_CONF_SNAPSHOT_ONLY = ("正式入口目前只使用已保存的路線快照（Snapshot Mode），不向路線服務取得新的路線；"
+                         "沒有快照的行程會顯示路線錯誤。")
+TX_CONF_GPX_UNREADABLE = "讀不到這個路徑的目標路線 GPX：請確認路徑正確、檔案不超過 50 MB。"
+TX_CONF_GPX_LABEL = "已讀取指定的目標路線 GPX"
+TX_CONF_MISSING = MappingProxyType({"knowledge": "說明用的知識庫"})   # after BE-3's seven (rule3 last)
+TX_CONF_ENTRY = "{name}（進入端：{entry}）"          # the entry's name from the vocabulary

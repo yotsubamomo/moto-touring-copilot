@@ -36,6 +36,12 @@ The result area of a `run.PlanOutcome` is `mtc_app.results.render_plan_result` (
 `render_plan_result` below. The page decides nothing about a plan (DD-APP-4): every value it shows
 comes from the outcome or the result. Only standard Streamlit 1.67.0 elements; no custom HTML, CSS or
 JavaScript; `st.success` is not used.
+
+SPEC-CONF (CONF-5). The result area also gets the backend's `place_name` (DD-CONF-15 (7): a road's
+entry is named from the vocabulary) and whether the formal entry is in fixed Snapshot Mode
+(DD-CONF-9: `live_routing` is False, not the demo), so that a `snapshot_missing` route error is
+followed by TX-CONF-SNAPSHOT-ONLY. Both are read inside the ER-1 `try` of the result area. The
+not-ready text names `knowledge` too (DD-CONF-4: TX-CONF-MISSING after BE-3's seven names).
 """
 from __future__ import annotations
 
@@ -315,14 +321,28 @@ def _result_of(outcome) -> dict | None:
     return outcome.result if isinstance(outcome, run.PlanOutcome) else None
 
 
-def render_outcome(outcome, backend, route_area, trip_slot, validation_slot, progress) -> None:
+def snapshot_only(backend, demo) -> bool:
+    """DD-CONF-9: the formal entry makes no new route request (`live_routing` is False)."""
+    return demo is None and getattr(backend, "live_routing", None) is False
+
+
+def not_ready_text(outcome: S.NotReady) -> str:
+    """SS-1 (1): TX-APP-NOT-READY with the names of BE-3 and of `knowledge` (TX-CONF-MISSING)."""
+    names = [T.TX_APP_MISSING[code] if code in T.TX_APP_MISSING else T.TX_CONF_MISSING[code]
+             for code in outcome.items]
+    return T.TX_APP_NOT_READY.format(items=T.TX_APP_MISSING_SEPARATOR.join(names))
+
+
+def render_outcome(outcome, backend, route_area, trip_slot, validation_slot, progress, demo=None) -> None:
     """SS-8 for the outcomes that are not a plan; the result area for a `run.PlanOutcome` (ER-1)."""
     if isinstance(outcome, run.PlanOutcome):
         failed = False
         try:
             render_plan_result(outcome.result, S.stored(S.RESULT_META), mode=backend.mode,
                                route_area=route_area, trip_tab=trip_slot.container(),
-                               validation_tab=validation_slot.container())
+                               validation_tab=validation_slot.container(),
+                               entry_name=getattr(backend, "place_name", None),         # DD-CONF-15 (7)
+                               snapshot_only=snapshot_only(backend, demo))              # DD-CONF-9
         except Exception:  # noqa: BLE001 - ER-1: nothing of the exception is kept or shown
             failed = True
         if failed:
@@ -338,7 +358,7 @@ def render_outcome(outcome, backend, route_area, trip_slot, validation_slot, pro
         elif isinstance(outcome, run.PreparationFailed):
             slot.error(outcome.message)
         elif isinstance(outcome, S.NotReady):
-            slot.warning(S.not_ready_text(outcome))
+            slot.warning(not_ready_text(outcome))
         else:
             slot.info(T.TX_APP_IDLE)
 
@@ -376,7 +396,7 @@ def render(backend, demo: DemoPanel | None = None) -> None:
 
     reason = _checked(progress, S.stale_reason, values, pace_version)   # SS-5 before the result area
     outcome = S.stored(S.OUTCOME)
-    render_outcome(outcome, backend, route_area, trip_slot, validation_slot, progress)
+    render_outcome(outcome, backend, route_area, trip_slot, validation_slot, progress, demo)
     outcome = S.stored(S.OUTCOME)
     if reason is not None and S.stored(S.SUBMITTED) is not None:       # the result is still there
         stale_area.warning(reason)

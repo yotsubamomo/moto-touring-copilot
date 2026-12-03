@@ -15,6 +15,11 @@ object or file name is stored by the app. Nothing is serialised, copied or writt
 - `plan(backend, values, progress, notes, pace_version)`: SS-1. `readiness()` not empty ->
   `NotReady`, nothing else runs; app-level field errors -> shown, nothing else runs; otherwise
   `run.start_plan` with `now = backend.now()` (R-39-APP2-1) and `request_id = uuid4().hex`.
+  SPEC-CONF DD-CONF-8 (FI-6): the target route GPX of the path field comes from the backend's
+  `read_target_gpx` with the text of the path field (`form_extras()` for a backend without it),
+  inside ER-1; a value
+  without `target_gpx_ref` (the backend could not use the file) -> TX-CONF-GPX-UNREADABLE under the
+  field and in the summary (FI-5), and nothing else runs. No path, file name or byte is kept here.
 - `dispatch(...)`: SS-4, only with `isinstance` on the classes `run` exports.
 - `render_clarification(area, progress)`: SS-3; the reply calls `run.continue_plan` with `pending`
   and `pending_ctx` unchanged. The keys of its elements are `question_key` and `reply_key`
@@ -25,8 +30,9 @@ object or file name is stored by the app. Nothing is serialised, copied or writt
   when the summary could not be read, CL-ING-10) first when the summary's `pace_version` is no
   longer the stored one (CR-P6).
 
-Errors (ER-1 to ER-4): `backend.new_context`, `run.start_plan` and `run.continue_plan` run inside one
-`try`; any exception clears `PENDING`, `PENDING_CTX` and the result and shows TX-APP-INTERNAL only.
+Errors (ER-1 to ER-4): reading the target route GPX, `backend.new_context`, `run.start_plan` and
+`run.continue_plan` run inside one `try`; any exception clears `PENDING`, `PENDING_CTX` and the result
+and shows TX-APP-INTERNAL only (TI-APP-ERR-2).
 Nothing of the exception is shown, kept or logged; the `except` blocks only set a flag; no input
 type is built in an `except` block; there is no retry.
 """
@@ -126,6 +132,13 @@ def dispatch(outcome, ctx, values, meta, notes: RunNotes, progress, *, after_que
 
 # ================================================================ SS-1, SS-6
 
+def _target_gpx(backend):
+    """DD-CONF-8: the backend's reading of the path field (`form_extras()` for a backend without
+    `read_target_gpx`)."""
+    read = getattr(backend, "read_target_gpx", None)
+    return backend.form_extras() if read is None else read(F.gpx_text())
+
+
 def plan(backend, values: F.FieldValues, progress, notes: RunNotes, pace_version=None) -> None:
     """SS-1: the one action that plans (see the module text). `pace_version` is the coverage
     summary's version shown in this run (DD-ING-12 (4))."""
@@ -140,17 +153,23 @@ def plan(backend, values: F.FieldValues, progress, notes: RunNotes, pace_version
     with progress:                                       # SS-6
         status = st.status(T.TX_APP_STEPS_RUNNING, expanded=True)
     status.write(T.TX_APP_STEPS)
-    outcome, ctx, meta, failed = None, None, None, False
+    outcome, ctx, meta, failed, unreadable = None, None, None, False, False
     try:                                                 # (3), ER-1
         meta = backend.margin_basis()
-        plan_form = F.compose(values, backend.form_extras())
-        ctx = backend.new_context(request_id=uuid.uuid4().hex, now=backend.now())
-        outcome = run.start_plan(plan_form, ctx)
+        extras = _target_gpx(backend)                    # DD-CONF-8, TI-APP-ERR-2
+        unreadable = not hasattr(extras, "target_gpx_ref")
+        if not unreadable:
+            plan_form = F.compose(values, extras)
+            ctx = backend.new_context(request_id=uuid.uuid4().hex, now=backend.now())
+            outcome = run.start_plan(plan_form, ctx)
     except Exception:  # noqa: BLE001 - ER-1: nothing of the exception is kept or shown
         failed = True
     status.update(label=T.TX_APP_STEPS_DONE, state="complete", expanded=False)
     if failed:
         _internal(progress)
+        return
+    if unreadable:                                       # FI-5: the field's error, no plan
+        notes.field_errors = (F.FieldError("gpx", T.TX_CONF_GPX_UNREADABLE),)
         return
     dispatch(outcome, ctx, values, meta, notes, progress, after_questions=False,   # (4)
              pace_version=pace_version)

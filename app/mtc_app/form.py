@@ -2,24 +2,34 @@
 
 - `init_defaults(backend, demo, demo_date)`: the first values of the fields (the date is today in
   +08:00 from `backend.now()`, R-39-APP2-1; the times, the start fuel and the trip type are empty;
-  Snapshot Mode is off on the product entry). In the demo entry Snapshot Mode is fixed on (FI-7),
-  the path is the case's label (FI-6) and the date is fixed to the case's date (CL-APP-9).
+  Snapshot Mode is off on v1's product entry). Snapshot Mode is fixed on (FI-7) in the demo entry and,
+  SPEC-CONF DD-CONF-9, whenever the backend's `live_routing` is False (`snapshot_fixed`). In the demo
+  entry the path is the case's label (FI-6) and the date is fixed to the case's date (CL-APP-9).
 - `render_fields(backend, demo)`: the fields in the order of UI_CR01_DELTA section 4, each with a
   fixed `key`, and an empty slot at the top of the form and under each field for the errors (FI-5);
   returns the slots and whether 「規劃」 was pressed.
 - `current_values()`: a `FieldValues` snapshot of the fields (SS-5); its `repr` shows nothing of
-  the trip description.
+  the trip description. Its `gpx` is the SHA-256 of the path field's text (empty for an empty
+  field), so that a result's stored field values (`session.SUBMITTED`) hold no path or file name
+  (DD-CONF-8) while a changed path still makes the result stale; `gpx_text()` is the text itself,
+  read from the field when a plan starts.
 - `compose(values, extras)`: FI-2 and FI-4, a `PlanForm` or the app-level field errors (no
   `PlanForm` is made then).
 - `form_errors(errors, deadline_label)`: FI-5, the FM-2 codes of `FormBlocked` as (field, text);
   only fixed texts, never a part of the trip description.
 
-The target route GPX path (FI-6) is never opened: the product entry stops at `readiness()` before
-the form is composed, and the demo entry shows the label of its case in a disabled field. In memory
-only: no file, no log, no environment variable.
+The target route GPX path (FI-6) is never opened here. SPEC-CONF DD-CONF-8: the formal entry's field
+can be typed in, and `session.plan` hands its text to the backend's `read_target_gpx` (the backend
+reads the file; `app/` reads none, DD-APP-5); the demo entry shows the label of its case in a disabled
+field. R-42-CONF-1 (CL-APP-18): the formal entry's start fuel field has no `min_value`/`max_value`
+(the browser would otherwise keep showing a value it refused while the plan used the previous one)
+and shows the value as it is (`FUEL_FORMAT_FORMAL`, never rounded to one decimal), so FI-2 checks the
+very value the field shows; the demo entry's field is unchanged. In memory only: no file, no log, no
+environment variable.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 from dataclasses import dataclass, fields
 from datetime import date, datetime, time, timedelta, timezone
@@ -44,6 +54,8 @@ K_TRIP = "mtc-field-trip-type"
 K_GPX = "mtc-field-gpx-path"
 K_SNAPSHOT = "mtc-field-snapshot"
 K_PLAN = "mtc-button-plan"
+
+FUEL_FORMAT_FORMAL = "%g"     # R-42-CONF-1: the value as it is (sprintf-js `%g` without a precision)
 
 TRIP_CODES = ("one_way", "round_trip")
 TRIP_OPTIONS = tuple(TRIP_TYPE_LABELS[code] for code in TRIP_CODES)   # 「單向」「來回」 (S)
@@ -123,11 +135,18 @@ def deadline_label(code: str | None) -> str:
 
 # ================================================================ the values
 
+def snapshot_fixed(backend, demo) -> bool:
+    """FI-7 with DD-CONF-9: Snapshot Mode is fixed on in the demo entry and when the backend makes no
+    new route request (`live_routing` is False). A backend without `live_routing` (v1) keeps FI-1."""
+    return demo is not None or getattr(backend, "live_routing", None) is False
+
+
 def init_defaults(backend, demo, demo_date=None) -> None:
-    """FI-1, FI-7: the first values of the fields (only those not set yet). In the demo entry the
-    Snapshot Mode switch, the path field and the date (CL-APP-9: `demo_date`, the current case's
-    date) are set again at every run."""
+    """FI-1, FI-7: the first values of the fields (only those not set yet). A fixed Snapshot Mode
+    switch is set on again at every run; in the demo entry so are the path field and the date
+    (CL-APP-9: `demo_date`, the current case's date)."""
     ss = st.session_state
+    fixed = snapshot_fixed(backend, demo)
     defaults = {
         K_TEXT: "",
         K_EARLIEST: None,
@@ -135,17 +154,27 @@ def init_defaults(backend, demo, demo_date=None) -> None:
         K_FUEL: None,
         K_TRIP: None,
         K_GPX: "",
-        K_SNAPSHOT: demo is not None,
+        K_SNAPSHOT: fixed,
     }
     for key, value in defaults.items():
         if key not in ss:
             ss[key] = value
     if K_DATE not in ss:
         ss[K_DATE] = backend.now().astimezone(PLUS8).date()
+    if fixed:
+        ss[K_SNAPSHOT] = True                                   # FI-7, DD-CONF-9: fixed on
     if demo is not None:
-        ss[K_SNAPSHOT] = True                                   # FI-7: fixed on
         ss[K_GPX] = backend.form_extras().target_gpx_label or ""   # FI-6: the case's label
         ss[K_DATE] = demo_date                                   # CL-APP-9: the case's date
+
+
+def gpx_text() -> str:
+    """The text of the path field (FI-6), for `read_target_gpx` only; it is not stored."""
+    return st.session_state.get(K_GPX) or ""
+
+
+def _gpx_digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest() if text else ""
 
 
 def current_values() -> FieldValues:
@@ -153,7 +182,7 @@ def current_values() -> FieldValues:
     return FieldValues(free_text=ss.get(K_TEXT) or "", plan_date=ss.get(K_DATE),
                        earliest=ss.get(K_EARLIEST), deadline=ss.get(K_DEADLINE),
                        fuel=ss.get(K_FUEL), trip_type=trip_code(ss.get(K_TRIP)),
-                       gpx=ss.get(K_GPX) or "", snapshot=bool(ss.get(K_SNAPSHOT)))
+                       gpx=_gpx_digest(gpx_text()), snapshot=bool(ss.get(K_SNAPSHOT)))
 
 
 def changed_fields(before: FieldValues, now: FieldValues) -> tuple[str, ...]:
@@ -267,17 +296,23 @@ def render_fields(backend, demo) -> FormSlots:
         st.caption(T.TX_DEADLINE_UNSET_NOTE)
     deadline_note = st.empty()
     slots["deadline"] = st.empty()
-    st.number_input(T.LABEL_FUEL, min_value=0.0, max_value=100.0, step=0.1, format="%.1f",
-                    value=None, key=K_FUEL)
+    if demo is not None:
+        st.number_input(T.LABEL_FUEL, min_value=0.0, max_value=100.0, step=0.1, format="%.1f",
+                        value=None, key=K_FUEL)
+    else:                                                       # R-42-CONF-1
+        st.number_input(T.LABEL_FUEL, step=0.1, format=FUEL_FORMAT_FORMAL, value=None, key=K_FUEL)
     slots["fuel"] = st.empty()
     st.radio(T.LABEL_TRIP_TYPE, TRIP_OPTIONS, index=None, horizontal=True, key=K_TRIP)
     st.text_input(T.LABEL_GPX, key=K_GPX, disabled=demo is not None)
     if demo is not None:
         st.caption(T.TX_APP_DEMO_GPX)
     slots["gpx"] = st.empty()
-    st.toggle(T.LABEL_SNAPSHOT_FIELD, key=K_SNAPSHOT, disabled=demo is not None)
+    fixed = snapshot_fixed(backend, demo)
+    st.toggle(T.LABEL_SNAPSHOT_FIELD, key=K_SNAPSHOT, disabled=fixed)
     if demo is not None:
         st.caption(T.TX_APP_DEMO_SNAPSHOT)
+    elif fixed:
+        st.caption(T.TX_CONF_SNAPSHOT_ONLY)                     # DD-CONF-9
     clicked = st.button(T.LABEL_PLAN_BUTTON, type="primary", key=K_PLAN)
     return FormSlots(summary=summary, by_field=slots, deadline_note=deadline_note,
                      plan_clicked=bool(clicked))

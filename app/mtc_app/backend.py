@@ -16,6 +16,16 @@
   both values are None. Nothing of a trip but counts is kept; the `repr` shows numbers only.
 - `FormExtras` (BE-5): the target route GPX reference and its label; v1's product backend gives
   None for both. No code here opens a file by a path the rider typed (FI-6).
+- SPEC-CONF (CONF-5) adds to BE-1, for the backends that have them: `read_target_gpx(path_text)`
+  (DD-CONF-8: a `FormExtras`, or a value without `target_gpx_ref` when the file cannot be used),
+  `place_name(ref_id)` (DD-CONF-15 (7): the vocabulary's name of a road entry, or None) and
+  `live_routing` (DD-CONF-9: False fixes Snapshot Mode on). The formal entry's
+  `moto_copilot.product.backend.ConfiguredBackend` and the demo's backend have them. v1's
+  `ProductBackend` has `read_target_gpx` (always `FormExtras(None, None)`, nothing is opened) and
+  `place_name` (always None), and no `live_routing`: a backend without it keeps the Snapshot Mode
+  switch of FI-1, as in v1. The page reads the three with `getattr` and a default, so a test double
+  of the BE-1 seam written before CONF-5 keeps working (`form_extras()` in place of
+  `read_target_gpx`).
 - The history store (SPEC-ING v1 DD-ING-12; ING-3): BE-1's `profile_store()` gives the backend's
   `moto_copilot.history.store.ProfileStore`, or None (the product and the demo backend of v1 have
   none; the product entry's store is set by SPEC-CONF). `summary_from_store(store)` is BE-4 on the
@@ -376,6 +386,14 @@ class ProductBackend:
 
     def form_extras(self) -> FormExtras:
         return FormExtras(None, None)
+
+    def read_target_gpx(self, path_text) -> FormExtras:
+        """CONF-5 default: v1 opens no file (FI-6); the plan stops at `readiness()` anyway."""
+        return FormExtras(None, None)
+
+    def place_name(self, ref_id) -> None:
+        """CONF-5 default: v1 has no vocabulary."""
+        return None
 
     def new_context(self, *, request_id: str, now: datetime) -> PlanContext:
         _raise(RuntimeError(NOT_READY_ERROR))

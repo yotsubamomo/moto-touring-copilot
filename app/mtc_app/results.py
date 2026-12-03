@@ -31,6 +31,13 @@ recommended candidate's WeatherSegments in two groups by `in_rule3_range`, one r
 adjacent segments whose period, length, rain probability and class are the same (Q-CONF-3 = (A),
 D-42); every cell is the formatted field, never an average or a maximum, and a null is UNKNOWN, never
 「低降雨機率」. The route block of a `routing` route ends with TX-CONF-OSM (DD-CONF-13 (2)).
+
+SPEC-CONF v1 (CONF-5): `render_plan_result` also takes `entry_name` (the backend's `place_name`, or
+None) and `snapshot_only` (keywords with defaults; the demo entry passes neither). A road with an
+entry is 「{road}（進入端：{entry name}）」 (TX-CONF-ENTRY, #41 C-3, DD-CONF-15 (7)) when
+`entry_name(entry_ref_id)` gives a name, otherwise v1's TX-ENTRY with the code. With
+`snapshot_only`, a `snapshot_missing` route error is followed by TX-CONF-SNAPSHOT-ONLY (DD-CONF-9;
+the route error's own text of `plan/texts.py` is shown as it is).
 """
 from __future__ import annotations
 
@@ -155,13 +162,18 @@ def _evidence_time(row: dict) -> str:
     return fmt_time(values[0]) if values else NONE
 
 
-def _place_name(place) -> str:
-    """A PlaceRef's name; a road with its entry (RS-3, RS-12; see the worklog for the entry)."""
+def _place_name(place, entry_name=None) -> str:
+    """A PlaceRef's name; a road with its entry (RS-3, RS-12; see the worklog for the entry): the
+    entry's name from `entry_name` when it has one (DD-CONF-15 (7)), otherwise its code (v1)."""
     if place is None:
         return NONE
     name = place["name"]
-    if place.get("kind") == "road" and place.get("entry_ref_id") is not None:
-        return T.TX_ENTRY.format(name=name, entry=place["entry_ref_id"])
+    entry = place.get("entry_ref_id")
+    if place.get("kind") == "road" and entry is not None:
+        named = entry_name(entry) if entry_name is not None else None
+        if type(named) is str and named:
+            return T.TX_CONF_ENTRY.format(name=name, entry=named)
+        return T.TX_ENTRY.format(name=name, entry=entry)
     return name
 
 
@@ -217,24 +229,25 @@ def snapshot_label_time(result: dict) -> tuple[bool, str | None]:
     return True, None if snapshot_at is None else _date_and_time(snapshot_at)
 
 
-def route_names(result: dict) -> str:
+def route_names(result: dict, entry_name=None) -> str:
     """RS-3: the trip type and the names of the origin, via and destination."""
     request = result["adopted_conditions"]["route_request"]
     route = result["route"]
     if route["route_source"] == "target_gpx":
         places = T.ROUTE_SOURCE_LABELS["target_gpx"]
     else:
-        names = [_place_name(request["origin"])] + [_place_name(p) for p in request["via"]]
-        names.append(_place_name(request["destination"]))
+        names = [_place_name(request["origin"], entry_name)]
+        names += [_place_name(p, entry_name) for p in request["via"]]
+        names.append(_place_name(request["destination"], entry_name))
         places = T.TX_ROUTE_ARROW.join(names)
     return T.TX_ROUTE_SUMMARY_SEPARATOR.join((TRIP_TYPE_LABELS[route["trip_type"]], places))
 
 
-def render_route_block(result: dict, area) -> None:
+def render_route_block(result: dict, area, entry_name=None) -> None:
     """RS-3 (DELTA §6): no engine time, no coordinate, no code but `snapshot_id`'s label."""
     route = result["route"]
     with area.container(border=True):
-        st.markdown(md(route_names(result)))
+        st.markdown(md(route_names(result, entry_name)))
         st.metric(T.LABEL_DISTANCE, fmt_km(route["distance_m"]))
         if route["road_names"]:
             st.markdown(f"**{T.LABEL_ROAD_NAMES}**")
@@ -256,13 +269,16 @@ def render_route_block(result: dict, area) -> None:
             st.caption(md(TX_RIGHT_OF_WAY_GPX_OR_TRIP))
 
 
-def render_route_error(result: dict, area) -> None:
-    """RS-8 (DELTA §7.1): the message and 「可以怎麼做」 with the actions, as they are."""
+def render_route_error(result: dict, area, snapshot_only: bool = False) -> None:
+    """RS-8 (DELTA §7.1): the message and 「可以怎麼做」 with the actions, as they are; with
+    `snapshot_only`, TX-CONF-SNAPSHOT-ONLY after a `snapshot_missing` error (DD-CONF-9)."""
     error = result["route_error"]
     with area.container():
         st.error(md(error["message"]))
         st.markdown(f"**{T.TX_WHAT_TO_DO}**")
         st.markdown("\n".join(f"- {md(action)}" for action in error["actions"]))
+        if snapshot_only and error["code"] == "snapshot_missing":
+            st.caption(T.TX_CONF_SNAPSHOT_ONLY)
 
 
 # ================================================================ RS-4, RS-6
@@ -314,7 +330,7 @@ def render_explanation(result: dict) -> None:
         st.markdown("\n".join(lines))
 
 
-def render_trip_plan(result: dict, result_meta, mode: str) -> None:
+def render_trip_plan(result: dict, result_meta, mode: str, entry_name=None) -> None:
     """RS-4: Trip Result of a `plan`, in the order of UI_CR01_DELTA section 8."""
     candidate = recommended(result)
     status = candidate["plan_status"]
@@ -344,7 +360,7 @@ def render_trip_plan(result: dict, result_meta, mode: str) -> None:
     st.markdown(md(route_summary(result)))
     st.info(md(coverage_text(result["route"])))
     render_explanation(result)
-    render_conditions(result)
+    render_conditions(result, entry_name)
     render_fuel(result, candidate)
     render_weather(candidate, result["route"]["trip_type"])
     render_sources(result, mode)
@@ -352,7 +368,7 @@ def render_trip_plan(result: dict, result_meta, mode: str) -> None:
 
 # ================================================================ RS-11, RS-12, RS-13, RS-14
 
-def condition_rows(result: dict) -> list[tuple[str, str]]:
+def condition_rows(result: dict, entry_name=None) -> list[tuple[str, str]]:
     """RS-12 (CL-APP-7): the structured adopted conditions; never `free_text` (RS-19)."""
     conditions = result["adopted_conditions"]
     request = conditions["route_request"]
@@ -362,7 +378,7 @@ def condition_rows(result: dict) -> list[tuple[str, str]]:
     breaks = [(T.TX_BREAK_REFUEL if b["purpose"] == "refuel" else T.TX_BREAK_REST).format(
         label=_break_label(b, kinds), minutes=fmt_minutes(b["duration_s"])) for b in conditions["breaks"]]
     refuels = [checkpoint_label(None, "fuel_station", stop["checkpoint_id"]) for stop in conditions["refuel_stops"]]
-    via = [_place_name(p) for p in request["via"]]
+    via = [_place_name(p, entry_name) for p in request["via"]]
     return [
         (CONFLICT_FIELD_LABELS["plan_date"], fmt_date(conditions["plan_date"])),
         (CONFLICT_FIELD_LABELS["earliest_departure"], fmt_time(conditions["earliest_departure"])),
@@ -370,8 +386,8 @@ def condition_rows(result: dict) -> list[tuple[str, str]]:
          fmt_time(conditions["latest_arrival"])),
         (CONFLICT_FIELD_LABELS["start_fuel_pct"], T.TX_PCT.format(pct=fmt_pct(conditions["start_fuel_pct"]))),
         (CONFLICT_FIELD_LABELS["trip_type"], NONE if trip is None else TRIP_TYPE_LABELS[trip]),
-        (CHECKPOINT_KIND_LABELS["start"], _place_name(request["origin"])),
-        (T.LABEL_ROW_DESTINATION, _place_name(request["destination"])),
+        (CHECKPOINT_KIND_LABELS["start"], _place_name(request["origin"], entry_name)),
+        (T.LABEL_ROW_DESTINATION, _place_name(request["destination"], entry_name)),
         (CHECKPOINT_KIND_LABELS["waypoint"], T.TX_LIST_SEPARATOR.join(via) if via else NONE),
         (T.LABEL_ROW_ROUTE_SOURCE, NONE if route is None else T.ROUTE_SOURCE_LABELS[route["route_source"]]),
         (T.LABEL_ROW_REST_POLICY, TX_REST_POLICY[conditions["rest_policy"]]),
@@ -381,12 +397,13 @@ def condition_rows(result: dict) -> list[tuple[str, str]]:
     ]
 
 
-def render_conditions(result: dict) -> None:
+def render_conditions(result: dict, entry_name=None) -> None:
     """RS-12: each conflict message (as it is) above the table."""
     st.subheader(T.TITLE_CONDITIONS)
     for conflict in result["adopted_conditions"]["conflicts"]:
         st.info(md(conflict["message"]))
-    st.table([[md(name), md(value)] for name, value in condition_rows(result)], hide_header=True)
+    st.table([[md(name), md(value)] for name, value in condition_rows(result, entry_name)],
+             hide_header=True)
 
 
 def fuel_rows(result: dict, candidate: dict) -> list[dict]:
@@ -662,7 +679,7 @@ def render_validation_plan(result: dict) -> None:
 
 # ================================================================ RS-7, RS-9, RS-10
 
-def render_infeasible(result: dict, mode: str, trip_tab, validation_tab) -> None:
+def render_infeasible(result: dict, mode: str, trip_tab, validation_tab, entry_name=None) -> None:
     """RS-7 (CR-D1, CR-D2)."""
     report = result["infeasibility_report"]
     if result["evaluation"]["completed"] is not True or result["recommended_plan_id"] is not None:
@@ -671,7 +688,7 @@ def render_infeasible(result: dict, mode: str, trip_tab, validation_tab) -> None
         _badge(T.STATUS_LABELS["INFEASIBLE"])
         st.error(md(report["summary"]))
         st.caption(T.TX_APP_INF_POINTER)
-        render_conditions(result)
+        render_conditions(result, entry_name)
         render_sources(result, mode)
     with validation_tab:
         st.error(T.TX_INF_SUMMARY_LABEL + md(report["summary"]))
@@ -697,11 +714,11 @@ def render_infeasible(result: dict, mode: str, trip_tab, validation_tab) -> None
         render_replan(result)
 
 
-def render_failed(result: dict, mode: str, text: str, trip_tab, validation_tab) -> None:
+def render_failed(result: dict, mode: str, text: str, trip_tab, validation_tab, entry_name=None) -> None:
     """RS-9, RS-10: the message in both tabs; Trip Result also the conditions and the evidence."""
     with trip_tab:
         st.error(text)
-        render_conditions(result)
+        render_conditions(result, entry_name)
         render_sources(result, mode)
     with validation_tab:
         st.error(text)
@@ -709,28 +726,29 @@ def render_failed(result: dict, mode: str, text: str, trip_tab, validation_tab) 
 
 # ================================================================ RS-1
 
-def render_plan_result(result: dict, result_meta, *, mode: str, route_area, trip_tab, validation_tab) -> None:
+def render_plan_result(result: dict, result_meta, *, mode: str, route_area, trip_tab, validation_tab,
+                       entry_name=None, snapshot_only: bool = False) -> None:
     """RS-1 (see the module text)."""
     kind = result["result_kind"]
     if kind == "route_error":
-        render_route_error(result, route_area)
+        render_route_error(result, route_area, snapshot_only)
         with trip_tab:
             st.info(T.TX_NO_ROUTE)
-            render_conditions(result)
+            render_conditions(result, entry_name)
         with validation_tab:
             st.info(T.TX_NO_ROUTE)
         return
     if kind not in ("plan", "infeasible", "evaluation_failed", "output_validation_error"):
         raise ValueError("the result has a result_kind the page does not know")
-    render_route_block(result, route_area)
+    render_route_block(result, route_area, entry_name)
     if kind == "plan":
         with trip_tab:
-            render_trip_plan(result, result_meta, mode)
+            render_trip_plan(result, result_meta, mode, entry_name)
         with validation_tab:
             render_validation_plan(result)
     elif kind == "infeasible":
-        render_infeasible(result, mode, trip_tab, validation_tab)
+        render_infeasible(result, mode, trip_tab, validation_tab, entry_name)
     elif kind == "evaluation_failed":
-        render_failed(result, mode, md(TX_EVALUATION_FAILED), trip_tab, validation_tab)
+        render_failed(result, mode, md(TX_EVALUATION_FAILED), trip_tab, validation_tab, entry_name)
     else:
-        render_failed(result, mode, T.TX_APP_OUTPUT_ERROR, trip_tab, validation_tab)
+        render_failed(result, mode, T.TX_APP_OUTPUT_ERROR, trip_tab, validation_tab, entry_name)

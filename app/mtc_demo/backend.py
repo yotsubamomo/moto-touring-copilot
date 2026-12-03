@@ -4,6 +4,8 @@
 `mode = "demo"`, `readiness()` is empty, `cases()` gives the DM-4 cases, and `new_context`,
 `profile_summary`, `margin_basis`, `form_extras` and `vocabulary_names` follow the chosen case.
 `profile_store()` is None: the demo entry has no history store and offers no upload (DD-ING-12).
+SPEC-CONF DD-CONF-15 (8): `live_routing` is False (Snapshot Mode stays fixed on, FI-7) and
+`read_target_gpx(path_text)` gives the case's `form_extras()` whatever the text (nothing is opened).
 `case_id = None` is the first case. `clock` gives the time of a plan (`now()`); by default it is
 the current time in `+08:00`.
 
@@ -49,6 +51,7 @@ class DemoBackend:
 
     __slots__ = ("_case", "_clock")
     mode = "demo"
+    live_routing = False                                      # DD-CONF-15 (8)
 
     def __init__(self, case_id: str | None = None, *, clock=None) -> None:
         if case_id is not None and type(case_id) is not str:
@@ -108,6 +111,10 @@ class DemoBackend:
         if key is None:
             return FormExtras(None, None)
         return FormExtras(fixtures.gpx_ref(key), fixtures.GPX_LABELS[key])
+
+    def read_target_gpx(self, path_text) -> FormExtras:
+        """DD-CONF-15 (8): the case's target route GPX; the text of the path field is not used."""
+        return self.form_extras()
 
     def now(self) -> datetime:
         return self._clock()
