@@ -7,7 +7,8 @@ Four kinds of text (derivation-spec-app section 3.4 item 4):
 - (C) texts the acceptor confirmed, copied word for word; each constant names its source.
 - (G3) texts of the G3 Frozen documents and the prototype, word for word.
 - (DA) texts of derivation-spec-app section 4.10 ("DA, derivation-spec-app §4.10"), word for word;
-  TX-APP-STATION follows CL-APP-4 (`NOT_APPLICABLE` is 「不適用」).
+  TX-APP-STATION follows CL-APP-4 (`NOT_APPLICABLE` is 「不適用」). The texts of the Profile update
+  (TX-ING-*, ING-3) are those of derivation-spec-ing DD-ING-13, word for word.
 
 The field labels at the end come from FI-1, FI-2 and the field column of UI_CR01_DELTA section 4;
 those that are words of `plan.texts.CONFLICT_FIELD_LABELS` are imported from it.
@@ -105,6 +106,8 @@ TX_APP_MISSING = MappingProxyType(dict(COMPONENTS))   # BE-3's seven names, in o
 TX_APP_MISSING_SEPARATOR = "、"
 TX_APP_PROFILE_NOT_SET = "尚未設定個人配速表，這裡沒有涵蓋度摘要。"
 TX_APP_PROFILE_UPLOAD_PENDING = "歷史 GPX 的上傳與 Profile 的更新尚未提供；這裡的摘要來自目前的個人配速表。"
+# TX-APP-PROFILE-UPLOAD-PENDING is no longer used by the page: DD-ING-12 (3) replaces it with
+# TX-ING-NO-STORE and TX-ING-DEMO-NO-UPLOAD (below). It stays defined as the record's text (SPEC-APP).
 TX_APP_VOCAB_NOT_SET = "公路與地標詞彙表尚未設定。"
 TX_APP_INTERNAL = "系統發生內部錯誤，這次沒有產生計畫。請再按一次「規劃」；仍然失敗時，請回報這個問題。"
 TX_APP_NO_PLAN = "這次沒有產生計畫，原因見上方的訊息。"
@@ -209,6 +212,51 @@ STALE_FIELD_NAMES = MappingProxyType({
     "gpx": "目標路線 GPX",
     "snapshot": "Snapshot Mode",
 })
+
+
+# ================================================================ (DA) derivation-spec-ing DD-ING-13 (ING-3)
+#
+# The Profile update of DD-ING-12, word for word DD-ING-13. The button label is DELTA §3.2 and
+# TX-ING-NONE-SELECTED and TX-ING-STALE-PROFILE are the UI-0 Skeleton's words (DD-ING-13 names them).
+
+TX_ING_UPLOAD_LABEL = "選取歷史 GPX（可多選）"
+TX_ING_UPDATE_BUTTON = "更新 Profile"
+TX_ING_NONE_SELECTED = "還沒有選取任何 .gpx 檔。"
+TX_ING_STEPS = ("讀取選取的檔案", "略過內容重複的檔案", "切分路段並分類", "重建個人配速表", "更新涵蓋度摘要")
+TX_ING_STATUS_RUNNING = "正在更新 Profile"
+TX_ING_STATUS_DONE = "Profile 更新完成"
+TX_ING_STATUS_UNCHANGED = "Profile 沒有更新"
+TX_ING_RESULT_HEAD = "處理結果："
+TX_ING_RESULT_ADDED = "新增 {added} 個"
+TX_ING_RESULT_SKIPPED = "略過 {skipped} 個內容重複的"
+TX_ING_RESULT_UNREADABLE = "{n} 個無法讀取（原因：{reason}）"
+TX_ING_RESULT_SEPARATOR = "；"
+TX_ING_RESULT_END = "。"
+TX_ING_RESULT_UNCHANGED = "個人配速表沒有變更。"
+TX_ING_REASONS = MappingProxyType({          # the reason codes of `history.reading.REASONS`, in order
+    "too_large": "檔案超過 50 MB",
+    "not_gpx": "不是可讀取的 GPX 檔",
+    "no_timed_points": "檔案中沒有帶時間的軌跡點",
+    "too_short": "裁掉起點與終點附近的路段之後太短，沒有可用的路段",
+})
+TX_ING_NO_TIMED = "這次的檔案沒有可以用來估計配速的路段，Profile 沒有變更。"
+TX_ING_FULL = "行程代號已經用完，Profile 沒有變更。"
+TX_ING_BUSY = "Profile 正在更新，請稍後再試。"
+TX_ING_INCONSISTENT = "Profile 的保存資料不一致，無法顯示涵蓋度摘要，也不會用於規劃。請依 README 的說明處理。"
+TX_ING_NO_STORE = "尚未設定歷史 GPX 與個人配速表的保存位置，目前不能上傳。"
+TX_ING_DEMO_NO_UPLOAD = "示範模式不提供歷史 GPX 的上傳；這裡的摘要是示範用的模擬資料。"
+TX_ING_STALE_PROFILE = "Profile 已更新。"
+
+
+def ing_result(added: int, skipped: int, unreadable) -> str:
+    """TX-ING-RESULT: 「處理結果：」, then 「新增 {added} 個」, 「略過 {skipped} 個內容重複的」 and one
+    「{n} 個無法讀取（原因：{原因}）」 for each (reason, n) of `unreadable` (the reasons that occurred,
+    in the order of `REASONS`), joined by 「；」, then 「。」; with `added == 0`, 「個人配速表沒有變更。」
+    after it."""
+    parts = [TX_ING_RESULT_ADDED.format(added=added), TX_ING_RESULT_SKIPPED.format(skipped=skipped)]
+    parts += [TX_ING_RESULT_UNREADABLE.format(n=n, reason=TX_ING_REASONS[reason]) for reason, n in unreadable]
+    text = TX_ING_RESULT_HEAD + TX_ING_RESULT_SEPARATOR.join(parts) + TX_ING_RESULT_END
+    return text + TX_ING_RESULT_UNCHANGED if added == 0 else text
 
 
 def u6_category_short(category_name: str, n_segments: int, min_segments: int) -> str:

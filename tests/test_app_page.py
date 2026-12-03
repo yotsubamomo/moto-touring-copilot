@@ -318,7 +318,7 @@ def test_ac1_main_profile_block_pf3_pf4_pf5():
     expander = [e for e in at.expander if e.label == T.TX_PROFILE_TITLE]
     assert len(expander) == 1 and expander[0].proto.expanded is True          # PF-1
     inside = [value(n) for n in walk(expander[0])]
-    assert T.TX_APP_PROFILE_NOT_SET in inside and T.TX_APP_PROFILE_UPLOAD_PENDING in inside
+    assert T.TX_APP_PROFILE_NOT_SET in inside and T.TX_ING_NO_STORE in inside       # PF-3, DD-ING-12 (3)
     assert T.TX_U7 in inside
     everything = page_strings(at)
     assert T.TX_U6_NO_GPX not in everything                                     # PF-3
@@ -508,7 +508,7 @@ def test_ac2_profile_with_enough_data_pf2():
     assert expander.proto.expanded is False                                    # PF-1
     inside = [value(n) for n in walk(expander)]
     assert T.TX_U6_ALL_ENOUGH in inside and T.TX_U7 in inside
-    assert T.TX_APP_PROFILE_UPLOAD_PENDING in inside
+    assert T.TX_ING_DEMO_NO_UPLOAD in inside                                    # DD-ING-12 (3)
     assert at.get("file_uploader") == []
     assert [w for w in inside if isinstance(w, str) and "的路段還不夠" in w] == []
 

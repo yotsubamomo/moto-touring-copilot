@@ -3,17 +3,26 @@
 Session state (SS-2; the keys are the constants below): `OUTCOME` (the last outcome shown as the
 result, or `NotReady`), `PENDING` and `PENDING_CTX` (the `pending` of a `run.Clarification`, kept as
 the very same object, and its `PlanContext`), `SUBMITTED` (the `form.FieldValues` that produced the
-current outcome), `RESULT_META` (`backend.margin_basis()` of that plan) and, in the demo entry,
-`DEMO_CASE` (the code of the demo case, PG-4). Nothing else is stored; clearing the result clears
-the first five together. Nothing is serialised, copied or written anywhere else (DD-APP-5).
+current outcome), `RESULT_META` (`backend.margin_basis()` of that plan), `RESULT_PACE` (the
+`pace_version` of the coverage summary when that outcome was stored, DD-ING-12 (4)) and, in the demo
+entry, `DEMO_CASE` (the code of the demo case, PG-4). Clearing the result clears the first six
+together (`RESULT_KEYS`). The Profile block keeps two more (DD-ING-12 (2)): `PROFILE_RESULT` (the
+`mtc_app.backend.ProfileUpdate` counts of the last 「更新 Profile」) and `PROFILE_UPLOAD_COUNT` (the
+counter in the key of the upload element; a new key clears the element). No uploaded byte, file
+object or file name is stored by the app. Nothing is serialised, copied or written anywhere else
+(DD-APP-5).
 
-- `plan(backend, values, progress)`: SS-1. `readiness()` not empty -> `NotReady`, nothing else
-  runs; app-level field errors -> shown, nothing else runs; otherwise `run.start_plan` with
-  `now = backend.now()` (R-39-APP2-1) and `request_id = uuid4().hex`.
+- `plan(backend, values, progress, notes, pace_version)`: SS-1. `readiness()` not empty ->
+  `NotReady`, nothing else runs; app-level field errors -> shown, nothing else runs; otherwise
+  `run.start_plan` with `now = backend.now()` (R-39-APP2-1) and `request_id = uuid4().hex`.
 - `dispatch(...)`: SS-4, only with `isinstance` on the classes `run` exports.
 - `render_clarification(area, progress)`: SS-3; the reply calls `run.continue_plan` with `pending`
-  and `pending_ctx` unchanged.
-- `cancel_if_changed(values)`: SS-7. `stale_reason(values)`: SS-5.
+  and `pending_ctx` unchanged. The keys of its elements are `question_key` and `reply_key`
+  (`CLARIFY_KEY_PREFIX`, `CLARIFY_REPLY_SUFFIX`; TI-APP-PAGEDOC-1).
+- `cancel_if_changed(values)`: SS-7; `cancel_if_profile_changed(pace_version)`: SS-7 for a Profile
+  update while a clarification is pending (DD-ING-12 (4)). `stale_reason(values, pace_version)`:
+  SS-5, with TX-ING-STALE-PROFILE first when the summary's `pace_version` is no longer the stored
+  one (CR-P6).
 
 Errors (ER-1 to ER-4): `backend.new_context`, `run.start_plan` and `run.continue_plan` run inside one
 `try`; any exception clears `PENDING`, `PENDING_CTX` and the result and shows TX-APP-INTERNAL only.
@@ -37,8 +46,16 @@ PENDING = "mtc-pending"
 PENDING_CTX = "mtc-pending-ctx"
 SUBMITTED = "mtc-submitted"
 RESULT_META = "mtc-result-meta"
+RESULT_PACE = "mtc-result-pace-version"
 DEMO_CASE = "demo_case"
-RESULT_KEYS = (OUTCOME, PENDING, PENDING_CTX, SUBMITTED, RESULT_META)
+RESULT_KEYS = (OUTCOME, PENDING, PENDING_CTX, SUBMITTED, RESULT_META, RESULT_PACE)
+PROFILE_RESULT = "mtc-profile-result"
+PROFILE_UPLOAD_COUNT = "mtc-profile-upload-count"
+CLARIFY_KEY_PREFIX = "mtc-clarify-"
+CLARIFY_REPLY_SUFFIX = "-reply"
+PACE_UNKNOWN = "mtc-pace-unknown"
+"""The `pace_version` token when the Profile block could not read the summary (busy, not consistent
+or an internal error): it equals no stored version, so a result counts as stale (fail closed)."""
 
 # SS-4: the outcomes of `run` that replace the current result (FormBlocked does not).
 _REPLACING = (run.PlannerUnavailable, run.RefuelUnsupported, run.BreakBlocked, run.PreparationFailed,
@@ -71,11 +88,12 @@ def stored(key):
     return st.session_state.get(key)
 
 
-def _store(outcome, values, meta) -> None:
+def _store(outcome, values, meta, pace_version) -> None:
     clear_result()
     st.session_state[OUTCOME] = outcome
     st.session_state[SUBMITTED] = values
     st.session_state[RESULT_META] = meta
+    st.session_state[RESULT_PACE] = pace_version
 
 
 def _internal(progress) -> None:
@@ -84,30 +102,33 @@ def _internal(progress) -> None:
     progress.error(T.TX_APP_INTERNAL)
 
 
-def dispatch(outcome, ctx, values, meta, notes: RunNotes, progress, *, after_questions: bool) -> None:
+def dispatch(outcome, ctx, values, meta, notes: RunNotes, progress, *, after_questions: bool,
+             pace_version=None) -> None:
     """SS-4: store and show one outcome of `run`. FormBlocked keeps the current result (its errors
     are shown in this run only); Clarification clears it; the others replace it. Anything else, and
-    a Clarification after the one round of questions, is a program error (ER-1)."""
+    a Clarification after the one round of questions, is a program error (ER-1). `pace_version` is
+    stored with the outcome (DD-ING-12 (4))."""
     if isinstance(outcome, run.FormBlocked):
         trip = values.trip_type if values is not None else None
         notes.field_errors = F.form_errors(outcome.errors, F.deadline_label(trip))
     elif isinstance(outcome, run.Clarification) and not after_questions:
-        _store(outcome, values, meta)
+        _store(outcome, values, meta, pace_version)
         st.session_state[PENDING] = outcome.pending
         st.session_state[PENDING_CTX] = ctx
     elif isinstance(outcome, _REPLACING):
-        _store(outcome, values, meta)
+        _store(outcome, values, meta, pace_version)
     else:
         _internal(progress)
 
 
 # ================================================================ SS-1, SS-6
 
-def plan(backend, values: F.FieldValues, progress, notes: RunNotes) -> None:
-    """SS-1: the one action that plans (see the module text)."""
+def plan(backend, values: F.FieldValues, progress, notes: RunNotes, pace_version=None) -> None:
+    """SS-1: the one action that plans (see the module text). `pace_version` is the coverage
+    summary's version shown in this run (DD-ING-12 (4))."""
     missing = tuple(backend.readiness())
     if missing:                                         # (1): no form, no file, no backend call
-        _store(NotReady(missing), None, None)
+        _store(NotReady(missing), None, None, pace_version)
         return
     errors = F.app_errors(values)                       # (2)
     if errors:
@@ -128,7 +149,8 @@ def plan(backend, values: F.FieldValues, progress, notes: RunNotes) -> None:
     if failed:
         _internal(progress)
         return
-    dispatch(outcome, ctx, values, meta, notes, progress, after_questions=False)   # (4)
+    dispatch(outcome, ctx, values, meta, notes, progress, after_questions=False,   # (4)
+             pace_version=pace_version)
 
 
 # ================================================================ SS-3
@@ -140,7 +162,11 @@ def is_required(question: dict) -> bool:
 
 
 def question_key(request_id: str, number: int) -> str:
-    return f"mtc-clarify-{request_id}-{number}"
+    return f"{CLARIFY_KEY_PREFIX}{request_id}-{number}"
+
+
+def reply_key(request_id: str) -> str:
+    return f"{CLARIFY_KEY_PREFIX}{request_id}{CLARIFY_REPLY_SUFFIX}"
 
 
 def render_clarification(area, progress, notes: RunNotes) -> None:
@@ -164,7 +190,7 @@ def render_clarification(area, progress, notes: RunNotes) -> None:
                 else:
                     st.number_input(question["text"], min_value=1, max_value=600, step=1, value=None,
                                     key=key)
-            replied = st.button(T.TX_CLARIFY_BUTTON, key=f"mtc-clarify-{request_id}-reply")
+            replied = st.button(T.TX_CLARIFY_BUTTON, key=reply_key(request_id))
             message = st.empty()
     if not replied:
         return
@@ -184,7 +210,7 @@ def render_clarification(area, progress, notes: RunNotes) -> None:
 def _reply(area, progress, notes: RunNotes, answers: dict) -> None:
     """SS-3: `run.continue_plan(pending, answers, pending_ctx)` (ER-1), then SS-4."""
     pending, ctx = stored(PENDING), stored(PENDING_CTX)
-    values, meta = stored(SUBMITTED), stored(RESULT_META)
+    values, meta, pace_version = stored(SUBMITTED), stored(RESULT_META), stored(RESULT_PACE)
     with progress:
         status = st.status(T.TX_APP_STEPS_RUNNING, expanded=True)
     status.write(T.TX_APP_STEPS)
@@ -200,7 +226,7 @@ def _reply(area, progress, notes: RunNotes, answers: dict) -> None:
     if failed:
         _internal(progress)
         return
-    dispatch(outcome, None, values, meta, notes, progress, after_questions=True)
+    dispatch(outcome, None, values, meta, notes, progress, after_questions=True, pace_version=pace_version)
 
 
 # ================================================================ SS-5, SS-7
@@ -212,14 +238,30 @@ def cancel_if_changed(values: F.FieldValues, notes: RunNotes) -> None:
         notes.cancelled = True
 
 
-def stale_reason(values: F.FieldValues) -> str | None:
-    """SS-5: TX-APP-STALE with the changed fields, or None when the result is current."""
+def cancel_if_profile_changed(pace_version, notes: RunNotes) -> None:
+    """DD-ING-12 (4): as SS-7, when the summary's `pace_version` is no longer the one stored with the
+    pending clarification (the Profile was updated) -> the clarification is cancelled."""
+    if PENDING in st.session_state and stored(RESULT_PACE) != pace_version:
+        clear_result()
+        notes.cancelled = True
+
+
+def stale_reason(values: F.FieldValues, pace_version=None) -> str | None:
+    """SS-5: TX-APP-STALE, or None when the result is current. Its reason is TX-ING-STALE-PROFILE
+    when the summary's `pace_version` is not the one stored with the result (CR-P6, DD-ING-12 (4)),
+    then TX-APP-STALE-FIELDS with the changed fields."""
     before = stored(SUBMITTED)
-    if before is None or PENDING in st.session_state or before == values:
+    if before is None or PENDING in st.session_state:
         return None
-    names = F.changed_fields(before, values)
-    reason = T.TX_APP_STALE_FIELDS.format(fields=T.TX_APP_STALE_SEPARATOR.join(names))
-    return T.TX_APP_STALE.format(reason=reason)
+    reasons = []
+    if stored(RESULT_PACE) != pace_version:
+        reasons.append(T.TX_ING_STALE_PROFILE)
+    if before != values:
+        names = F.changed_fields(before, values)
+        reasons.append(T.TX_APP_STALE_FIELDS.format(fields=T.TX_APP_STALE_SEPARATOR.join(names)))
+    if not reasons:
+        return None
+    return T.TX_APP_STALE.format(reason="".join(reasons))
 
 
 # ================================================================ SS-8

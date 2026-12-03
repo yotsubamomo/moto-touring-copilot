@@ -3,6 +3,7 @@
 `DemoBackend(case_id, *, clock=None)` is the `mtc_app.backend.AppBackend` of the demo entry point:
 `mode = "demo"`, `readiness()` is empty, `cases()` gives the DM-4 cases, and `new_context`,
 `profile_summary`, `margin_basis`, `form_extras` and `vocabulary_names` follow the chosen case.
+`profile_store()` is None: the demo entry has no history store and offers no upload (DD-ING-12).
 `case_id = None` is the first case. `clock` gives the time of a plan (`now()`); by default it is
 the current time in `+08:00`.
 
@@ -91,6 +92,10 @@ class DemoBackend:
         world = self._pace()
         header, categories = world.inputs.header, world.inputs.categories
         return profile_summary_from(dict(header), list(categories), [dict(r) for r in world.rows])
+
+    def profile_store(self) -> None:
+        """DD-ING-12 (1): the demo entry offers no history GPX upload (TX-ING-DEMO-NO-UPLOAD)."""
+        return None
 
     def vocabulary_names(self) -> tuple[str, ...]:
         return tuple(option.name for option in fixtures.VOCABULARY.options)

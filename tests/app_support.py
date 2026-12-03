@@ -12,6 +12,7 @@
 - The result area alone (added by APP-3): `RESULTS`, `result_test` (see its section at the end).
 - The LF check of the committed bytes (added by TI-APP-EOL-1): `assert_committed_lf` (see its
   section at the end).
+- A test backend with a history store (added by ING-3): `StoreBackend` (see its section at the end).
 """
 from __future__ import annotations
 
@@ -280,3 +281,61 @@ def assert_committed_lf(path: Path, root: Path = ROOT) -> None:
     assert eol.returncode == 0 and eol.stdout.split()[:1] == [b"i/lf"], (name, eol.stdout)
     blob = _git(root, "show", f":{rel}")
     assert blob.returncode == 0 and b"\r" not in blob.stdout, (name, "a CR in the staged blob")
+
+
+# ================================================================ a test backend with a history store (ING-3; synthetic only)
+#
+# `StoreBackend(store, case_id=..., clock=...)`: a BE-1 backend for the page (`STUB["backend"]`)
+# whose `profile_store()` is `store`, a `moto_copilot.history.store.ProfileStore` that the test made
+# in a `tmp_path` folder (never a folder of the repository or under `data/`). Planning is the demo
+# backend's for `case_id` (synthetic inputs and scripted Planner replies; no API, no network), so
+# `mode` is "demo". `now()` is `clock()` (by default a test clock in `+08:00` that starts at the
+# demo tests' fixed time, 2026-11-21 20:00, and moves one minute on at each call, so the pace tables
+# of later updates are built later), the time of a plan and of a Profile update.
+
+
+class StoreBackend:
+    """A test backend with a history store (see the section text). Synthetic only."""
+
+    mode = "demo"
+
+    def __init__(self, store, *, case_id: str = "feasible-attached", clock=None):
+        from mtc_demo.backend import DemoBackend
+
+        self.store = store
+        self._ticks = 0
+        self._clock = clock if clock is not None else self._next_minute
+        self.inner = DemoBackend(case_id, clock=self.now)
+
+    def _next_minute(self):
+        self._ticks += 1
+        return datetime(2026, 11, 21, 20, 0, tzinfo=PLUS8) + timedelta(minutes=self._ticks)
+
+    def profile_store(self):
+        return self.store
+
+    def profile_summary(self):
+        from mtc_app.backend import summary_from_store
+
+        return summary_from_store(self.store)
+
+    def readiness(self):
+        return self.inner.readiness()
+
+    def vocabulary_names(self):
+        return self.inner.vocabulary_names()
+
+    def margin_basis(self):
+        return self.inner.margin_basis()
+
+    def form_extras(self):
+        return self.inner.form_extras()
+
+    def new_context(self, *, request_id, now):
+        return self.inner.new_context(request_id=request_id, now=now)
+
+    def now(self):
+        return self._clock()
+
+    def __repr__(self) -> str:
+        return "StoreBackend()"
