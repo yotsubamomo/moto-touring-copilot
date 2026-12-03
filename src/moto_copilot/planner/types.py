@@ -10,7 +10,8 @@ PD-INJ, TL-1 to TL-5: the inputs the caller injects (the resolved route, the pac
 tool outputs). They are frozen dataclasses checked when they are built. Their `repr` leaves out
 anything that can hold coordinates or tracks (DD-PLN-5, C-24-2). Injected Evidence must pass
 `plan.validate_evidence` and carry the TB-5 code of its tool (TL-5); `check_tool_evidence` adds
-the `data_mode` check (S8).
+the `data_mode` check (S8). `RouteTools` (SPEC-CONF DD-CONF-10) carries the four TL-1 to TL-4
+inputs a caller binds after the route is resolved.
 
 The outcomes this Ticket produces (`RefuelUnsupported`, `BreakBlocked`, `Clarification`) and the
 intermediate `BreakRequest` (SPEC-001 4.1) are here as well.
@@ -76,6 +77,7 @@ __all__ = [
     "ResolvedRoute",
     "RoadEventsInput",
     "RouteResolver",
+    "RouteTools",
     "Rule3Context",
     "Rule3Input",
     "RuleCode",
@@ -925,6 +927,29 @@ class Rule3Input:
         return _summary(self, has_evidence=self.evidence is not None,
                         has_weather=self.weather is not None,
                         has_area_evidence=self.area_evidence is not None)
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class RouteTools:
+    """SPEC-CONF DD-CONF-10 (1): the four tool inputs of TL-1 to TL-4 that a caller binds after the
+    route is resolved (`PlanContext.route_tools`): `dusk`, `stations`, `road_events` and `rule3`.
+    Each field must be exactly its TL type (the same check as `PlanContext`); the TL types check
+    their own contents when they are built. The `repr` shows each field's own summary only."""
+
+    dusk: DuskInput
+    stations: StationInputs
+    road_events: RoadEventsInput
+    rule3: Rule3Input
+
+    def __post_init__(self) -> None:
+        for name, kind in (("dusk", DuskInput), ("stations", StationInputs),
+                           ("road_events", RoadEventsInput), ("rule3", Rule3Input)):
+            if type(getattr(self, name)) is not kind:
+                raise TypeError(f"RouteTools.{name} must be a {kind.__name__}")
+
+    def __repr__(self) -> str:  # CL-PLN-14: the fields' own summaries only
+        return (f"RouteTools(dusk={self.dusk!r}, stations={self.stations!r}, "
+                f"road_events={self.road_events!r}, rule3={self.rule3!r})")
 
 
 def check_tool_evidence(data_mode: str, dusk: DuskInput, stations: StationInputs,

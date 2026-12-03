@@ -42,7 +42,10 @@ The pieces of a PlanResult, each from the structured outputs of the tools and of
   representative failure from `validator.representative_failure` only (R-30-PLN6-1; its `plan_id`
   only) and one TX-ALT per FAIL rule of it, never verified and never executed.
 - AS-6 `evidence`: `EV-ETA`, `EV-PROFILE`, `EV-ROUTE`, then the injected evidence of the dusk, the
-  stations, the road events and rule 3 as they were given (TL-5; `simulated` is kept as it is).
+  stations, the road events and rule 3 as they were given (TL-5; `simulated` is kept as it is). The
+  `source` of a `routing` route's `EV-ROUTE` names the engine and the map data's attribution and
+  licence: 「路線引擎 {engine_name}（地圖資料 © OpenStreetMap 貢獻者，ODbL）」 (SPEC-CONF DD-CONF-13 (1));
+  a target GPX's `EV-ROUTE` is 「目標路線 GPX」.
 - AS-8 `route_error`: the 5.5 texts, word for word (S14).
 - AS-7 `plan_result`: every result is checked with `plan.validate_plan_response` before it is
   returned; a violation raises `PlanResultInvalid`, which names only the V-IDs. No partial result
@@ -142,6 +145,8 @@ _SOURCE_ETA = "個人配速表與路線目錄"       # AS-6; SPEC-001 section 6 
 _SOURCE_PROFILE = "Rider Profile"          # SPEC-001 section 6 (the 來源 column of EV-PROFILE)
 _COVERAGE_PROFILE = "騎士設定檔"            # AS-6
 _SOURCE_GPX = "目標路線 GPX"                # AS-6
+# AS-6 with SPEC-CONF DD-CONF-13 (1) (TI-OSM-ATTR): the source of a `routing` route's EV-ROUTE
+_SOURCE_ROUTING = "路線引擎 {engine_name}（地圖資料 © OpenStreetMap 貢獻者，ODbL）"
 _MAP_DATE_UNREPORTED = "未回報"             # AS-6
 
 
@@ -432,7 +437,7 @@ def evidence(*, resolved: ResolvedRoute, prepared: PreparedRoute, profile: Rider
         if type(route_name_text) is not str or not route_name_text:
             raise _fixed(ValueError, "a routing route needs its RT-1 name")
         rows.append(_evidence_row(
-            "EV-ROUTE", f"路線引擎 {engine_name}（OpenStreetMap 圖資）", "snapshot",
+            "EV-ROUTE", _SOURCE_ROUTING.format(engine_name=engine_name), "snapshot",
             snapshot_at=_sc1(_call_fixed("the snapshot has no acquisition time", acquired_at, snapshot)),
             version=f"{engine_version}；圖資日期 {_MAP_DATE_UNREPORTED if map_date is None else map_date}",
             coverage=f"{route_name_text}；{trip_label}"))

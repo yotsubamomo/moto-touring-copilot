@@ -1495,7 +1495,7 @@ def test_as6_the_evidence_of_a_routing_plan(tmp_path):
     assert rows["EV-PROFILE"]["source_type"] == "local_config" and rows["EV-PROFILE"]["version"] == "profile-synthetic-1"
     assert rows["EV-PROFILE"]["coverage"] == "騎士設定檔"
     route = rows["EV-ROUTE"]
-    assert route["source"] == "路線引擎 Valhalla（OpenStreetMap 圖資）" and route["source_type"] == "snapshot"
+    assert route["source"] == "路線引擎 Valhalla（地圖資料 © OpenStreetMap 貢獻者，ODbL）" and route["source_type"] == "snapshot"
     assert route["coverage"] == "Synthetic origin → Synthetic via A → Synthetic destination；來回"
     assert route["version"].startswith("0.0.0-synthetic；圖資日期 ")
     assert result["explanation"]["citations"] == []

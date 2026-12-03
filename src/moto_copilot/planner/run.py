@@ -39,7 +39,8 @@ The flow (RN-2): the form check -> the vocabulary and Profile check
 (`check_vocabulary_for_profile`, R-34-PLN6-2) -> the road events evidence check (CL-PLN-16) -> the
 injected evidence check (TL-5, S8; rule 3's `area_evidence` included, SPEC-WX WX-3) -> UNDERSTAND
 through `ctx.planner` -> the interpretation and the questions (PLN-2) or -> `ctx.resolve_route` (a
-`RouteFailure` is a route error) -> the route preparation (PLN-3; an EV-4 failure is
+`RouteFailure` is a route error) -> only with `ctx.route_tools`: the route tools binding (SPEC-CONF
+DD-CONF-10, see below) -> the route preparation (PLN-3; an EV-4 failure is
 `evaluation_failed`, and nothing after it runs) -> the mapping of the rider's breaks (BR-*; a route
 catalog that does not fit is `evaluation_failed` at TX-STEP 「路線目錄的準備」) -> the break-free ETA of AR-2 (CL-PLN-15: `guarded_eta` with
 `departure_time = earliest_departure` and no break; a failure is `evaluation_failed` at TX-STEP-ETA
@@ -52,7 +53,8 @@ Errors, not outcomes. A wrong argument type, a form that did not pass the check 
 `continue_plan`, a vocabulary that does not fit the Profile (CL-PLN-13 (3)), a road events source
 without its `EV-ROAD` evidence (CL-PLN-16), injected `live_api` evidence in Snapshot Mode (S8), a
 missing answer (CQ-8), an arrangement `plan_rounds` refuses (CL-PLN-18) and a result that does not
-pass `plan.validate_plan_response` (`PlanResultInvalid`, AS-7) raise; they are configuration or
+pass `plan.validate_plan_response` (`PlanResultInvalid`, AS-7) raise, and so do the route tools
+errors of DD-CONF-10 (see below); they are configuration or
 program errors and are never turned into an outcome or a plan. They are checked before UNDERSTAND
 where RN-2 puts them, so the Planner is not called then. Every error leaves through the error
 boundary of `planner.assemble` (R1-38-01, R1-38-02): it keeps its builtin kind, has a fixed
@@ -82,6 +84,20 @@ The excerpts' sources reach the result only as the Citations of an attached Plan
 (`assemble.rule5_gate`, DD-KB-6 (5)). UNDERSTAND and REPLAN do not use it (DD-KB-8). The knowledge
 base is given by the caller as an object; this module opens no file.
 
+The route tools (SPEC-CONF DD-CONF-10). `ctx.route_tools` is None by default, and then nothing of
+this paragraph happens: the run is the same as before SPEC-CONF. A caller that knows the route only
+after UNDERSTAND (the product) gives a callable `(ResolvedRoute, PlanForm) -> types.RouteTools`.
+After `ctx.resolve_route` gave a route of the request and before `prepare_route`, it is called once
+(a run that stops at a route error or at the questions never calls it; `continue_plan` calls it once
+after the answers). Its four values replace `ctx.dusk`, `ctx.stations`, `ctx.road_events` and
+`ctx.rule3` in a new `PlanContext` (built with `dataclasses.replace`, so it is checked again), then
+CL-PLN-16 and TL-5 are checked again for the form's `data_mode`; every later step (the route
+preparation, the Evidence, the evaluation, the replanning and the assembly) uses the new context.
+An exception of the call, a result that is not a `RouteTools` or a failing check is a fixed-message
+error with no chain, never an outcome: it is not turned into `routing_unavailable` and not into
+UNKNOWN (that would write a program error as missing data). This step is deterministic code; no
+language model takes part in it, and it is not the PLANNER_ACQUIRE of Algorithm 1 line 08.
+
 This module makes no `SpendAuthorization` and imports nothing of `moto_copilot.planner.llm`, no
 LLM client, no HTTP client and not `moto_copilot.pace` (DD-PLN-2, R-37-PLN6-1, R-35-PLN6-3): the
 Planner is the caller's `ctx.planner`, and every ETA comes from `planner.evaluate`. In memory only:
@@ -91,7 +107,8 @@ what the program does with those replies; they are not the language model's beha
 from __future__ import annotations
 
 import copy
-from collections.abc import Mapping
+import dataclasses
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -136,6 +153,7 @@ from .types import (
     RefuelUnsupported,
     ResolvedRoute,
     RoadEventsInput,
+    RouteTools,
     Rule3Input,
     StationInputs,
     StepFailure,
@@ -339,6 +357,8 @@ def _check_context(ctx) -> None:
         raise _fixed(TypeError, "PlanContext.now must be an aware datetime")
     if ctx.knowledge is not None and type(ctx.knowledge) is not KnowledgeBase:
         raise _fixed(TypeError, "PlanContext.knowledge must be a KnowledgeBase or None")
+    if ctx.route_tools is not None and not callable(ctx.route_tools):
+        raise _fixed(TypeError, "PlanContext.route_tools must be callable or None")
 
 
 @_guarded
@@ -347,9 +367,11 @@ class PlanContext:
     """RN-1 `ctx`: the Rider Profile, the vocabulary, the Planner (`PlannerSteps`, injected by the
     caller; R-37-PLN6-1), the resolver, the pace table, the TL-1 to TL-4 tool inputs (rule 3 is
     required and has no default, TL-4), the request ID (1 to 64 characters, SC-1), the time of
-    this run and, last, the knowledge base (`kb.store.KnowledgeBase`) or None, the default (SPEC-KB
-    DD-KB-6 (1): with None everything is as before). Checked when it is built and again by each
-    entry point."""
+    this run, the knowledge base (`kb.store.KnowledgeBase`) or None, the default (SPEC-KB
+    DD-KB-6 (1): with None everything is as before) and, last, `route_tools` or None, the default
+    (SPEC-CONF DD-CONF-10 (2): with None everything is as before; otherwise a callable
+    `(ResolvedRoute, PlanForm) -> RouteTools` that `_plan` calls once after the route is resolved).
+    Checked when it is built and again by each entry point."""
 
     profile: RiderProfile
     vocabulary: PlaceVocabulary
@@ -363,6 +385,7 @@ class PlanContext:
     request_id: str
     now: datetime
     knowledge: KnowledgeBase | None = None
+    route_tools: Callable[[ResolvedRoute, PlanForm], RouteTools] | None = None
 
     def __post_init__(self) -> None:
         _check_context(self)
@@ -482,8 +505,26 @@ def _route_error_outcome(form: PlanForm, ctx: PlanContext, *, route_request: dic
     return PlanOutcome(_KEY, result)
 
 
+def _bind_route_tools(ctx: PlanContext, resolved: ResolvedRoute, form: PlanForm) -> PlanContext:
+    """SPEC-CONF DD-CONF-10 (3), (4): one call of `ctx.route_tools(resolved, form)`; its four values
+    replace the context's TL-1 to TL-4 inputs (`dataclasses.replace`, so the context is checked
+    again), then CL-PLN-16 and TL-5 are checked again for `form.data_mode` (`_check_configuration`).
+    An exception of the call, a result that is not a `RouteTools` or a failing check is a program
+    or configuration error, not an outcome: it leaves as a fixed-message error with no chain (never
+    `routing_unavailable`, never UNKNOWN)."""
+    tools = _call_fixed("PlanContext.route_tools failed (DD-CONF-10)", ctx.route_tools, resolved, form)
+    if type(tools) is not RouteTools:
+        raise _fixed(TypeError, "PlanContext.route_tools must return a RouteTools (DD-CONF-10)")
+    bound = _call_fixed("the route tools do not fit the PlanContext (DD-CONF-10)", dataclasses.replace,
+                        ctx, dusk=tools.dusk, stations=tools.stations, road_events=tools.road_events,
+                        rule3=tools.rule3)
+    _check_configuration(bound, form)
+    return bound
+
+
 def _plan(understood: Understood, form: PlanForm, ctx: PlanContext):
-    """RN-2 after the questions: resolve, prepare, map, arrange, evaluate, replan, assemble."""
+    """RN-2 after the questions: resolve, bind the route tools (SPEC-CONF DD-CONF-10, only with
+    `ctx.route_tools`), prepare, map, arrange, evaluate, replan, assemble."""
     route_request = understood.route_request
     resolved = _resolve(ctx, route_request, form.data_mode)
     if type(resolved) is tuple:
@@ -491,6 +532,8 @@ def _plan(understood: Understood, form: PlanForm, ctx: PlanContext):
         return _route_error_outcome(form, ctx, route_request=route_request,
                                     conflicts=understood.conflicts,
                                     rest_policy=understood.rest_policy, code=code, case=case)
+    if ctx.route_tools is not None:               # DD-CONF-10 (3): after _resolve, before prepare_route
+        ctx = _bind_route_tools(ctx, resolved, form)
     name = route_name(route_request) if resolved.route.route_source == "routing" else None
     prepared = prepare_route(resolved, pace=ctx.pace, stations=ctx.stations, name=name)
     if type(prepared) is PreparationFailed:
