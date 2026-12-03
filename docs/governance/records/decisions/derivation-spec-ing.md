@@ -194,3 +194,13 @@ W-ING-SEED 的產出是 W-LIVE-2 (b) 的配速來源；它**不是** AB-3 的完
 沒有讀取、列出或搜尋 `data/`（含 `data/private/`），沒有對任何名為 `data` 或 `.env` 的路徑執行 `ls`、`test`、`find`、`cat`，沒有讀 `.env`、`.gitignore`、GPX、保留行程或憑證；沒有執行 `experiments/` 下的腳本或任何測試；沒有網路、API 或 LLM 請求，沒有支出；沒有修改程式、測試、`DESIGN.md`、`README.md`、`docs/requirement/`、`docs/ui/`、`prototype/`、Issues 或其他 records；沒有派工任何 subagent。只 stage 本 record，在 topic branch 作本機 commit（SA-1），不 push。
 
 Decision: SPEC-ING v1 derived — ING-1（`history/reading.py`、`ledger.py`：上傳位元組的讀取與四個原因代碼、以位元組或軌跡點的 SHA-256 去重複、保存區清單的封閉格式、保留既有代號並依雜湊順序接續編號、與保留行程或被排除行程相同的檔略過）、ING-2（`history/store.py`、`__main__.py`：重用 `ingest` 與 `pace` 重建 `user-` 配速表、排他寫入與原子取代、鎖與一致性核對 fail closed、提供配速表與裁切後的軌跡、由 E1 行程對照表建立保存區而不開啟非 `pace` 項目）、ING-3（Profile 區的多檔上傳與「更新 Profile」、不列出檔名、Profile 更新後舊結果標示過期、例外時清除結果）；不修改也不在 FM-6 的目錄新增檔，E1、E2 的凍結檔不變；W-ING-SEED 是 Lightweight（需 independent audit）；Q-ING-1、Q-ING-2 屬 RB-7，D-19 不適用，建議 (A)；SPEC-ING phase acceptance 預定 12/8，之後 AB-3 可以判定；在 OC-1 boundary 內；不改變 accepted 語義；沒有 escalation。
+
+## 16. Clarifications（2026-12-03，ING-1 #79 的 DA concern；`decision-20261203-issue79-qda.md`）
+
+本節只新增，不修改上面的文字。
+
+| ID | 補充的對象 | 內容 |
+| --- | --- | --- |
+| CL-ING-1 | DD-ING-5；ING-1 AC(6) | `plan_merge` 依 `content_sha256` 由小到大（相同時依輸入位置）處理同一批的檔；每個檔的判定依它的輸入位置回報。DD-ING-2 的「同一批中先處理的檔」「先被接受的檔」都指這個順序。因此同一批中軌跡相同、位元組不同的檔，`content_sha256` 最小的被接受，其他記為 `track`。**ING-1 AC(6) 增加**：「排列測試的批次至少包含一組批內軌跡重複（位元組不同）；所有排列得到相同的『雜湊 → 代號』對應、相同的被接受集合與相同的各類計數。另以一個測試確認被接受的是 `content_sha256` 最小的那一份。」`test_ac6_track_duplicates_inside_one_batch_keep_the_first_in_input_order` 改為核對這條規則 |
+| CL-ING-2 | DD-ING-2、DD-ING-5；ING-1 AC(6) | 每個檔的判定先後：`reserved`（位元組等於清單中 `holdout` 或 `excluded` 的雜湊）→ `content`（位元組等於清單中其他項目或同批先處理的檔）→ 不可讀取（原因代碼）→ `track` → 接受。位元組的比對不需要解析，先於不可讀取的判定。**ING-1 AC(6) 增加**：「位元組等於保留項目而本身有原因代碼的檔，判定是 `reserved`、計入 `skipped_reserved`，不計入不可讀取；位元組等於清單中 `pace` 項目而有原因代碼的檔，判定是 `content`；同一批中位元組相同的兩個不可讀取的檔，處理順序在前的記原因代碼，另一個記 `content`。」 |
+| CL-ING-3 | DD-ING-4、DD-ING-11；ING-2 | ING-1 不修改：非 `pace` 的 `content_sha256` 依 DD-ING-4 原文接受大小寫，唯一性與合併的比對一律不分大小寫。ING-2 的 `--reserved-hashes` 接受任一大小寫的 64 個十六進位字元，**轉為小寫後**才交給 `seed_state`，使 `seed` 寫出的 `store.json` 只有小寫。**ING-2 AC(10) 增加**：「`--reserved-hashes` 中大寫的雜湊（例如 PowerShell `Get-FileHash` 的輸出）被接受，寫出的 `store.json` 中是小寫；之後上傳與它位元組相同的檔被判為 `reserved`。」 |
