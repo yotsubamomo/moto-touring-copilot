@@ -23,10 +23,13 @@ value). The file holds no file name, path, date, time or coordinate. `dump_store
 bytes (fixed key order, indent 2, final newline); reading them back and writing again gives the
 same bytes.
 
-Merge (`plan_merge`, DD-ING-5, DD-ING-2): each upload, in input order, is unreadable (its reason
-code), a duplicate (`reserved`: same bytes as a `holdout` or `excluded` entry; `content`: same
-bytes as another entry or as an earlier upload of the batch; `track`: same track as a `pace` entry
-or as an earlier accepted upload), or accepted. Accepted uploads are numbered in increasing
+Merge (`plan_merge`, DD-ING-5, DD-ING-2, CL-ING-1, CL-ING-2): the uploads of a batch are processed
+in increasing `content_sha256` order (input position on a tie), and each verdict is reported at the
+upload's input position, so every order of the same batch gives the same outcome. Each upload is, in
+this order of checks: `reserved` (same bytes as a `holdout` or `excluded` entry), `content` (same
+bytes as another entry or as an upload processed earlier), unreadable (its reason code), `track`
+(same track as a `pace` entry or as an upload accepted earlier), or accepted. Comparing bytes needs
+no parsing, so it comes before the reason code. Accepted uploads are numbered in increasing
 `content_sha256` order from one past the largest `trip_id` number of all roles; existing entries
 never change. Past `T999` the whole batch is refused (`MergeRefused("trip_id_exhausted")`).
 
@@ -289,16 +292,20 @@ def plan_merge(state: StoreState, reads: Sequence[UploadRead]) -> MergePlan:
     known_track = {entry.track_sha256 for entry in state.trips if entry.trip_role == "pace"}
     seen_content: set[str] = set()
     accepted_track: set[str] = set()
-    verdicts: list[str] = []
+    verdicts: list[str] = [""] * len(reads)
     accepted: list[int] = []
-    for index, read in enumerate(reads):
+    # CL-ING-1: the batch is processed in increasing content_sha256 order (input position on a tie),
+    # so every order of the same batch gives the same outcome; verdicts are reported by position.
+    for index in sorted(range(len(reads)), key=lambda i: (reads[i].content_sha256, i)):
+        read = reads[index]
         content = read.content_sha256
-        if read.reason is not None:
-            verdict = read.reason
-        elif known_content.get(content) in RESERVED_ROLES:
+        # CL-ING-2: reserved -> content -> unreadable -> track -> accepted.
+        if known_content.get(content) in RESERVED_ROLES:
             verdict = "reserved"
         elif content in known_content or content in seen_content:
             verdict = "content"
+        elif read.reason is not None:
+            verdict = read.reason
         elif read.track_sha256 in known_track or read.track_sha256 in accepted_track:
             verdict = "track"
         else:
@@ -306,7 +313,7 @@ def plan_merge(state: StoreState, reads: Sequence[UploadRead]) -> MergePlan:
             accepted_track.add(read.track_sha256)
             accepted.append(index)
         seen_content.add(content)
-        verdicts.append(verdict)
+        verdicts[index] = verdict
 
     if not accepted:
         return MergePlan(tuple(verdicts), (None,) * len(reads), (), state)

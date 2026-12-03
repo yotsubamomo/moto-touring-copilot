@@ -232,6 +232,13 @@ def uploads() -> dict[str, UploadRead]:
         "too_short": read_upload(H.gpx_bytes(H.ride(3000.0, start=H.day(20)))),
         "no_timed_points": read_upload(H.gpx_bytes(H.ride(9000.0), with_time=False)),
         "too_large": read_upload(H.valid_gpx(6), max_bytes=100),
+        # one more ride written three ways: same track, other bytes (CL-ING-1)
+        "F": read_upload(H.valid_gpx(7)),
+        "F_pretty": read_upload(H.valid_gpx(7, style="pretty")),
+        "F_meta": read_upload(H.gpx_bytes(H.ride(9000.0, start=H.day(7), lon0=H.LON0 + 0.07), metadata=True)),
+        # the bytes of E and A, refused for their size (CL-ING-2)
+        "E_too_large": read_upload(H.valid_gpx(5), max_bytes=100),
+        "A_too_large": read_upload(H.valid_gpx(1), max_bytes=100),
     }
 
 
@@ -277,8 +284,9 @@ def test_ac6_a_track_duplicate_with_other_bytes_is_skipped_against_the_list_and_
     plan = plan_merge(state_of(pace("T001", uploads["A"])), [uploads["A_pretty"]])
     assert plan.verdicts == ("track",) and plan.added == ()
     plan = plan_merge(EMPTY, [uploads["A"], uploads["A_pretty"]])
-    assert plan.verdicts == (ACCEPTED, "track")
-    assert [e.content_sha256 for e in plan.added] == [uploads["A"].content_sha256]
+    assert sorted(plan.verdicts) == sorted([ACCEPTED, "track"])
+    assert [e.content_sha256 for e in plan.added] == [min(uploads["A"].content_sha256,
+                                                          uploads["A_pretty"].content_sha256)]
 
 
 @pytest.mark.parametrize("role", ["holdout", "excluded"])
@@ -324,7 +332,8 @@ def test_ac6_existing_entries_keep_their_values_and_order(uploads):
 
 
 def test_ac6_unreadable_uploads_are_not_added_and_are_counted_by_reason(uploads):
-    reads = [uploads[name] for name in ("not_gpx", "too_short", "no_timed_points", "too_large", "not_gpx")]
+    reads = [uploads[name] for name in ("not_gpx", "too_short", "no_timed_points", "too_large")]
+    reads.append(read_upload(b"another synthetic file that is not xml"))
     plan = plan_merge(EMPTY, reads)
     assert plan.verdicts == ("not_gpx", "too_short", "no_timed_points", "too_large", "not_gpx")
     assert plan.added == () and plan.state is EMPTY and plan.trip_ids == (None,) * 5
@@ -341,21 +350,31 @@ def test_ac6_without_an_accepted_upload_the_state_is_unchanged(uploads):
 
 
 def test_ac6_every_order_of_one_batch_gives_the_same_hash_to_trip_id_mapping(uploads):
+    """CL-ING-1: the batch holds an in-batch track duplicate with other bytes (F, F_pretty), a byte
+    duplicate (C twice), a track duplicate of a listed pace trip (A_pretty), an unreadable file with
+    the bytes of a holdout (E_too_large) and an unreadable file. All 40320 orders give the same
+    hash -> trip_id mapping, the same accepted set and the same counts."""
     reserved = TripEntry("T004", "holdout", uploads["E"].content_sha256, None, "seed")
     state = state_of(pace("T002", uploads["A"]), reserved, TripEntry("T003", "excluded", None, None, "seed"))
-    batch = [uploads[name] for name in ("B", "C", "D", "E", "A_pretty", "not_gpx")] + [uploads["C"]]
-    mappings, counts = set(), set()
+    names = ("B", "C", "F", "F_pretty", "E_too_large", "A_pretty", "not_gpx")
+    batch = [uploads[name] for name in names] + [uploads["C"]]
+    mappings, accepted_sets, counts = set(), set(), set()
     for order in itertools.permutations(range(len(batch))):
         reads = [batch[i] for i in order]
         plan = plan_merge(state, reads)
         mappings.add(frozenset((r.content_sha256, t) for r, t in zip(reads, plan.trip_ids) if t is not None))
-        counts.add((plan.n_added, plan.skipped, plan.skipped_reserved, tuple(plan.unreadable.items())))
+        accepted_sets.add(frozenset(r.content_sha256 for r, v in zip(reads, plan.verdicts) if v == ACCEPTED))
+        counts.add((plan.n_added, plan.skipped, plan.skipped_reserved, tuple(plan.unreadable.items()),
+                    tuple(sorted(plan.verdicts))))
         assert plan.state.trips[:3] == state.trips
-    assert len(mappings) == 1 and len(counts) == 1
+    assert len(mappings) == 1 and len(accepted_sets) == 1 and len(counts) == 1
     (mapping,) = mappings
-    ordered = sorted(uploads[n].content_sha256 for n in ("B", "C", "D"))
+    smallest_f = min(uploads["F"].content_sha256, uploads["F_pretty"].content_sha256)
+    ordered = sorted([uploads["B"].content_sha256, uploads["C"].content_sha256, smallest_f])
     assert dict(mapping) == {h: f"T{n:03d}" for n, h in enumerate(ordered, start=5)}
-    assert counts == {(3, 3, 1, (("too_large", 0), ("not_gpx", 1), ("no_timed_points", 0), ("too_short", 0)))}
+    assert accepted_sets == {frozenset(ordered)}
+    assert counts == {(3, 4, 1, (("too_large", 0), ("not_gpx", 1), ("no_timed_points", 0), ("too_short", 0)),
+                       tuple(sorted([ACCEPTED] * 3 + ["track", "reserved", "track", "content", "not_gpx"])))}
 
 
 def test_ac6_the_same_files_renamed_or_reordered_later_do_not_change_existing_ids(uploads):
@@ -367,14 +386,52 @@ def test_ac6_the_same_files_renamed_or_reordered_later_do_not_change_existing_id
     assert later.state.trips[:2] == state.trips and later.trip_ids == ("T003", None)
 
 
-def test_ac6_track_duplicates_inside_one_batch_keep_the_first_in_input_order(uploads):
-    """DD-ING-2/DD-ING-5 judge the uploads in input order: of two uploads with the same track and
-    other bytes, the earlier one is accepted (worklog C-1 records this case for the DA)."""
-    one = plan_merge(EMPTY, [uploads["A"], uploads["A_pretty"]])
-    two = plan_merge(EMPTY, [uploads["A_pretty"], uploads["A"]])
-    assert one.verdicts == (ACCEPTED, "track") and two.verdicts == (ACCEPTED, "track")
-    assert one.added[0].content_sha256 == uploads["A"].content_sha256
-    assert two.added[0].content_sha256 == uploads["A_pretty"].content_sha256
+def test_ac6_track_duplicates_inside_one_batch_keep_the_smallest_content_hash(uploads):
+    """CL-ING-1: of uploads with the same track and other bytes in one batch, the one with the
+    smallest `content_sha256` is accepted whatever the input order; the others are `track`.
+    (Replaces `test_ac6_track_duplicates_inside_one_batch_keep_the_first_in_input_order`.)"""
+    same = [uploads["F"], uploads["F_pretty"], uploads["F_meta"]]
+    assert len({r.track_sha256 for r in same}) == 1 and len({r.content_sha256 for r in same}) == 3
+    smallest = min(r.content_sha256 for r in same)
+    for order in itertools.permutations(same):
+        plan = plan_merge(EMPTY, list(order))
+        assert [e.content_sha256 for e in plan.added] == [smallest] and plan.added[0].trip_id == "T001"
+        assert plan.verdicts == tuple(ACCEPTED if r.content_sha256 == smallest else "track" for r in order)
+        assert (plan.n_added, plan.skipped, plan.skipped_reserved) == (1, 2, 0)
+    for pair in ((uploads["A"], uploads["A_pretty"]), (uploads["A_pretty"], uploads["A"])):
+        plan = plan_merge(EMPTY, list(pair))
+        assert plan.added[0].content_sha256 == min(r.content_sha256 for r in pair)
+
+
+@pytest.mark.parametrize("role", ["holdout", "excluded"])
+def test_ac6_cl_ing_2_an_unreadable_file_with_reserved_bytes_is_reserved(uploads, role):
+    reserved = TripEntry("T002", role, uploads["E"].content_sha256, None, "seed")
+    state = state_of(pace("T001", uploads["A"]), reserved)
+    assert uploads["E_too_large"].reason == "too_large"
+    assert uploads["E_too_large"].content_sha256 == uploads["E"].content_sha256
+    plan = plan_merge(state, [uploads["E_too_large"], uploads["B"]])
+    assert plan.verdicts == ("reserved", ACCEPTED)
+    assert (plan.n_added, plan.skipped, plan.skipped_reserved) == (1, 1, 1)
+    assert plan.unreadable == {reason: 0 for reason in REASONS}
+
+
+def test_ac6_cl_ing_2_an_unreadable_file_with_the_bytes_of_a_listed_pace_trip_is_content(uploads):
+    state = state_of(pace("T001", uploads["A"]))
+    assert uploads["A_too_large"].reason == "too_large"
+    plan = plan_merge(state, [uploads["A_too_large"]])
+    assert plan.verdicts == ("content",) and plan.state is state
+    assert (plan.skipped, plan.skipped_reserved, plan.unreadable["too_large"]) == (1, 0, 0)
+
+
+def test_ac6_cl_ing_2_two_unreadable_files_with_the_same_bytes_give_a_reason_and_content(uploads):
+    same = [read_upload(b"synthetic bytes that are not xml"), read_upload(b"synthetic bytes that are not xml")]
+    other = uploads["too_short"]
+    plan = plan_merge(EMPTY, [other, same[0], same[1]])
+    assert plan.verdicts == ("too_short", "not_gpx", "content")   # a tie keeps the input position order
+    assert plan.unreadable == {"too_large": 0, "not_gpx": 1, "no_timed_points": 0, "too_short": 1}
+    assert (plan.n_added, plan.skipped, plan.skipped_reserved) == (0, 1, 0)
+    plan = plan_merge(EMPTY, [same[1], other, same[0]])
+    assert plan.verdicts == ("not_gpx", "too_short", "content")
 
 
 def test_ac6_t999_is_the_last_number_and_an_overflowing_batch_is_refused_whole(uploads):
