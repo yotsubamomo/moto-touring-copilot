@@ -1346,6 +1346,9 @@ def _allowed(path: Path, module: str, names) -> bool:
         return True
     if path.name == "demo.py" and (module == "mtc_demo" or module.startswith("mtc_demo.")):
         return True
+    if path == APP_DIR / "main.py" and module == "moto_copilot.product.backend":
+        # CL-CONF-11 (decision-20261204-issue86-qda §3): DD-CONF-1, DD-CONF-15 (1); only these two names.
+        return names is not None and names <= {"ENTRY_ENV_FILE", "load_backend"}
     return False
 
 

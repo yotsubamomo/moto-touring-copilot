@@ -1138,6 +1138,15 @@ AUTHORIZED_LINES = (
      '                if word != "警特報":\n'
      '                    assert word not in text, (path.name, word)\n'
      '            assert "警特報" not in re.sub(r"不是[^。]*警特報", "", text), (path.name, "警特報")\n'),
+    ('    if path.name == "demo.py" and (module == "mtc_demo" or module.startswith("mtc_demo.")):\n'
+     '        return True\n'
+     '    return False\n',
+     '    if path.name == "demo.py" and (module == "mtc_demo" or module.startswith("mtc_demo.")):\n'
+     '        return True\n'
+     '    if path == APP_DIR / "main.py" and module == "moto_copilot.product.backend":\n'
+     '        # CL-CONF-11 (decision-20261204-issue86-qda §3): DD-CONF-1, DD-CONF-15 (1); only these two names.\n'
+     '        return names is not None and names <= {"ENTRY_ENV_FILE", "load_backend"}\n'
+     '    return False\n'),
 )
 
 
@@ -1152,7 +1161,7 @@ def test_r41_1_the_page_test_differs_from_app2_only_in_the_two_authorized_lines(
     assert hashlib.sha256(restored.encode("utf-8")).hexdigest() == APP2_PAGE_TEST_SHA256
     matcher = difflib.SequenceMatcher(None, restored.split("\n"), current.split("\n"), autojunk=False)
     changed = [i1 + 1 for tag, i1, _, _, _ in matcher.get_opcodes() if tag != "equal"]
-    assert changed == [321, 511, 1045, 1160, 1307, 1310, 1448, 1496, 1499]   # the starting lines in the APP-2 text
+    assert changed == [321, 511, 1045, 1160, 1307, 1310, 1346, 1448, 1496, 1499]   # the starting lines in the APP-2 text
 
 
 def test_r41_1_the_page_test_still_passes_in_full():

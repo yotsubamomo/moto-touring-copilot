@@ -641,14 +641,29 @@ def test_ac3_lm4_a_call_that_raised_counts_as_the_worst_case_and_is_not_retried(
 
 
 def test_ac3_spln_ac4_nothing_in_src_makes_a_spend_authorization():
-    """SPLN-AC4: no code outside its own definition builds a `SpendAuthorization` (the program
-    never makes one by itself, LM-4)."""
-    for path in sorted((SRC_DIR / "moto_copilot").rglob("*.py")):
+    """SPLN-AC4 as revised by CL-CONF-10 (decision-20261204-issue86-qda section 2.4): the program
+    never makes a `SpendAuthorization` by itself (LM-4). In `src/` there is exactly one call, in
+    `product/backend.py`, inside a function (importing the module makes none), and its only two
+    arguments are the `cap_usd` and `reference` of the configuration's `planner` section
+    (DD-CONF-2, DD-CONF-14 (2)); `app/` has none."""
+    package_root = SRC_DIR / "moto_copilot"
+    found = []
+    for path in sorted(package_root.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
+        inside = set()
+        for function in ast.walk(tree):
+            if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                inside.update(id(node) for statement in function.body for node in ast.walk(statement))
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
                 name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", None)
-                assert name != "SpendAuthorization", path
+                if name == "SpendAuthorization":
+                    found.append((path.relative_to(package_root).as_posix(), node, id(node) in inside))
+    assert [(rel, in_function) for rel, _, in_function in found] == [("product/backend.py", True)], found
+    call = found[0][1]
+    assert call.keywords == [] and len(call.args) == 2
+    assert all(isinstance(arg, ast.Attribute) for arg in call.args)
+    assert [arg.attr for arg in call.args] == ["cap_usd", "reference"]
     app_dir = ROOT / "app"
     for path in sorted(app_dir.glob("*.py")) if app_dir.is_dir() else []:
         assert "SpendAuthorization" not in path.read_text(encoding="utf-8"), path.name
@@ -1578,17 +1593,24 @@ def test_e9_ast_anthropic_is_imported_only_inside_the_client_function():
 
 
 def test_e9_nothing_outside_planner_llm_imports_it():
-    """DD-PLN-2: no module of `src/moto_copilot` outside `planner/llm/` (and nothing in `app/`)
-    imports `moto_copilot.planner.llm`."""
+    """DD-PLN-2 as revised by CL-CONF-10 (decision-20261204-issue86-qda section 2.4): no module of
+    `src/moto_copilot` outside `planner/llm/` imports `moto_copilot.planner.llm`, except
+    `moto_copilot.product.backend`, which imports only its `budget`, `transport` and `steps`
+    (DD-CONF-1); nothing in `app/` does."""
     package_root = SRC_DIR / "moto_copilot"
     paths = [p for p in sorted(package_root.rglob("*.py")) if LLM_DIR not in p.parents]
     assert len(paths) > 30
+    allowed = tuple(f"moto_copilot.planner.llm.{m}" for m in ("budget", "transport", "steps"))
     for path in paths:
         module = ".".join(path.relative_to(SRC_DIR).with_suffix("").parts)
         if path.name == "__init__.py":
             module += ".__init__"
         names = pln2._imports(path.read_text(encoding="utf-8"), module)
-        assert not any(n == "moto_copilot.planner.llm" or n.startswith("moto_copilot.planner.llm.") for n in names), path
+        llm = [n for n in names if n == "moto_copilot.planner.llm" or n.startswith("moto_copilot.planner.llm.")]
+        if module != "moto_copilot.product.backend":
+            assert not llm, path
+        else:
+            assert all(any(n == a or n.startswith(a + ".") for a in allowed) for n in llm), llm
     app_dir = ROOT / "app"
     for path in sorted(app_dir.glob("*.py")) if app_dir.is_dir() else []:
         assert "planner.llm" not in path.read_text(encoding="utf-8"), path.name

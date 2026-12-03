@@ -218,3 +218,116 @@ FI-6 的路徑欄是 `st.text_input(key=K_GPX)`，Streamlit 把使用者輸入�
   - `git diff --stat 091ddab..820e22b -- src/moto_copilot/ingest src/moto_copilot/pace src/moto_copilot/contracts experiments src/moto_copilot/planner/llm`：**空**。加上 `history`、`docs/requirement`、`docs/ui`、`prototype` 時只出現 `history/ledger.py`、`history/store.py`，那是 W-ING-SEED-FIX 的 `4b81778`（CL-ING-12），不是本 Ticket。
   - `git diff --name-only 0731ca9 820e22b`：恰好第 3 節的 11 個檔。
   - `git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` 的行數 0；`820e22b` 的 tree 中同樣的樣式 0 個。
+
+## 12. Targeted correction cycle 1（run record 事件 380）
+
+### 12.1 Contract reference 與角色
+
+- 契約：`docs/governance/records/decisions/decision-20261204-issue86-qda.md`（commit `91fd475`；SHA-256 `326182129b7e6ee7513b44f43dafff94576e9ce0f13761d60b9bd6ac8d33f106`，本 Executor 以 `Get-FileHash` 核對相同），全文，特別是 §6；`derivation-spec-conf.md` §21（CL-CONF-10、CL-CONF-11、CL-CONF-12、TI-CONF-FUEL-FMT）。
+- 角色：Executor（`gov-executor`），同一個 subagent 續做（之間有 context compaction）；環境宣告的模型 `claude-opus-5-5`，agentId 與 effort 由派工者依 Bindings 第 3.6 節核對。沒有派工 bounded assignment 或其他 subagent；沒有 escalation 或替代。
+- 處置：C-3 → CL-CONF-10；C-1 → CL-CONF-11；C-2 → CL-CONF-12（排除收緊）；O-1 → TI-CONF-FUEL-FMT，**不屬 CONF-5，本 correction 沒有修改**（`plan.fmt_pct` 與 `results.py` 未動）。
+
+### 12.2 回到 run 分支（§6.5）
+
+1. 核對：`git diff --name-only 0731ca9 820e22b` 恰好是 §11 的 11 個檔；對這 11 個檔，工作樹的 `git hash-object` 等於 `git rev-parse 820e22b:<path>`——**11 ok，0 不符**。
+2. **Commit A** `a2da0a6`（parent `d67a514`，當時的 `oc1-run7-e2` HEAD；只 stage 這 11 個檔；訊息 `[Modify] – Implement CONF-5 product Planner, configuration and formal entry wiring (#86)`，沒有 Claude 標記）。`git diff 820e22b a2da0a6 -- <11 個檔>` **空**；之後再以 `git rev-parse a2da0a6:<path>` 對 `820e22b:<path>` 核對 11/11 相同。Commit A 是中間狀態（已知 C-3 的 2 個失敗），不是 audit 的 subject。
+3. Commit A 之後，Orchestrator 的 W-ING-SEED 紀錄 commit（`493a7ee`、`c13d971`、`3a29e92`，只有 records）疊在其上；Commit B 以 `3a29e92` 為 parent。
+4. `conf5-impl-held`（`820e22bf03bbc4811e55b709d8b81e2b8f48d5d2`）**保留**，沒有刪除或改寫。
+
+### 12.3 既有測試的修改（§6.1；行號是 HEAD → 修改後）
+
+| 檔 | 函式 | 行範圍 | 內容 |
+| --- | --- | --- | --- |
+| `tests/test_planner_pln5.py` | `test_ac3_spln_ac4_nothing_in_src_makes_a_spend_authorization` | 643～654 → 643～669 | `def` 行不變。`src/moto_copilot` 中名為 `SpendAuthorization` 的呼叫（含屬性形式）收集為 (檔, 是否在 `FunctionDef`／`AsyncFunctionDef` 本體內)，必須恰好是 `[("product/backend.py", True)]`；該呼叫沒有 keyword、恰好 2 個位置引數、都是 `ast.Attribute`、屬性依序 `cap_usd`、`reference`。`app/*.py` 的檢查一字不變 |
+| 同上 | `test_e9_nothing_outside_planner_llm_imports_it` | 1580～1594 → 1595～1616 | `def` 行不變。`planner/llm/` 以外，除了 `moto_copilot.product.backend` 之外的模組不得匯入 `moto_copilot.planner.llm`；`product.backend` 匯入的每一個 `planner.llm` 名稱都必須等於或以 `moto_copilot.planner.llm.{budget,transport,steps}` 加 `.` 開頭。`app/*.py` 的檢查一字不變 |
+| `tests/test_app_page.py` | `_allowed` | 1338～1349 → 1338～1352 | 在 `return False` 之前插入 §3.2 的 3 行，逐字（工作樹是 CRLF、index 是 LF，與既有一致）；其他沒有變更 |
+| `tests/test_app_results.py` | `AUTHORIZED_LINES`（第 1102 行起） | 追加第 8 對（新第 1141～1149 行） | 既有 7 對與 `APP2_PAGE_TEST_SHA256`（`7ffad655…ba98`）與 HEAD 位元相同 |
+| 同上 | `test_r41_1_the_page_test_differs_from_app2_only_in_the_two_authorized_lines` | 1144～1155 → 1153～1164 | 只有期望起始行清單加 1346 |
+| `tests/test_app_weather.py` | `test_ac7_cl_conf_9_the_two_new_pairs_are_strictly_inside_their_function_bodies` | 588～610 → 588～611 | `[-2:]` → `[5:7]`、`== 7` → `== 8`；docstring 改為引用 CL-CONF-11、指明第 6～7 對（多 1 行）。其他一字不改 |
+
+§3.3 第 3 項允許的「模組上方的註解追加一行」**沒有使用**（可選）。
+
+**第 8 對**
+- 原文（APP-2 版本 `_allowed` 的最後 3 行）：
+  `    if path.name == "demo.py" and (module == "mtc_demo" or module.startswith("mtc_demo.")):` ／ `        return True` ／ `    return False`
+- 新文：同樣的前 2 行，接 §3.2 的 3 行（`    if path == APP_DIR / "main.py" and module == "moto_copilot.product.backend":`、CL-CONF-11 的註解行、`        return names is not None and names <= {"ENTRY_ENV_FILE", "load_backend"}`），最後 `    return False`。
+
+**difflib 的起始行**：以守衛同樣的計算（還原 `AUTHORIZED_LINES` 的各對、核對 APP-2 的 SHA-256、`difflib.SequenceMatcher` 的非 equal opcode 的 `i1 + 1`）得到 `[321, 511, 1045, 1160, 1307, 1310, 1346, 1448, 1496, 1499]`：原 9 個不變，新增的 **1346** 等於 DA 的推算值，落在 APP-2 版本 `_allowed`（`def` 第 1335 行）的本體之內。
+
+### 12.4 `app/main.py`（§3.6）
+
+`argparse.ArgumentParser(add_help=False, allow_abbrev=False)`，唯一的選項 `--config`，`parse_known_args()` 不傳 argv；沒有 `import sys`、`os`，不開檔、不讀環境變數。`config is None` → `backend.ProductBackend()`（v1）；否則 `st.cache_resource(load_backend)(config, env_file=ENTRY_ENV_FILE)`。兩者與 `page.render` 都在既有的 `try` 之內，例外只顯示 TX-APP-INTERNAL。從 `moto_copilot.product` 只匯入 `ENTRY_ENV_FILE, load_backend`。`mtc_app` 的匯入合併為 `from mtc_app import backend, page, texts`，因為既有的 `test_e8_the_entries_are_a_few_lines` 限制 `main()` 本體 ≤ 8 個節點。模組說明已改寫，並通過 E-7／CL-CONF-8 的用語掃描。沒有 `print` 或 `logging`。
+
+### 12.5 測試的注入方式（H-1，§6.2）
+
+- `tests/test_app_product_entry.py` 的 fixture `via_main`：
+  - 以 `monkeypatch.setattr(B, "ENTRY_ENV_FILE", entry.env)` 把金鑰檔換成 `tmp_path` 之下的合成 `.env`，並以 `monkeypatch.setenv` 設定假金鑰；
+  - 以 `monkeypatch.setattr(B, "load_backend", wrapper)` 換成包裝；包裝把設定路徑與 `env_file` 原樣轉交給真正的 `load_backend`，只加上腳本化的 `client_factory` 與合成時鐘，並記錄收到的 `config`、`env_file` 與回傳的後端；
+  - 以 `monkeypatch.setattr(sys, "argv", …)` 設定參數，之後 `app_test("main.py")`（`AppTest.from_file`，每次執行都重新 `from … import`，所以替換有效）。
+- 沒有建立真的 Anthropic client；`tests/app_support.py` 的網路守衛照舊。沒有任何測試開啟 repo 根目錄的 `.env`：每個經 `main.py --config` 的測試都替換 `ENTRY_ENV_FILE`；沒有 `--config` 的測試不呼叫 `load_backend`（斷言 `seen == []`）。
+- 快取：`st.cache_resource.clear()` 在每個 `via_main` 測試之前與之後執行；每個測試另外使用自己的 `tmp_path` 設定。
+
+### 12.6 AC 的重做與新增的檢查（`tests/test_app_product_entry.py`，共 40 個測試）
+
+- **AC(3)、AC(2)、AC(1)**：`test_ac3_ac2_ac1_through_main_config`。經 `main.py --config <tmp_path 合成設定>` 規劃一條單向、一條來回，內容與 stub 版相同（共用的 `two_plans`：路線確認區塊、規則 1～4、天氣表、`user_text` 的 LM-6）。
+  - AC(2)：兩次規劃共用同一個 Planner、授權與 ledger（`is`），`load_backend` 只被呼叫 1 次（快取）。
+  - H-1：`env_file` 等於替換後的路徑。
+  - AC(1)：畫面、session state、標準輸出／錯誤中都沒有假金鑰。
+  - stub 版 `test_ac3_a_one_way_and_a_round_trip_plan_end_to_end` 保留。
+- **AC(4)**：
+  - `test_ac4_main_without_config_is_v1`，參數化 `["main.py"]`、`["main.py","--other","x"]`、`["main.py","--configx","y"]`：與 v1 相同（7 項名稱的 TX-APP-NOT-READY、`start_plan` 0 次、`load_backend` 0 次、FI-1 可用）。`--configx` 證明不接受縮寫。
+  - `test_ac4_main_with_a_broken_configuration_lists_all_eight`：全部 8 項不就緒、`start_plan` 0 次、`env_file` 正確，路徑不在畫面上。
+- **AC(5)（CL-CONF-12）**：`test_ac5_a_target_gpx_path_reaches_the_plan_as_its_sha256_only[stub|main]`。
+  - 排除只限 `fi6_own_state`：使用者鍵 `K_GPX`，與 Streamlit 為同一元件保存的 `$$ID-<hex>-K_GPX`，含 `_old_state:`／`_new_session_state:` 內層。
+  - 每個被排除的值都必須是 `str` 並等於輸入的路徑，而且 `K_GPX` 一定在被排除的鍵之中；其他每一個鍵照舊掃描。
+  - `test_cl_conf_12_the_exclusion_is_only_the_fi6_element` 檢查判斷式本身（`K_GPX_copy`、`copy_K_GPX` 等不被排除）。
+- **AC(11)**：`test_ac11_e9_the_main_entry_imports_load_no_anthropic` 改為斷言子程序中 `moto_copilot.product.backend` 與 `mtc_app` 確實被載入（`HAS_BACKEND True`），而且沒有 `anthropic`、`mtc_demo`、`ui0_*`、`experiments`。`tests/test_app_page.py` 既有的 E-9 照舊通過。
+- **§3.5**：
+  - `test_cl_conf_11_the_eighth_pair_is_strictly_inside_allowed`：新文在 `tests/test_app_page.py` 恰好出現一次，落在 `_allowed` 本體內；原文與新文的每一行以 4 個空格開頭且不是 `def`。
+  - `test_cl_conf_11_allowed_lets_only_main_import_the_two_names`：§3.5 的 5 個反向檢查。
+  - 模組說明已改為實際情形。
+- **AC(7)**：§7.3 的瀏覽器紀錄依 §6.2 維持有效（`form.py` 位元不變，12.2 第 1 步）。**可選的 `streamlit run app/main.py -- --config` 實際啟動：NOT RUN**（MAY；不影響結案）。
+- 其他 AC 的程式位元不變（11 個檔＝`820e22b`），證據依 §6.2 維持有效。
+
+### 12.7 突變（§6.3；腳本在 Executor 的 scratchpad `mutate_conf5_n.py`）
+
+每一項：暫時修改 → 跑指定的測試 → 還原原位元並以 SHA-256 核對；CRLF 檔（`tests/test_app_page.py`）以 CRLF 套用。全部之後 `git status --short` 與突變前**相同**（`git status unchanged: True`）。
+
+| # | 突變 | 結果 | 失敗的測試 |
+| --- | --- | --- | --- |
+| N1 | `usage` 中第二個 `SpendAuthorization(...)` | KILLED | `test_ac3_spln_ac4_nothing_in_src_makes_a_spend_authorization` |
+| N2 | `product/components.py` 中的呼叫 | KILLED | 同上 |
+| N3 | 字面值引數 `SpendAuthorization(1.0, setting.reference)` | KILLED | 同上 |
+| N4 | 呼叫移到模組層級 | KILLED | 同上 |
+| N5 | `product/backend.py` 匯入 `planner.llm.privacy` | KILLED | `test_e9_nothing_outside_planner_llm_imports_it` |
+| N6 | `product/components.py` 匯入 `planner.llm.budget` | KILLED | 同上 |
+| N7 | `app/main.py` 另外匯入 `ConfiguredBackend` | KILLED | `test_e8_dd_app3_the_imports_of_the_app2_files` |
+| N8 | `mtc_app/page.py` 匯入 `moto_copilot.product.backend` | KILLED（兩次分開跑） | `test_e8_dd_app3_the_imports_of_the_app2_files`；`test_ac11_e9_importing_mtc_app_page_loads_no_product_no_llm_no_anthropic` |
+| N9 | `main.py` 忽略 `--config` | KILLED | `test_ac3_ac2_ac1_through_main_config` |
+| N10 | `main.py` 不用 `st.cache_resource` | KILLED | 同上（AC(2)：`load_backend` 被呼叫超過 1 次） |
+| N11 | `main.py` 不給 `env_file` | KILLED | 同上（記錄 `env_file` 的斷言） |
+| N12 | `_allowed` 允許任何 `moto_copilot.product` 模組與任何名稱 | KILLED | `test_cl_conf_11_allowed_lets_only_main_import_the_two_names` |
+| N13a | 應用程式把路徑另存到 `K_GPX + "_copy"`（`form.py`），排除用收緊後的規則 | KILLED | `test_ac5_…[stub]`、`test_ac5_…[main]` |
+| N13b | 同 N13a，另把 AC(5) 的排除改回子字串 `F.K_GPX in key` | SURVIVED（預期） | —（證明收緊之前的排除放過這個缺陷） |
+| M1 | 每次 `new_context` 建立新的 `SpendAuthorization`、transport 與 Planner | KILLED | `test_ac3_ac2_ac1_through_main_config`、`test_ac3_a_one_way_and_a_round_trip_plan_end_to_end` |
+
+§6.3 的 N13 是「排除改回子字串，並使應用程式另存」的組合；它在收緊之前存活（N13b），收緊後的 AC(5) 抓到同一個應用程式缺陷（N13a）。
+
+### 12.8 自我驗證的 pytest 與 §6.4 的檢查
+
+- `tests/test_app_*.py`、`tests/test_product_*.py`、`tests/test_ing_integration.py`、`tests/test_planner_pln5.py`（工作樹，Commit B 之前）：**1591 passed in 266.52s**。
+- 先前的子集（`tests/test_planner_pln5.py`、`test_app_page`、`test_app_results`、`test_app_weather`、`test_app_e2e`、`test_app_backend`、`test_app_profile_upload`）：1007 passed in 186.88s。
+- 完整 pytest：依 §6.4 由派工者在位元等於最終 commit 的乾淨 worktree 執行，是權威的證據；本 Executor 的完整執行結果見 report（不是 audit 證據）。
+- `git diff --stat 091ddab..HEAD -- src/moto_copilot/ingest src/moto_copilot/pace src/moto_copilot/contracts experiments src/moto_copilot/planner/llm`：**空**。
+- `git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'`：**0** 行。
+- 修改的檔在 index 都是 LF（`app/main.py`、`tests/test_planner_pln5.py`、`tests/test_app_product_entry.py`、本 worklog 在工作樹也是 LF；`tests/test_app_page.py`、`test_app_results.py`、`test_app_weather.py` 在工作樹是 CRLF，由 `core.autocrlf` 轉換，與修改前相同）。
+- `tests/test_e2_runner.py::test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes` 與 D-39 的凍結檔沒有修改。
+
+### 12.9 Concerns 與狀態
+
+- C-1、C-2、C-3 依 DA 裁決關閉（待 R1）。O-1 不在本 Ticket，去處是 TI-CONF-FUEL-FMT（DA，SPEC-DOC v3）。
+- 沒有新的 CONCERN。
+- NOT RUN：
+  - `streamlit run app/main.py -- --config` 的實際啟動（MAY）；
+  - 真實 `.env`、真實 API、私有檔案、真實預報與路線服務（派工禁止）。
+- **Commit B**：§6.1 的修改與本節，在 `oc1-run7-e2` 作本機 commit（SA-1），沒有 push；不含 `docs/review/ui-delta-review-20261120.zip`。Commit B 是 R1 的 subject；正式 audit 由派工者依 Bindings 第 3.7 節派工。

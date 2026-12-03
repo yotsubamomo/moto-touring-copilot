@@ -2,8 +2,13 @@
 (DD-CONF-8, DD-CONF-9, DD-CONF-14, DD-CONF-15, DD-CONF-18; R-42-CONF-1, TI-APP-ERR-2, CL-APP-13, E-9).
 
 Headless Streamlit AppTest (no server). The page is `mtc_app.page.render` with the backend that
-`moto_copilot.product.backend.load_backend` makes from a synthetic configuration (`STUB` of
-tests/app_support.py); `app/main.py` itself is not changed by CONF-5 (see the worklog, C-1).
+`moto_copilot.product.backend.load_backend` makes from a synthetic configuration, either through
+`STUB` of tests/app_support.py or through `app/main.py --config <path>` itself (DD-CONF-15 (1),
+CL-CONF-11; `sys.argv` set by the test). Every run of `app/main.py --config` has
+`moto_copilot.product.backend.ENTRY_ENV_FILE` replaced by a `.env` under `tmp_path` with the fake key
+(and the fake key set in the environment), and `load_backend` replaced by a recording wrapper that
+only adds the scripted `client_factory` and the synthetic clock: the repository's own `.env` is never
+opened here. `st.cache_resource` is cleared before and after each test.
 
 Everything is synthetic (section 6.0, CL-CONF-3): the CONF-1/CONF-3 world of
 tests/product_synthetic.py and tests/test_product_route_tools.py under each test's `tmp_path`
@@ -66,7 +71,7 @@ TEXT_ROUND = "從合成地標甲到合成地標乙，來回，整趟不休息。
 TEXT_ROAD = "從合成地標甲到合成公路，由合成北口進入，單程，整趟不休息。"
 CHANGED_APP_FILES = [APP_DIR / "mtc_app" / name for name in ("backend.py", "form.py", "page.py", "results.py",
                                                              "session.py", "texts.py")]
-CHANGED_APP_FILES += [APP_DIR / "mtc_demo" / "backend.py"]
+CHANGED_APP_FILES += [APP_DIR / "mtc_demo" / "backend.py", APP_DIR / "main.py"]
 
 
 @pytest.fixture(autouse=True)
@@ -169,6 +174,7 @@ class Entry:
             self.factory_calls.append(options)
             return FakeClient(self.log, self.understand)
 
+        self.factory = factory
         self.backend = B.load_backend(self.world.files.config_path, env_file=self.env, client_factory=factory,
                                       clock=lambda: P.NOW)
 
@@ -187,6 +193,48 @@ def entry_of(tmp_path, tmp_path_factory):
     def make(**kwargs) -> Entry:
         return Entry(tmp_path, tmp_path_factory, **kwargs)
     return make
+
+
+LOAD_BACKEND = B.load_backend           # the real one, before any test replaces it
+
+
+@pytest.fixture
+def via_main(monkeypatch):
+    """`app/main.py` with `sys.argv` = `argv` (section 6.2 of decision-20261204-issue86-qda, H-1):
+    `ENTRY_ENV_FILE` is the world's `.env` under `tmp_path`, the fake key is set in the environment,
+    and `load_backend` is a wrapper that records its arguments and the backend it returns and adds
+    only the scripted `client_factory` and the synthetic clock. `st.cache_resource` is cleared before
+    and after."""
+    import streamlit as st
+
+    from app_support import app_test
+
+    st.cache_resource.clear()
+    seen: list[dict] = []
+
+    def run(entry, argv):
+        if entry is not None:
+            monkeypatch.setattr(B, "ENTRY_ENV_FILE", entry.env)
+            monkeypatch.setenv(KEY, P.FAKE_KEY)
+
+            def load_backend(config_path, *, env_file=None, client_factory=None, clock=None):
+                backend = LOAD_BACKEND(config_path, env_file=env_file, client_factory=entry.factory,
+                                       clock=lambda: P.NOW)
+                seen.append({"config": config_path, "env_file": env_file, "backend": backend})
+                return backend
+
+            monkeypatch.setattr(B, "load_backend", load_backend)
+        monkeypatch.setattr(sys, "argv", list(argv))
+        at = app_test("main.py").run()
+        assert not at.exception
+        return at
+
+    yield run, seen
+    st.cache_resource.clear()
+
+
+def config_argv(entry) -> list[str]:
+    return ["main.py", "--config", str(entry.world.files.config_path)]
 
 
 @pytest.fixture
@@ -306,7 +354,27 @@ def check_wording(text: str) -> None:
 def test_ac3_a_one_way_and_a_round_trip_plan_end_to_end(entry_of, calls, capsys):
     entry = entry_of(replies=[understand("one_way"), understand("round_trip")])
     assert entry.backend.readiness() == ()
-    at = fill(entry.page())
+    two_plans(entry, entry.page(), entry.backend, calls, capsys)
+
+
+def test_ac3_ac2_ac1_through_main_config(entry_of, calls, capsys, via_main):
+    """Section 6.2 (CL-CONF-11): the same two plans through `app/main.py --config <path>`; one
+    backend for the process (`st.cache_resource`), so one Planner for both plans (AC(2)); the key
+    file is the replaced `ENTRY_ENV_FILE` (H-1)."""
+    run, seen = via_main
+    entry = entry_of(replies=[understand("one_way"), understand("round_trip")])
+    at = run(entry, config_argv(entry))
+    assert len(seen) == 1
+    backend = seen[0]["backend"]
+    assert seen[0]["config"] == str(entry.world.files.config_path) and seen[0]["env_file"] == entry.env
+    assert type(backend) is B.ConfiguredBackend and backend.readiness() == ()
+    two_plans(entry, at, backend, calls, capsys)
+    assert len(seen) == 1                                                  # no second backend
+
+
+def two_plans(entry, at, backend, calls, capsys) -> None:
+    """AC(3), AC(2), AC(1): a one-way and a round trip plan on the page `at` with `backend`."""
+    at = fill(at)
     assert texts_of(at, "Caption").count(T.TX_CONF_SNAPSHOT_ONLY) == 1
     plan(at)
     first = result_of(at)
@@ -338,10 +406,10 @@ def test_ac3_a_one_way_and_a_round_trip_plan_end_to_end(entry_of, calls, capsys)
     assert T.RULE_NAMES[4] in validation
     # AC(2): one Planner for both plans; the usage is the ledger's
     (form1, ctx1), (form2, ctx2) = calls["start_plan"]
-    assert ctx1.planner is ctx2.planner is entry.backend.new_context(request_id="X", now=P.NOW).planner
-    assert ctx1.planner._transport._ledger is budget.ledger_for(entry.backend._authorization)
-    assert entry.backend.usage() == budget.ledger_for(entry.backend._authorization).totals()
-    assert entry.backend.usage().calls == len(entry.log) >= 4
+    assert ctx1.planner is ctx2.planner is backend.new_context(request_id="X", now=P.NOW).planner
+    assert ctx1.planner._transport._ledger is budget.ledger_for(backend._authorization)
+    assert backend.usage() == budget.ledger_for(backend._authorization).totals()
+    assert backend.usage().calls == len(entry.log) >= 4
     assert entry.factory_calls == [{"base_url": "https://api.anthropic.com", "max_retries": 0, "timeout": 120.0}]
     # LM-6: every user_text the client got passes planner.llm.privacy
     for text in entry.user_texts():
@@ -384,6 +452,33 @@ def test_ac4_only_knowledge_missing_is_named_with_its_text(entry_of, calls):
     assert calls["start_plan"] == []
 
 
+@pytest.mark.parametrize("argv", [["main.py"], ["main.py", "--other", "x"], ["main.py", "--configx", "y"]])
+def test_ac4_main_without_config_is_v1(calls, via_main, argv):
+    """Section 6.2 AC(4): without `--config`, `app/main.py` is v1 (TX-APP-NOT-READY, no `start_plan`,
+    no `load_backend`); other arguments are ignored and `--config` is not abbreviated."""
+    run, seen = via_main
+    at = plan(fill(run(None, argv)))
+    v1 = BE.ProductBackend().readiness()
+    assert get(at, S.OUTCOME).items == v1 and len(v1) == 7
+    names = [dict(BE.COMPONENTS)[code] for code in v1]
+    expected = T.TX_APP_NOT_READY.format(items=T.TX_APP_MISSING_SEPARATOR.join(names))
+    assert [value(n) for n in walk(at.tabs[0]) if kind(n) == "Warning"] == [expected]
+    assert calls["start_plan"] == [] and seen == []
+    assert not at.toggle(key=F.K_SNAPSHOT).proto.disabled                   # v1 keeps FI-1
+
+
+def test_ac4_main_with_a_broken_configuration_lists_all_eight(entry_of, calls, via_main):
+    run, seen = via_main
+    entry = entry_of(config=b"{")
+    at = plan(fill(run(entry, config_argv(entry))))
+    names = [BE.COMPONENTS[i][1] for i in range(7)] + [T.TX_CONF_MISSING["knowledge"]]
+    expected = T.TX_APP_NOT_READY.format(items=T.TX_APP_MISSING_SEPARATOR.join(names))
+    assert [value(n) for n in walk(at.tabs[0]) if kind(n) == "Warning"] == [expected]
+    assert get(at, S.OUTCOME).items == B.COMPONENT_CODES and calls["start_plan"] == []
+    assert len(seen) == 1 and seen[0]["env_file"] == entry.env
+    assert str(entry.world.files.config_path) not in page_strings(at)        # DD-CONF-2: no path shown
+
+
 # ================================================================ AC(5): the target route GPX by path
 
 def gpx_file(tmp_path: Path) -> tuple[Path, bytes]:
@@ -395,10 +490,26 @@ def gpx_file(tmp_path: Path) -> tuple[Path, bytes]:
     return path, data
 
 
-def test_ac5_a_target_gpx_path_reaches_the_plan_as_its_sha256_only(entry_of, calls, tmp_path):
+def fi6_own_state(key: str) -> bool:
+    """CL-CONF-12: the FI-6 element's own state only: its user key `K_GPX` and the widget id Streamlit
+    keeps for the same element (`$$ID-<hash>-K_GPX`), in the session state or its inner states."""
+    name = key.split(":", 1)[1] if key.startswith(("_old_state:", "_new_session_state:")) else key
+    return name == F.K_GPX or re.fullmatch(r"\$\$ID-[0-9a-f]+-" + re.escape(F.K_GPX), name) is not None
+
+
+def test_cl_conf_12_the_exclusion_is_only_the_fi6_element():
+    assert fi6_own_state(F.K_GPX) and fi6_own_state(f"_old_state:{F.K_GPX}")
+    assert fi6_own_state(f"_new_session_state:$$ID-0123abcd-{F.K_GPX}")
+    for other in (F.K_GPX + "_copy", "copy_" + F.K_GPX, f"_old_state:{F.K_GPX}x", S.SUBMITTED, F.K_TEXT,
+                  f"$$ID-0123abcd-{F.K_GPX}_copy"):
+        assert not fi6_own_state(other), other
+
+
+@pytest.mark.parametrize("through", ["stub", "main"])
+def test_ac5_a_target_gpx_path_reaches_the_plan_as_its_sha256_only(entry_of, calls, tmp_path, via_main, through):
     path, data = gpx_file(tmp_path)
     entry = entry_of(replies=[integ.gpx_reply()])
-    at = entry.page()
+    at = entry.page() if through == "stub" else via_main[0](entry, config_argv(entry))
     at.radio(key=F.K_TRIP).set_value("單向")
     at = plan(fill(at, "", gpx=str(path)))
     (form, ctx), = calls["start_plan"]
@@ -411,12 +522,16 @@ def test_ac5_a_target_gpx_path_reaches_the_plan_as_its_sha256_only(entry_of, cal
     for part in ("合成私人資料夾", "合成目標路線", str(tmp_path), tmp_path.name):
         assert part not in others, part
     assert json.dumps(result, ensure_ascii=False).find("合成目標路線") == -1
+    excluded = []
     for key, stored in session_values(at).items():
-        if F.K_GPX in key:
-            continue                                                     # the field's own text (FI-1)
+        if fi6_own_state(key):                                           # CL-CONF-12: the field's own text
+            assert type(stored) is str and stored == str(path), key
+            excluded.append(key)
+            continue
         assert not isinstance(stored, (bytes, bytearray)), key
         for part in ("合成私人資料夾", "合成目標路線", ".gpx", str(tmp_path)):
             assert part not in repr(stored) and part not in str(stored), (key, part)
+    assert F.K_GPX in excluded
     submitted = get(at, S.SUBMITTED)
     assert submitted.gpx == hashlib.sha256(str(path).encode("utf-8")).hexdigest()
 
@@ -629,8 +744,10 @@ sys.path[:0] = [{src!r}, {app!r}]
 import importlib
 for name in {modules!r}:
     importlib.import_module(name)
-bad = [m for m in sorted(sys.modules) if any(m == f or m.startswith(f + ".") for f in {forbidden!r})]
+bad = [m for m in sorted(sys.modules) if any(m == f or m.startswith(f + ".") for f in {forbidden!r})
+       or m.startswith("ui0_")]
 print("BAD", bad)
+print("HAS_BACKEND", "moto_copilot.product.backend" in sys.modules)
 """
 
 
@@ -655,7 +772,41 @@ def test_ac11_e9_the_main_entry_imports_load_no_anthropic():
             imports.append(node.module)
         elif isinstance(node, ast.Import):
             imports.extend(a.name for a in node.names)
-    assert "BAD []" in _loaded_after(imports, ["anthropic", "mtc_demo", "experiments"])
+    assert "moto_copilot.product.backend" in imports and "mtc_app" in imports
+    out = _loaded_after(imports, ["anthropic", "mtc_demo", "experiments"])
+    assert "BAD []" in out and "HAS_BACKEND True" in out              # section 6.2 AC(11): really loaded
+
+
+def test_cl_conf_11_the_eighth_pair_is_strictly_inside_allowed():
+    """Section 3.5: the eighth pair of R-41-1 is the `_allowed` rule of `app/main.py` only."""
+    import test_app_results
+
+    page = (ROOT / "tests" / "test_app_page.py").read_bytes().decode("utf-8").replace("\r\n", "\n")
+    lines = page.split("\n")
+    function = {n.name: n for n in ast.parse(page).body if isinstance(n, ast.FunctionDef)}["_allowed"]
+    assert len(test_app_results.AUTHORIZED_LINES) == 8
+    old, new = test_app_results.AUTHORIZED_LINES[7]
+    body = "\n".join(lines[function.lineno:function.end_lineno]) + "\n"       # after the def line
+    assert page.count(new) == 1 and new in body
+    for text in (old, new):
+        assert text.endswith("\n")
+        for line in text[:-1].split("\n"):
+            assert line.startswith("    ") and not line.lstrip().startswith("def "), line
+
+
+def test_cl_conf_11_allowed_lets_only_main_import_the_two_names():
+    import test_app_page
+
+    main, page = APP_DIR / "main.py", APP_DIR / "mtc_app" / "page.py"
+    allowed = test_app_page._allowed
+    assert not allowed(page, "moto_copilot.product.backend", {"load_backend"})
+    assert not allowed(main, "moto_copilot.product.components", {"load_components"})
+    assert not allowed(main, "moto_copilot.product", {"backend"})
+    assert not allowed(main, "moto_copilot.product.backend", None)
+    assert not allowed(main, "moto_copilot.product.backend", {"load_backend", "ConfiguredBackend"})
+    assert not allowed(APP_DIR / "demo.py", "moto_copilot.product.backend", {"load_backend"})
+    assert allowed(main, "moto_copilot.product.backend", {"load_backend", "ENTRY_ENV_FILE"})
+    assert allowed(main, "moto_copilot.product.backend", {"load_backend"})
 
 
 def test_ac11_e9_the_check_catches_what_it_must():

@@ -586,7 +586,8 @@ def test_ac7_cl_conf_8_the_scan_judgement_rejects_and_accepts_what_it_must():
 
 
 def test_ac7_cl_conf_9_the_two_new_pairs_are_strictly_inside_their_function_bodies():
-    """CL-CONF-9: the last two pairs of `test_app_results.AUTHORIZED_LINES` (the guard of R-41-1) cover
+    """CL-CONF-9, CL-CONF-11 (decision-20261204-issue86-qda §3.4): the sixth and seventh pairs of
+    `test_app_results.AUTHORIZED_LINES` (the guard of R-41-1) cover
     only lines inside the bodies of the two CL-CONF-8 functions of `tests/test_app_page.py` (no `def`
     line, nothing at module level). The guard itself cannot see a pair that grows by the same line on
     both sides, so this is checked here."""
@@ -597,8 +598,8 @@ def test_ac7_cl_conf_9_the_two_new_pairs_are_strictly_inside_their_function_bodi
     page = (ROOT / "tests" / "test_app_page.py").read_bytes().decode("utf-8").replace("\r\n", "\n")
     lines = page.split("\n")
     functions = {n.name: n for n in ast.parse(page).body if isinstance(n, ast.FunctionDef)}
-    pairs = test_app_results.AUTHORIZED_LINES[-2:]
-    assert len(test_app_results.AUTHORIZED_LINES) == 7
+    pairs = test_app_results.AUTHORIZED_LINES[5:7]
+    assert len(test_app_results.AUTHORIZED_LINES) == 8
     for (old, new), name in zip(pairs, ("test_e7_no_forbidden_wording_in_the_page_texts",
                                         "test_r40_2_no_forbidden_wording")):
         function = functions[name]
