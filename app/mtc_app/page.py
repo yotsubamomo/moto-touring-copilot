@@ -23,8 +23,10 @@ otherwise `st.status` with TX-ING-STEPS, `mtc_app.backend.update_profile` with t
 and `backend.now()`, the counts stored in the session and the counter raised, so the upload element
 is drawn again, empty, under a new key (the old key's state is removed). No file name is shown or
 kept by the page. The summary is then read again. The `pace_version` of the summary shown is stored
-with a result (SS-1); a different version later makes the result stale (TX-ING-STALE-PROFILE) or
-cancels a pending clarification (DD-ING-12 (4)). Updating the Profile calls no planning function.
+with a result (SS-1); a different version later makes the result stale (TX-ING-STALE-PROFILE, or
+TX-ING-STALE-UNREADABLE when the summary cannot be read) or cancels a pending clarification
+(TX-ING-CLARIFY-CANCELLED; DD-ING-12 (4), CL-ING-9, CL-ING-10). A refused update shows its fixed
+text (TX-ING-INVALID-ROWS for `invalid_rows`, CL-ING-8). Updating the Profile calls no planning function.
 
 TI-APP-ERR-2 (DD-ING-12 (5)): the update, each reading of the summary and the stale check have their
 own `try/except Exception`; an exception shows TX-APP-INTERNAL only (nothing of the exception) and
@@ -141,14 +143,15 @@ def render_demo_panel(panel: DemoPanel) -> None:
 
 # ================================================================ PF-1 to PF-5, DD-ING-12
 
-# DD-ING-12 (2): the fixed text of a refused update (`mtc_app.backend.UPDATE_REFUSALS`).
-# `invalid_rows` has no DD-ING-13 text; it is shown as TX-APP-INTERNAL (see the worklog of ING-3).
+# DD-ING-12 (2): the fixed text of a refused update (`mtc_app.backend.UPDATE_REFUSALS`), each shown
+# with `st.warning`; `invalid_rows` is TX-ING-INVALID-ROWS (CL-ING-8). The store is unchanged, so the
+# result is kept.
 _REFUSAL_TEXTS = {
     "busy": T.TX_ING_BUSY,
     "inconsistent": T.TX_ING_INCONSISTENT,
     "no_timed_segment": T.TX_ING_NO_TIMED,
     "trip_id_exhausted": T.TX_ING_FULL,
-    "invalid_rows": T.TX_APP_INTERNAL,
+    "invalid_rows": T.TX_ING_INVALID_ROWS,
 }
 
 
@@ -250,8 +253,6 @@ def _render_update_result(area, report) -> None:
             area.warning(text)
         else:
             area.info(text)
-    elif report.refusal == "invalid_rows":
-        area.error(_REFUSAL_TEXTS[report.refusal])
     else:
         area.warning(_REFUSAL_TEXTS[report.refusal])
 

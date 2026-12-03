@@ -468,19 +468,26 @@ def _empty(folder: Path) -> Path:
     return folder
 
 
-def test_ac5_invalid_rows_shows_the_internal_error_and_the_store_is_unchanged(tmp_path, monkeypatch):
+def test_ac5_invalid_rows_shows_its_text_and_the_store_and_the_result_are_unchanged(tmp_path, monkeypatch):
+    """CL-ING-8: `invalid_rows` is refused like the other two reasons (TX-ING-INVALID-ROWS)."""
     store = new_store(tmp_path)
+    store.update([ride(1)], now=NOW)
+    at = load_and_plan(store_at(store))
+    result = at.session_state[S.OUTCOME]
 
     def refused(self, datas, *, now):
         raise UpdateRefused("invalid_rows")
 
     monkeypatch.setattr(ProfileStore, "update", refused)
-    at = upload(store_at(store), [ride(1)])
+    upload(at, [ride(2)])
     before = H.snapshot(folder_of(store))
     press(at)
-    assert T.TX_APP_INTERNAL in texts_of(at, "Error")
+    assert T.TX_ING_INVALID_ROWS in texts_of(at, "Warning")
+    assert T.TX_APP_INTERNAL not in page_strings(at)
     assert H.snapshot(folder_of(store)) == before
-    assert statuses(at)[0].label == T.TX_ING_STATUS_UNCHANGED
+    status = statuses(at)[0]
+    assert status.label == T.TX_ING_STATUS_UNCHANGED and status.state == "error"
+    assert at.session_state[S.OUTCOME] is result and stale_warnings(at) == []
 
 
 def test_ac5_a_busy_store_shows_busy_in_the_profile_block(tmp_path):
@@ -598,14 +605,33 @@ def test_ac6_an_update_cancels_a_pending_clarification(tmp_path, calls):
     assert [b for b in at.button if (b.key or "").startswith(S.CLARIFY_KEY_PREFIX)]
     press(upload(at, [ride(1)]))
     assert S.PENDING not in at.session_state and get(at, S.OUTCOME) is None
-    assert T.TX_APP_CLARIFY_CANCELLED in texts_of(at, "Warning")
+    warnings = texts_of(at, "Warning")
+    assert T.TX_ING_CLARIFY_CANCELLED in warnings                          # CL-ING-9
+    assert T.TX_APP_CLARIFY_CANCELLED not in warnings
     assert [b for b in at.button if (b.key or "").startswith(S.CLARIFY_KEY_PREFIX)] == []
     assert calls["continue_plan"] == 0 and calls["start_plan"] == 1
 
 
+def test_ac6_a_changed_field_and_an_update_in_one_run_show_only_the_ss7_text(tmp_path, calls):
+    """CL-ING-9: when SS-7 also holds in the same run, only TX-APP-CLARIFY-CANCELLED is shown."""
+    store = new_store(tmp_path)
+    at = load_and_plan(store_at(store, "one-round-several-questions"))
+    assert S.PENDING in at.session_state
+    upload(at, [ride(1)])
+    assert S.PENDING in at.session_state
+    at.text_area[0].set_value(at.text_area[0].value + "。")
+    press(at)
+    assert state_of(store).pace_version == "user-01"                        # the update did run
+    assert S.PENDING not in at.session_state
+    warnings = texts_of(at, "Warning")
+    assert T.TX_APP_CLARIFY_CANCELLED in warnings and T.TX_ING_CLARIFY_CANCELLED not in warnings
+    assert calls["continue_plan"] == 0
+
+
 def test_ac6_a_store_that_cannot_be_read_counts_as_changed(tmp_path, calls):
-    """Fail closed (worklog C-6): while the summary cannot be read, its version is unknown, so a
-    result is marked stale and kept; when it can be read again, the result is current again."""
+    """Fail closed (CL-ING-10): while the summary cannot be read, its version is unknown, so a
+    result is marked stale with TX-ING-STALE-UNREADABLE and kept; when it can be read again and the
+    version is the stored one, the result is current again."""
     store = new_store(tmp_path)
     store.update([ride(1)], now=NOW)
     at = load_and_plan(store_at(store))
@@ -614,12 +640,29 @@ def test_ac6_a_store_that_cannot_be_read_counts_as_changed(tmp_path, calls):
     lock.write_bytes(b"")
     at.run()
     assert inside_profile(at, "Warning")[:1] == [T.TX_ING_BUSY]
-    assert stale_warnings(at) == [T.TX_APP_STALE.format(reason=T.TX_ING_STALE_PROFILE)]
+    assert stale_warnings(at) == [T.TX_APP_STALE.format(reason=T.TX_ING_STALE_UNREADABLE)]
     assert at.session_state[S.OUTCOME] is result
+    at.text_area[0].set_value(at.text_area[0].value + "。").run()          # the Profile reason first
+    reason = stale_warnings(at)[0][len(T.TX_APP_STALE.split("{")[0]):]
+    assert reason.startswith(T.TX_ING_STALE_UNREADABLE) and len(reason) > len(T.TX_ING_STALE_UNREADABLE)
+    assert T.TX_ING_STALE_PROFILE not in reason
     lock.unlink()
-    at.run()
+    at.text_area[0].set_value(at.text_area[0].value[:-1]).run()
     assert stale_warnings(at) == [] and at.session_state[S.OUTCOME] is result
     assert calls["start_plan"] == 1
+
+
+def test_ac6_a_store_that_cannot_be_read_cancels_a_pending_clarification(tmp_path, calls):
+    """CL-ING-9, CL-ING-10: an unknown version also cancels a pending clarification."""
+    store = new_store(tmp_path)
+    store.update([ride(1)], now=NOW)
+    at = load_and_plan(store_at(store, "one-round-several-questions"))
+    assert S.PENDING in at.session_state
+    (folder_of(store) / "store.lock").write_bytes(b"")
+    at.run()
+    assert S.PENDING not in at.session_state
+    assert T.TX_ING_CLARIFY_CANCELLED in texts_of(at, "Warning")
+    assert calls["continue_plan"] == 0
 
 
 def test_ac6_the_session_constants(tmp_path):
@@ -812,6 +855,14 @@ def test_dd_ing_13_the_texts_are_word_for_word_the_record():
         assert f"「{text}」" in record, text
     assert T.TX_ING_RESULT_UNREADABLE.replace("{reason}", "{原因}") in record
     assert tuple(T.TX_ING_REASONS) == REASONS
+    # §18 (CL-ING-8 to CL-ING-10): each text is a code span of its own row
+    rows = {s.split("|")[1].strip(): s for s in RECORD.read_text(encoding="utf-8").splitlines()
+            if s.startswith("| CL-ING-")}
+    for row, text, name in (("CL-ING-8", T.TX_ING_INVALID_ROWS, "TX-ING-INVALID-ROWS"),
+                            ("CL-ING-9", T.TX_ING_CLARIFY_CANCELLED, "TX-ING-CLARIFY-CANCELLED"),
+                            ("CL-ING-10", T.TX_ING_STALE_UNREADABLE, "TX-ING-STALE-UNREADABLE")):
+        assert f"{name}：`{text}`" in rows[row], name
+    assert sum(1 for s in rows.values() if "TX-ING-INVALID-ROWS：`" in s) == 1
     assert "TX_APP_PROFILE_UPLOAD_PENDING" not in (MTC_APP_DIR / "page.py").read_text(encoding="utf-8")
 
 

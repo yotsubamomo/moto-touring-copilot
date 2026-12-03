@@ -8,7 +8,8 @@ Four kinds of text (derivation-spec-app section 3.4 item 4):
 - (G3) texts of the G3 Frozen documents and the prototype, word for word.
 - (DA) texts of derivation-spec-app section 4.10 ("DA, derivation-spec-app §4.10"), word for word;
   TX-APP-STATION follows CL-APP-4 (`NOT_APPLICABLE` is 「不適用」). The texts of the Profile update
-  (TX-ING-*, ING-3) are those of derivation-spec-ing DD-ING-13, word for word.
+  (TX-ING-*, ING-3) are those of derivation-spec-ing DD-ING-13 and §18 (CL-ING-8 to CL-ING-10),
+  word for word.
 
 The field labels at the end come from FI-1, FI-2 and the field column of UI_CR01_DELTA section 4;
 those that are words of `plan.texts.CONFLICT_FIELD_LABELS` are imported from it.
@@ -246,6 +247,11 @@ TX_ING_INCONSISTENT = "Profile 的保存資料不一致，無法顯示涵蓋度�
 TX_ING_NO_STORE = "尚未設定歷史 GPX 與個人配速表的保存位置，目前不能上傳。"
 TX_ING_DEMO_NO_UPLOAD = "示範模式不提供歷史 GPX 的上傳；這裡的摘要是示範用的模擬資料。"
 TX_ING_STALE_PROFILE = "Profile 已更新。"
+
+# derivation-spec-ing §18 CL-ING-8 to CL-ING-10 (decision-20261203-issue81-qda), word for word.
+TX_ING_INVALID_ROWS = "這次的檔案無法建立個人配速表，Profile 沒有變更。"
+TX_ING_CLARIFY_CANCELLED = "Profile 已更新或目前無法讀取，先前的追問已取消；請再按一次「規劃」。"
+TX_ING_STALE_UNREADABLE = "目前無法讀取 Profile，無法確認這個結果所用的配速表是否仍是目前的版本。"
 
 
 def ing_result(added: int, skipped: int, unreadable) -> str:

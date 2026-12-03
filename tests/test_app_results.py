@@ -1090,7 +1090,8 @@ def test_r41_1_after_the_header_every_badge_is_one_rs2_rs3_or_rs5_requires(case_
 
 
 # R-41-1 (CL-APP-14 (i), CL-APP-22): tests/test_app_page.py differs from its APP-2 version (635b077,
-# SHA-256 below) only in the three authorized changes. It pins the content, not the line endings (the
+# SHA-256 below) only in the three authorized changes, and the two lines of ING-3
+# (decision-20261203-issue81-qda, CL-ING-7). It pins the content, not the line endings (the
 # LF check does): CRLF is read as LF first; a lone CR is kept, so it fails.
 APP2_PAGE_TEST_SHA256 = "7ffad655527add0f7e905c7e44e9056f58f1c7b1a124f52909cd87670515ba98"
 AUTHORIZED_LINES = (
@@ -1106,6 +1107,10 @@ AUTHORIZED_LINES = (
      '    files = APP2_FILES + [ROOT / "tests" / "app_support.py", Path(__file__)]\n'
      '    for path in files:\n'
      '        assert_committed_lf(path)\n'),
+    ('    assert T.TX_APP_PROFILE_NOT_SET in inside and T.TX_APP_PROFILE_UPLOAD_PENDING in inside\n',
+     '    assert T.TX_APP_PROFILE_NOT_SET in inside and T.TX_ING_NO_STORE in inside       # PF-3, DD-ING-12 (3)\n'),
+    ('    assert T.TX_APP_PROFILE_UPLOAD_PENDING in inside\n',
+     '    assert T.TX_ING_DEMO_NO_UPLOAD in inside                                    # DD-ING-12 (3)\n'),
 )
 
 
@@ -1120,7 +1125,7 @@ def test_r41_1_the_page_test_differs_from_app2_only_in_the_two_authorized_lines(
     assert hashlib.sha256(restored.encode("utf-8")).hexdigest() == APP2_PAGE_TEST_SHA256
     matcher = difflib.SequenceMatcher(None, restored.split("\n"), current.split("\n"), autojunk=False)
     changed = [i1 + 1 for tag, i1, _, _, _ in matcher.get_opcodes() if tag != "equal"]
-    assert changed == [1045, 1160, 1448]                     # the starting lines in the APP-2 text
+    assert changed == [321, 511, 1045, 1160, 1448]           # the starting lines in the APP-2 text
 
 
 def test_r41_1_the_page_test_still_passes_in_full():

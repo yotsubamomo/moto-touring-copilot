@@ -20,9 +20,10 @@ object or file name is stored by the app. Nothing is serialised, copied or writt
   and `pending_ctx` unchanged. The keys of its elements are `question_key` and `reply_key`
   (`CLARIFY_KEY_PREFIX`, `CLARIFY_REPLY_SUFFIX`; TI-APP-PAGEDOC-1).
 - `cancel_if_changed(values)`: SS-7; `cancel_if_profile_changed(pace_version)`: SS-7 for a Profile
-  update while a clarification is pending (DD-ING-12 (4)). `stale_reason(values, pace_version)`:
-  SS-5, with TX-ING-STALE-PROFILE first when the summary's `pace_version` is no longer the stored
-  one (CR-P6).
+  update while a clarification is pending (DD-ING-12 (4), TX-ING-CLARIFY-CANCELLED of CL-ING-9).
+  `stale_reason(values, pace_version)`: SS-5, with TX-ING-STALE-PROFILE (TX-ING-STALE-UNREADABLE
+  when the summary could not be read, CL-ING-10) first when the summary's `pace_version` is no
+  longer the stored one (CR-P6).
 
 Errors (ER-1 to ER-4): `backend.new_context`, `run.start_plan` and `run.continue_plan` run inside one
 `try`; any exception clears `PENDING`, `PENDING_CTX` and the result and shows TX-APP-INTERNAL only.
@@ -55,7 +56,8 @@ CLARIFY_KEY_PREFIX = "mtc-clarify-"
 CLARIFY_REPLY_SUFFIX = "-reply"
 PACE_UNKNOWN = "mtc-pace-unknown"
 """The `pace_version` token when the Profile block could not read the summary (busy, not consistent
-or an internal error): it equals no stored version, so a result counts as stale (fail closed)."""
+or an internal error): it equals no stored version, so a result counts as stale (fail closed,
+CL-ING-10)."""
 
 # SS-4: the outcomes of `run` that replace the current result (FormBlocked does not).
 _REPLACING = (run.PlannerUnavailable, run.RefuelUnsupported, run.BreakBlocked, run.PreparationFailed,
@@ -72,10 +74,11 @@ class NotReady:
 @dataclass(slots=True)
 class RunNotes:
     """What one run of the page shows besides the stored state and keeps nowhere: the field errors
-    (FI-5) and a cancelled clarification (SS-7)."""
+    (FI-5) and a cancelled clarification (SS-7), with whether the Profile cancelled it (CL-ING-9)."""
 
     field_errors: tuple = ()
     cancelled: bool = False
+    by_profile: bool = False
 
 
 def clear_result() -> None:
@@ -173,7 +176,7 @@ def render_clarification(area, progress, notes: RunNotes) -> None:
     """SS-3: the questions of the stored `run.Clarification`, then the reply (see the module text)."""
     outcome = stored(OUTCOME)
     if notes.cancelled:
-        area.warning(T.TX_APP_CLARIFY_CANCELLED)
+        area.warning(T.TX_ING_CLARIFY_CANCELLED if notes.by_profile else T.TX_APP_CLARIFY_CANCELLED)
         return
     if not isinstance(outcome, run.Clarification) or PENDING not in st.session_state:
         return
@@ -240,21 +243,29 @@ def cancel_if_changed(values: F.FieldValues, notes: RunNotes) -> None:
 
 def cancel_if_profile_changed(pace_version, notes: RunNotes) -> None:
     """DD-ING-12 (4): as SS-7, when the summary's `pace_version` is no longer the one stored with the
-    pending clarification (the Profile was updated) -> the clarification is cancelled."""
-    if PENDING in st.session_state and stored(RESULT_PACE) != pace_version:
+    pending clarification (the Profile was updated or cannot be read) -> the clarification is
+    cancelled, shown with TX-ING-CLARIFY-CANCELLED (CL-ING-9). It runs after `cancel_if_changed`: when
+    SS-7 already cancelled it in this run (a field changed), nothing is pending here and only
+    TX-APP-CLARIFY-CANCELLED is shown. An unknown version (`PACE_UNKNOWN`) differs from every stored
+    one (CL-ING-10)."""
+    if PENDING in st.session_state and (pace_version == PACE_UNKNOWN or stored(RESULT_PACE) != pace_version):
         clear_result()
         notes.cancelled = True
+        notes.by_profile = True
 
 
 def stale_reason(values: F.FieldValues, pace_version=None) -> str | None:
     """SS-5: TX-APP-STALE, or None when the result is current. Its reason is TX-ING-STALE-PROFILE
     when the summary's `pace_version` is not the one stored with the result (CR-P6, DD-ING-12 (4)),
-    then TX-APP-STALE-FIELDS with the changed fields."""
+    or TX-ING-STALE-UNREADABLE when the summary could not be read (`PACE_UNKNOWN`, CL-ING-10), then
+    TX-APP-STALE-FIELDS with the changed fields."""
     before = stored(SUBMITTED)
     if before is None or PENDING in st.session_state:
         return None
     reasons = []
-    if stored(RESULT_PACE) != pace_version:
+    if pace_version == PACE_UNKNOWN:
+        reasons.append(T.TX_ING_STALE_UNREADABLE)
+    elif stored(RESULT_PACE) != pace_version:
         reasons.append(T.TX_ING_STALE_PROFILE)
     if before != values:
         names = F.changed_fields(before, values)

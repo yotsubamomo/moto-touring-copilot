@@ -928,16 +928,29 @@ def _module_strings(path: Path):
             yield node.value if isinstance(node.value, str) else node.value.decode("utf-8", "replace")
 
 
+# CL-ING-7 (2) (decision-20261203-issue81-qda): DD-ING-13's TX-ING-NONE-SELECTED names the file type,
+# not a path; only a string exactly equal to it is exempt from the `.gpx` assertion.
+NONE_SELECTED_TEXT = "還沒有選取任何 .gpx 檔。"
+
+
 def test_ac7_dm1_no_string_has_a_gpx_path_or_a_drive_letter():
+    from mtc_app.texts import TX_ING_NONE_SELECTED
+
+    assert NONE_SELECTED_TEXT == TX_ING_NONE_SELECTED
     every = [s for path in NEW_APP_FILES for s in _module_strings(path)]
     for case in C.CASES:
         every += [case.preset.free_text, case.label] + [
             s for s in case.script.understand + case.script.replan + case.script.explain if type(s) is str]
     assert len(every) > 100
+    exempted = set()
     for s in every:
-        assert ".gpx" not in s.lower(), s[:40]
+        if s == NONE_SELECTED_TEXT:
+            exempted.add(s)
+        else:
+            assert ".gpx" not in s.lower(), s[:40]
         assert _DRIVE.search(s) is None, s[:40]
         assert not plan.starts_like_path(s), s[:40]
+    assert len(exempted) <= 1
 
 
 def test_ac7_dm1_the_checks_catch_what_they_must():
@@ -1057,6 +1070,12 @@ def _allowed(path: Path, module: str, names) -> bool:
         return True
     if package == "mtc_app" and path.name == "backend.py" and module == "moto_copilot.pace":
         return names is not None and names <= BACKEND_PACE
+    # DD-ING-1 (SPEC-ING; CL-ING-7 (1), decision-20261203-issue81-qda): backend.py may import the history
+    # package and its submodules, any name, except the seed command line `moto_copilot.history.__main__`.
+    if (package == "mtc_app" and path.name == "backend.py"
+            and (module == "moto_copilot.history" or module.startswith("moto_copilot.history."))
+            and module != "moto_copilot.history.__main__"):
+        return True
     if package == "mtc_demo":
         if module == "mtc_app" or module.startswith("mtc_app."):
             return True
@@ -1093,6 +1112,9 @@ def test_e8_the_import_check_catches_what_it_must():
     assert not _allowed(demo, "moto_copilot.ingest", {"IngestParams"})
     assert not _allowed(demo, "logging", None)
     assert not _allowed(demo, "tests.routing_synthetic", None)
+    assert not _allowed(MTC_APP_DIR / "page.py", "moto_copilot.history.store", {"ProfileStore"})   # CL-ING-7 (1)
+    assert not _allowed(MTC_DEMO_DIR / "backend.py", "moto_copilot.history", None)
+    assert not _allowed(backend, "moto_copilot.history.__main__", None)
 
 
 FORBIDDEN_NAMES = {"open", "write_text", "write_bytes", "print", "getenv", "secrets", "exception",
