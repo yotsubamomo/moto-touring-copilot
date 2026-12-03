@@ -6,7 +6,7 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-ing.md` 第 3 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 326 是本次派工；並行度 2，同一 checkout 中有 KB-1 的 Executor 與 Orchestrator。本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-2**、**H-3**、**H-4**（SPEC-ING §6.1 的標示；第 0 節逐項判定）。FM-6 不觸及 |
-| 狀態 | cycle 1：實作 `583f894`；DA 對 C-1～C-3 的裁決（事件 328，`decision-20261203-issue79-qda.md`，SPEC-ING §16）之後，R1 之前的 targeted correction **`50c62a2`**（CL-ING-1、CL-ING-2）；修正後完整 pytest `16262 passed in 746.42s (0:12:26)`。**DONE**（C-1～C-3 依 DA record 處理；C-4、C-5 照舊記錄，第 10 節） |
+| 狀態 | **DONE（P8 結案）**。cycle 1：實作 `583f894`；DA 對 C-1～C-3 的裁決（事件 328，`decision-20261203-issue79-qda.md`，SPEC-ING §16）之後，R1 之前的 targeted correction **`50c62a2`**（CL-ING-1、CL-ING-2）；修正後完整 pytest `16262 passed in 746.42s (0:12:26)`。**R1（agy）：Verdict PASS，0 blocking、0 non-blocking**（`docs/governance/records/audit/issue-79-c1-r1.md`，commit `1074393`）。最終 subject **`50c62a2`**（第 12 節） |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `9c2cb2a`（SPEC-ING 的 derivation 在 `b0e064c`，`9c2cb2a` 只改 run record）；工作期間 KB-1 的 Executor、DA 與 Orchestrator 在同一 checkout 加了 `492c00e`、`1eeb07d`、`bfed5e1`（都不碰本 Ticket 的檔）。實作 commit 的 parent 是 `bfed5e1`。之後 DA 與 Orchestrator 加了 `cdc79ba`（DA record 與 SPEC-ING §16）、`a22c60b`（run record）；修正 commit `50c62a2` 的 parent 是 `a22c60b` |
 | 受審 subject | **`50c62a2`**（DA record 第 5 節第 1 項：R1 的 subject 是修正後的 commit）；它的 ING-1 檔＝`583f894` 的六個檔加上 `ledger.py`、`tests/test_history_ledger.py` 的修正（第 11 節）。本 worklog 在之後的 record-only commit |
 | 日期 | 2026-12-03（本機時間 `+08:00`） |
@@ -234,7 +234,7 @@ E2 的 EF-6 鍵集合在 HEAD 上因新套件 `history/` 不同（SPEC-ING §4 �
 ## 9. 剩餘工作
 
 - ING-2（`store.py`、`__main__.py`）依賴本 Ticket 結案；它會使用 `plan_merge` 的 `state` 加上新版本寫出，`seed_state` 的輸入由 `load_manifest`、`--reserved-hashes` 與讀取的 `pace` 檔組成（D-4、D-5）。
-- R1 的 subject 是 `50c62a2`（DA record 第 5 節）。R1 另核對的範圍見該節第 2 項。
+- R1 已完成（PASS，第 12 節）；本 Ticket 沒有剩餘的 ING-1 工作。
 - ING-2 依 CL-ING-3 在 `--reserved-hashes` 讀入時轉小寫（不屬本 Ticket）。
 
 ## 10. Concerns
@@ -244,8 +244,8 @@ E2 的 EF-6 鍵集合在 HEAD 上因新套件 `history/` 不同（SPEC-ING §4 �
 | C-1 | DD-ING-5 的兩句在批內軌跡重複的情形矛盾。**已由 DA 裁決**（`decision-20261203-issue79-qda.md` 第 2 節，CL-ING-1：以排列不變為準），`50c62a2` 依此修正並加測試（第 5 節 AC(6)、第 8.2 節） | 已處理 |
 | C-2 | 不可讀取而位元組等於保留項目的檔的分類。**已由 DA 裁決**（第 3 節，CL-ING-2：位元組的比對先於不可讀取），`50c62a2` 依此修正並加測試；D-1 已更新 | 已處理 |
 | C-3 | 非 `pace` 雜湊的大小寫。**DA 裁決在契約內、ING-1 不修改**（第 4 節）；ING-2 依 CL-ING-3 在 `--reserved-hashes` 讀入時轉小寫 | 已處理（ING-1 無變更） |
-| C-4 | D-3 在 DD-ING-3 列出的四類例外之外，把非有限的座標與無法換算的時間也歸為 `not_gpx`（否則整批會因例外而失敗）。Reviewer 可據以判斷是否屬實作細節 | Reviewer |
-| C-5 | 真實檔案重新匯出時位元組或軌跡點是否穩定、50 MB 上限是否合適，都沒有以真實資料驗證（NOT VERIFIED，SPEC-ING §9 的已知不涵蓋；需要 RB-7）。XML 的實體防護只在本機的 expat 2.5.0 手動核對 | 記錄 |
+| C-4 | D-3 在 DD-ING-3 列出的四類例外之外，把非有限的座標與無法換算的時間也歸為 `not_gpx`（否則整批會因例外而失敗）。**R1 判定符合 DD-ING-3**（R1 record 第 4.2 節），沒有 finding | 已處理（R1） |
+| C-5 | 真實檔案重新匯出時位元組或軌跡點是否穩定、50 MB 上限是否合適，都沒有以真實資料驗證（NOT VERIFIED，SPEC-ING §9 的已知不涵蓋；需要 RB-7）。XML 的實體防護只在本機的 expat 2.5.0 手動核對。R1 同樣記為 NOT VERIFIED（required authority = acceptor，RB-7），不是 finding | 維持 NOT VERIFIED |
 
 ## 11. Commits
 
@@ -254,4 +254,18 @@ E2 的 EF-6 鍵集合在 HEAD 上因新套件 `history/` 不同（SPEC-ING §4 �
 | `583f894` | 實作與測試（六個新檔） |
 | `cb78288` | record-only：本 worklog 的第一版 |
 | `50c62a2` | targeted correction（CL-ING-1、CL-ING-2）：`src/moto_copilot/history/ledger.py`、`tests/test_history_ledger.py`。**R1 的 subject** |
-| 本 worklog 的更新 commit | record-only：`docs/governance/records/worklog/issue-79.md` |
+| `6beefdb` | record-only：本 worklog 記錄修正 |
+| `1074393` | R1 record（agy 自寫，Orchestrator commit；不是本 Executor 的 commit） |
+| 本次結案 commit | record-only：`docs/governance/records/worklog/issue-79.md` 的 P8 結案 |
+
+## 12. R1 與結案（P8）
+
+| 項目 | 內容 |
+| --- | --- |
+| R1 | agy（`primary_reviewer`，O-7），Ticket independent audit，R1、cycle 1。Record `docs/governance/records/audit/issue-79-c1-r1.md`，commit `1074393`，SHA-256 `bff40cf516dd22fc1cdb4f8d7a7d5343e8460e1d8dc5f73b5ccacaaaa8da1ab1`（本 Executor 以 `git show HEAD:<path> \| sha256sum` 核對相同）。**Verdict: PASS**；blocking 0、non-blocking 0。binding 與派工的核對由 Orchestrator 記在 run record，本 worklog 不轉述 |
+| R1 的範圍 | 受審 worktree 是 `6beefdb`（BASE `bfed5e1`），涵蓋 `583f894` 與修正 `50c62a2`；含 CL-ING-1、CL-ING-2 的 AC 文字、C-3（大小寫不分的比對）與 C-4 的判定 |
+| Reviewer 無法執行的項目 | agy 的 sandbox 內不能執行 `git` 與完整 pytest。依 Orchestrator 的訊息：Orchestrator 核對了 `bfed5e1..6beefdb` 在 `docs/governance/records/` 之外只改 ING-1 的六個檔、`583f894` 與 `50c62a2` 只碰各自列出的檔、私有資料閘門是 0。完整 pytest 是本 worklog 第 8.7 節的結果（`50c62a2`：`16262 passed in 746.42s (0:12:26)`） |
+| NOT VERIFIED | C-5（真實資料的位元組與軌跡穩定性、50 MB 上限、expat 的實體防護在其他環境的行為），required authority = acceptor（RB-7）；不是 finding，不影響 PASS |
+| 最終 subject | **`50c62a2`**（程式與測試）。之後只有紀錄的 commit，沒有程式變更 |
+| 結案狀態 | **DONE**。ING-1 的 AC(1)～(9) 與 CL-ING-1、CL-ING-2 增加的 AC(6) 文字都有測試證據（第 5 節）；R1 PASS；沒有未解的 finding 或 concern（C-1～C-4 已處理，C-5 維持 NOT VERIFIED）。ING-2 依賴本 Ticket 結案 |
+| 本次結案的動作 | 只更新本 worklog（狀態列、第 9～11 節、本節），以 `git commit --only` 提交；沒有修改程式、測試或其他紀錄；沒有碰 checkout 中 KB-2 Executor 未提交的 `planner/` 檔；沒有 push |
