@@ -4,7 +4,7 @@
 | --- | --- |
 | Work item | W-KB-CONTENT（L1；`docs/governance/records/decisions/derivation-spec-kb.md` 第 7 節） |
 | Lane | Lightweight（同 record 第 3、7 節） |
-| 狀態 | **完成（10 筆）；有缺口（第 6 節）與 concerns（第 7 節）**。independent audit 是否需要由派工者依 Bindings 決定，不是本 Executor 的步驟 |
+| 狀態 | **完成（10 筆）；C-1 已依事件 387 修正（第 10 節）；缺口記為 TI-KB-DEPTH**。independent audit 是否需要由派工者依 Bindings 決定，不是本 Executor 的步驟 |
 | 授權 | acceptor **D-40**（Q-KB-2 (A)：最多 15 個 GET、不重試、通用 User-Agent、只連 `www.cwa.gov.tw`、`www.thb.gov.tw`、`www.cpc.com.tw`、`data.gov.tw`，原始網頁放在 repo 外）、**D-41**（Q-KB-3 (A)：不放特定車款規格）；`decision-20261127-acceptor-authorizations.md` |
 | 起點 | branch `oc1-run7-e2`，HEAD `254ad21`（run record `run-20261127-oc1-run7.md` 事件 386 的派工）。開始時 `git status --short` 只有未追蹤的 `docs/review/ui-delta-review-20261120.zip`（不是本 work item 的檔，沒有觸及、沒有 stage） |
 | Subject | `src/moto_copilot/kb/content/kb-v1.json`（新）與本 worklog，同一個本機 commit |
@@ -136,4 +136,26 @@
 
 沒有讀取、列出或搜尋 `data/` 或 `.env`；沒有執行 `experiments/` 下的腳本；沒有修改既有檔；沒有碰 `vocabulary-v1.json` 或 W-KB-VOCAB 的 worklog；網路只有第 3.1 節的 15 個 GET；沒有 GitHub 寫入、沒有 push。
 
-**Status**：DONE_WITH_CONCERNS（10 筆，`load_kb` 讀回通過；缺口 G-1～G-4；concerns C-1～C-5）。
+第一次提交時（commit `b359f8f`）的 Status：DONE_WITH_CONCERNS（10 筆，`load_kb` 讀回通過；缺口 G-1～G-4；concerns C-1～C-5）。最終狀態見第 10 節。
+
+## 10. Targeted correction：C-1（Orchestrator 的裁決，run record 事件 387）
+
+- **裁決**：KB-CWA-WARN 的 `excerpt` 最後一句描述的是本系統，不是出處頁面的內容，不符合 `derivation-spec-kb.md` §7「excerpt 必須能在出處頁面中找到依據」。只刪除該句，其他不動。
+- **刪除的句子**：「本系統依降雨機率的提醒不是特報。」（原句緊接在「另發布即時訊息。」之後，中間沒有空白，所以沒有空白需要一併刪除）。`git diff` 只有 `kb-v1.json` 的一行（第 27 行，該筆的 `excerpt`）。其他條目、該條目的其他欄位都沒有改；沒有新的 GET、沒有新內容。
+- **剩下的摘要**：「氣象署以雨量分級說明不同等級雨量可能出現的天氣現象與災情；未達特報等級但研判有致災之虞時，另發布即時訊息。」（53 字）。以 repo 外保存的 GET #11 原始內容（新雨量分級Q&A 第 1 題）核對，沒有發出新的請求：前半依據「雨量分級是為了讓大家了解所在地方發生不同等級雨量時，可能出現的天氣現象及災情」，後半依據「如遇突發性或連日降雨雖未達特報等級，研判有致災之虞，中央氣象署將發布即時訊息」。兩句都有依據。
+- **用語**：剩下的摘要沒有「降雨機率」「提醒」「警報」「警特報」等字，沒有把降雨機率 ≥70% 的規則寫成官方警特報，也沒有任何肯定兩者相同的寫法。該筆的 `title`「高降雨機率提醒不是氣象署的特報」依裁決沒有修改；它是否定句，不是把提醒寫成特報。
+- **讀回與核對**（第 5 節的同一個核對腳本，不連網）：`load_kb` 成功，`version` 等於檔案的 SHA-256；10 筆；每一個 tag 都由 `query_terms` 產生（不在其中的 0 個）；字串值含 `Cc` 的 0 個；`excerpt` 含 `Nd` 的 0 筆，KB-CWA-WARN 的長度 53；中文數字加單位的寫法 0 筆；用語檢查 0 筆；檢索例的結果不變（`KB-CWA-POP`、`KB-CWA-WARN`、`KB-CWA-DUSK`）。
+- **新的 `kb-v1.json` SHA-256**：`02fff4a8654d26d5ff60f1c9705187a92adcc5fdce359f565e2e7a5d57575a1c`（取代第 5 節的 `8ba85b30…`）。
+- **Targeted pytest**：`.venv/Scripts/python.exe -m pytest -q tests/test_kb_store.py tests/test_kb_vocabulary.py` → **268 passed in 2.01s**。完整 pytest 依派工沒有執行。
+- **C-1**：已依裁決關閉。
+
+### 10.1 Tracked 與已知事項（不屬於本次修正）
+
+| ID | 內容 | 追蹤到 |
+| --- | --- | --- |
+| TI-KB-DEPTH | 缺口 G-1～G-4：公路局的內容（防護頁擋下），所以規則 4 沒有條目；騎乘的休息，以及油量與續航的一般知識沒有條目；特定車款規格依 D-41 不放 | SPEC-KB 的 SIA、SPEC-DOC v3（文件揭露） |
+| C-4（已知事項） | 氣象署條目的 `source.url` 是答案文字所在的 `.txt` 檔，不是使用者看到的列表頁 | 已知；介面若顯示出處網址，由 SPEC-CONF（TI-KB-CONF）處理 |
+
+C-2、C-3、C-5 維持第 7 節的內容。
+
+**Status**：DONE。C-1 已修正；缺口 G-1～G-4 記為 TI-KB-DEPTH，C-4 記為已知事項。

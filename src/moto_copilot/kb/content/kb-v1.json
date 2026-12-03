@@ -24,7 +24,7 @@
         "url": "https://www.cwa.gov.tw/V8/C/K/CommonFaq/rain-01.txt",
         "retrieved": "2026-12-04"
       },
-      "excerpt": "氣象署以雨量分級說明不同等級雨量可能出現的天氣現象與災情；未達特報等級但研判有致災之虞時，另發布即時訊息。本系統依降雨機率的提醒不是特報。",
+      "excerpt": "氣象署以雨量分級說明不同等級雨量可能出現的天氣現象與災情；未達特報等級但研判有致災之虞時，另發布即時訊息。",
       "tags": ["R3_ALERT_IN_RANGE", "rule_3_FAIL"],
       "road_names": []
     },
