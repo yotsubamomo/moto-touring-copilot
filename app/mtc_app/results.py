@@ -516,7 +516,7 @@ def render_weather(candidate: dict, trip_type: str) -> None:
         with badges:
             st.badge(T.TX_WX_HIGH_LABEL, color="yellow")
             st.markdown(md(T.TX_LIST_SEPARATOR.join(high)))
-        st.caption(T.TX_WX_HIGH_CAPTION)
+        st.caption(T.TX_WX_HIGH_CAPTION + T.TX_WX_HIGH_NOTE)   # DD-CONF-12 (3): the two sentences
     if trip_type == "round_trip" and any(seg["pop_class"] == "HIGH_ALERT" and seg["in_rule3_range"] is False
                                          for seg in weather):
         st.warning(md(TX_OUTBOUND_HIGH_RAIN))

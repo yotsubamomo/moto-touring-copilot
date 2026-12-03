@@ -385,7 +385,8 @@ def test_ac3_round_trip_with_an_outbound_alert_has_the_outbound_sentence_badge_a
     assert badges == [":yellow-badge[高降雨機率提醒]"]
     position = items.index(("Markdown", badges[0]))
     assert items[position + 1] == ("Markdown", "第 3 段、第 4 段、第 5 段")      # the rows, in order
-    assert "「高降雨機率提醒」是降雨機率 70% 以上的路段。" in captions
+    assert ("「高降雨機率提醒」是降雨機率 70% 以上的路段。"
+            "它是本專題自訂的分類，不是氣象署的警特報，也不表示降雨強度。") in captions       # DD-CONF-12 (3)
     kinds = [k for k, _ in items]
     assert max(i for i, k in enumerate(kinds) if k == "Dataframe") < position      # under the tables
 
@@ -455,6 +456,9 @@ def test_ac4_the_new_texts_are_word_for_word_dd_conf_18_and_dd_conf_12():
     assert dict(T.TX_WX_CLASSES) == {k: v for k, v in CLASS_WORDS.items() if k is not None}
     assert T.TX_WX_HIGH_CAPTION == "「高降雨機率提醒」是降雨機率 70% 以上的路段。"
     assert "『高降雨機率提醒』是降雨機率 70% 以上的路段。" in record
+    import ui0_texts                                      # tests only; app/mtc_app does not import it (E-9)
+    assert T.TX_WX_HIGH_NOTE == ui0_texts.HIGH_RAIN_CLASSIFICATION_NOTE
+    assert T.TX_WX_HIGH_NOTE.encode("utf-8") == ui0_texts.HIGH_RAIN_CLASSIFICATION_NOTE.encode("utf-8")
 
 
 # ================================================================ AC(5): TX-CONF-OSM in the route block
@@ -553,6 +557,57 @@ def test_ac7_the_check_catches_what_it_must():
             check_wording(bad)
     check_wording("它是本專題自訂的分類，不是氣象署的警特報，也不表示降雨強度。")
 
+
+# CL-CONF-8 (decision-20261203-issue85-qda §3): the judgement of the three module-string scans
+# (test_app_page.py test_e7_no_forbidden_wording_in_the_page_texts and test_r40_2_no_forbidden_wording,
+# test_app_results.py test_e7_no_forbidden_wording_in_results_or_texts), the same as check_wording.
+CL_CONF_8_EXPRESSION = 'assert "警特報" not in re.sub(r"不是[^。]*警特報", "", text)'
+
+
+def cl_conf_8_accepts(text: str) -> bool:
+    return "警特報" not in re.sub(r"不是[^。]*警特報", "", text)
+
+
+def test_ac7_cl_conf_8_the_scan_judgement_rejects_and_accepts_what_it_must():
+    import inspect
+
+    import test_app_page
+    import test_app_results
+
+    for function in (test_app_page.test_e7_no_forbidden_wording_in_the_page_texts,
+                     test_app_page.test_r40_2_no_forbidden_wording,
+                     test_app_results.test_e7_no_forbidden_wording_in_results_or_texts):
+        assert CL_CONF_8_EXPRESSION in inspect.getsource(function), function.__name__
+    for bad in ("這是官方的警特報", "高降雨機率提醒是警特報。", "它不是預報。它是警特報。"):
+        assert not cl_conf_8_accepts(bad), bad
+    assert cl_conf_8_accepts("它是本專題自訂的分類，不是氣象署的警特報，也不表示降雨強度。")
+    assert cl_conf_8_accepts(T.TX_WX_HIGH_NOTE)
+    assert "警特報" in T.TX_WX_HIGH_NOTE                                           # the scan sees it
+
+
+def test_ac7_cl_conf_9_the_two_new_pairs_are_strictly_inside_their_function_bodies():
+    """CL-CONF-9: the last two pairs of `test_app_results.AUTHORIZED_LINES` (the guard of R-41-1) cover
+    only lines inside the bodies of the two CL-CONF-8 functions of `tests/test_app_page.py` (no `def`
+    line, nothing at module level). The guard itself cannot see a pair that grows by the same line on
+    both sides, so this is checked here."""
+    import ast
+
+    import test_app_results
+
+    page = (ROOT / "tests" / "test_app_page.py").read_bytes().decode("utf-8").replace("\r\n", "\n")
+    lines = page.split("\n")
+    functions = {n.name: n for n in ast.parse(page).body if isinstance(n, ast.FunctionDef)}
+    pairs = test_app_results.AUTHORIZED_LINES[-2:]
+    assert len(test_app_results.AUTHORIZED_LINES) == 7
+    for (old, new), name in zip(pairs, ("test_e7_no_forbidden_wording_in_the_page_texts",
+                                        "test_r40_2_no_forbidden_wording")):
+        function = functions[name]
+        body = "\n".join(lines[function.lineno:function.end_lineno]) + "\n"       # after the def line
+        assert page.count(new) == 1 and new in body, name
+        for text in (old, new):
+            assert text.endswith("\n")
+            for line in text[:-1].split("\n"):
+                assert line.startswith("    ") and not line.lstrip().startswith("def "), (name, line)
 
 def test_ac7_the_weather_screens_and_the_new_texts_have_no_forbidden_wording():
     screens = []

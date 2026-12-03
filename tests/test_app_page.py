@@ -1304,10 +1304,13 @@ FORBIDDEN_WORDING = ("P90", "百分位", "警特報", "Google Maps", "已驗證"
 
 
 def test_e7_no_forbidden_wording_in_the_page_texts():
+    # CL-CONF-8 (decision-20261203-issue85-qda §3): 「警特報」 only inside 「不是…警特報」 (as check_wording).
     for path in APP2_FILES:
         for text in _module_strings(path):
             for word in FORBIDDEN_WORDING:
-                assert word not in text, (path.name, word)
+                if word != "警特報":
+                    assert word not in text, (path.name, word)
+            assert "警特報" not in re.sub(r"不是[^。]*警特報", "", text), (path.name, "警特報")
     assert "也不是實驗結果" in T.TX_APP_DEMO_BANNER                             # the negation only
 
 
@@ -1497,10 +1500,13 @@ def test_r40_2_no_st_success():
 
 
 def test_r40_2_no_forbidden_wording():
+    # CL-CONF-8 (decision-20261203-issue85-qda §3): 「警特報」 only inside 「不是…警特報」 (as check_wording).
     for path in SPEC_APP_FILES:
         for text in _module_strings(path):
             for word in UI0_WORDING + FORBIDDEN_WORDING:
-                assert word not in text, (path.name, word)
+                if word != "警特報":
+                    assert word not in text, (path.name, word)
+            assert "警特報" not in re.sub(r"不是[^。]*警特報", "", text), (path.name, "警特報")
             if "警特報" in text:
                 assert "不是氣象署的警特報" in text, path.name
 

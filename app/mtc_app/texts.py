@@ -442,6 +442,9 @@ TX_WX_CLASSES = MappingProxyType({
 })
 TX_WX_HIGH_LABEL = TX_WX_CLASSES["HIGH_ALERT"]                        # the yellow badge
 TX_WX_HIGH_CAPTION = "「高降雨機率提醒」是降雨機率 70% 以上的路段。"
+# DD-CONF-12 (3), CL-CONF-8: the second sentence of the caption, word for word the UI-0 Skeleton's
+# HIGH_RAIN_CLASSIFICATION_NOTE (`app/ui0_texts.py`; not imported here, E-9).
+TX_WX_HIGH_NOTE = "它是本專題自訂的分類，不是氣象署的警特報，也不表示降雨強度。"
 
 # DD-CONF-18: TX-CONF-HORIZON (TI-SRC-HORIZON, under every weather table) and TX-CONF-OSM (the route
 # block of a `routing` route).

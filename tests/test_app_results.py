@@ -1097,6 +1097,7 @@ def test_r41_1_after_the_header_every_badge_is_one_rs2_rs3_or_rs5_requires(case_
 # SHA-256 below) only in the three authorized changes, and the two lines of ING-3
 # (decision-20261203-issue81-qda, CL-ING-7). It pins the content, not the line endings (the
 # LF check does): CRLF is read as LF first; a lone CR is kept, so it fails.
+# CL-CONF-9 (decision-20261203-issue85-qda-2): the last two pairs are the CL-CONF-8 bodies of CONF-4.
 APP2_PAGE_TEST_SHA256 = "7ffad655527add0f7e905c7e44e9056f58f1c7b1a124f52909cd87670515ba98"
 AUTHORIZED_LINES = (
     ('    assert in_tab(at, 0, "Info") == [T.TX_APP_IDLE] and in_tab(at, 1, "Info") == [T.TX_APP_IDLE]\n\n\n',
@@ -1115,6 +1116,28 @@ AUTHORIZED_LINES = (
      '    assert T.TX_APP_PROFILE_NOT_SET in inside and T.TX_ING_NO_STORE in inside       # PF-3, DD-ING-12 (3)\n'),
     ('    assert T.TX_APP_PROFILE_UPLOAD_PENDING in inside\n',
      '    assert T.TX_ING_DEMO_NO_UPLOAD in inside                                    # DD-ING-12 (3)\n'),
+    ('    for path in APP2_FILES:\n'
+     '        for text in _module_strings(path):\n'
+     '            for word in FORBIDDEN_WORDING:\n'
+     '                assert word not in text, (path.name, word)\n',
+     '    # CL-CONF-8 (decision-20261203-issue85-qda §3): 「警特報」 only inside 「不是…警特報」 (as check_wording).\n'
+     '    for path in APP2_FILES:\n'
+     '        for text in _module_strings(path):\n'
+     '            for word in FORBIDDEN_WORDING:\n'
+     '                if word != "警特報":\n'
+     '                    assert word not in text, (path.name, word)\n'
+     '            assert "警特報" not in re.sub(r"不是[^。]*警特報", "", text), (path.name, "警特報")\n'),
+    ('    for path in SPEC_APP_FILES:\n'
+     '        for text in _module_strings(path):\n'
+     '            for word in UI0_WORDING + FORBIDDEN_WORDING:\n'
+     '                assert word not in text, (path.name, word)\n',
+     '    # CL-CONF-8 (decision-20261203-issue85-qda §3): 「警特報」 only inside 「不是…警特報」 (as check_wording).\n'
+     '    for path in SPEC_APP_FILES:\n'
+     '        for text in _module_strings(path):\n'
+     '            for word in UI0_WORDING + FORBIDDEN_WORDING:\n'
+     '                if word != "警特報":\n'
+     '                    assert word not in text, (path.name, word)\n'
+     '            assert "警特報" not in re.sub(r"不是[^。]*警特報", "", text), (path.name, "警特報")\n'),
 )
 
 
@@ -1129,7 +1152,7 @@ def test_r41_1_the_page_test_differs_from_app2_only_in_the_two_authorized_lines(
     assert hashlib.sha256(restored.encode("utf-8")).hexdigest() == APP2_PAGE_TEST_SHA256
     matcher = difflib.SequenceMatcher(None, restored.split("\n"), current.split("\n"), autojunk=False)
     changed = [i1 + 1 for tag, i1, _, _, _ in matcher.get_opcodes() if tag != "equal"]
-    assert changed == [321, 511, 1045, 1160, 1448]           # the starting lines in the APP-2 text
+    assert changed == [321, 511, 1045, 1160, 1307, 1310, 1448, 1496, 1499]   # the starting lines in the APP-2 text
 
 
 def test_r41_1_the_page_test_still_passes_in_full():
@@ -1314,10 +1337,13 @@ FORBIDDEN_WORDING = ("P90", "百分位", "分位數", "警特報", "Google Maps"
 
 
 def test_e7_no_forbidden_wording_in_results_or_texts():
+    # CL-CONF-8 (decision-20261203-issue85-qda §3): 「警特報」 only inside 「不是…警特報」 (as check_wording).
     for path in (RESULTS_PY, TEXTS_PY):
         for text in _module_strings(path):
             for word in FORBIDDEN_WORDING:
-                assert word not in text, (path.name, word)
+                if word != "警特報":
+                    assert word not in text, (path.name, word)
+            assert "警特報" not in re.sub(r"不是[^。]*警特報", "", text), (path.name, "警特報")
 
 
 def test_e7_the_screens_have_no_forbidden_wording():

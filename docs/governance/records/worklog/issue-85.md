@@ -210,3 +210,48 @@ decision-20261203-issue85-qda §3 寫「不得修改……這三個函式以外�
 - 修正的內容保存為 patch（Executor 的 scratchpad，`conf4-cl-conf-8.patch`，7719 bytes，SHA-256 `3e4c94990bfb2ce139f70c37fac326d6ccfa79f0dd6b183ee1991a164e0fa871`；`git apply --check` 在目前的 HEAD 上通過）。scratchpad 可能被清除；DA 裁決之後以 11.2 的表即可重做（改動共 48 行增、5 行刪）。
 - 只 commit 本 worklog 的追加。
 - **AC(3)：仍是 BLOCKED**（第二句沒有在 HEAD 中顯示）。AC(7) 依 CL-CONF-8 的三個掃描也待 C-2。完整 pytest：NOT RUN（派工者在乾淨的 worktree 執行，代替 DA 所寫「在位元等於 HEAD 的 checkout 上的完整 pytest」；在 C-2 解決之前沒有可受審的 correction subject）。
+
+## 12. Targeted correction（cycle 1，Run 7 事件 364；CL-CONF-8＋CL-CONF-9）
+
+### 12.1 依據
+
+`docs/governance/records/decisions/decision-20261203-issue85-qda-2.md`（`a3fbcae`；SHA-256 `d6a81a93ce68f059535738be5365162e47b6ae1e063948e6a151352924c61afc`，與派工所記相同）與 `derivation-spec-conf.md` §20 CL-CONF-9；CL-CONF-8 照第 11.1 節。派工時 HEAD `a3fbcae`，工作樹中沒有其他 Executor 的修改（CONF-3 已結束）。
+
+### 12.2 做了什麼
+
+1. 第 11.5 節保存的 patch（SHA-256 `3e4c9499…0fa871`）先 `git apply --check`（通過）再套用；內容與第 11.2 節的表相同（三個掃描函式本體、`TX_WX_HIGH_NOTE`、caption、`tests/test_app_weather.py` 的自我檢查）。
+2. CL-CONF-9：`tests/test_app_results.py` 的 `AUTHORIZED_LINES` 在既有 5 對之後追加 2 對；期望的起始行清單更新；模組註解追加一句引用 CL-CONF-9。`APP2_PAGE_TEST_SHA256` 與兩個守衛函式的本體、名稱沒有改。
+3. 兩對以腳本由 APP-2 版本（`git show 635b077:tests/test_app_page.py`）與修改後的檔計算：各取函式本體（`def` 行之後到函式結束）中第一個到最後一個不同的行；以守衛同樣的程式（逐對還原、SHA-256、`difflib.SequenceMatcher(..., autojunk=False)`）模擬，再寫入。
+
+| 對 | 函式 | 原文（APP-2 的行） | 新文（修改後 `tests/test_app_page.py` 的行） | 函式本體（APP-2） |
+| --- | --- | --- | --- | --- |
+| 第 6 對 | `test_e7_no_forbidden_wording_in_the_page_texts` | 1307–1310（4 行） | 1307–1313（7 行） | 1307–1311 |
+| 第 7 對 | `test_r40_2_no_forbidden_wording` | 1496–1499（4 行） | 1503–1509（7 行） | 1496–1501 |
+
+- 算出的起始行：`[321, 511, 1045, 1160, 1307, 1310, 1448, 1496, 1499]`＝原 5 個不變，加上 1307、1310（第一個函式：開頭的註解行插入、迴圈內的取代）與 1496、1499（第二個函式，同樣兩處）；四個新起始行都在上表 APP-2 的函式本體範圍內。還原後的 SHA-256 等於 `APP2_PAGE_TEST_SHA256`。
+- `git diff -U0` 的位置：`tests/test_app_page.py` 只有這兩個函式中的 4 個 hunk；`tests/test_app_results.py` 只有模組註解（1 行）、`AUTHORIZED_LINES`（+22 行）、起始行清單（1 行）與 CL-CONF-8 的 `test_e7_no_forbidden_wording_in_results_or_texts`（2 個 hunk）。
+4. 新增 `tests/test_app_weather.py::test_ac7_cl_conf_9_the_two_new_pairs_are_strictly_inside_their_function_bodies`：`AUTHORIZED_LINES` 有 7 對；最後兩對的新文在 `tests/test_app_page.py` 中恰好一次、在對應函式的本體內；原文與新文的每一行都縮排在函式內、不是 `def` 行。理由：突變 B4（12.3）顯示守衛看不到「原文與新文同時加上同一個 `def` 行」的對。
+
+### 12.3 突變（每次之後寫回原位元組並核對 SHA-256 相同）
+
+| # | 突變 | 結果 |
+| --- | --- | --- |
+| A | `texts.py` 加一個不含「不是」的常數 `"高降雨機率提醒是警特報。"` | 三個掃描 **3 failed** |
+| B1 | 第 7 對的新文多涵蓋本體中的下一行（原文不變） | 守衛 **failed** |
+| B2 | `tests/test_app_page.py` 的另一個函式加一行註解（沒有列入） | 守衛 **failed** |
+| B3 | CL-CONF-8 函式本體中、對以外的一行加註解（沒有列入） | 守衛 **failed** |
+| B4 | 第 7 對的原文與新文都在前面加上 `def test_r40_2_no_forbidden_wording():` 行（涵蓋本體外的行） | 守衛**通過**（內容還原相同，守衛無法分辨）；新的 `test_ac7_cl_conf_9_…` **failed** |
+| B5 | 只有第 7 對的新文加上 `def` 行 | 守衛與 `test_ac7_cl_conf_9_…` 都 **failed** |
+| C（第 11.3 節，重做前） | caption 去掉第二句 | AC(3) 的測試 failed |
+
+### 12.4 驗證
+
+- `PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_app_backend.py tests/test_app_e2e.py tests/test_app_page.py tests/test_app_profile_upload.py tests/test_app_results.py tests/test_app_weather.py tests/test_ing_integration.py` → **`491 passed in 165.79s (0:02:45)`**。
+- 凍結檔與 `planner/`、`history/`、`docs/requirement/`、`docs/ui/`、`prototype/`、`app/ui0_texts.py` 的 `git diff --stat HEAD`：空；`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` 的行數：0；`app/mtc_app/` 沒有匯入 `ui0_texts`（只有註解提到）；`FORBIDDEN_WORDING` 兩處都沒有改。
+- 完整 pytest：**NOT RUN by Executor**（派工指示）。派工者在本 commit 的新 worktree 執行權威的完整 pytest，代替 DA 所寫「在位元等於 HEAD 的 checkout 上重跑完整 pytest」（PA-APP-C1），在 R1 之前。
+
+### 12.5 AC 狀態
+
+- **AC(3)**：caption 顯示兩句（`test_ac3_round_trip_with_an_outbound_alert_has_the_outbound_sentence_badge_and_caption` 比對全文；`TX_WX_HIGH_NOTE` 與 UI-0 的 `HIGH_RAIN_CLASSIFICATION_NOTE` 位元相同），三個掃描通過 → **PASS（以上述 491 個測試；待派工者的完整 pytest）**。
+- **AC(7)**：CL-CONF-8 的三個掃描與自我檢查、畫面的掃描（`test_e7_the_screens_have_no_forbidden_wording`，沒有修改）都通過 → **PASS（待派工者的完整 pytest）**。
+- C-1、C-2 依 CL-CONF-8、CL-CONF-9 處理；沒有新的 concern。
