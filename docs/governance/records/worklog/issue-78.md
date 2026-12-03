@@ -6,9 +6,9 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-kb.md` 第 3 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 329 是本次派工；同一 checkout 中 ING-1 的 Executor 與 Orchestrator 並行 commit，各自只 commit 自己的檔。本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-4**、**H-3**、**H-2**（SPEC-KB §6.2 的標示；第 0 節逐項判定） |
-| 狀態 | cycle 1：實作 `dd01eb0` 完成；新測試 89 passed；突變 25 個中 24 KILLED、1 個等價突變；完整 pytest 4 failed（C-1 的四個既有測試）, 16347 passed。**BLOCKED**（部分）：四個既有測試與本 Ticket 規定的設計衝突，需 DA 裁決（第 10 節 C-1）；其餘部分完成 |
+| 狀態 | cycle 1：實作 `dd01eb0`；DA 裁決（Run 7 事件 335，`docs/governance/records/decisions/decision-20261203-issue78-qda.md`、`derivation-spec-kb.md` 第 16 節，`be24137`）之後的 targeted correction `e78db6b`（CL-KB-3 的四處既有測試修改）。新測試 89 passed；突變 25 個中 24 KILLED、1 個等價突變；修正後的完整 pytest **16351 passed in 967.67s (0:16:07)**（第 8.4 節）。**DONE_WITH_CONCERNS**（第 10 節；C-3、C-4 交 R1） |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `a22c60b`；工作期間 ING-1 的 Executor 與 Orchestrator 在同一 checkout 加了 `50c62a2`、`6beefdb`、`439c087`、`1074393`、`aa2758e`（只動 ING-1 的檔與紀錄；`git diff --quiet a22c60b aa2758e -- src/moto_copilot/planner src/moto_copilot/kb experiments tests/test_planner_pln2.py tests/test_planner_pln5.py tests/test_integration_pln.py tests/test_plan_con1.py tests/test_planner_pln3.py` 成立）。實作 commit 的 parent 是 `aa2758e` |
-| 受審 subject | 實作 commit **`dd01eb0`**（第 11 節）。本 worklog 在之後的 record-only commit |
+| 受審 subject | 實作 commit **`dd01eb0`** 加 targeted correction **`e78db6b`**（第 11 節、第 13 節）。本 worklog 在之後的 record-only commit |
 | 日期 | 2026-12-03（本機時間 `+08:00`） |
 | 中斷 | 工作中途 context 壓縮一次（同一 agent 續接）；壓縮前後沒有遺失的寫入，續接後從撰寫測試檔開始 |
 
@@ -62,7 +62,9 @@
 - `planner/assemble.py`：`explain_input(..., *, kb_excerpts=())`；`_citations`（AS-4 再核對一次引用的代號，依 `kb_excerpts` 的順序取 `dict(x.citation)`）；`_ask_explain` 回傳說明與 Citations；`rule5_gate` 只在 `attached` 時填 `citations`；`evidence` 的說明句更新。
 - `planner/run.py`：`PlanContext.knowledge: KnowledgeBase | None = None`（最後一個欄位，`_check_context` 核對型別）；有知識庫且有推薦方案時，在 AS-4 之前以 `query_terms` 檢索一次（`_call_fixed` 包住），結果傳入 `explain_input`。
 
-**沒有修改**：任何既有測試檔（第 10 節 C-1 說明為何有四個既有測試失敗）；兩個 `prompts.py`、`budget.py`、`transport.py`、`privacy.py`、`experiments/`、FM-6、`kb/`、`validator/`、`plan/`、`app/`、`DESIGN.md`、`README.md`、`docs/`（本 worklog 除外）、`pyproject.toml`、run record、GitHub Issue。斷言 `citations` 恆為空的既有測試：在沒有知識庫的情境下全部仍然通過，**沒有需要改的**。
+**既有測試檔**：`dd01eb0` 沒有修改既有測試檔；DA 裁決之後，targeted correction `e78db6b` 只做 CL-KB-3 的四處修改（第 13 節）。
+
+**沒有修改**：兩個 `prompts.py`、`budget.py`、`transport.py`、`privacy.py`、`experiments/`、FM-6、`kb/`、`validator/`、`plan/`、`app/`、`DESIGN.md`、`README.md`、`docs/`（本 worklog 除外）、`pyproject.toml`、run record、GitHub Issue。斷言 `citations` 恆為空的既有測試：在沒有知識庫的情境下全部仍然通過，**沒有需要改的**。
 
 **排除**（§6.2 之外）：知識庫內容（L1）、詞彙表內容（L2）、UNDERSTAND／REPLAN 使用知識庫（DD-KB-8）、介面的出處顯示與正式入口的接線（SPEC-CONF）、實際執行（W-LIVE-2）。
 
@@ -84,7 +86,7 @@
 | --- | --- | --- | --- |
 | (1) | `kb_excerpts` 空時 payload 的 JSON 文字與系統提示和修改前相同 | K `test_ac1_with_no_excerpt_the_payload_and_the_prompt_are_the_ones_before_kb2[3]`（pln5 的三個合成案例：鍵等於 LM-9 的 12 個鍵、`json.dumps` 的 SHA-256 等於修改前量得的值、`LlmPlanner` 送出的系統提示是 `EXPLAIN_SYSTEM`、文字等於該 payload、`EXPLAIN_SYSTEM` 的 SHA-256 等於修改前）；K `test_ac1_the_lm9_schemas_are_unchanged`；K `test_ac1_with_no_excerpt_a_reply_with_cited_doc_ids_is_invalid_output_as_before`；修改前後的逐位元比較見第 8.2 節 | PASS |
 | (1) | 不給 `knowledge` 時 PlanResult 與現在相同 | K `test_ac1_no_knowledge_none_and_a_knowledge_base_with_no_hit_give_the_same_run[2]`（直接流程與澄清流程：不給、`None`、沒有命中的知識庫三者的 PlanResult 與送出的每一則文字都相同，`citations` 是 `[]`）；K `test_ac1_plan_context_knowledge_is_the_last_field_and_defaults_to_none`；修改前後 PlanResult 的 SHA-256 相同（第 8.2 節） | PASS |
-| (1) | 完整 pytest（含 E2、示範入口）通過 | 第 8.4 節 | **FAIL（4 個既有測試，C-1，BLOCKED）** |
+| (1) | 完整 pytest（含 E2、示範入口）通過 | 第 8.4 節（`e78db6b` 之後：16351 passed in 967.67s (0:16:07)；`dd01eb0` 時的 4 failed 由 CL-KB-3 的四處修改解決） | PASS |
 | (2) | 合成知識庫、腳本化 transport 經 `start_plan` 到 `plan`：payload 含檢索到的 `kb_excerpts`；`cited_doc_ids` 的 Citation 出現在 `explanation.citations`；通過 `validate_plan_response` | K `test_ac2_start_plan_to_plan_sends_the_excerpts_and_attaches_their_citations[2]`（直接與澄清流程；送出 2 次呼叫（RN-3）；系統提示是 `EXPLAIN_KB_SYSTEM`；`kb_excerpts` 等於 `search(KB, query_terms(...))` 的結果與順序；回覆以相反順序引用兩筆，`citations` 依摘要的順序、是一般 `dict`、可追溯到條目與 `https://example.invalid/…`；`rule5_log` 是 template／planner／final_output 都 PASS）；K `test_ac2_a_reply_that_cites_nothing_is_attached_with_no_citation`；K `test_ac2_the_explain_kb_payload_is_built_and_checked_in_the_order_given`；每一次 `run_plan` 都核對 `validate_plan_response == []` 與每則送出文字的 LM-6 | PASS |
 | (2) H-2 | 送出的只有代號與摘要；LM-6 仍適用 | K `test_ac2_h2_only_the_code_and_the_excerpt_of_an_entry_are_sent`（`title`、網址、發布者、`locator` 都不在送出的文字與系統提示中）；K `test_ac2_h2_lm6_still_checks_the_excerpts_and_nothing_is_sent`（摘要含路徑 → 不呼叫 EXPLAIN、`not_generated`、`citations` 空；直接呼叫 → `StepFailure("explain", "privacy_block")`、沒有送出） | PASS |
 | (3) | 引用不在 `kb_excerpts` 的代號 → `not_generated`、`citations` 空 | K `test_ac3_a_reply_citing_a_code_that_was_not_sent_is_not_generated[11]`（在知識庫但沒送出、不在知識庫、一筆送出一筆沒有、重複、四筆、數字、小寫、尾端換行、尾端空白、空字串、非字串；`planner_text` 是 `None`、`rule5_log` 沒有 planner 列）；K `test_ac3_a_reply_that_does_not_fit_the_kb_output_schema_is_not_generated[3]`；K `test_ac3_the_step_itself_gives_invalid_output_for_a_code_that_was_not_sent`（`StepFailure("explain", "invalid_output")`）；K `test_ac3_as4_checks_the_cited_codes_of_any_planner[6]`（不經 `LlmPlanner` 的 Planner 回傳引用沒有給的代號：有知識庫、沒有知識庫、沒有命中都是 `not_generated`）；K `test_ac3_as4_refuses_cited_codes_changed_after_the_output_was_built` | PASS |
@@ -187,7 +189,8 @@
 
 - 新測試（主 checkout，commit 之前）：`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_planner_kb.py`：**89 passed in 21.06s**。
 - `PYTHONPATH=src .venv/Scripts/python.exe -m moto_copilot.contracts tests/fixtures/contract_v02/mock_dataset.json`：`derived_segments`、`route_catalog`、`pace_table`、`eta_output` 都是 OK，exit 0。
-- 完整 pytest：（主 checkout，開始時 HEAD `aa2758e`、工作樹的程式與測試等於之後的 `dd01eb0`，Git Bash，repo 根目錄）：`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`，16:04:59～16:20:44（+08:00）。結果：**4 failed, 16347 passed in 942.30s (0:15:42)**，exit 1。失敗的恰為第 10 節 C-1 的四個既有測試：`tests/test_integration_pln.py::test_e9_ast_the_new_modules_import_only_what_dd_pln_3_allows[run]`、`tests/test_planner_pln2.py::test_e9_ast_pln2_modules_import_only_what_dd_pln_3_allows[types.py]`、`tests/test_planner_pln5.py::test_ac3_lm7_the_usage_is_only_given_to_the_caller`、`tests/test_planner_pln5.py::test_e9_ast_llm_modules_import_only_what_lm_allows_and_ac9_no_log_no_file[steps.py]`；`ERROR` 的行數是 0；E2 的測試（含 `test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes`）與示範入口的測試都通過。執行期間並行的 commit `dd01eb0`（本 Executor，內容就是受測的工作樹）、`497ac50`、`2f97203`（Orchestrator，只動 run record 與 `docs/handoff/`）沒有改動受測的程式與測試。輸出檔 `<scratchpad>/kb2/full-pytest.txt`（SHA-256 `436d0517fb10e3d92742d086499200a1afe44b1263bf9e25274dda822a49d32c`，不進 git）。
+- **修正後的完整 pytest**（targeted correction `e78db6b` 之後；取代下一項的結果，DA record 第 6 節）：主 checkout，開始時 HEAD `be24137`，結束時 HEAD `e78db6b`，Git Bash，repo 根目錄，`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`，16:25:40～16:41:51（+08:00）。結果：**16351 passed in 967.67s (0:16:07)**，exit 0；`FAILED`／`ERROR` 的行數是 0。CL-KB-3 的四個測試、`test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes`、三個負面測試（`test_e9_the_llm_import_checker_catches_what_it_must`、`test_e9_the_import_checker_catches_what_it_must`、`test_e9_the_pln6_import_checker_catches_what_it_must`）都在其中並通過。開始時工作樹的三個測試檔已是之後 `e78db6b` 的內容（commit 在執行期間進行，只含這三個檔），所以受測的內容就是 `e78db6b`；執行期間沒有其他 commit，並行的 ING-2 Executor 沒有造成任何失敗。輸出檔 `<scratchpad>/kb2/full2-pytest.txt`（SHA-256 `9b96928fbf8404eb130f18b2841ea837069105422aab5ec0c061781e26c8a099`，不進 git）。
+- 修正前的完整 pytest（已被上一項取代）：（主 checkout，開始時 HEAD `aa2758e`、工作樹的程式與測試等於之後的 `dd01eb0`，Git Bash，repo 根目錄）：`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`，16:04:59～16:20:44（+08:00）。結果：**4 failed, 16347 passed in 942.30s (0:15:42)**，exit 1。失敗的恰為第 10 節 C-1 的四個既有測試：`tests/test_integration_pln.py::test_e9_ast_the_new_modules_import_only_what_dd_pln_3_allows[run]`、`tests/test_planner_pln2.py::test_e9_ast_pln2_modules_import_only_what_dd_pln_3_allows[types.py]`、`tests/test_planner_pln5.py::test_ac3_lm7_the_usage_is_only_given_to_the_caller`、`tests/test_planner_pln5.py::test_e9_ast_llm_modules_import_only_what_lm_allows_and_ac9_no_log_no_file[steps.py]`；`ERROR` 的行數是 0；E2 的測試（含 `test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes`）與示範入口的測試都通過。執行期間並行的 commit `dd01eb0`（本 Executor，內容就是受測的工作樹）、`497ac50`、`2f97203`（Orchestrator，只動 run record 與 `docs/handoff/`）沒有改動受測的程式與測試。輸出檔 `<scratchpad>/kb2/full-pytest.txt`（SHA-256 `436d0517fb10e3d92742d086499200a1afe44b1263bf9e25274dda822a49d32c`，不進 git）。
 
 ### 8.5 範圍、凍結檔與私有資料閘門
 
@@ -234,18 +237,18 @@
 
 ## 9. Audit status
 
-本 work item 是 Formal 的 Ticket，涉及 H-2、H-3、H-4：**需要 independent audit（R1）**，由 Orchestrator 依 Bindings 第 3.7 節派工（建議在 C-1 裁決並完成之後）。本 worklog 的驗證是 self-verification，不是 audit。
+本 work item 是 Formal 的 Ticket，涉及 H-2、H-3、H-4：**需要 independent audit（R1）**，由 Orchestrator 依 Bindings 第 3.7 節派工（subject 是 `dd01eb0`＋`e78db6b`；R1 另加的核對項目見 DA record 第 4 節）。本 worklog 的驗證是 self-verification，不是 audit。
 
 ## 10. Concerns、routing signals 與 remaining work
 
 | ID | 內容 | Required authority |
 | --- | --- | --- |
-| C-1 | **BLOCKED：四個既有測試與本 Ticket 規定的設計衝突。** 完整 pytest 有 4 個失敗，都是既有測試中寫死的匯入允許清單或欄位清單，不是 E2 的指紋測試：(a) `tests/test_planner_pln5.py::test_ac3_lm7_the_usage_is_only_given_to_the_caller` 斷言 `dataclasses.fields(ExplainOutput)` 恰為 `["text"]`，而 §6.2 (2) 規定加 `cited_doc_ids`；(b) `tests/test_planner_pln5.py::test_e9_ast_llm_modules_import_only_what_lm_allows_and_ac9_no_log_no_file[steps.py]`：`LLM_ALLOWED_PROJECT["steps.py"]` 沒有 `moto_copilot.planner.llm.explain_kb`（§6.2 (3)、(4) 規定 `steps` 使用 `explain_kb.py` 的常數）；(c) `tests/test_planner_pln2.py::test_e9_ast_pln2_modules_import_only_what_dd_pln_3_allows[types.py]`：`PLN2_ALLOWED_PROJECT` 沒有 `moto_copilot.kb.store`（§6.2 (2) 規定 `kb_excerpts: tuple[KbExcerpt, …]`，DD-KB-1「`planner` 只匯入 `kb.store`」）；(d) `tests/test_integration_pln.py::test_e9_ast_the_new_modules_import_only_what_dd_pln_3_allows[run]`：`PLN6_ALLOWED_PROJECT` 沒有 `moto_copilot.kb.store`、`moto_copilot.planner.kb_query`（§6.2 (6) 規定 `run` 核對 `KnowledgeBase` 並檢索）。§6.2 的「檔」只允許修改斷言 `citations` 恆為空的既有測試，§6.0 禁止修改其他既有測試檔，又要求完整 pytest 通過（AC(1)）。以動態匯入等方式避開這些檢查會弱化驗證，所以沒有這樣做。**給 DA 的問題**：「KB-2 是否可以修改這四個既有測試——`test_planner_pln5.py` 中 `test_ac3_lm7_the_usage_is_only_given_to_the_caller` 的欄位清單改為 `["text", "cited_doc_ids"]`、`LLM_ALLOWED_PROJECT["steps.py"]` 加 `"moto_copilot.planner.llm.explain_kb"`；`test_planner_pln2.py` 的 `PLN2_ALLOWED_PROJECT` 加 `"moto_copilot.kb.store"`；`test_integration_pln.py` 的 `PLN6_ALLOWED_PROJECT` 加 `"moto_copilot.kb.store"`、`"moto_copilot.planner.kb_query"`——還是要用其他做法？」允許時的改動只有這四處（各一行），之後重跑完整 pytest | **DA**（裁決；BLOCKED） |
-| C-2 | D-1：DD-KB-6 (6) 的「不得寫出輸入沒有的數字」由既有的 EXPLAIN 規則承擔，沒有在 DD-KB-7 之外加字 | **DA**（知悉；有不同意見時裁決） |
+| C-1 | **已處置**（`docs/governance/records/decisions/decision-20261203-issue78-qda.md`，CL-KB-3）。原內容：四個既有測試（LM-7 的欄位清單、`steps.py`、PLN2、PLN6 的匯入允許清單）與 §6.2 規定的設計衝突，`dd01eb0` 時完整 pytest 4 failed。DA 判定衝突來自 derivation 漏列的檔，允許只做四處修改；已在 `e78db6b` 完成（第 13 節），修正後完整 pytest 0 failed | DA（已裁決） |
+| C-2 | **已處置**（`docs/governance/records/decisions/decision-20261203-issue78-qda.md`，CL-KB-4）：D-1 的做法在契約內，DD-KB-6 (6) 由逐字包含的既有數字規則承擔，`EXPLAIN_KB_SYSTEM` 不另加句子；沒有修改 | DA（已裁決） |
 | C-3 | D-4：`types.py`、`explain_kb.py` 匯入其他模組的私有名稱（`kb.store._DOC_ID`；`prompts._ROLE`、`_COMMON_RULES`、`_schema_text`、`_object`）。這是凍結 `prompts.py` 下重用唯一定義的做法；`explain_kb` 在 `EXPLAIN_SYSTEM` 的結構改變時匯入即失敗 | R1 核對 |
 | C-4 | 突變的複本不是 git repo，所以排除 `test_lf_line_endings`（它在主 checkout 中通過） | R1 知悉 |
 
-Remaining work：C-1 的 DA 裁決與（允許時）四處修改、完整 pytest 重跑；之後 R1（Orchestrator 派工）。
+Remaining work：R1（Orchestrator 派工；subject `dd01eb0`＋`e78db6b`）；C-3、C-4 由 R1 核對。
 
 ## 11. Artifacts、commit 與最終驗證
 
@@ -269,6 +272,32 @@ Remaining work：C-1 的 DA 裁決與（允許時）四處修改、完整 pytest
 
 ## 12. 沒有做的事
 
-- 沒有修改任何既有測試檔（C-1 等待 DA）；沒有修改兩個 `prompts.py`、`budget.py`、`transport.py`、`privacy.py`、`kb/`、E2 或 FM-6 的檔。
+- 既有測試檔只有 CL-KB-3 的四處修改（`e78db6b`）；沒有修改 `LLM_FILES`、`LLM_ALLOWED_OTHER`、兩個 `CL_PLN_11_FORBIDDEN`、`FORBIDDEN_STDLIB` 或三個負面測試；沒有修改 `dd01eb0` 的程式；
 - 沒有寫知識庫或詞彙表的內容檔（L1、L2）；沒有接 UNDERSTAND／REPLAN（DD-KB-8）或介面（SPEC-CONF）。
 - 沒有 push、PR、合併；沒有讀或寫 GitHub Issue；沒有修改 run record。
+
+## 13. Targeted correction（cycle 1，R1 之前；DA 裁決 Run 7 事件 335）
+
+依據：`docs/governance/records/decisions/decision-20261203-issue78-qda.md`（C-1 → CL-KB-3、C-2 → CL-KB-4）與 `derivation-spec-kb.md` 第 16 節（`be24137`），Orchestrator 的指示「make exactly these four edits and nothing else」。
+
+### 13.1 四處修改（`e78db6b`，parent `be24137`）
+
+| CL-KB-3 | 檔與位置 | 修改 |
+| --- | --- | --- |
+| (a) | `tests/test_planner_pln5.py` 第 660 行，`test_ac3_lm7_the_usage_is_only_given_to_the_caller` | `["text"]` → `["text", "cited_doc_ids"]` |
+| (b) | 同檔第 1516～1518 行，`LLM_ALLOWED_PROJECT["steps.py"]` | 在 `"moto_copilot.planner.llm.transport"` 之後加 `"moto_copilot.planner.llm.explain_kb"`（因行長換一行，其他項目不變） |
+| (c) | `tests/test_planner_pln2.py` 第 1581 行，`PLN2_ALLOWED_PROJECT` | 最後加 `"moto_copilot.kb.store"` |
+| (d) | `tests/test_integration_pln.py` 第 1984～1985 行，`PLN6_ALLOWED_PROJECT` | 最後加 `"moto_copilot.kb.store"`、`"moto_copilot.planner.kb_query"` |
+
+### 13.2 核對
+
+- `git diff --stat dd01eb0 e78db6b -- src tests experiments`：只有三個測試檔，6 行新增、4 行刪除；`git diff -U0` 恰為上表的四個 hunk（第 1984、1581、660、1517 行）；diff 中沒有 `LLM_FILES`、`LLM_ALLOWED_OTHER`、`CL_PLN_11_FORBIDDEN`、`FORBIDDEN_STDLIB` 或負面測試的名稱。`src/` 沒有改動（`dd01eb0` 的程式不變），沒有動態匯入、`TYPE_CHECKING` 或函式內的匯入。
+- 修正後先執行 `-k "lm7_the_usage or e9_"`（三個檔）：35 passed；之後完整 pytest：16351 passed in 967.67s (0:16:07)（第 8.4 節）。
+- 換行：三個檔 `git ls-files --eol` 都是 `i/lf w/lf`。
+- 三個檔在 `e78db6b` 的 SHA-256（`git show e78db6b:<path> | sha256sum`）：`tests/test_planner_pln5.py` `af5ab1e96900c8f1fbb610d7b2f6fa30e59b4354a178f14692e95571f61fa2a8`、`tests/test_planner_pln2.py` `abc15db9e908ce010baed401fa1939b75ec5f1d5a1fcda1be96e7996f3b90fbf`、`tests/test_integration_pln.py` `afd88d3f7e06844ee40fee906b35858971ec716757b67ed6388711c44b299b9b`。
+- Commit：`e78db6b`（`e78db6b955c8be224ce70e944a927d3e02204122`）`[Modify] – Allow the KB-2 imports and field in the existing planner tests (#78, CL-KB-3)`，`git commit --only` 只含三個測試檔；沒有 Co-Authored-By 或工具標記；沒有 push。
+- 私有資料閘門：`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit' | wc -l` → 0。
+
+### 13.3 判定
+
+AC(1)～(8) 都 PASS（第 5 節）。C-1、C-2 已處置；C-3（私有名稱的匯入）、C-4（突變複本排除 `test_lf_line_endings`）照 DA record 交 R1。CL-KB-3 的允許項以模組為單位，不構成對私有名稱用法的認可（DA record 第 1.1 節第 5 點）。
