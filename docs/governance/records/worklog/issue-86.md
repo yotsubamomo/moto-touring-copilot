@@ -6,7 +6,7 @@
 | Lane | Formal（`derivation-spec-conf.md` 第 3 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（派工＝事件 370；並行度 2：工作期間同一 checkout 中有 W-ING-SEED-FIX 的 Executor，它 commit 了 `0e2b770`、`5a09dd9`、`4b81778`，只改 `history/`、`tests/test_history_*` 與 records。本 Executor 沒有修改、stage 或 revert 它的任何檔） |
 | 高風險類別 | **H-1**、**H-2**、**H-4**（第 0 節） |
-| 狀態 | **BLOCKED**（required authority＝Design Authority）：(1) C-3：`product/backend.py` 依 DD-CONF-1／DD-CONF-14 建立 `SpendAuthorization` 並匯入 `planner.llm`，與 `tests/test_planner_pln5.py` 的兩個既有守衛衝突，完整 pytest **2 failed**；因此實作**沒有 commit 到 `oc1-run7-e2`**，保存在本機分支 `conf5-impl-held`（第 11 節）。(2) C-1：`app/main.py` 的 `--config` 接線被 `tests/test_app_page.py` 的守衛擋下，AC(3) 的「經 `main.py --config`」與 AC(4)、AC(11) 中依賴 `main.py` 的部分 BLOCKED。其餘 AC 已實作並在工作樹中自我驗證。C-2、O-1 交 DA 判斷 |
+| 狀態 | **CLOSED（P8）**：R1 PASS（`docs/governance/records/audit/issue-86-c1-r1.md`，blocking 0；第 13 節）。cycle 1 的原狀態是 **BLOCKED**，已由 targeted correction 解除（第 12 節）。原狀態全文：**BLOCKED**（required authority＝Design Authority）：(1) C-3：`product/backend.py` 依 DD-CONF-1／DD-CONF-14 建立 `SpendAuthorization` 並匯入 `planner.llm`，與 `tests/test_planner_pln5.py` 的兩個既有守衛衝突，完整 pytest **2 failed**；因此實作**沒有 commit 到 `oc1-run7-e2`**，保存在本機分支 `conf5-impl-held`（第 11 節）。(2) C-1：`app/main.py` 的 `--config` 接線被 `tests/test_app_page.py` 的守衛擋下，AC(3) 的「經 `main.py --config`」與 AC(4)、AC(11) 中依賴 `main.py` 的部分 BLOCKED。其餘 AC 已實作並在工作樹中自我驗證。C-2、O-1 交 DA 判斷 |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `091ddab`；保存 commit 的 parent 是 `0731ca9`（第 11 節） |
 | 日期 | 2026-12-04（本機時間 `+08:00`） |
 
@@ -336,3 +336,38 @@ FI-6 的路徑欄是 `st.text_input(key=K_GPX)`，Streamlit 把使用者輸入�
 
 - 12.2 第 3 項的 parent 寫錯：Commit B 是 **`cdc357e1c3cca28827d4a788d351b1df2939f6f6`**，parent 是 **`566c3a8`**，不是 `3a29e92`。核對與 commit 之間，Orchestrator 又 commit 了 3 個紀錄（`263592a`、`10931b9`、`566c3a8`），只改 `docs/governance/records/`（W-ING-SEED 的 audit、run record 事件 383／384）。`git diff a2da0a6 cdc357e --name-only` 中，CONF-5 以外的檔只有這些紀錄檔。
 - Commit B 的 7 個檔就是 12.3、12.4 與本 worklog。本更正另作一個只含本 worklog 的 commit；程式與測試的位元與 `cdc357e` 相同。
+
+## 13. Closure（P8；run record 事件 387、389）
+
+### 13.1 R1
+
+- 紀錄：`docs/governance/records/audit/issue-86-c1-r1.md`（commit `eaf8aba`，SHA-256 `f4a3eadd71f2153e0556083a234c29d5aefd7faf7aed10ff6cf7641df5ebfa21`）。
+- Reviewer：agy，`gemini-4-neon-medium`；worktree HEAD `b99eee7`，BASE `0731ca9`。
+- **Verdict：PASS**；blocking 0；routing signals 0。
+
+### 13.2 派工者的核對（Reviewer 的 NV-1、NV-2）
+
+- NV-1（git 的核對），派工者執行，全部通過：
+  - Commit A `a2da0a6` 的 11 個檔與 `conf5-impl-held`（`820e22b`）的 blob 相同；
+  - Commit B `cdc357e` 與 C `c39a039` 的檔案清單符合授權；
+  - `0731ca9..HEAD` 中凍結檔與 FM-6 的路徑沒有變更；
+  - 私有檔的數量 0。
+- NV-2（AppTest 與完整 pytest）：派工者在乾淨 worktree、位元等於 `c39a039` 執行完整 pytest，**17229 passed**（事件 387）。這是 §6.4 的權威證據；12.8 中本 Executor 在共用 checkout 的執行（17229 passed in 1022.30s，報告中記錄）不是 audit 證據。
+
+### 13.3 Finding R1-86-01（Low，non-blocking）
+
+- 內容：`tests/test_app_product_entry.py` 的 fixture `via_main` 在 `entry is None` 時不包裝 `B.load_backend`，所以 `test_ac4_main_without_config_is_v1` 第 466 行的 `assert seen == []` 一定成立，沒有檢查作用（vacuous）。
+- Disposition：**accept-as-is**，記為 **TI-86-VIA-MAIN**，在下一次經授權的測試維護時修正。本 Executor 沒有修改程式或測試。
+- 對 12.5 的更正（12.5 本身不改）：「沒有 `--config` 時不呼叫 `load_backend`」這句的依據**不是**第 466 行，而是：
+  - 同一測試第 462、467 行的斷言（7 項不就緒、FI-1 開關沒有停用）；
+  - `app/main.py` 第 29～30 行（`config is None` → `backend.ProductBackend()`）。
+- 12.6 對 AC(4) 寫的「`load_backend` 0 次」，同樣以上述依據為準。
+
+### 13.4 剩餘的 tracked items
+
+- **TI-86-VIA-MAIN**（13.3）。
+- **TI-CONF-FUEL-FMT**：O-1，「採用的條件」中出發油量以整數顯示；去處是 SPEC-DOC v3，owner 是 DA。不屬 CONF-5。
+
+### 13.5 狀態
+
+- **CLOSED（P8）**。這次收尾只改本 worklog（檔首的狀態列與本節），沒有修改程式或測試；本機 commit，沒有 push。
