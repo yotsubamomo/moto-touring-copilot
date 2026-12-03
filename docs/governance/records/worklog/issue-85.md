@@ -255,3 +255,48 @@ decision-20261203-issue85-qda §3 寫「不得修改……這三個函式以外�
 - **AC(3)**：caption 顯示兩句（`test_ac3_round_trip_with_an_outbound_alert_has_the_outbound_sentence_badge_and_caption` 比對全文；`TX_WX_HIGH_NOTE` 與 UI-0 的 `HIGH_RAIN_CLASSIFICATION_NOTE` 位元相同），三個掃描通過 → **PASS（以上述 491 個測試；待派工者的完整 pytest）**。
 - **AC(7)**：CL-CONF-8 的三個掃描與自我檢查、畫面的掃描（`test_e7_the_screens_have_no_forbidden_wording`，沒有修改）都通過 → **PASS（待派工者的完整 pytest）**。
 - C-1、C-2 依 CL-CONF-8、CL-CONF-9 處理；沒有新的 concern。
+
+## 13. 結案（cycle 1，Run 7 事件 368）
+
+### 13.1 R1 與完整 pytest
+
+- **R1：PASS**，沒有 finding（Blocking 0、Non-blocking 0、Routing signals 0）：`docs/governance/records/audit/issue-85-c1-r1.md`（commit `f633075`；HEAD 上的 SHA-256 `6fdad29e5aee7dbfde3040ec7290a6c202b6ccb68bfe38770386e43507b84270`，Executor 以 `git show` 重算，與派工所記相同）。Primary Reviewer 是 agy（fresh，worktree `ag85r1`）；binding 由派工者記入 run record（R1 的 NV-3）。
+- **完整 pytest（派工者）**：在 `ccae591` 的全新 worktree `fs85` 上 **`17084 passed`**，exit 0（run record 事件 366）。這是 CL-CONF-8／CL-CONF-9 要求的「在位元等於 HEAD 的 checkout 上重跑完整 pytest」，取代第 7.3、12.4 節的「NOT RUN by Executor」。
+- R1 的 NV-1（`54d904e`、`ccae591` 的 `git diff` 檔案範圍與私有資料 gate）由派工者在主環境補驗（事件 368 的派工所記）：兩個 commit 只改 CONF-4 的檔與 CL-CONF-8／CL-CONF-9 允許的位置；`src/`、`app/mtc_app/backend.py`、`page.py`、`session.py`、`app/mtc_demo/`、`docs/ui/`、`prototype/`、`experiments/` 沒有修改；`APP2_PAGE_TEST_SHA256` 與 `FORBIDDEN_WORDING` 的定義沒有修改；私有資料 gate 為 0。
+- **最終受審 subject**：`54d904e`（實作與測試）＋ `ccae591`（CL-CONF-8／CL-CONF-9 的 targeted correction）；`7571f72` 與本節的 commit 只追加 worklog。
+
+### 13.2 AC(1)～(10) 的最終狀態
+
+| AC | 狀態 | 依據 |
+| --- | --- | --- |
+| (1) 分組、逐格、null 是 UNKNOWN | **PASS** | 第 5 節；R1 §3；完整 pytest |
+| (2) 只合併原始值完全相同的相鄰路段 | **PASS** | 第 5 節；R1 §3（M3～M6） |
+| (3) 去程的句子、badge、兩句 caption | **PASS**（第 5 節的「部分／BLOCKED」與第 12.5 節的「待派工者的完整 pytest」由此取代） | 第 12 節；R1 §3（M9）；完整 pytest `17084 passed` |
+| (4) 時段註記、TX-CONF-HORIZON、空天氣 | **PASS** | 第 5 節；R1 §3（M7） |
+| (5) `routing` 路線的 TX-CONF-OSM | **PASS** | 第 5 節；R1 §3（M8） |
+| (6) 示範與正式入口照舊 | **PASS** | 第 5 節；R1 §3；完整 pytest |
+| (7) 禁用說法掃描（「警特報」只在否定句） | **PASS**（第 12.5 節的「待派工者的完整 pytest」由此取代） | 第 12 節；R1 §3、§4（M10～M12）；完整 pytest |
+| (8) TI-APP-TEST-1（第 552 行） | **PASS** | 第 6 節；R1 §3 |
+| (9) ER-1 | **PASS** | 第 5 節；R1 §3；完整 pytest |
+| (10) 突變 | **PASS** | 第 7.2、12.3 節；R1 §2.3 的獨立突變 M1～M12 |
+
+### 13.3 Concerns 的處置
+
+- **C-1**（第 9 節；AC(3) 的否定句與三個 E-7 掃描）：Design Authority 以 **CL-CONF-8** 裁決（`decision-20261203-issue85-qda.md`，`derivation-spec-conf.md` §19），第 11、12 節實作，`ccae591`。
+- **C-2**（第 11.4 節；R-41-1 守衛固定 `tests/test_app_page.py`）：Design Authority 以 **CL-CONF-9** 裁決（`decision-20261203-issue85-qda-2.md`，§20），第 12 節實作，`ccae591`。
+- 兩者都已關閉；沒有未解的 concern。
+
+### 13.4 D-42（Q-CONF-3 = (A)）的套用
+
+照第 5 節「D-42 的套用」實作，R1 §3 的 AC(1)、AC(2) 核對：依 `in_rule3_range` 分兩組（來回：去程／回程；單向：範圍以外／最後 20%）；只在 `seg_index` 相鄰、範圍相同，而且預報時段、時段長度、降雨機率、分類的原始值都相同時合併；每一格是原始值，不取平均或最大值（R1 的 M6 確認）。
+
+### 13.5 轉交的 tracked items（本 Ticket 不處理）
+
+- **TI-CONF-DOC**（`derivation-spec-conf.md` §12 的 tracked items 表；SPEC-DOC v3，DA）：`docs/ui/UI_CR01_DELTA.md` 是否記錄 CONF-4 的天氣表（兩組、合併規則、兩句 caption、TX-CONF-HORIZON、TX-CONF-OSM）與 Snapshot Mode 的差異；`DESIGN.md`、README 的同步。本 Ticket 依第 3 節沒有修改 `docs/ui/` 或文件。
+- **CONF-5 AC(11) 的全頁禁用說法掃描**：依 `decision-20261203-issue85-qda.md` 第 6 節，使用 CL-CONF-8 的同一規則（「警特報」只在「不是…警特報」的句子中）。CONF-5 若再修改 `tests/test_app_page.py`，R-41-1 守衛的 `AUTHORIZED_LINES` 與起始行需要同類的授權（CL-CONF-9 的前例）。
+- **R1 的 NV-4**：真實私有資料與真實預報快照在介面上的呈現沒有驗證，屬 W-LIVE-2（acceptor，RB-7）。
+- 守衛的限制（第 12.3 節 B4）：R-41-1 守衛本身分辨不出原文與新文同時加上同一個 `def` 行的對；目前由 `test_ac7_cl_conf_9_the_two_new_pairs_are_strictly_inside_their_function_bodies` 擋下（R1 的 M12 確認）。只是記錄，沒有要求的動作。
+
+### 13.6 結論
+
+CONF-4（#85）cycle 1：實作與 targeted correction 完成；R1 PASS；派工者的完整 pytest 通過；**沒有剩下的 blocking 或 non-blocking finding**，也沒有未解的 concern。本 worklog 結案；之後的變更另開新的節。
