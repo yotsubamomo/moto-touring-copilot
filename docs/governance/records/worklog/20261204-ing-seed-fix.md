@@ -160,3 +160,32 @@ exit 0
 沒有讀取、列出或搜尋 `data/`（含 `data/private/`）或 `.env`，沒有對任何名為 `data` 或 `.env` 的路徑使用任何指令；沒有讀 GPX 或憑證；搜尋都指定 `src/`、`tests/` 的明確路徑。沒有執行 `experiments/` 下的任何腳本；沒有執行完整 pytest。測試只用 `tmp_path` 與合成資料。突變的副本與一次性腳本放在 repo 外的 `<tmp>`，完成後副本已刪除。沒有網路、API 或 LLM 請求，沒有支出；沒有 GitHub 寫入、沒有 push。沒有觸及 CONF-5 的檔與 `docs/review/ui-delta-review-20261120.zip`。
 
 **Status**：AC(1)～(9) 完成；AC(10) 待 Orchestrator 安排；R1 未開始。
+
+## 9. Closure（run record 事件 380）
+
+本節依派工者（Orchestrator）事件 380 的訊息轉錄，是派工者提供的事實；本 Executor 沒有重新執行 R1、完整 pytest 或派工者的核對。上文第 1～8 節維持原文。
+
+### 9.1 R1
+
+- 紀錄：`docs/governance/records/audit/20261204-ing-seed-fix-c1-r1.md`（commit `0386621`，SHA-256 `4c6e20db…5e59`，依派工者訊息的縮寫）。
+- Reviewer：agy，`gemini-4-neon-medium`；worktree HEAD `0731ca9`。
+- **`Verdict: PASS`**：沒有 blocking finding，也沒有 non-blocking finding。
+- R1 自己的 9 個突變全部被測試捕捉；4 個測試檔 318 passed。
+- R1 確認本 worklog 第 6 節的 C-1（AC(8) 的基準含 Orchestrator 的 `5a09dd9`）與 C-2（既有測試名稱過時）都不是缺陷。
+
+### 9.2 派工者的 binding 與 git 核對（run record 事件 378）
+
+- agy 的 init model 是 `gemini-4-neon-medium`；1 個 conversation；沒有 web 工具；沒有 `data/`、`.env` 或 worktree 外的路徑。
+- `git diff --name-only 5a09dd9..2405ab4` 只有契約的 4 個檔與本 worklog；受保護的路徑沒有變動。
+- `tests/test_history_seed.py` 是 +118／−0；唯一被移除的測試定義是 `test_seed_refuses_a_role_status_other_than_confirmed`（在 `tests/test_history_ledger.py`，第 3.3 節）。
+- 私有檔的計數是 0。
+
+### 9.3 AC(10)
+
+派工者在乾淨的 worktree、`2405ab4` 執行完整 pytest：exit 0，**17146 passed**（事件 376）。
+
+### 9.4 狀態
+
+**完成。** Self-verification（第 5 節）、R1 closure（第 9.1 節）與派工者的 binding 核對（第 9.2 節）都已記入本 worklog；AC(1)～(10) 都有證據。依 `decision-20261204-ing-seed-qda.md` 第 3 節「完成」，W-ING-SEED cycle 2 可以開始。
+
+**Status**：完成（R1 PASS；AC(10) 17146 passed）。
