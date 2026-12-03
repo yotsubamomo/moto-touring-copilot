@@ -503,3 +503,30 @@ M5（12/13～12/20）的報告、簡報與影片依賴第二部分；第一部�
 不改變：SPEC-DOC v1 的規則照用，§15.2 只是把它們延伸到新的內容；保留的文字不改，acceptor 的決定以加句呈現。**Escalation：沒有。**
 
 Decision: SPEC-DOC v2 第一部分 derived——Formal，DOC-5（§11 E1 Lite 結果與 §12 新的限制）、DOC-6（現況、§9.1／§9.2／§9.7、§10、README、狀態陳述）、DOC-7（§3、§4.3、§8 的對照，保留區塊不變）；區段不重疊可以並行；E2 的結果與 SIA、phase acceptance 在第二部分（DOC-8）；沒有給 acceptor 的問題；不改變 accepted 語義；沒有 escalation。
+
+## 16. SPEC-DOC v2 第二部分：DOC-8（2026-12-03）
+
+由 Design Authority 依 §15.4 derive（Run 7 事件 307；W-E2-RUN 完成：`experiments/e2/results/report-E2FM-20261129-01.json` 與 `.md`，`9505224`；worklog `20261203-e2-run.md`，`3dc5573`；Pilot 通過，`c969d05`）。§15.2 的共通規則照用。
+
+### 16.1 W-E2-RUN 的 C-1：報告程式沒有輸出的項目
+
+凍結的報告程式（EM-10）不輸出 `derivation-e2-run.md` 第 3 節要求的三個分開的計數與三項揭露；**已 commit 的報告照原樣有效**（它是凍結程式的輸出，不修改）。補充的方式：
+
+- **W-E2-RUN 加一個補充說明檔** `experiments/e2/results/notes-E2FM-20261129-01.md`（由 W-E2-RUN 的 Executor 寫，本機 commit）：檔首寫明「本檔是報告程式之外的補充，數字取自 worklog `20261203-e2-run.md` 第 4.5 節的唯讀計數」；內容：(1) `product_outcome`、`route_name_differs_answers`、`a3_not_in_gazetteer` 的計數（都是 0）與計算的方法；(2) 三項揭露，文字取自各自的紀錄：路線長度與圖資日期的說法（`derivation-e2-stage2-data.md` CL-S2-6）、沒有暮光終不可用與營業時間不明的題（`decision-20261129-e2d3-sim-dusk-qda.md` 第 2 節）、E2 只用單一縣市的路線與跨縣市路線的規則 3 是 UNKNOWN（`decision-20261129-e2d4-qda.md` 第 3 節，TI-SRC-MULTICOUNTY）；(3) 取得路線時請求頻率超過公開伺服器條件的事實（`decision-20261128-doc-lic-qda.md` C-1）。不加入報告沒有的數字或結論。
+- 進行中的 W-E2-RUN 的 audit 把這個檔納入範圍（文字與來源紀錄、worklog 的計數一致）；audit 已結案時，由 DOC-8 的 R1 核對。
+- DOC-8 引用報告與這個補充檔，不另外計算。
+
+### 16.2 DOC-8
+
+| 項目 | 內容 |
+| --- | --- |
+| 前提 | W-E2-RUN 的 audit 結案為 PASS（含 §16.1 的補充檔）；W-DOC-LIC 與 W-DOC-LIC-2 的 audit 結案 |
+| 區段 | `DESIGN.md`：檔首的現況區塊、§6.3 的狀態陳述、§9.7、§11、§12、§13 Change Log 表尾一列；`README.md` 全文（DOC-8 是第二部分唯一的 Ticket，所以區段不需要再分配） |
+| 範圍 | (1) **§11 的 E2**：數字只取自報告與 §16.1 的補充檔，逐字或逐數引用並寫出檔案路徑：三組在真實預報題（N＝13）與全部題（N＝15）的分類，H2 的判讀照報告的原句（「不支持 H2」），完成的題數（15／15，驗收標準 2 的「至少 12 題」照實寫成達成），支出的估計（估計，不是帳單）。模擬題（Q11、Q12）分開寫（CL-S2-10 (6)）；Pilot 是「不是 E2 的結果」，只寫它通過了執行前的條件。不寫報告沒有的推論。(2) **§12 的 E2 限制**：OR-9（Oracle 獨立的只有程式碼，共用的輸入）；AP2-\* 的揭露（報告中的）；RT-D1；知識庫不存在時的揭露（CL-E2-17 的條件）；模擬題的實際題數與它們的揭露；沒有暮光終不可用與營業時間不明的題；TI-SRC-MULTICOUNTY；所有真實預報題在同一天（2026-12-01）而且那一天的預報都是 0–39，所以規則 3 的 FAIL 與 UNKNOWN 只出現在模擬題；Valhalla 的請求頻率與通用 User-Agent 的揭露（`decision-20261128-doc-lic-qda.md` C-1、C-3）；氣象署每個金鑰的請求上限 NOT VERIFIED（`decision-20261128-doc-lic2-qda.md` 第 3 項）。(3) **出處**：`README.md` 與 `DESIGN.md` 的資料來源依 W-DOC-LIC、W-DOC-LIC-2 的寫法（OpenStreetMap 與其貢獻者、ODbL 與 copyright 頁、FOSSGIS 的 fixthemap；氣象署附件的三項聲明；加油站與鄉鎮界線的 `source`），並寫明 OSMF 的 Attribution Guidelines 頁沒有取得；指向 `experiments/cwa_probe/results/ATTRIBUTION.md` 與 `experiments/e2/bank/ATTRIBUTION.md`。(4) **介面的說明**（`decision-20261128-ti-src-horizon-ui-owner.md` 第 2 節第 3 項）：寫明介面目前不顯示逐段的降雨機率，規則 3 可判定期間的限制見 §12。(5) **§9.7 的最後同步**：E2 的第二階段凍結、Pilot、正式執行的現況；修正 R1-73-01（§9.7 前言提到的欄名與表的欄不一致）與 R1-73-02（§9.2 的依賴表漏列 `experiments/e2_data/build_data.py` 匯入 `runner`、`experiments/pln_live/live_check.py` 匯入 `mtc_demo`）——後者在 §9.2，DOC-8 為此可以修改 §9.2 的這兩列。(6) **README**：結果的摘要（E1 Lite 與 E2，各指向 §11）、目前狀態、How to Run 中 E2 的執行（需要金鑰與支出授權，列在「需要授權」）、出處 |
+| AC | (1) §11 的每個 E2 數字都能在報告或補充檔中逐字找到（worklog 列對照表）。(2) §15.2 的用語全部成立；另加：H2 的判讀只照報告的原句，不寫成「證明」或「否定」以外的推論；Pilot 不寫成結果。(3) §12 的每一列都有依據。(4) 出處的文字與 W-DOC-LIC 的紀錄一致。(5) 保留的文字位元相同。(6) `git diff` 只含分配到的區段 |
+| 高風險類別 | H-3、H-2 |
+| 之後 | SPEC-DOC v2 的 SIA（DOC-5～DOC-8；agy 或 Claude 的 Reviewer path）與 DA 的 phase acceptance；AB-12 在那之後判定 |
+
+**Issue**：DOC-8 照第一部分的做法建立 GitHub Issue（D-3：在已接受的契約內），內文＝§6.0、§15.2 的全文＋本節的表＋引用行。**給 acceptor 的問題：沒有**（E2 的結果表沒有私有資料；push 與 PR 的合併屬 RB-1）。
+
+Decision: W-E2-RUN 的 C-1——報告照原樣有效，三個計數與揭露以補充說明檔 `experiments/e2/results/notes-E2FM-20261129-01.md` 補上（納入 W-E2-RUN 的 audit）；DOC-8 derived（§11 的 E2 結果、§12 的 E2 限制、出處、介面的說明、§9.7 的最後同步含 R1-73-01／02、README），在 W-E2-RUN 與 W-DOC-LIC 的 audits 結案之後；Issue 依 D-3；沒有問題；沒有 escalation。
