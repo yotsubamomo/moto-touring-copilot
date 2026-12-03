@@ -1,0 +1,242 @@
+"""The product's route resolver (SPEC-CONF DD-CONF-7, W-PLN-RREQ; CONF-2).
+
+`ProductResolver(store, anchors, vocabulary, gpx_holder, engine=None)` is the
+`PlanContext.resolve_route` of the formal entry: `(route_request, data_mode) -> ResolvedRoute |
+RouteFailure` (PD-INJ). The run (`planner.run._resolve`) turns any exception of it into the route
+error `routing_unavailable` and keeps nothing of it (DD-PLN-5).
+
+1. Target route GPX (`target_gpx_ref` is not None): the bytes with that SHA-256 come from
+   `gpx_holder` (none -> `target_gpx_invalid`), then `get_route(TargetGpxRequest(trip_type,
+   data=bytes, turnaround_km=target_gpx_turnaround_km))`; its route error (with its case) is
+   returned as it is; a route is `ResolvedRoute(route, None, None)`. The data mode does not matter.
+2. Places of the vocabulary: every `ref_id` of `origin`, `destination` and `via`, and the non-null
+   `entry_ref_id`, must be in the vocabulary and in the anchors; otherwise `routing_unavailable`,
+   and nothing is guessed or looked up (`get_route` is not called). The places are the ones UN-1
+   can give from the vocabulary: the origin and every via is a `landmark`; the destination is a
+   `landmark` without an entry, or a `road` with one of its own entries (SPEC-001 7.11 item 2: the
+   entry's anchor stands for the road in the request). Each place's `kind` must be its option's.
+   A place of kind `start_anchor` is not in the vocabulary, so it gives `routing_unavailable`
+   (DD-CONF-7 (2) as written; see the worklog of #83, C-1). The definitions given to `request_key`
+   hold only the referred codes, each `{"lat", "lon"}` (CL-R1-2).
+3. `data_mode == "snapshot"`: `get_route(EngineRouteRequest(...), store=store,
+   snapshot_mode=True)`; its route error (for example `snapshot_missing`) is returned as it is.
+4. `data_mode == "live"`: there is no engine before CONF-7 (DD-CONF-17), so `routing_unavailable`;
+   Snapshot Mode is never used instead. A resolver is built only with `engine=None`.
+5. Waypoints (WP-1): `{"outbound": [{"name", "lat", "lon"} of each via in order]}`, and for a
+   round trip `"return"`, the same list reversed. The result is `ResolvedRoute(route,
+   store.load(route.snapshot_id), waypoints)`. No turnaround is inferred here: the stored route
+   decides it.
+
+Errors of the snapshot store (`SnapshotIntegrityError`, ...) are not caught here. Nothing here
+writes a file (the store is only read in Snapshot Mode), opens a network connection, reads an
+environment variable or logs. The `repr`s show counts only; error messages hold no coordinate,
+name, code or path.
+
+`GpxHolder` keeps the bytes of one target route GPX in memory only (DD-CONF-8): at most one, keyed
+by its SHA-256, until it is replaced or cleared.
+"""
+from __future__ import annotations
+
+import hashlib
+import math
+from collections.abc import Mapping
+from types import MappingProxyType
+
+from ..planner.profile import PlaceVocabulary
+from ..planner.types import ResolvedRoute
+from ..routing import (
+    ROUTING_UNAVAILABLE,
+    TARGET_GPX_INVALID,
+    EngineRouteRequest,
+    RouteFailure,
+    SnapshotStore,
+    TargetGpxRequest,
+    get_route,
+)
+
+__all__ = ["DATA_MODES", "GpxHolder", "ProductResolver"]
+
+DATA_MODES = ("snapshot", "live")
+_TRIP_TYPES = ("one_way", "round_trip")
+_DIRECTIONS = {"one_way": ("outbound",), "round_trip": ("outbound", "return")}
+
+
+class GpxHolder:
+    """DD-CONF-8: the bytes of one target route GPX, in memory only, keyed by their SHA-256.
+
+    `put` keeps the given bytes and drops the ones held before; `get(ref)` gives them back only
+    for the same SHA-256 (checked again on each read); `clear` drops them. Nothing is written."""
+
+    __slots__ = ("_ref", "_data")
+
+    def __init__(self) -> None:
+        self._ref: str | None = None
+        self._data: bytes | None = None
+
+    def put(self, data: bytes) -> str:
+        """Hold `data` (it replaces what was held) and return its SHA-256 (64 lowercase hex)."""
+        if type(data) is not bytes:
+            raise TypeError("GpxHolder.put takes bytes")
+        ref = hashlib.sha256(data).hexdigest()
+        self._ref, self._data = ref, data
+        return ref
+
+    def get(self, ref) -> bytes | None:
+        """The held bytes when `ref` is their SHA-256, otherwise None."""
+        held, data = self._ref, self._data
+        if type(ref) is not str or held is None or type(data) is not bytes or ref != held:
+            return None
+        if hashlib.sha256(data).hexdigest() != held:
+            return None
+        return data
+
+    def clear(self) -> None:
+        self._ref, self._data = None, None
+
+    @property
+    def held(self) -> int:
+        """How many GPX files are held: 0 or 1."""
+        return 0 if self._ref is None else 1
+
+    def __repr__(self) -> str:
+        return f"GpxHolder(held={self.held})"
+
+
+def _coordinate(value, limit: float) -> bool:
+    if type(value) not in (int, float):
+        return False
+    return math.isfinite(value) and -limit <= value <= limit
+
+
+def _checked_anchors(anchors) -> MappingProxyType:
+    """The anchors as `{ref_id: (lat, lon)}`, each kept as given (no conversion, so the
+    fingerprints of `request_key` are those of the anchor file's values)."""
+    if not isinstance(anchors, Mapping):
+        raise TypeError("ProductResolver anchors must map ref_id to {lat, lon}")
+    checked = {}
+    for ref_id, definition in anchors.items():
+        if type(ref_id) is not str or ref_id == "":
+            raise ValueError("every anchor ref_id must be a non-empty string")
+        if not isinstance(definition, Mapping) or set(definition) != {"lat", "lon"}:
+            raise ValueError("every anchor must have exactly lat and lon")
+        lat, lon = definition["lat"], definition["lon"]
+        if not _coordinate(lat, 90.0) or not _coordinate(lon, 180.0):
+            raise ValueError("every anchor needs a finite lat in -90..90 and lon in -180..180")
+        checked[ref_id] = (lat, lon)
+    return MappingProxyType(checked)
+
+
+class ProductResolver:
+    """DD-CONF-7: the formal entry's `resolve_route` (see the module docstring)."""
+
+    __slots__ = ("_store", "_anchors", "_vocabulary", "_holder")
+
+    def __init__(self, store: SnapshotStore, anchors: Mapping[str, Mapping],
+                 vocabulary: PlaceVocabulary, gpx_holder: GpxHolder, engine=None) -> None:
+        if not isinstance(store, SnapshotStore):
+            raise TypeError("ProductResolver needs a routing.SnapshotStore")
+        if type(vocabulary) is not PlaceVocabulary:
+            raise TypeError("ProductResolver needs a PlaceVocabulary")
+        if type(gpx_holder) is not GpxHolder:
+            raise TypeError("ProductResolver needs a GpxHolder")
+        if engine is not None:
+            raise ValueError("ProductResolver takes no routing engine before CONF-7 (DD-CONF-17)")
+        self._store = store
+        self._anchors = _checked_anchors(anchors)
+        self._vocabulary = vocabulary
+        self._holder = gpx_holder
+
+    def __repr__(self) -> str:
+        return (f"ProductResolver(anchors={len(self._anchors)}, "
+                f"places={len(self._vocabulary.options)}, held_gpx={self._holder.held})")
+
+    # ---------------------------------------------------------------- the entry
+
+    def __call__(self, route_request: Mapping, data_mode: str) -> ResolvedRoute | RouteFailure:
+        if type(data_mode) is not str or data_mode not in DATA_MODES:
+            raise ValueError("data_mode must be snapshot or live")
+        if not isinstance(route_request, Mapping):
+            raise TypeError("route_request must be a mapping")
+        trip_type = route_request.get("trip_type")
+        if type(trip_type) is not str or trip_type not in _TRIP_TYPES:
+            return RouteFailure(ROUTING_UNAVAILABLE)
+        gpx_ref = route_request.get("target_gpx_ref")
+        if gpx_ref is not None:
+            return self._target_gpx(trip_type, gpx_ref, route_request.get("target_gpx_turnaround_km"))
+
+        places = self._places(route_request)
+        if places is None:
+            return RouteFailure(ROUTING_UNAVAILABLE)
+        if data_mode != "snapshot":  # "live": no engine before CONF-7 (DD-CONF-7 (4))
+            return RouteFailure(ROUTING_UNAVAILABLE)
+        origin, destination, via, definitions, via_names = places
+        request = EngineRouteRequest(trip_type=trip_type, origin=origin, destination=destination,
+                                     via=via, definitions=definitions)
+        route = get_route(request, store=self._store, snapshot_mode=True)
+        if isinstance(route, RouteFailure):
+            return route
+        return ResolvedRoute(route, self._store.load(route.snapshot_id),
+                             self._waypoints(trip_type, via_names))
+
+    # ---------------------------------------------------------------- (1) the target route GPX
+
+    def _target_gpx(self, trip_type: str, gpx_ref, turnaround_km) -> ResolvedRoute | RouteFailure:
+        data = self._holder.get(gpx_ref)
+        if data is None:
+            return RouteFailure(TARGET_GPX_INVALID)
+        route = get_route(TargetGpxRequest(trip_type, data=data, turnaround_km=turnaround_km))
+        if isinstance(route, RouteFailure):
+            return route
+        return ResolvedRoute(route, None, None)
+
+    # ---------------------------------------------------------------- (2) the places
+
+    def _place(self, place, kinds: tuple[str, ...]):
+        """(the request's place for `request_key`, its codes, its name), or None when it is not a
+        usable place of the vocabulary with anchors."""
+        if not isinstance(place, Mapping):
+            return None
+        ref_id, entry = place.get("ref_id"), place.get("entry_ref_id")
+        option = self._vocabulary.get(ref_id)
+        if option is None or option.kind not in kinds or place.get("kind") != option.kind:
+            return None
+        if option.kind == "road":
+            if type(entry) is not str or option.entry_name(entry) is None:
+                return None
+            codes = (ref_id, entry)
+        else:
+            if entry is not None:
+                return None
+            codes = (ref_id,)
+        if any(code not in self._anchors for code in codes):
+            return None
+        return {"ref_id": ref_id, "entry_ref_id": entry}, codes, option.name
+
+    def _places(self, route_request: Mapping):
+        origin = self._place(route_request.get("origin"), ("landmark",))
+        destination = self._place(route_request.get("destination"), ("landmark", "road"))
+        raw_via = route_request.get("via")
+        if origin is None or destination is None or not isinstance(raw_via, (list, tuple)):
+            return None
+        via = [self._place(p, ("landmark",)) for p in raw_via]
+        if any(v is None for v in via):
+            return None
+        definitions = {}
+        for _, codes, _ in (origin, destination, *via):
+            for code in codes:
+                lat, lon = self._anchors[code]
+                definitions[code] = {"lat": lat, "lon": lon}
+        return (origin[0], destination[0], [v[0] for v in via], definitions,
+                [(v[2], v[1][0]) for v in via])
+
+    # ---------------------------------------------------------------- (5) WP-1
+
+    def _waypoints(self, trip_type: str, via_names: list) -> dict:
+        outbound = []
+        for name, code in via_names:
+            lat, lon = self._anchors[code]
+            outbound.append({"name": name, "lat": lat, "lon": lon})
+        waypoints = {"outbound": outbound}
+        if "return" in _DIRECTIONS[trip_type]:
+            waypoints["return"] = [dict(w) for w in reversed(outbound)]
+        return waypoints
