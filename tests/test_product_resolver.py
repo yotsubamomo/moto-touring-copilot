@@ -112,12 +112,14 @@ def anchor(x_m: float, y_m: float) -> dict:
 ORIGIN, VIA_A, VIA_B, DEST = "SYN-CONF-ORIGIN", "SYN-CONF-VIA-A", "SYN-CONF-VIA-B", "SYN-CONF-DEST"
 ROAD, ENTRY_W, ENTRY_E = "SYN-CONF-ROAD", "SYN-CONF-ROAD-W", "SYN-CONF-ROAD-E"
 NO_ANCHOR, ONLY_ANCHOR, UNUSED = "SYN-CONF-NO-ANCHOR", "SYN-CONF-ONLY-ANCHOR", "SYN-CONF-UNUSED"
-START_ANCHOR = "SYN-CONF-START"
+START_ANCHOR, START_OTHER = "SYN-CONF-START", "SYN-CONF-START-OTHER"
 
-POSITIONS_X = {ORIGIN: 0, VIA_A: 1500, VIA_B: 2200, DEST: 3000, ROAD: 2800, ENTRY_W: 2600}
+POSITIONS_X = {ORIGIN: 0, VIA_A: 1500, VIA_B: 2200, DEST: 3000, ROAD: 2800, ENTRY_W: 2600,
+               START_ANCHOR: -300}
 ANCHORS = {code: anchor(x, 0) for code, x in POSITIONS_X.items()}
 ANCHORS.update({ONLY_ANCHOR: anchor(4000, 500), UNUSED: anchor(5000, 5000),
-                START_ANCHOR: anchor(-300, 0)})          # ENTRY_E and NO_ANCHOR have none
+                START_OTHER: anchor(-600, 0)})           # ENTRY_E and NO_ANCHOR have none
+ANCHORS_WITHOUT_START = {code: value for code, value in ANCHORS.items() if code != START_ANCHOR}
 
 VOCAB = PlaceVocabulary((
     PlaceOption(ORIGIN, "landmark", "合成起點廣場"),
@@ -128,6 +130,8 @@ VOCAB = PlaceVocabulary((
     PlaceOption(NO_ANCHOR, "landmark", "合成無錨點地標"),
 ))
 NAMES = {o.ref_id: o.name for o in VOCAB.options}
+# CL-CONF-1: the Profile's start anchor (kind start_anchor, a code outside the vocabulary)
+START_OPTION = PlaceOption(START_ANCHOR, "start_anchor", "合成出發錨點")
 
 
 def place(code: str, kind: str = "landmark", entry: str | None = None, name: str | None = None) -> dict:
@@ -154,11 +158,19 @@ CASES = {
     "via": ("round_trip", place(DEST), (VIA_A, VIA_B), 3000),
     "road": ("one_way", road(), (VIA_A,), 2600),
 }
+START_PLACE = place(START_ANCHOR, kind="start_anchor", name="合成出發錨點")
+# The two AC(10) requests (CL-CONF-1): the origin is the start anchor.
+START_CASES = {
+    "start_one_way": ("one_way", place(DEST), (), 3000),
+    "start_round_trip": ("round_trip", place(DEST), (VIA_A,), 3000),
+}
+ALL_CASES = {**CASES, **START_CASES}
 
 
 def case_request(name: str) -> dict:
-    trip_type, destination, via, _ = CASES[name]
-    return request(trip_type, destination=destination, via=via)
+    trip_type, destination, via, _ = ALL_CASES[name]
+    origin = copy.deepcopy(START_PLACE) if name in START_CASES else None
+    return request(trip_type, origin=origin, destination=destination, via=via)
 
 
 def referred_codes(rr: dict) -> list[str]:
@@ -183,15 +195,17 @@ def engine_request(rr: dict, *, definitions=None, positions=None) -> EngineRoute
 def store_case(store: SnapshotStore, name: str) -> AdoptedRoute:
     """The synthetic engine reply of one case, adopted and stored once (normal mode, engine double)."""
     rr = case_request(name)
-    trip_type, _, via, end_x = CASES[name]
-    stops = [(ORIGIN, "origin", 0)] + [(c, "via", POSITIONS_X[c]) for c in via] + \
+    trip_type, _, via, end_x = ALL_CASES[name]
+    origin = rr["origin"]["ref_id"]
+    start_x = POSITIONS_X[origin]
+    stops = [(origin, "origin", start_x)] + [(c, "via", POSITIONS_X[c]) for c in via] + \
             [(ENTRY_W if name == "road" else DEST, "destination", end_x)]
     out_positions = [{"ref_id": c, "role": role, **anchor(x, 0)} for c, role, x in stops]
-    out_points = line(0, 0, end_x, 0)
+    out_points = line(start_x, 0, end_x, 0)
     positions = {"outbound": out_positions}
     routes, traces = [eng.reply(eng.route_body(out_points))], [eng.reply(eng.trace_body(out_points))]
     if trip_type == "round_trip":
-        back_points = line(end_x, 30, 0, 30)
+        back_points = line(end_x, 30, start_x, 30)
         back = list(reversed(out_positions))
         back[0], back[-1] = dict(back[0], role="destination"), dict(back[-1], role="origin")
         positions["return"] = back
@@ -206,18 +220,18 @@ def store_case(store: SnapshotStore, name: str) -> AdoptedRoute:
 
 @pytest.fixture
 def world(tmp_path):
-    """A snapshot folder with the four AC(1) routes, and an empty holder."""
+    """A snapshot folder with the four AC(1) routes and the two AC(10) routes, and an empty holder."""
     folder = tmp_path / "snapshots"
     folder.mkdir()
     store = SnapshotStore(folder)
-    stored = {name: store_case(store, name) for name in CASES}
+    stored = {name: store_case(store, name) for name in ALL_CASES}
     return store, stored, GpxHolder()
 
 
-def resolver_of(store, holder=None, anchors=None, vocabulary=None) -> ProductResolver:
+def resolver_of(store, holder=None, anchors=None, vocabulary=None, start_anchor=None) -> ProductResolver:
     return ProductResolver(store, ANCHORS if anchors is None else anchors,
                            VOCAB if vocabulary is None else vocabulary,
-                           GpxHolder() if holder is None else holder)
+                           GpxHolder() if holder is None else holder, start_anchor=start_anchor)
 
 
 @pytest.fixture
@@ -308,8 +322,8 @@ def _bad_requests():
     yield "road as origin", dict(one, origin=road())
     yield "road as via", dict(one, via=[road()])
     yield "kind not the option's", dict(good, destination=place(DEST, kind="road"))
-    yield "start anchor origin (C-1)", dict(good, origin=place(START_ANCHOR, kind="start_anchor",
-                                                                 name="合成出發錨點"))
+    # CL-CONF-1 (replaces the case that pinned D-2): `resolver_of` is built without a start anchor
+    yield "start anchor origin, none given", dict(good, origin=copy.deepcopy(START_PLACE))
     yield "no origin", dict(good, origin=None)
     yield "no destination", dict(good, destination=None)
     yield "via not a list", dict(good, via=place(VIA_A))
@@ -547,8 +561,8 @@ def test_ac6_the_waypoints_pass_the_catalog_check_of_wp1(world):
     exercised by the catalog of the AC(7) runs."""
     from moto_copilot.routes import checkpoints
     store, _, _ = world
-    for name in CASES:
-        got = resolver_of(store)(case_request(name), "snapshot")
+    for name in ALL_CASES:
+        got = resolver_of(store, start_anchor=START_OPTION)(case_request(name), "snapshot")
         directions = tuple(leg.direction for leg in got.route.legs)
         checked = checkpoints._waypoints(got.waypoints, "routing", directions)
         assert [len(checked[d]) for d in directions] == [len(got.waypoints[d]) for d in directions]
@@ -627,17 +641,173 @@ def test_ac7_a_missing_snapshot_through_start_plan_is_the_route_error(tmp_path):
     assert plan.validate_plan_response(result) == []
 
 
+# ================================================================ AC(10): the start anchor as the origin (CL-CONF-1)
+
+@pytest.mark.parametrize("name", list(START_CASES))
+def test_ac10_a_start_anchor_origin_is_get_route_in_snapshot_mode_of_the_same_request(world, name,
+                                                                                       get_route_calls):
+    store, stored, holder = world
+    rr = case_request(name)
+    got = resolver_of(store, holder, start_anchor=START_OPTION)(copy.deepcopy(rr), "snapshot")
+    assert type(got) is ResolvedRoute
+    definitions = referred_definitions(rr)
+    assert START_ANCHOR in definitions and definitions[START_ANCHOR] == ANCHORS[START_ANCHOR]
+    direct = get_route(engine_request(rr, definitions=definitions), store=store, snapshot_mode=True)
+    assert type(direct) is AdoptedRoute and got.route == direct == stored[name]
+    assert got.snapshot == store.load(direct.snapshot_id)
+    (req, kwargs), = get_route_calls
+    assert kwargs == {"store": store, "snapshot_mode": True}
+    assert type(req) is EngineRouteRequest and req.positions is None
+    assert req.origin == {"ref_id": START_ANCHOR, "entry_ref_id": None}
+    assert req.definitions == definitions and list(req.definitions) == referred_codes(rr)
+    # the start anchor's value is put in as given (CL-CONF-2 (2)): the very same objects
+    assert req.definitions[START_ANCHOR]["lat"] is ANCHORS[START_ANCHOR]["lat"]
+    assert req.definitions[START_ANCHOR]["lon"] is ANCHORS[START_ANCHOR]["lon"]
+
+
+def test_ac10_the_waypoints_still_come_only_from_the_via(world):
+    store, _, _ = world
+    resolver = resolver_of(store, start_anchor=START_OPTION)
+    assert resolver(case_request("start_one_way"), "snapshot").waypoints == {"outbound": []}
+    a = {"name": "合成休息站甲", **ANCHORS[VIA_A]}
+    assert resolver(case_request("start_round_trip"), "snapshot").waypoints == {"outbound": [a], "return": [a]}
+
+
+def test_ac10_the_start_anchor_name_is_not_compared(world):
+    store, stored, _ = world
+    rr = case_request("start_one_way")
+    rr["origin"]["name"] = "合成另一個名稱"
+    assert resolver_of(store, start_anchor=START_OPTION)(rr, "snapshot").route == stored["start_one_way"]
+
+
+def test_ac10_a_start_anchor_leaves_the_vocabulary_routes_as_they_were(world):
+    store, stored, _ = world
+    resolver = resolver_of(store, start_anchor=START_OPTION)
+    for name in CASES:
+        assert resolver(case_request(name), "snapshot").route == stored[name]
+    for bad in BAD:
+        if bad != "start anchor origin, none given":
+            assert resolver(copy.deepcopy(BAD[bad]), "snapshot") == RouteFailure("routing_unavailable")
+
+
+def _start_bad():
+    """(the resolver's arguments, the request): every one differs from `start_round_trip` (which
+    resolves with the start anchor) only where it is named."""
+    good = case_request("start_round_trip")
+    other = dict(copy.deepcopy(START_PLACE), ref_id=START_OTHER)      # START_OTHER has an anchor
+    yield "none given", {"start_anchor": None}, good
+    yield "another code", {}, dict(good, origin=other)
+    yield "the start anchor of another code", {"start_anchor": PlaceOption(START_OTHER, "start_anchor",
+                                                                            "合成出發錨點")}, good
+    yield "no anchor", {"anchors": ANCHORS_WITHOUT_START}, good
+    yield "kind landmark", {}, dict(good, origin=dict(START_PLACE, kind="landmark"))
+    yield "kind road", {}, dict(good, origin=dict(START_PLACE, kind="road", entry_ref_id=ENTRY_W))
+    yield "no kind", {}, dict(good, origin={k: v for k, v in START_PLACE.items() if k != "kind"})
+    yield "with an entry", {}, dict(good, origin=dict(START_PLACE, entry_ref_id=ENTRY_W))
+    yield "code not text", {}, dict(good, origin=dict(START_PLACE, ref_id=7))
+    yield "as the destination", {}, dict(good, destination=copy.deepcopy(START_PLACE))
+    yield "as the destination, kind landmark", {}, dict(good, destination=dict(START_PLACE, kind="landmark"))
+    yield "as a via", {}, dict(good, via=[place(VIA_A), copy.deepcopy(START_PLACE)])
+    yield "as the only via", {}, dict(good, via=[copy.deepcopy(START_PLACE)])
+
+
+START_BAD = {name: (kwargs, rr) for name, kwargs, rr in _start_bad()}
+
+
+def start_resolver(store, **kwargs) -> ProductResolver:
+    return resolver_of(store, **{"start_anchor": START_OPTION, **kwargs})
+
+
+@pytest.mark.parametrize("data_mode", ["snapshot", "live"])
+@pytest.mark.parametrize("bad", list(START_BAD))
+def test_ac10_every_other_use_of_a_start_anchor_is_routing_unavailable(world, bad, data_mode, get_route_calls):
+    store, _, _ = world
+    kwargs, rr = START_BAD[bad]
+    got = start_resolver(store, **kwargs)(copy.deepcopy(rr), data_mode)
+    assert got == RouteFailure("routing_unavailable")
+    assert get_route_calls == []
+
+
+def test_ac10_the_start_bad_requests_are_rejected_for_their_own_reason(world):
+    """The request they are made from resolves with the start anchor and the full anchors."""
+    store, stored, _ = world
+    assert start_resolver(store)(case_request("start_round_trip"), "snapshot").route == stored["start_round_trip"]
+
+
+def _changed_option(**fields) -> PlaceOption:
+    option = PlaceOption(START_ANCHOR, "start_anchor", "合成出發錨點")
+    for name, value in fields.items():
+        object.__setattr__(option, name, value)                     # changed behind its back
+    return option
+
+
+START_ERRORS = {
+    "a code": (START_ANCHOR, TypeError, "ProductResolver start_anchor must be a PlaceOption or None"),
+    "a mapping": ({"ref_id": START_ANCHOR, "kind": "start_anchor", "name": SECRET}, TypeError,
+                  "ProductResolver start_anchor must be a PlaceOption or None"),
+    "a place": (copy.deepcopy(START_PLACE), TypeError, "ProductResolver start_anchor must be a PlaceOption or None"),
+    "kind landmark": (PlaceOption(START_ANCHOR, "landmark", "合成出發錨點"), ValueError,
+                      "ProductResolver start_anchor must have kind start_anchor"),
+    "kind road": (PlaceOption(START_ANCHOR, "road", "合成出發錨點", entries=(("SYN-CONF-START-W", "合成口"),)),
+                  ValueError, "ProductResolver start_anchor must have kind start_anchor"),
+    "a vocabulary code": (PlaceOption(VIA_A, "start_anchor", "合成出發錨點"), ValueError,
+                          "ProductResolver start_anchor ref_id is also a vocabulary ref_id"),
+    "a road code": (PlaceOption(ROAD, "start_anchor", "合成出發錨點"), ValueError,
+                    "ProductResolver start_anchor ref_id is also a vocabulary ref_id"),
+    "a road entry code": (PlaceOption(ENTRY_E, "start_anchor", "合成出發錨點"), ValueError,
+                          "ProductResolver start_anchor ref_id is also a vocabulary ref_id"),
+    "changed to an empty code": (_changed_option(ref_id=""), ValueError,
+                                 "ProductResolver start_anchor needs a non-empty ref_id"),
+    "changed to a code that is not text": (_changed_option(ref_id=7), ValueError,
+                                           "ProductResolver start_anchor needs a non-empty ref_id"),
+    "changed to kind landmark": (_changed_option(kind="landmark"), ValueError,
+                                 "ProductResolver start_anchor must have kind start_anchor"),
+}
+
+
+@pytest.mark.parametrize("bad", list(START_ERRORS))
+def test_ac10_a_wrong_start_anchor_is_refused_at_construction_with_a_fixed_message(world, bad):
+    store, _, _ = world
+    value, kind, message = START_ERRORS[bad]
+    with pytest.raises(kind) as caught:
+        ProductResolver(store, ANCHORS, VOCAB, GpxHolder(), start_anchor=value)
+    assert type(caught.value) is kind and str(caught.value) == message
+    assert caught.value.__cause__ is None and caught.value.__context__ is None
+    for forbidden in ["SYN-", "SECRET", "合成", "10.", "20.", "24.", "120."]:
+        assert forbidden not in str(caught.value)
+
+
+def test_ac10_start_anchor_is_keyword_only_and_none_by_default(world, get_route_calls):
+    store, _, _ = world
+    with pytest.raises(TypeError):
+        ProductResolver(store, ANCHORS, VOCAB, GpxHolder(), None, START_OPTION)
+    by_default = ProductResolver(store, ANCHORS, VOCAB, GpxHolder())
+    assert repr(by_default).endswith("start_anchor=0)")
+    assert by_default(case_request("start_one_way"), "snapshot") == RouteFailure("routing_unavailable")
+    assert get_route_calls == []
+
+
+def test_ac10_the_start_anchor_route_through_the_engine_double_differs_from_the_landmark_one(world):
+    """The start anchor's fingerprint is part of the key: the two origins give two snapshots."""
+    _, stored, _ = world
+    assert stored["start_one_way"].snapshot_id != stored["one_way"].snapshot_id
+    assert stored["start_one_way"].route_id != stored["one_way"].route_id
+
+
 # ================================================================ AC(8): repr, errors, no write, no env
 
 def test_ac8_reprs_show_counts_only(world):
     store, _, holder = world
     resolver = resolver_of(store, holder)
     text = repr(resolver)
-    assert text == f"ProductResolver(anchors={len(ANCHORS)}, places={len(VOCAB.options)}, held_gpx=0)"
+    assert text == (f"ProductResolver(anchors={len(ANCHORS)}, places={len(VOCAB.options)}, held_gpx=0, "
+                    f"start_anchor=0)")
     holder.put(eng.gpx(OUT_AND_BACK))
-    assert repr(resolver).endswith("held_gpx=1)") and repr(holder) == "GpxHolder(held=1)"
-    for forbidden in [*ANCHORS, *NAMES.values(), str(store.directory), "10.", "20."]:
-        assert forbidden not in repr(resolver) and forbidden not in repr(holder)
+    assert repr(resolver).endswith("held_gpx=1, start_anchor=0)") and repr(holder) == "GpxHolder(held=1)"
+    with_start = repr(resolver_of(store, holder, start_anchor=START_OPTION))
+    assert with_start.endswith("held_gpx=1, start_anchor=1)")
+    for forbidden in [*ANCHORS, *NAMES.values(), START_OPTION.name, str(store.directory), "10.", "20."]:
+        assert forbidden not in repr(resolver) and forbidden not in repr(holder) and forbidden not in with_start
 
 
 def _bad_anchor_sets():
@@ -784,6 +954,12 @@ def test_ac8_no_file_is_written_and_no_environment_variable_is_read(world, io_gu
     rr = case_request("one_way")
     rr["via"] = [place(VIA_B)]
     assert resolver(rr, "snapshot") == RouteFailure("snapshot_missing")
+    with_start = resolver_of(store, holder, start_anchor=START_OPTION)    # CL-CONF-1
+    for name in START_CASES:
+        assert type(with_start(case_request(name), "snapshot")) is ResolvedRoute
+        assert with_start(case_request(name), "live") == RouteFailure("routing_unavailable")
+    for kwargs, bad in START_BAD.values():
+        start_resolver(store, **kwargs)(copy.deepcopy(bad), "snapshot")
     assert guard["env"] == 0
     assert files_of(store.directory) == before
 

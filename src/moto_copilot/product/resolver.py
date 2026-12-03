@@ -1,6 +1,6 @@
 """The product's route resolver (SPEC-CONF DD-CONF-7, W-PLN-RREQ; CONF-2).
 
-`ProductResolver(store, anchors, vocabulary, gpx_holder, engine=None)` is the
+`ProductResolver(store, anchors, vocabulary, gpx_holder, engine=None, *, start_anchor=None)` is the
 `PlanContext.resolve_route` of the formal entry: `(route_request, data_mode) -> ResolvedRoute |
 RouteFailure` (PD-INJ). The run (`planner.run._resolve`) turns any exception of it into the route
 error `routing_unavailable` and keeps nothing of it (DD-PLN-5).
@@ -15,9 +15,13 @@ error `routing_unavailable` and keeps nothing of it (DD-PLN-5).
    can give from the vocabulary: the origin and every via is a `landmark`; the destination is a
    `landmark` without an entry, or a `road` with one of its own entries (SPEC-001 7.11 item 2: the
    entry's anchor stands for the road in the request). Each place's `kind` must be its option's.
-   A place of kind `start_anchor` is not in the vocabulary, so it gives `routing_unavailable`
-   (DD-CONF-7 (2) as written; see the worklog of #83, C-1). The definitions given to `request_key`
-   hold only the referred codes, each `{"lat", "lon"}` (CL-R1-2).
+   CL-CONF-1: the origin (only the origin) may also be the Profile's start anchor given at
+   construction (`start_anchor=`, a `PlaceOption` of kind `start_anchor` whose code is not a
+   vocabulary code): the place's `kind` is `start_anchor`, its `ref_id` is that code, its
+   `entry_ref_id` is null and the anchors hold that code; its name is not compared (it is not part
+   of `request_key`). Any other use of a start anchor (none given, another code, no anchor, another
+   `kind`, as the destination or a via) gives `routing_unavailable`. The definitions given to
+   `request_key` hold only the referred codes, each `{"lat", "lon"}` as given (CL-R1-2, CL-CONF-2).
 3. `data_mode == "snapshot"`: `get_route(EngineRouteRequest(...), store=store,
    snapshot_mode=True)`; its route error (for example `snapshot_missing`) is returned as it is.
 4. `data_mode == "live"`: there is no engine before CONF-7 (DD-CONF-17), so `routing_unavailable`;
@@ -42,7 +46,7 @@ import math
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from ..planner.profile import PlaceVocabulary
+from ..planner.profile import PlaceOption, PlaceVocabulary
 from ..planner.types import ResolvedRoute
 from ..routing import (
     ROUTING_UNAVAILABLE,
@@ -126,13 +130,31 @@ def _checked_anchors(anchors) -> MappingProxyType:
     return MappingProxyType(checked)
 
 
+def _checked_start_anchor(start_anchor, vocabulary: PlaceVocabulary) -> str | None:
+    """CL-CONF-1: the code of the Profile's start anchor, or None. Its code must not be a
+    vocabulary code (options and road entries; CL-PLN-13 (3))."""
+    if start_anchor is None:
+        return None
+    if type(start_anchor) is not PlaceOption:
+        raise TypeError("ProductResolver start_anchor must be a PlaceOption or None")
+    ref_id, kind = start_anchor.ref_id, start_anchor.kind
+    if kind != "start_anchor":
+        raise ValueError("ProductResolver start_anchor must have kind start_anchor")
+    if type(ref_id) is not str or ref_id == "":
+        raise ValueError("ProductResolver start_anchor needs a non-empty ref_id")
+    if ref_id in vocabulary.all_ref_ids():
+        raise ValueError("ProductResolver start_anchor ref_id is also a vocabulary ref_id")
+    return ref_id
+
+
 class ProductResolver:
     """DD-CONF-7: the formal entry's `resolve_route` (see the module docstring)."""
 
-    __slots__ = ("_store", "_anchors", "_vocabulary", "_holder")
+    __slots__ = ("_store", "_anchors", "_vocabulary", "_holder", "_start_ref")
 
     def __init__(self, store: SnapshotStore, anchors: Mapping[str, Mapping],
-                 vocabulary: PlaceVocabulary, gpx_holder: GpxHolder, engine=None) -> None:
+                 vocabulary: PlaceVocabulary, gpx_holder: GpxHolder, engine=None, *,
+                 start_anchor: PlaceOption | None = None) -> None:
         if not isinstance(store, SnapshotStore):
             raise TypeError("ProductResolver needs a routing.SnapshotStore")
         if type(vocabulary) is not PlaceVocabulary:
@@ -141,6 +163,7 @@ class ProductResolver:
             raise TypeError("ProductResolver needs a GpxHolder")
         if engine is not None:
             raise ValueError("ProductResolver takes no routing engine before CONF-7 (DD-CONF-17)")
+        self._start_ref = _checked_start_anchor(start_anchor, vocabulary)
         self._store = store
         self._anchors = _checked_anchors(anchors)
         self._vocabulary = vocabulary
@@ -148,7 +171,8 @@ class ProductResolver:
 
     def __repr__(self) -> str:
         return (f"ProductResolver(anchors={len(self._anchors)}, "
-                f"places={len(self._vocabulary.options)}, held_gpx={self._holder.held})")
+                f"places={len(self._vocabulary.options)}, held_gpx={self._holder.held}, "
+                f"start_anchor={0 if self._start_ref is None else 1})")
 
     # ---------------------------------------------------------------- the entry
 
@@ -212,8 +236,25 @@ class ProductResolver:
             return None
         return {"ref_id": ref_id, "entry_ref_id": entry}, codes, option.name
 
+    def _start(self, place):
+        """CL-CONF-1: the origin as the start anchor given at construction, or None."""
+        if self._start_ref is None or not isinstance(place, Mapping):
+            return None
+        ref_id = place.get("ref_id")
+        if place.get("kind") != "start_anchor" or type(ref_id) is not str:
+            return None
+        if ref_id != self._start_ref or place.get("entry_ref_id") is not None:
+            return None
+        if ref_id not in self._anchors:
+            return None
+        return {"ref_id": ref_id, "entry_ref_id": None}, (ref_id,), None
+
     def _places(self, route_request: Mapping):
-        origin = self._place(route_request.get("origin"), ("landmark",))
+        raw_origin = route_request.get("origin")
+        if isinstance(raw_origin, Mapping) and raw_origin.get("kind") == "start_anchor":
+            origin = self._start(raw_origin)
+        else:
+            origin = self._place(raw_origin, ("landmark",))
         destination = self._place(route_request.get("destination"), ("landmark", "road"))
         raw_via = route_request.get("via")
         if origin is None or destination is None or not isinstance(raw_via, (list, tuple)):
