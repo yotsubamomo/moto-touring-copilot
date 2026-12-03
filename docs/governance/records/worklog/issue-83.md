@@ -177,3 +177,85 @@ Formal：DA 已在 SPEC-CONF §6.2 標示 H-2、H-4，依 §4 第 3 項不自行
 - DA 對 C-1 的裁決（與可能的 targeted correction）；C-2、C-3 的確認。
 - R1（Orchestrator 派工）。
 - CONF-1 建立 `files.py` 時沿用本 Ticket 的 `product/__init__.py`（內容已依 DD-CONF-1）；CONF-5 以 `GpxHolder.put` 保存 `read_target_gpx` 讀到的位元組，並在規劃結束時 `clear`（DD-CONF-8）；CONF-7（若做）移除 D-3 的條件並依 DD-CONF-17 加入引擎。
+
+## 12. Targeted correction（cycle 1，R1 之前；CL-CONF-1）
+
+本節是追加的紀錄；上文第 0～11 節保留為 correction 之前的狀態，與本節不一致之處（檔首的「狀態」「受審 subject」、第 5 節 AC(2) 中「出發錨點當起點（C-1）」的說明、第 7 節 D-2、第 10 節 C-1、第 11 節的第一項）以本節為準。
+
+### 12.1 依據
+
+- DA 裁決：`docs/governance/records/decisions/decision-20261203-issue83-qda.md`（commit `b579eca`，SHA-256 `be558c2eba6f257313bbd9d5cc760d272bdb43f441f42be29a61e304526ae522`，已核對），第 1 節（CL-CONF-1 與 AC(10) 全文）、第 2～5 節；`derivation-spec-conf.md` 第 16 節 CL-CONF-1～3（同一 commit 追加，全文讀過）。
+- 派工：Orchestrator 的 targeted correction 訊息（cycle 1，R1 之前）。可改的檔只有 `src/moto_copilot/product/resolver.py`、`tests/test_product_resolver.py` 與本 worklog（只追加）；裁決沒有要求改 `product/__init__.py`，所以沒有改。
+- C-1 → CL-CONF-1（本節實作）；C-2 → CL-CONF-2（在契約內，確認 D-4；不需要 correction）；C-3 → CL-CONF-3（在契約內；D-9 已寫明沿用的 fixture 與理由）；第 8.1 節的搜尋偏離不需要 correction（Orchestrator 記在 run record）。
+
+### 12.2 改了什麼
+
+- **介面**：`ProductResolver(store, anchors, vocabulary, gpx_holder, engine=None, *, start_anchor=None)`。`start_anchor` 只能以 keyword 傳入，預設 None。
+- **建構時的檢查**（`_checked_start_anchor`，固定訊息、不含代號或座標）：
+  - 不是 `PlaceOption` → `TypeError("ProductResolver start_anchor must be a PlaceOption or None")`；
+  - `kind` 不是 `start_anchor` → `ValueError("ProductResolver start_anchor must have kind start_anchor")`；
+  - `ref_id` 不是非空字串（只會在 `PlaceOption` 建好之後被 `object.__setattr__` 改過時發生）→ `ValueError("ProductResolver start_anchor needs a non-empty ref_id")`；
+  - `ref_id` 是詞彙表的代號（選項或公路進入端，`PlaceVocabulary.all_ref_ids()`，與 CL-PLN-13 (3) 相同的範圍）→ `ValueError("ProductResolver start_anchor ref_id is also a vocabulary ref_id")`。
+  - 只保存它的代號（字串）；名稱不保存、不比對。
+- **規則**（`_start`、`_places`）：只有**起點**會試出發錨點。起點的 `kind` 是 `start_anchor` 時走 `_start`：建構時有給、`ref_id` 是字串且等於建構時的代號、`entry_ref_id` 是 null、錨點檔有這個代號 → 接受，給 `request_key` 的地點是 `{"ref_id": 代號, "entry_ref_id": None}`，`definitions` 以與其他地點相同的迴圈原值放入它的錨點；否則 `routing_unavailable`，不呼叫 `get_route`。起點的 `kind` 不是 `start_anchor` 時照舊走 `_place`（只接受詞彙表的 `landmark`；以 `landmark` 或 `road` 帶出發錨點的代號會因不在詞彙表而失敗）。終點與 via 不經過 `_start`，所以出發錨點在那裡一律失敗。`waypoints` 照舊只由 via 組成。
+- **`repr`**：`ProductResolver(anchors=n, places=m, held_gpx=k, start_anchor=0|1)`。
+- **D-2 由 CL-CONF-1 取代**：原來「出發錨點作為起點一律 `routing_unavailable`」的行為，現在只在建構時沒有給 `start_anchor` 時成立。固定 D-2 的測試案例保留並改名為 `start anchor origin, none given`（`resolver_of` 不給 `start_anchor`），仍在 `test_ac2_…` 的 20 種請求中。
+- 模組 docstring 依 CL-CONF-1 更新（第 2 項）。
+- **測試的合成世界**：`START_ANCHOR`（`SYN-CONF-START`，10°N、20°E 以西 300 m）改由 `POSITIONS_X` 產生，另加 `START_OTHER`（`SYN-CONF-START-OTHER`，有錨點、不在詞彙表）；`world` 另以引擎替身在 2030 年的時刻儲存兩條從出發錨點出發的路線（`start_one_way`：單向到終點；`start_round_trip`：經 `VIA_A` 來回）。都是合成資料，沒有新的檔案進 git。
+
+### 12.3 AC(10) → 測試
+
+| AC(10) 的部分 | 測試 | 結果 |
+| --- | --- | --- |
+| 起點是出發錨點的單向與來回請求各一，`ResolvedRoute.route` 等於 `get_route` 直接以同一個 `EngineRouteRequest`（`definitions` 含出發錨點的錨點）在 Snapshot Mode 的結果 | `test_ac10_a_start_anchor_origin_is_get_route_in_snapshot_mode_of_the_same_request[start_one_way, start_round_trip]`（也核對：只呼叫一次、`store=`、`snapshot_mode=True`、`positions is None`、起點是 `{"ref_id", "entry_ref_id": None}`、`definitions` 只有被引用的代號且依序、出發錨點的 `lat`／`lon` 與錨點檔是同一個物件）；`test_ac10_the_start_anchor_route_through_the_engine_double_differs_from_the_landmark_one`（兩種起點得到不同的快照） | PASS |
+| `waypoints` 照舊只來自 via | `test_ac10_the_waypoints_still_come_only_from_the_via`；`test_ac6_the_waypoints_pass_the_catalog_check_of_wp1`（現在對 6 條路線、以有 `start_anchor` 的 resolver 執行） | PASS |
+| 名稱不比對 | `test_ac10_the_start_anchor_name_is_not_compared` | PASS |
+| 建構時沒有給、代號不同、錨點檔沒有它、`kind` 不是 `start_anchor`、出現在終點或 via → `routing_unavailable`，`get_route` 呼叫 0 次 | `test_ac10_every_other_use_of_a_start_anchor_is_routing_unavailable[26]`（13 種 × `snapshot`／`live`：沒有給；請求的代號不同（另一個有錨點的代號）；建構時的出發錨點是另一個代號；錨點檔沒有它；`kind` 為 `landmark`、`road`、沒有 `kind`；帶進入端；代號不是字串；當終點；以 `landmark` 當終點；當 via 之一；當唯一的 via）；對照：`test_ac10_the_start_bad_requests_are_rejected_for_their_own_reason`；`test_ac2_…[start anchor origin, none given-*]`；`test_ac10_start_anchor_is_keyword_only_and_none_by_default` | PASS |
+| `start_anchor` 不是 `PlaceOption`、種類不是 `start_anchor`、代號在詞彙表中 → 建構時固定訊息的例外，訊息不含代號或座標 | `test_ac10_a_wrong_start_anchor_is_refused_at_construction_with_a_fixed_message[11]`（字串、mapping、請求中的地點 dict；`landmark`、`road`；詞彙表的地標、公路、公路進入端的代號；建好後被改為空代號、非字串代號、`landmark`）：型別與訊息逐字比對，沒有 `__cause__`／`__context__`，訊息不含 `SYN-`、`SECRET`、`合成` 或座標樣式；位置參數傳入 → `TypeError` | PASS |
+| 有 `start_anchor` 時詞彙表路線與 AC(2) 的失敗不變 | `test_ac10_a_start_anchor_leaves_the_vocabulary_routes_as_they_were` | PASS |
+| `repr` 只多 `start_anchor=0|1` | `test_ac8_reprs_show_counts_only`（改為新的格式；有出發錨點時也不含代號、名稱、路徑或座標） | PASS |
+| 不寫檔、不讀環境變數（AC(8) 延伸到新路徑） | `test_ac8_no_file_is_written_and_no_environment_variable_is_read`（加入兩條出發錨點路線的 `snapshot`／`live` 與 13 種失敗請求） | PASS |
+| 突變：拿掉代號的比對必須被殺死 | 第 12.4 節 M12 | KILLED |
+
+### 12.4 突變（M0～M20，全部重跑）
+
+與第 8.2 節相同的做法（repo 外的 scratchpad 副本、每個替換核對出現次數、只跑 `tests/test_product_resolver.py`、最後跑未突變的副本並確認載入的是副本的 `resolver.py`、結束時刪除副本：`cleaned: True`）。未突變的副本：`173 passed`。M0～M11 以新的測試檔重跑，全部仍 KILLED（M0 125 個失敗；M1 6；M2 6；M3 6；M4 1；M5 8；M6 8；M7 3；M8 3；M9 4；M10 1；M11 11）。新增：
+
+| # | 突變 | 結果（失敗的測試函式） |
+| --- | --- | --- |
+| **M12** | **不比對出發錨點的代號**（任何 `kind = start_anchor` 的起點都接受；AC(10) 指定） | KILLED 2：`test_ac10_every_other_use_of_a_start_anchor_is_routing_unavailable`（請求的代號不同、建構時的代號不同） |
+| **M13** | **出發錨點可以當 via** | KILLED 2：同上（當 via 之一、當唯一的 via） |
+| **M14** | **出發錨點可以當終點** | KILLED 1：同上（當終點） |
+| **M15** | **不核對請求的 `kind`**（起點一律先試出發錨點） | KILLED 2：同上（`kind` 為 `landmark`、沒有 `kind`） |
+| **M16** | **錨點檔沒有它也接受**（拿掉錨點的核對，以 `(0.0, 0.0)` 代替） | KILLED 1：同上（錨點檔沒有它） |
+| M17 | 不核對 `entry_ref_id` 是 null | KILLED 1：同上（帶進入端） |
+| M18 | 允許代號在詞彙表中 | KILLED 3：`test_ac10_a_wrong_start_anchor_is_refused_…`（地標、公路、進入端的代號） |
+| M19 | 建構時不核對種類 | KILLED 3：`test_ac10_a_wrong_start_anchor_is_refused_…`（`landmark`、`road`、建好後改為 `landmark`） |
+| M20 | 出發錨點的錨點不放進 `definitions` | KILLED 7：`test_ac10_a_start_anchor_origin_…`、`test_ac10_the_start_anchor_name_is_not_compared`、`test_ac10_the_start_bad_requests_…`、`test_ac10_the_waypoints_…`、`test_ac6_the_waypoints_pass_the_catalog_check_of_wp1`、`test_ac8_no_file_is_written_…` |
+
+21 個突變全部 KILLED，沒有存活。
+
+### 12.5 測試與檢查
+
+- 新測試檔：`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_product_resolver.py` → `173 passed in 10.17s`（50 個測試函式；新增 9 個 `test_ac10_*` 函式，共 45 個 test；128 + 45 = 173）。
+- 完整 pytest：`.venv/Scripts/python.exe -m pytest -q`（repo 根目錄）→ **`16627 passed in 849.94s (0:14:09)`**，exit code 0，沒有 failed、error、skipped（＝第 8.6 節的 16582 加上本節新增的 45 個 test）。其中含 `test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes`。**揭露**：執行時工作樹的 HEAD 是 `34aabe2`，加上本節的兩個檔（內容位元等於 `7014834` 中的檔）；同一個 checkout 中 ING-3 的 Executor 同時在修改 `app/mtc_app/`、`app/mtc_demo/backend.py`、`tests/app_support.py`、`tests/test_app_page.py`（未 commit），所以這次執行也包含它們在當時的工作中內容（哪一刻的內容無法確定）。本 Ticket 的檔與它們沒有相依；`tests/test_product_resolver.py` 單獨執行的結果見上一項。
+- §6.0 的 git 檢查（在 `7014834` 之後）：
+  - `git diff --stat b699672..HEAD -- src/moto_copilot/ingest src/moto_copilot/pace src/moto_copilot/contracts experiments src/moto_copilot/planner/llm`：空。
+  - `git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` 的行數：0。
+  - `tests/test_e2_groups.py` 沒有修改（最後的變更仍是 `cb07ce9`）。
+  - `9ec82ce..34aabe2` 之間其他人的 commit（`b579eca`、`1e2a7fa`、`34aabe2`）只改 DA record、`derivation-spec-conf.md` 與 run record；`src`、`tests` 的 diff 是空的。`7014834` 只改 `resolver.py` 與 `tests/test_product_resolver.py`。
+- 私有資料、憑證與凍結檔：沒有新的 `.gpx`、`.fit` 或 `data/` 下的檔；沒有讀取 `data/` 或 `.env`；沒有網路、API 或 LLM 的呼叫，沒有花費；沒有執行 `experiments/` 下的任何東西；搜尋都指定明確的路徑（`src/`、`docs/` 下的檔）。本節沒有作業系統使用者名稱的絕對路徑。
+- 同一個 checkout 中的 ING-3（`app/`、`tests/test_app_*.py`、`tests/app_support.py`、`worklog/issue-81.md`）與其他人的檔：沒有讀取、修改或 stage。
+
+### 12.6 高風險類別（以 correction 後的 diff 重新判定）
+
+- H-2：涉及，處理不變並延伸到出發錨點：它的座標只來自呼叫者給的錨點 mapping，只在被引用時放進本機的 `definitions`（M20 的反向核對：`definitions` 只有被引用的代號），沒有錨點時不猜測（M16）；resolver 不開檔、不寫檔（AC(8) 的延伸）；建構時的錯誤訊息與 `repr` 不含代號、名稱或座標。DA 第 1 節的 H-2 說明（Snapshot Mode 中只進入本機的 `definitions` 與 `request_key` 的指紋）與實作一致。
+- H-4：涉及，處理不變：出發錨點只在四個條件都成立時接受，其他一律 `routing_unavailable` 且不呼叫 `get_route`（M12～M17）；`live` 照舊不回退到 Snapshot Mode（M2；AC(10) 的失敗案例也在 `live` 下執行）。
+- H-1、H-3：不涉及（理由與第 0 節相同）。
+
+### 12.7 Commits、狀態與剩餘工作
+
+- Correction 的實作與測試：**`7014834`**（parent `34aabe2`；commit 中的 blob `resolver.py` SHA-256 `bb78448324d0e0b3e391d802a04c6b1b20d23a5bb884642c6131af075596308b`，`tests/test_product_resolver.py` SHA-256 `a8d48a182dd3c7d76d751296f975df399c4b65b6f376e2058af4e6f5ea5f3672`；`product/__init__.py` 不變，仍是 `e6700688…c51a`）；本節在之後的 record-only commit。
+- **受審 subject（R1）**：`29a9659` 加上 `7014834`（三個檔在 `7014834` 的內容）。
+- 狀態：**DONE**。AC(1)～(10) 都有測試且通過，21 個突變全部 KILLED；C-1～C-3 已由 DA 裁決，沒有未解的 concern。
+- 剩餘：R1（由 Orchestrator 依 Bindings 第 3.7 節派工，範圍含 CL-CONF-1～3 與 AC(10)）。CONF-5 以 Rider Profile 檔的 `start_anchor` 建構 resolver（CL-CONF-1、CONF-5 的 AC(14)），不屬於本 Ticket。
