@@ -163,3 +163,14 @@
 - **Evidence**：本 record 讀過的程式：`planner/profile.py`、`planner/run.py`（`PlanContext`、AS-4 的呼叫）、`planner/assemble.py`（`evidence`、`rule5_gate`、`_ask_explain`）、`planner/llm/steps.py`（`explain_payload`、`_outgoing_text`、`_run`、`_output`）、`planner/llm/prompts.py`（EXPLAIN 部分）、`planner/types.py`（`ExplainInput`、`ExplainOutput`）、`plan/schema.py`（CITATION、EXPLANATION）、`app/mtc_app/results.py`（citations 的顯示）、`experiments/e2/bank/E2-VOCAB-v1.json`；以 Grep 確認 `tests/` 中引用 `planner/llm/steps.py` 等路徑的只有合成的指紋 fixture。
 
 Decision: SPEC-KB v1 derived — KB-1（`kb/store.py` 的知識庫格式、讀取與完全比對的關鍵字檢索；`kb/vocabulary.py` 的詞彙表檔，不含座標）、KB-2（主程式產生關鍵字、`PlanContext.knowledge`、EXPLAIN 的知識庫版本在新模組 `explain_kb.py`、`cited_doc_ids` 不在檢索結果中即 fail closed、出處只隨附加的說明）；沒有知識庫時送出的內容位元相同，兩個 `prompts.py`、E2 與 FM-6 不修改；W-KB-CONTENT、W-KB-VOCAB 是 Lightweight；Q-KB-1（acceptor 審核，D-19 不適用）、Q-KB-2（網路，D-19 適用，建議 A）、Q-KB-3（建議 A，D-19 可採用）；AB-9 不因本 Spec 記為 PASS；在 OC-1 boundary 內；不改變 accepted 語義；沒有 escalation。
+
+## 15. Clarifications（2026-12-03）
+
+以下是 SPEC-KB v1 的 clarification（治理 §5.3 第 2 類，不改變 accepted 語義，SPEC-KB 的版本不變），由 Design Authority 依 KB-1（#77）worklog 的 concerns C-1、C-2 寫定；完整的裁決與對進行中工作的指示在 `docs/governance/records/decisions/decision-20261203-issue77-qda.md`。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-KB-1 | DD-KB-3；KB-1 AC(3) | 條目的分數是 `tags` 中等於某個 term 的元素數，加上 `road_names` 中等於某個 term 的元素數。同一個字串同時是 `tags` 與 `road_names` 的元素時，兩個清單各計一次（算 2）；兩個清單不先合併去重 |
+| CL-KB-2 | DD-KB-2、DD-KB-4；KB-1；W-KB-CONTENT（L1）、W-KB-VOCAB（L2） | (1) 「沒有控制字元」的拒絕規則只適用於 DD-KB-2 寫明的 `title` 與 `excerpt`；`locator`、`source.publisher`、`source.url`、`road_names` 與 DD-KB-4 的 `sources[].name`、`sources[].url` 在載入時不核對控制字元，KB-1 與 KB-2 都不另加這條規則或過濾。(2) L1 的 worklog 記錄一次內容核對的結果：`kb-v1.json` 中每一個字串值（鍵名以外）都不含 Unicode 類別 `Cc` 的字元。L2 的 worklog 對 `vocabulary-v1.json` 的 `sources[].name`、`sources[].url` 記錄同樣的核對（options 的值由 `PlaceVocabulary` 核對）。核對不合格時改內容，不改載入器。(3) L1 的同一次核對另確認：沒有任何條目的 `tags` 與 `road_names` 含相同的字串 |
+
+Decision: CL-KB-1（DD-KB-3 依清單元素計數，重疊算 2）與 CL-KB-2（控制字元的拒絕規則只在 `title`、`excerpt`；L1、L2 的 worklog 記錄內容核對）寫定；KB-1 不需要 targeted correction；不改變 accepted 語義；沒有 escalation。
