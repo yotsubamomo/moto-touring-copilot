@@ -331,3 +331,8 @@ FI-6 的路徑欄是 `st.text_input(key=K_GPX)`，Streamlit 把使用者輸入�
   - `streamlit run app/main.py -- --config` 的實際啟動（MAY）；
   - 真實 `.env`、真實 API、私有檔案、真實預報與路線服務（派工禁止）。
 - **Commit B**：§6.1 的修改與本節，在 `oc1-run7-e2` 作本機 commit（SA-1），沒有 push；不含 `docs/review/ui-delta-review-20261120.zip`。Commit B 是 R1 的 subject；正式 audit 由派工者依 Bindings 第 3.7 節派工。
+
+### 12.10 更正（append-only）
+
+- 12.2 第 3 項的 parent 寫錯：Commit B 是 **`cdc357e1c3cca28827d4a788d351b1df2939f6f6`**，parent 是 **`566c3a8`**，不是 `3a29e92`。核對與 commit 之間，Orchestrator 又 commit 了 3 個紀錄（`263592a`、`10931b9`、`566c3a8`），只改 `docs/governance/records/`（W-ING-SEED 的 audit、run record 事件 383／384）。`git diff a2da0a6 cdc357e --name-only` 中，CONF-5 以外的檔只有這些紀錄檔。
+- Commit B 的 7 個檔就是 12.3、12.4 與本 worklog。本更正另作一個只含本 worklog 的 commit；程式與測試的位元與 `cdc357e` 相同。
