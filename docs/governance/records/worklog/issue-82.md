@@ -6,7 +6,7 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-conf.md` 第 3 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 347 是本次派工；並行度 2，同一 checkout 中有 ING-3（#81）的 Executor。本 Executor 沒有修改或 stage 這份 run record，只以 Grep 核對 Issue body 的雜湊出現在其中） |
 | 高風險類別 | **H-1**、**H-2**、**H-4**（SPEC-CONF §6.1 的標示；第 0 節逐項判定）。FM-6 不觸及 |
-| 狀態 | **CONCERNS**：AC(1)～(8) 實作並以 self-verification 通過；C-1、C-2 需要 Design Authority 在 R1 之前確認（第 10 節） |
+| 狀態 | **R1 PASS，等派工者在新的 worktree 執行完整 pytest**（第 12 節）。經過：AC(1)～(8) 實作與 self-verification（第 0～11 節，當時是 CONCERNS）→ C-1、C-2 由 DA 裁決（CL-CONF-4、CL-CONF-5），不需要 correction → R1（agy，事件 352）PASS，0 個 blocking，2 個 low（第 12 節） |
 | 起點 | branch `oc1-run7-e2`，派工的基線 `69ef8de`；工作期間其他 session 加了 `eec7cdd`、`d58c435`（只改 `docs/governance/records/audit/issue-81-c1-r1.md` 與 `worklog/issue-81.md`；`src/`、`tests/` 沒有變更）。實作 commit 的 parent 是 `d58c435` |
 | 受審 subject | 實作 commit **`19799be`**（第 3 節的六個檔）；本 worklog 在之後的 record-only commit |
 | 日期 | 2026-12-03（本機時間 `+08:00`） |
@@ -91,8 +91,8 @@ Formal：DA 已在 SPEC-CONF §6.1 標示 H-1、H-2、H-4，依 §4 第 3 項不
 | (4) | `pace_inputs()` 等於 `current()` 與 `tracks()` | K `test_ac4_pace_inputs_equal_the_store_current_and_tracks` | PASS |
 | (4) | 快取以 `pace_version` 為鍵 | K `test_ac4_the_tracks_are_cached_by_pace_version`（`tracks()` 的呼叫次數：同版本兩次只讀一次；新版本再讀一次；只保留最新版本） | PASS |
 | (4) | 中途改變 → 固定訊息的 `RuntimeError` | K `test_ac4_a_busy_store_after_readiness_fails_closed`、`test_ac4_an_inconsistent_store_after_readiness_fails_closed`、`test_ac4_a_change_between_current_and_tracks_fails_closed`、`test_ac4_a_lock_between_current_and_tracks_fails_closed`、`test_ac4_a_table_that_disappears_fails_closed`、`test_ac4_a_pace_table_that_is_not_a_user_table_is_not_ready`；訊息逐字等於 `PACE_CHANGED`／`PACE_NOT_READY`，沒有 chained exception | PASS |
-| (5) | 摘要的數字等於 `profile_summary_from` | K `test_ac5_the_summary_equals_profile_summary_from`（以 ING-2 合成保存區：有列與沒有列兩種，各欄位逐一相等；`margin_basis`）；`test_ac5_the_rules_are_those_of_profile_summary_from`（24 種表頭、類別、列的變體，接受與拒絕都與 `mtc_app.backend.profile_summary_from` 相同，接受時各欄位相等）。測試匯入 `mtc_app.backend` 作為對照；產品程式不匯入它（C-1） | PASS |
-| (5) | `category_scheme` 不合格 → `pace` 不就緒 | K `test_ac5_a_table_with_another_category_scheme_is_not_ready[4]`（`quantile-3`、沒有、多一段、大寫；`pace_inputs()` 是 `PACE_NOT_READY`）；`test_ac5_profile_summary_passes_busy_and_inconsistent_through`、`test_ac5_a_store_without_a_table_has_no_summary` | PASS |
+| (5) | 摘要的數字等於 `profile_summary_from` | K `test_ac5_the_summary_equals_profile_summary_from`（以 ING-2 合成保存區：有列與沒有列兩種，各欄位逐一相等；`margin_basis`）；`test_ac5_the_rules_are_those_of_profile_summary_from`（27 種表頭、類別、列的變體（第 8.2 節的修正之後；第 12.4 節），接受與拒絕都與 `mtc_app.backend.profile_summary_from` 相同，接受時各欄位相等）。測試匯入 `mtc_app.backend` 作為對照；產品程式不匯入它（C-1） | PASS |
+| (5) | `category_scheme` 不合格 → `pace` 不就緒 | K `test_ac5_a_table_with_another_category_scheme_is_not_ready[8]`（`SCHEMES` 的 8 種：`quantile-3`、沒有、表自己的樣式加上多一段、大寫、前置空白、結尾換行、前綴、非字串（list）；`pace_inputs()` 是 `PACE_NOT_READY`。R1-82-02 修正，第 12.4 節）；`test_ac5_profile_summary_passes_busy_and_inconsistent_through`、`test_ac5_a_store_without_a_table_has_no_summary` | PASS |
 | (6) | 加油站快照是套件內的追蹤檔，SHA-256 `b9282ad8…65d1` | K `test_ac6_the_station_snapshot_is_the_tracked_file_of_the_package`（路徑、`git ls-files --error-unmatch`、全值 `b9282ad847502f85a1b19a68596f9e678aa85b7c1a996243df6bd12e515e65d1`、`Components.stations_sha256`）；`test_ac6_the_station_snapshot_does_not_depend_on_the_working_folder` | PASS |
 | (7) | 匯入限制（AST 與 `python -I`） | K `test_ac7_ast_the_product_modules_import_only_what_is_allowed[4]`、`test_dd_conf_1_the_import_checker_catches_what_it_must`、`test_ac7_python_isolated_import_loads_no_llm_no_http_no_logging_and_no_app`、`test_ac7_no_logging_print_writes_expansion_or_other_environment[3]`、`test_ac7_every_open_reads_bytes[2]`、`test_ac7_the_environment_is_read_in_one_place_only` | PASS |
 | (7) | 只讀 `ANTHROPIC_API_KEY`，只看是否非空 | K `test_ac7_only_the_key_is_read_only_as_a_truth_and_nothing_is_written`、`test_ac7_without_a_planner_setting_no_environment_variable_is_read`、`test_ac7_the_guard_catches_what_it_must`、`test_ac7_the_readiness_and_repr_carry_no_path_name_or_value` | PASS |
@@ -218,3 +218,40 @@ Formal：DA 已在 SPEC-CONF §6.1 標示 H-1、H-2、H-4，依 §4 第 3 項不
 - DA 對 C-1、C-2 的裁決（與可能的 targeted correction）。
 - R1（Orchestrator 派工）。
 - CONF-5 以 `Components` 組成 `PlanContext`（`vocabulary`、`knowledge`、`pace_inputs()`）、以 Profile 檔的 `start_anchor` 建構 `ProductResolver`（CL-CONF-1），不屬於本 Ticket。
+
+## 12. DA 裁決、R1 結果與結案（P8）
+
+本節依 Orchestrator 的結案指示追加；檔首的「狀態」列同時更新。第 0～11 節保留為 R1 之前的紀錄；與本節不一致之處（檔首的「狀態」、第 9 節的「尚未派工」、第 10 節的 C-1、C-2 待裁決、第 11 節的前兩項）以本節為準。第 5 節的兩處數字依 R1-82-02 直接修正（第 12.4 節）。
+
+### 12.1 DA 對 C-1、C-2 的裁決
+
+- **Record**：`docs/governance/records/decisions/decision-20261203-issue82-qda.md`，commit `fdf85a0`，SHA-256 `dff984e06a3cc14f87a92441945856fece4613da6e03ea86fec7c185c291d210`；同一 commit 在 `derivation-spec-conf.md` 追加第 17 節 CL-CONF-4、CL-CONF-5（檔的 SHA-256 現在是 `a8dba8c405f320a5ed25c19829d468a5a96440616faf25575be79f558ea275e9`）。兩個值都是本 Executor 以 `git show HEAD:<path>` 計算，且等於工作樹中的檔。
+- **C-1 → CL-CONF-4**：這是 derivation 的缺口。DD-CONF-4、DD-CONF-5、AC(5) 中的 `summary_from_store`、`profile_summary_from` 讀作「與 BE-4 相同的規則」。產品以自己的 `product.components.pace_summary_from` 套用，不匯入 `app/`（DD-CONF-1 不變），也不把規則移到 `pace/` 或 `history/`。與 `app/mtc_app/backend.py` 的 `profile_summary_from` 逐案比對的測試（`test_ac5_the_rules_are_those_of_profile_summary_from`）是**常設條件**：必須留在完整 pytest 中；之後修改任一方的 work item 都必須使它照舊通過，不得刪除或放寬。D-1 的實作維持原樣；**CONF-1 不需要 correction**。CL-CONF-4 (3) 的畫面摘要來源屬 CONF-5（AC(15)）。
+- **C-2 → CL-CONF-5**：在契約內。AC(1) 的「錯誤訊息與 `repr`」指 CONF-1 **新增**的型別與例外。既有型別（`RiderProfile`、`PlaceOption`、`PlaceVocabulary`、`KnowledgeBase`、`history`、`sources` 的型別）的 `repr` 依各自的 Spec，`planner/` 不修改。`product` 的程式不得把它們的 `repr` 或 `str` 放入錯誤訊息、標準輸出、log、session state 或畫面；CONF-1 的程式沒有這麼做（第 10 節 C-2 的最後一句）。不需要 correction。
+
+### 12.2 R1
+
+- **Audit**：R1（cycle 1，OC-1 Run 7 的事件 352；Reviewer 是 agy，由 Orchestrator 依 Bindings 第 3.7 節派工）。受審 subject `19799be`，基線 `69ef8de`。
+- **結論：PASS**，0 個 blocking；2 個 low、non-blocking 的 finding（R1-82-01、R1-82-02）。
+- **Record**：`docs/governance/records/audit/issue-82-c1-r1.md`，commit `9d1d894`，SHA-256 `142625a35044055e66f2840da8bee680aea99e43b63ee2300ccdf802298e6f04`。本 Executor 以 `git show HEAD:<path>` 核對，與 Orchestrator 給的值（`142625a3…6f04`）相同，工作樹中的檔也相同。本 Executor 沒有修改、篩選或改寫這份 record。
+
+### 12.3 派工者對 agy 的 NOT VERIFIED 項目的核對
+
+agy 的 sandbox 中無法執行 git，以 git 確認的項目標為 NOT VERIFIED。派工者（Orchestrator）補做了以下核對，全部通過。下列是派工者轉告的結果，本 Executor 沒有重新執行：
+
+- `19799be` 只新增 CONF-1 的六個檔。
+- 沒有改動 `product/resolver.py`、`product/__init__.py`、`app/`、`routing/`、`routes/`、`planner/`、`validator/`、`plan/`、`history/`、`kb/`、`ingest/`、`pace/`、`contracts/`、`experiments/`。
+- 私有資料的 gate（`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` 的筆數）是 0。
+
+### 12.4 R1 的 findings
+
+| ID | 內容 | Disposition | 處理 |
+| --- | --- | --- | --- |
+| **R1-82-01**（low） | `tests/test_product_components.py:439` 的變體 `"scheme five digits"`（`curv-tercile-10000-20`）帶非空的 `rows`，有列時會因各類別的段數不符而被拒絕，所以樣式中數字的上限 `{1,4}` 沒有被直接測到；把它放寬為 `{1,5}` 的突變存活 | 本 cycle **accept-as-is**（Orchestrator 轉告的 R1 disposition） | **不修改測試**（修改會改變受審 subject）。記為 **tracked item TI-CONF1-SCHEME5**：下一次在授權下修改 `tests/test_product_components.py` 時，在 `test_ac5_the_rules_are_those_of_profile_summary_from` 的變體中加入 `rows=None`、五位數門檻的案例（例如 `curv-tercile-10000-20`，沒有列），使 `{1,5}` 的突變被殺死；同時保留現有的案例。這個測試是 CL-CONF-4 的常設條件，加入案例只會使它更嚴格，不放寬。負責：之後修改該測試檔的 work item；在此之前由 run record 追蹤 |
+| **R1-82-02**（low） | 第 5 節把 `test_ac5_a_table_with_another_category_scheme_is_not_ready` 寫成 `[4]` 個案例；實際的 `SCHEMES` 有 8 種 | 修正 worklog | 已直接修正第 5 節：改為 `[8]` 並列出 8 種（`quantile-3`、沒有、表自己的樣式加上多一段、大寫、前置空白、結尾換行、前綴、非字串）。`[4]` 是第 8.2 節的測試修正（M8 存活之後）之前的數字，修正測試時沒有更新 AC 表。同一原因，第 5 節 `test_ac5_the_rules_are_those_of_profile_summary_from` 的「24 種」變體也一併改為實際的 27 種（修正時加入三個「表自己的門檻、只改樣式文字」的變體）。第 7 節 D-1 的「24 種」是當時的紀錄，以本節為準。只改 worklog，沒有修改測試或程式 |
+
+### 12.5 狀態與剩餘工作
+
+- **R1 PASS**。C-1、C-2 已由 DA 裁決（CL-CONF-4、CL-CONF-5），沒有需要 correction 的項目；R1-82-02 在本節修正；R1-82-01 記為 tracked item TI-CONF1-SCHEME5。
+- **剩下**：派工者在新的 worktree、以含本節的 commit 執行完整 pytest。這次執行也涵蓋 `test_ac6_the_station_snapshot_is_the_tracked_file_of_the_package` 中的 `git ls-files --error-unmatch` 核對（突變副本中排除了這個測試，第 8.2 節）。結果由派工者記錄；本 worklog 不預先寫入它的結果。
+- 本節只改本 worklog；沒有修改程式、測試或其他人的檔。同一個 checkout 中 ING-4 的檔（`tests/test_ing_integration.py`、`worklog/issue-89.md`）沒有讀取、修改、stage 或測試。
