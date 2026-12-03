@@ -6,7 +6,7 @@
 | Lane | Formal（`derivation-spec-ing.md` §19 CL-ING-11；`decision-20261203-spec-ing-sing-ac2.md` 第 3 節；OC-1 Run 7，事件 350） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（Run 7 Orchestrator 派工；並行度 2，同一 checkout 中有 CONF-1（#82）的 Executor。本 Executor 沒有修改、沒有 stage run record 或 CONF-1 的檔） |
 | 高風險類別 | 測試面的 **H-2**、**H-3**（CL-ING-11 的標示；第 0 節） |
-| 狀態 | **DONE（待 R1）**：AC(1)～AC(4) 在本 Executor 的驗證中都通過（第 5、7 節）；沒有未解的 concern |
+| 狀態 | **R1 PASS，待派工者的完整 pytest**（R1：agy，事件 353，0 blocking、1 non-blocking R1-89-01 列為 tracked item；第 11 節）。AC(1)～AC(4) 在本 Executor 的驗證中都通過（第 5、7 節）；沒有未解的 concern |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `763b8e9`。工作期間 Orchestrator 與 CONF-1 在同一 checkout 加了 `4b25b12`～`71b193f` 等 commit，都不碰本 Ticket 的檔。測試 commit 的 parent 是 `71b193f` |
 | 受審 subject | 測試 commit **`c598b74`**（parent `71b193f`；只新增 `tests/test_ing_integration.py`）；worklog 在之後的 record-only commit |
 | 日期 | 2026-12-03（本機時間 `+08:00`） |
@@ -147,3 +147,42 @@ I＝`tests/test_ing_integration.py::test_sing_ac2_the_upload_sequence_through_th
 
 - R1 由 Orchestrator 依 Bindings 第 3.7 節派工，受審 subject 是測試 commit。
 - SING-AC2 的 evidence 是 ING-4 結案的 subject 中的這個測試，由 SPEC-ING 的 SIA 核對（CL-ING-11）。
+
+## 11. R1 結果與結案（P8；cycle 1，Run 7 事件 353）
+
+本節取代檔首表格的「狀態」列與第 10 節的第一項（原文保留作為紀錄）。
+
+### 11.1 R1
+
+| 項目 | 內容 |
+| --- | --- |
+| Reviewer | agy（`primary_reviewer`），cycle 1，Run 7 事件 353 |
+| Subject | `c598b74`，base `e078a09`（派工者所記） |
+| Verdict | **PASS**：0 blocking、1 non-blocking（R1-89-01） |
+| Record | `docs/governance/records/audit/issue-89-c1-r1.md`，commit `cf6b5fd`。SHA-256 `95f4f188fe54a3ee640bc3884576cd85b850f835aa8d0fb85697cf72050c47a0`，以 `git show cf6b5fd:<path>` 計算；本 Executor 已核對，與派工所記的 `95f4f188…47a0` 相符。record 最後一行是 `Verdict: PASS`；`cf6b5fd` 只新增這個檔 |
+| 未在 R1 中執行的項目 | agy 的 sandbox 封鎖 loopback，所以 AppTest、突變與完整 pytest 在 R1 中都是 **NOT RUN**。本 Executor 的執行結果在第 7 節。派工者會在本 worklog 的 commit 之後，於新的 worktree 執行完整 pytest |
+
+本 Executor 沒有改寫、篩選或摘要 R1 record 的判斷；以上只是派工者提供的事實與 record 的識別。
+
+### 11.2 派工者補做的核對（派工者回報通過）
+
+以下由派工者執行，本 Executor 只轉錄派工者回報的結果：
+
+- `c598b74` 只新增 `tests/test_ing_integration.py`。
+- 私有資料閘門的計數是 0。
+
+### 11.3 Tracked item：R1-89-01（non-blocking，accept-as-is）
+
+| 項目 | 內容 |
+| --- | --- |
+| ID | **R1-89-01**（R1 record 的 finding ID；本 worklog 不另取 tracked item 代號） |
+| 位置 | `tests/test_ing_integration.py` 第 72～73 行的註解 |
+| 內容（依 R1 record 與派工） | 註解說 `FILES_B` 的三個檔「fall into more than one category」。但其中兩個的 `turn_deg_per_km` 是 0.0，18 個路段都落在 C3。CL-ING-11 沒有要求多於一個類別，所以只是註解不正確，測試的核對不受影響 |
+| 處置 | 派工者決定 accept-as-is。改動測試會改變受審 subject，所以本次**不修改**測試檔；在下一次經授權維護該測試時修正註解 |
+| 狀態 | 開啟（tracked），不阻擋 ING-4 結案 |
+
+### 11.4 狀態
+
+- **R1 PASS，待派工者的完整 pytest。** AC(1)～AC(4) 在本 Executor 的驗證中都通過（第 5、7 節）：新測試 `1 passed`；控制組通過，4 個突變都失敗；完整 pytest `16952 passed`。派工者在新 worktree 執行的完整 pytest 結果記在 run record，本 Executor 不預先記錄。
+- 沒有未解的 concern。R1-89-01 是第 11.3 節的 tracked item。
+- 本次只修改本 worklog，沒有修改測試或其他檔，也沒有 stage `docs/review/ui-delta-review-20261120.zip`。
