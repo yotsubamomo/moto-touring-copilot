@@ -315,3 +315,11 @@ Decision: SPEC-CONF v1 derived — CONF-1（`product/` 的設定檔 `moto-app-co
 | --- | --- | --- |
 | CL-CONF-6 | DD-CONF-10 (2)、§6.3 AC(1) 與檔表；SPEC-KB DD-KB-6 (1)；CONF-3 | **`PlanContext` 欄位順序的既有 SPEC-KB 測試。** `tests/test_planner_kb.py::test_ac1_plan_context_knowledge_is_the_last_field_and_defaults_to_none` 固定 KB-2 當時的完整欄位清單，任何新增的欄位都使它失敗。§6.3 的檔表增列這一個測試函式（只限它的本體）；AC(1) 讀作「既有測試不變而通過，但這個測試的欄位順序斷言改為：`route_tools` 最後且預設 None、`knowledge` 倒數第二且預設 None、其餘 11 欄（`profile` … `now`）順序不變」；函式名稱不改，函式內加註解引用本列。CONF-3 在 R1 之前以 targeted correction 修改並重跑完整 pytest（細節見 `decision-20261203-issue84-qda.md` 第 2 節）。DD-KB-6 (1) 的目的（有預設值、加在既有欄位之後、`None` 時行為不變）照舊成立；SPEC-KB 的 phase acceptance 不重開 |
 | CL-CONF-7 | §6.0、DD-CONF-11 (5)、§6.3 AC(4)；TI-CONF-LIVE2-FILES；全部 CONF Tickets、W-LIVE-2 | (1) §6.0 的「`tests/test_e2_groups.py` 的 `test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes`」更正為 `tests/test_e2_runner.py` 的同名測試（要求不變）；之後建立的 CONF Issue 使用更正後的檔名。(2) `EV-AREA` 的 `source` 固定為「內政部國土測繪中心 鄉鎮市區界線（1140318 版）」，只在設定的鄉鎮檔是該版本時正確；W-LIVE-2 必須使用該版本的鄉鎮檔（TI-CONF-LIVE2-FILES 增列），改用其他版本之前須由另一個 work item 更新這個字串。(3) 兩縣市的路線得到 `R3_AREA_UNMAPPED`（UNKNOWN）符合 DD-CONF-11 (5) 與 §6.3 AC(4)，不新增專用代碼 |
+
+## 19. Clarifications（2026-12-03，CONF-4 #85 的 DA concern；`decision-20261203-issue85-qda.md`）
+
+由 Design Authority 依 #85 的 C-1 寫定；上文沒有改動。CL-CONF-8 修正 §6.4 的檔表遺漏的衝突；用語規則（E-7、DD-CONF-19）不變，不改變 accepted 語義（治理 §5.3 第 2 類）；SPEC-APP 的 phase acceptance 不重開。
+
+| ID | 依據；適用 | 內容 |
+| --- | --- | --- |
+| CL-CONF-8 | DD-CONF-12 (3)、DD-CONF-19、§6.4 AC(3)、AC(7) 與檔表；SPEC-APP E-7、APP-4 AC(4)；DELTA §10；CONF-4、CONF-5 | **「警特報」只能出現在否定句。** §6.4 的檔表增列三個既有測試函式（只限函式本體）：`tests/test_app_page.py::test_e7_no_forbidden_wording_in_the_page_texts`、`tests/test_app_page.py::test_r40_2_no_forbidden_wording`、`tests/test_app_results.py::test_e7_no_forbidden_wording_in_results_or_texts`。它們改為與 `tests/test_app_e2e.py` 的 `check_wording` 相同的規則：`FORBIDDEN_WORDING` 中其他的詞照舊禁止；每個字串移除所有符合 `不是[^。]*警特報` 的片段之後不得再含「警特報」。共用常數 `FORBIDDEN_WORDING` 與其他既有測試不改；不得以拆開字串或執行時組合規避。之後 `app/mtc_app/texts.py` 以一個逐字等於 UI-0 `HIGH_RAIN_CLASSIFICATION_NOTE` 的字串常數加入第二句（`app/` 不匯入 `ui0_texts`）。CONF-4 在 R1 之前以 targeted correction 處理並重跑完整 pytest（細節見 `decision-20261203-issue85-qda.md` 第 3 節）；CONF-5 的全頁用語掃描使用同一規則 |
