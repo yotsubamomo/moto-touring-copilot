@@ -135,3 +135,35 @@ CL-ING-7 允許只做以下修改：
 沒有讀取、列出或搜尋 `data/` 或 `.env`；所有搜尋都指定 `docs/`、`app/`、`tests/` 下的路徑；沒有執行任何測試或 `experiments/` 下的腳本；沒有網路請求；沒有修改程式、測試、`DESIGN.md`、`README.md` 或 Issues；沒有派工任何 subagent。本 DA 沒有可用的命令工具，所以沒有 stage 或 commit；由派工者核對後提交。
 
 Decision: ING-3 的 C-1～C-6 都在 OC-1 boundary 內，R1 之前需要 targeted correction。C-1～C-3：依 CL-ING-7 修改 `tests/test_app_backend.py`、`tests/test_app_results.py`：匯入規則允許 `backend.py` 匯入 `moto_copilot.history`（`__main__` 除外）；`.gpx` 的檢查只豁免 DD-ING-13 的 TX-ING-NONE-SELECTED 原文；APP-2 的雜湊不重算，改為加入兩組授權行，起始行由測試算出。C-4～C-6：依 CL-ING-8～10 新增 TX-ING-INVALID-ROWS（`invalid_rows` 比照其他拒絕）、TX-ING-CLARIFY-CANCELLED（Profile 變更或無法讀取而取消追問）、TX-ING-STALE-UNREADABLE（讀取不到時的過期理由）；C-6 的 fail-closed 行為維持。R1 的 subject 是修正後的 commit。不改變 accepted 語義；沒有 escalation。
+
+## 10. 追加（2026-12-03，事件 347）：correction 之後的 C-7
+
+本節只新增，不修改上面的文字。
+
+**受審的 correction。** 程式 commit `434ac3c`（parent `6188544`）；worklog `issue-81.md` 第 11 節（`6c46131`）。Executor 回報完整 pytest `16676 passed`、0 failed，C-3 的起始行由測試算出為 `[321, 511, 1045, 1160, 1448]`，APP-2 的雜湊沒有重算；這些都是待 R1 核對的主張。本節讀過 worklog 第 11 節的實作決定與 C-7（第 207、264 行），以及 `app/mtc_app/session.py` 的 `cancel_if_profile_changed`、`stale_reason`（修正後的工作樹）。
+
+**C-7 的事實。** `cancel_if_profile_changed` 的條件是 `pace_version == PACE_UNKNOWN or stored(RESULT_PACE) != pace_version`。所以在保存區讀取不到的期間：
+
+- 任何待回覆的追問都會在下一次執行時取消，包括在讀取不到時規劃而得到的追問（它存下的版本本身也是 `PACE_UNKNOWN`）；
+- `stale_reason` 也把每一個結果標為過期，理由是 TX-ING-STALE-UNREADABLE。
+
+保存區恢復可讀之後，這兩項都回到依版本比較的規則。
+
+**裁決：(a) 在契約內，不修改，也不改 derivation。**
+
+1. **符合 CL-ING-10 的字面。** CL-ING-10 寫「目前的版本視為未知、與存下的版本不同」，沒有以存下的值為條件。存下的值也是未知時，同樣不同。CL-ING-9 的文字「Profile 已更新或目前無法讀取」正好涵蓋這個情形。這裡沒有缺口。
+2. **這是對的 fail-closed 選擇。** 兩次都讀取不到，不表示兩次是同一個配速表。`StoreBusy` 表示另一個更新正在執行，這段期間版本可能已經改變；`StoreInconsistent` 的保存區在騎士手動處理（CL-ING-5）之後，版本也可能不同。若把「未知等於未知」視為相同，就可能讓追問在不同的配速表下繼續，違反 DD-ING-12 (4) 與 (5) 的方向（無法確定時，不留下沒有提示的舊狀態）。
+3. **影響有限，而且畫面會說明。** 讀取不到是異常狀態：Profile 區會顯示 TX-ING-BUSY 或 TX-ING-INCONSISTENT，後者指向 README 的處理步驟（CL-ING-5）。這段期間追問無法回覆，但畫面以 CL-ING-9 的文字說明原因。規劃本身不被阻擋，結果照常顯示，只是標為過期（CL-ING-10）。
+4. **文件。** SPEC-DOC v3 在 TI-ING-DOC 既有的 §12 已知限制中，可以一併寫明「Profile 讀取不到的期間，結果標為過期，追問無法回覆」。這是 TI-ING-DOC 已涵蓋的揭露範圍（CL-ING-5），不另加 CL。
+
+**對 R1 的指示。** R1 的 subject 是 `434ac3c`（加上 worklog `6c46131`）。C-7 依本節判為在契約內。R1 仍須獨立核對：
+
+- 版本可讀取而且相同時，追問不會被取消，結果也不會標為過期；
+- 讀取不到時，一律取消或標為過期；
+- 表單也修改時，只顯示 SS-7 的文字。
+
+**是否改變 accepted 語義；escalation。** 不改變：本節只確認 CL-ING-9、CL-ING-10 已寫的語義。沒有 escalation：E-DA/D1 不成立，因為證據（CL-ING-10 的字面與 H-4 的方向）足以裁決。E-DA/D2 不成立，因為這是 Executor 提出的 concern，不是 FA ruling 或 Reviewer finding。
+
+沒有讀取、列出或搜尋 `data/` 或 `.env`；搜尋都指定 `docs/`、`app/` 下的路徑；沒有執行測試；沒有修改程式、測試或 `derivation-spec-ing.md`；沒有 stage 或 commit。
+
+Decision: ING-3 的 C-7 在契約內（a），不修改 — 保存區讀取不到的期間，任何待回覆的追問（包括在讀取不到時得到的）都取消，結果都標為過期，這符合 CL-ING-9、CL-ING-10 的字面與 fail-closed 的方向；derivation 不變；R1 的 subject 是 `434ac3c`；不改變 accepted 語義；沒有 escalation。
