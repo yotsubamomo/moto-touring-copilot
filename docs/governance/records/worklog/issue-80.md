@@ -6,7 +6,7 @@
 | Lane | Formal（`docs/governance/records/decisions/derivation-spec-ing.md` 第 3 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（事件 334 是本次派工；並行度 2，同一 checkout 中有 KB-2 的 Executor 與 Orchestrator。本 Executor 沒有修改、沒有 stage 這份 run record） |
 | 高風險類別 | **H-2**、**H-3**、**H-4**（SPEC-ING §6.2 的標示；第 0 節逐項判定）。FM-6 不觸及 |
-| 狀態 | **DONE_WITH_CONCERNS**（C-1 交 Design Authority）；實作 `84044d1`；R1 待 Orchestrator 派工 |
+| 狀態 | **DONE（P8 結案，待派工者在新 worktree 執行完整 pytest）**。cycle 1：實作 `84044d1`，worklog `fbd780a`；DA 對 C-1～C-5 的裁決（`decision-20261203-issue80-qda.md`，commit `916f795`，SPEC-ING §17 CL-ING-4～6）：五項都在契約內，R1 之前不需要修正。**R1（agy）：Verdict PASS，0 blocking、0 non-blocking**（`docs/governance/records/audit/issue-80-c1-r1.md`，commit `bc51460`）。最終 subject **`84044d1`**（第 12 節） |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `b8ced6e`；工作期間 Orchestrator、KB-2 的 DA 與 Executor 在同一 checkout 加了 `2efa216`、`be24137`、`e78db6b`、`a416df3`、`18fd8fe`（都不碰本 Ticket 的檔）。實作 commit 的 parent 是 `18fd8fe` |
 | 受審 subject | **`84044d1`**（實作與測試）；本 worklog 在之後的 record-only commit |
 | 日期 | 2026-12-03（本機時間 `+08:00`） |
@@ -213,24 +213,42 @@ E2 的 EF-6 鍵集合在 HEAD 上因新套件 `history/` 不同（SPEC-ING §4 �
 
 ## 9. 剩餘工作
 
-- R1（Orchestrator 依 Bindings 第 3.7 節派工；本 Executor 不自行派工）。
+- R1 已完成（PASS，第 12 節）；本 Ticket 沒有剩餘的 ING-2 程式工作。完整 pytest 的結案確認由派工者在本結案 commit 之後於新 worktree 執行（第 12 節）。
+- TI-ING-STORE-DOCSTRING（DA 裁決第 2 節第 4 項）：`store.py` 模組說明第 27～28 行重複了 DD-ING-7 過寬的恢復句；ING-2 若因其他原因進入 correction cycle，在同一 cycle 依 CL-ING-4 改寫，否則由 SPEC-DOC v3 一併處理。本次結案沒有修改 `store.py`。
 - ING-3 依賴本 Ticket 結案；它使用 `ProfileStore.update`、`current`、`UpdateResult` 的計數與判定、`StoreBusy`、`StoreInconsistent`、`UpdateRefused.reason`。
 - CONF-1（TI-ING-CONF）使用 `current()` 與 `tracks()`；W-ING-SEED 使用 `seed` 子命令（需要 Q-ING-1、Q-ING-2）。
-- C-1～C-3 的處理方式寫入 SPEC-DOC v3（TI-ING-DOC 已涵蓋「中途失敗後的手動處理」），或由 DA 另行決定。
+- C-1～C-3 的手動處理（CL-ING-5）由 TI-ING-DOC 寫入 SPEC-DOC v3（README 與 `DESIGN.md`），不屬本 Ticket。
 
 ## 10. Concerns
 
 | ID | 內容 | 對象 |
 | --- | --- | --- |
-| C-1 | **中途失敗後，「下一次成功的更新會建立更大的版本而恢復一致」（DD-ING-7）不是每種情形都成立。** (a) 失敗在 pace table 那一步（`rows/user-N.json` 已寫、`pace/user-N.json` 沒寫）之後，下一次更新的版本仍是 `user-N`（`create_pace_table` 依 `pace/` 編號）；同一批重試時列位元相同而沿用（D-4，AC(5) 已測），**不同的一批**則 `rows/user-N.json` 位元不同，本實作 fail closed（`StoreInconsistent("rows")`，什麼都不寫，St `test_ac5_after_a_failed_pace_table_step_another_batch_fails_closed`），要等騎士手動移除該孤立檔。(b) 寫到一半失敗（例如磁碟滿）留下的不完整 `gpx/<雜湊>.gpx` 或 `rows/` 檔，之後同樣 fail closed 直到手動移除；寫到一半的 `pace/user-N.json` 會使 `pace.latest_user_pace_table` 讀不出而 `current()` 永遠 `StoreInconsistent`。程式不刪除、不覆寫（DD-ING-7），所以只能手動處理。**required authority = Design Authority**：接受為已知限制並由 TI-ING-DOC 寫明手動處理，或另定設計（例如以 `rows/` 與 `pace/` 兩者的最大號決定版本，但 `create_pace_table` 不接受 user- 的指定號碼，需要 FM-6 以外的做法） | DA |
-| C-2 | `store.lock` 在程序被強制結束時會留下，之後 `update`、`current`、`status`、`tracks` 都是 `StoreBusy`，直到手動刪除（DD-ING-7 的設計使然；程式不判斷鎖是否過期）。建議 TI-ING-DOC 寫明 | DA（文件） |
-| C-3 | `pace.latest_user_pace_table` 依 `built_at` 選最新的表。若某次更新的 `now` 早於既有表的 `built_at`（系統時鐘倒退），更新成功但之後 `current()` 是 `StoreInconsistent("version")`（fail closed，不會回傳錯的表）。本實作沒有另外拒絕這種 `now` | DA（知悉） |
-| C-4 | SPEC-ING §6.0 把 `test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes` 寫在 `tests/test_e2_groups.py`，實際在 `tests/test_e2_runner.py`（同 `issue-79.md` 第 8.5 節的註記）；未修改，在完整 pytest 中執行 | 知悉 |
-| C-5 | 真實檔案的大小、重新匯出的穩定性、真實行程對照表上的 `seed` 行為都沒有以真實資料驗證（NOT VERIFIED，SPEC-ING §9 的已知不涵蓋；W-ING-SEED 需要 RB-7 的授權） | 維持 NOT VERIFIED |
+| C-1 | **中途失敗後，「下一次成功的更新會建立更大的版本而恢復一致」（DD-ING-7）不是每種情形都成立。** (a) 失敗在 pace table 那一步（`rows/user-N.json` 已寫、`pace/user-N.json` 沒寫）之後，下一次更新的版本仍是 `user-N`（`create_pace_table` 依 `pace/` 編號）；同一批重試時列位元相同而沿用（D-4，AC(5) 已測），**不同的一批**則 `rows/user-N.json` 位元不同，本實作 fail closed（`StoreInconsistent("rows")`，什麼都不寫，St `test_ac5_after_a_failed_pace_table_step_another_batch_fails_closed`），要等騎士手動移除該孤立檔。(b) 寫到一半失敗（例如磁碟滿）留下的不完整 `gpx/<雜湊>.gpx` 或 `rows/` 檔，之後同樣 fail closed 直到手動移除；寫到一半的 `pace/user-N.json` 會使 `pace.latest_user_pace_table` 讀不出而 `current()` 永遠 `StoreInconsistent`。程式不刪除、不覆寫（DD-ING-7），所以只能手動處理。**required authority = Design Authority**：接受為已知限制並由 TI-ING-DOC 寫明手動處理，或另定設計（例如以 `rows/` 與 `pace/` 兩者的最大號決定版本，但 `create_pace_table` 不接受 user- 的指定號碼，需要 FM-6 以外的做法）。**已由 DA 裁決**（`decision-20261203-issue80-qda.md` 第 2 節）：fail closed 的實作在契約內；DD-ING-7 的恢復句寫得過寬，由 CL-ING-4 更正（AC(5) 的恢復解讀為以同一組檔重試）；中途失敗後的情形是已知限制，手動處理見 CL-ING-5，由 TI-ING-DOC 寫入文件；`store.py` 說明文字記為 TI-ING-STORE-DOCSTRING（第 9 節）；不修改程式 | 已處理（DA；程式無變更） |
+| C-2 | `store.lock` 在程序被強制結束時會留下，之後 `update`、`current`、`status`、`tracks` 都是 `StoreBusy`，直到手動刪除（DD-ING-7 的設計使然；程式不判斷鎖是否過期）。建議 TI-ING-DOC 寫明。**DA 裁決**（第 3 節）：在契約內，已知限制；手動處理見 CL-ING-5 第 1 步，由 TI-ING-DOC 揭露；D-11 比 DD-ING-7 嚴格，在契約內 | 已處理（DA；程式無變更） |
+| C-3 | `pace.latest_user_pace_table` 依 `built_at` 選最新的表。若某次更新的 `now` 早於既有表的 `built_at`（系統時鐘倒退），更新成功但之後 `current()` 是 `StoreInconsistent("version")`（fail closed，不會回傳錯的表）。本實作沒有另外拒絕這種 `now`。**DA 裁決**（第 4 節）：在契約內，已知限制，不擴大 `UpdateRefused` 的封閉集合；手動處理見 CL-ING-5 第 3 步，由 TI-ING-DOC 揭露 | 已處理（DA；程式無變更） |
+| C-4 | SPEC-ING §6.0 把 `test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes` 寫在 `tests/test_e2_groups.py`，實際在 `tests/test_e2_runner.py`（同 `issue-79.md` 第 8.5 節的註記）；未修改，在完整 pytest 中執行。**DA 裁決**（第 5 節）：Spec 的筆誤，由 CL-ING-6 更正；不修改程式或測試 | 已處理（CL-ING-6） |
+| C-5 | 真實檔案的大小、重新匯出的穩定性、真實行程對照表上的 `seed` 行為都沒有以真實資料驗證（NOT VERIFIED，SPEC-ING §9 的已知不涵蓋；W-ING-SEED 需要 RB-7 的授權）。DA 裁決第 6 節與 R1 同樣記為 NOT VERIFIED，不是 finding | 維持 NOT VERIFIED |
 
 ## 11. Commits
 
 | Commit | 內容 |
 | --- | --- |
-| `84044d1` | 實作與測試（四個新檔與 `tests/history_synthetic.py` 的擴充） |
-| 本 worklog 的 commit | record-only：`docs/governance/records/worklog/issue-80.md` |
+| `84044d1` | 實作與測試（四個新檔與 `tests/history_synthetic.py` 的擴充）。**R1 的受審實作，最終 subject** |
+| `fbd780a` | record-only：本 worklog 的第一版 |
+| `916f795` | DA 對 C-1～C-5 的裁決與 SPEC-ING §17 CL-ING-4～6（DA 自寫，派工者 commit；不是本 Executor 的 commit） |
+| `bc51460` | R1 record（agy 自寫，派工者 commit；不是本 Executor 的 commit） |
+| 本次結案 commit | record-only：`docs/governance/records/worklog/issue-80.md` 的 P8 結案 |
+
+## 12. R1 與結案（P8）
+
+| 項目 | 內容 |
+| --- | --- |
+| DA 裁決 | `docs/governance/records/decisions/decision-20261203-issue80-qda.md`，commit `916f795`，SHA-256 `e9702ec037dd92493e255591bdf39c38a27d18e2934c22196e54923540216567`（本 Executor 以 `git show HEAD:<path>` 的位元組核對相同）；SPEC-ING `derivation-spec-ing.md` §17 CL-ING-4～6。結論：C-1～C-5 都在契約內，R1 之前不需要修正（處理方式見第 10 節） |
+| R1 | agy（`primary_reviewer`，O-7，`gemini-4-neon-medium`），Ticket independent audit，R1、cycle 1。Record `docs/governance/records/audit/issue-80-c1-r1.md`，commit `bc51460`，SHA-256 `ddc7504dea7578360a88f1ef5509dd48cd8d9b36361aa09b1d5adc27d128a1d4`（本 Executor 以同樣方式核對相同）。**Verdict: PASS**；blocking 0、non-blocking 0。binding 與派工的核對由派工者記在 run record，本 worklog 不轉述 |
+| R1 的範圍 | 受審 worktree 是 detached HEAD `916f795`（BASE `18fd8fe`），受審實作 `84044d1` 與 worklog `fbd780a`；契約含 §16 CL-ING-1～3 與 §17 CL-ING-4～6 |
+| Reviewer 無法執行的項目，與派工者的核對（**派工者的證據，不是本 Executor 的驗證**） | agy 的 sandbox 內不能執行 `git`，`18fd8fe..916f795` 的範圍與私有資料閘門在 R1 record 記為 NOT VERIFIED（待派工者核對）。依派工者的訊息，派工者核對了：`18fd8fe..916f795` 對 `ingest/`、`pace/`、`contracts/`、`experiments/`、`planner/llm/` 與 ING-1 的 `history/__init__.py`、`reading.py`、`ledger.py` 都是 0 個檔的變更；`tests/history_synthetic.py` 刪除 0 行；`docs/governance/records/` 之外只有本 Ticket 的五個檔有變更；私有資料閘門 = 0 |
+| 完整 pytest | 本 Executor 在 `84044d1` 的結果見第 8.7 節（`16454 passed in 901.47s (0:15:01)`）。派工者會在本結案 commit 之後於新 worktree 再執行一次完整 pytest；其結果由派工者記錄，本 worklog 不預先寫入 |
+| NOT VERIFIED | C-5（真實 GPX 與真實行程對照表上的行為，W-ING-SEED），required authority = acceptor（RB-7）；不是 finding，不影響 PASS |
+| 最終 subject | **`84044d1`**（程式與測試）。之後只有紀錄的 commit，沒有程式變更；`store.py` 依 DA 指示不修改（TI-ING-STORE-DOCSTRING） |
+| 結案狀態 | **DONE**，條件是派工者的完整 pytest 通過。ING-2 的 AC(1)～(13)、§6.0 的共通規則與 CL-ING-3 的 AC(10) 文字都有測試證據（第 5 節）；R1 PASS；沒有未解的 finding；C-1～C-4 已由 DA 處理，C-5 維持 NOT VERIFIED。ING-3 依賴本 Ticket 結案 |
+| 本次結案的動作 | 只更新本 worklog（狀態列、第 9～11 節、本節），以 `git commit --only` 提交；沒有修改程式、測試或其他紀錄；沒有碰 checkout 中 CONF-2 Executor 的 `src/moto_copilot/product/`、`tests/test_product_resolver.py` 與 `worklog/issue-83.md`；沒有 push |
