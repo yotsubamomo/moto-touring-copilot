@@ -8,7 +8,7 @@
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `45e094f`；本 Executor 直接在共用 checkout 工作（沒有 worktree） |
 | 受審 subject | 本 worklog 與 `tests/test_kb_integration.py` 的同一個 commit（`git commit --only`，commit 的 SHA 由派工者從 git 取得；本檔不能自述自己所在的 commit） |
 | 日期 | 2026-12-04（本機時間 `+08:00`） |
-| 狀態 | **DONE**：新檔 6 passed；字面檢索結果與執行結果相同（停止條件沒有成立）；M1～M3 都 KILLED；完整 pytest 見第 6 節。待 R1（orch-default §7） |
+| 狀態 | **CLOSED（P8，cycle 1）**：實作 `b26a53d`（新檔 6 passed；字面檢索結果與執行結果相同；M1～M3 都 KILLED）；派工者 clean worktree 完整 pytest **17235 passed**；R1（`docs/governance/records/audit/issue-90-c1-r1.md`，`029bc4b`）**PASS**，blocking 0；R1-90-01（Low）在第 11 節更正。見第 11 節 |
 
 ## 0. 高風險類別的涉及判定
 
@@ -36,7 +36,7 @@
 
 ## 3. 範圍與做法
 
-**新增**：`tests/test_kb_integration.py`（UTF-8、無 BOM、LF，270 行，6 個測試）。**沒有修改任何其他檔**：`src/`（含兩個內容檔）、既有測試、`experiments/`、凍結檔都不變（第 8 節）。
+**新增**：`tests/test_kb_integration.py`（UTF-8、無 BOM、LF，335 行、15,011 位元組，6 個測試；原寫 270 行有誤，依 R1-90-01 更正，見第 11 節）。**沒有修改任何其他檔**：`src/`（含兩個內容檔）、既有測試、`experiments/`、凍結檔都不變（第 8 節）。
 
 做法：
 
@@ -117,4 +117,32 @@ M3 的失敗也證明副本執行的是副本中的 `src`（repo 中的 `run.py`
 
 ## 10. 剩餘工作
 
-- R1（orch-default §7）；之後 SPEC-KB 的 SIA（SKB-AC1～AC5）與 DA phase acceptance。不由本 Executor 進行。
+- R1（orch-default §7）；之後 SPEC-KB 的 SIA（SKB-AC1～AC5）與 DA phase acceptance。不由本 Executor 進行。（R1 已完成，見第 11 節。）
+
+## 11. Closure（P8，cycle 1）
+
+依派工者（Run 7 Orchestrator）的 P8 指示寫成；事實引自 Run 7 事件 392～394，HEAD `029bc4b`。本節只改 worklog，沒有修改程式或測試。
+
+**DA 對 concerns 的裁決**（`derivation-spec-kb.md` §18，commit `acc1513`；本 Executor 以 `git grep` 核對 CL-KB-8、CL-KB-9 在該 commit 中存在）：
+
+- C-1 → **CL-KB-8**：本 Executor 的讀法正確。CL-KB-5 AC(1) 只約束新檔自己的程式開啟的檔與情境執行期間開啟的檔；允許匯入的既有模組在匯入時、`conftest.py` 在收集時的讀取不在 AC(1) 內，但 `data/`、`.env` 與環境變數的禁令仍適用。
+- C-4 → **CL-KB-9**：凍結位元組的測試 `test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes` 在 `tests/test_e2_runner.py`；要求不變。
+- C-2、C-3：記錄為說明，沒有裁決的需要。
+- DA 的指示：`b26a53d` 不需要 targeted correction。
+
+**完整 pytest 的 audit evidence**（事件 393）：派工者在 clean worktree 以 `b26a53d` 執行完整 pytest：**17235 passed**（671 s，Python 3.11.2，worktree 中沒有 `data/`、沒有 `.env`）。這是 audit evidence；第 6 節本 Executor 在共用 checkout 的執行（17235 passed in 613.60s）是 self-verification。
+
+**R1**（事件 394）：
+
+| 項目 | 內容 |
+| --- | --- |
+| Record | `docs/governance/records/audit/issue-90-c1-r1.md`（commit `029bc4b`） |
+| SHA-256 | `daf93e358e63d4a957758522eb7fecc48822d40bb2d3bd21cc1a3d152f922169`（本 Executor 以 `git cat-file blob 029bc4b:<path>` 重算，一致） |
+| Reviewer | agy，`gemini-4-neon-medium`；BASE `45e094f`，subject `b26a53d` |
+| Verdict | **PASS**；blocking 0；non-blocking 1（R1-90-01） |
+
+**派工者的 git 核對**（事件 394）：`b26a53d` 只新增本 Executor 的兩個檔；`45e094f..b26a53d` 沒有 `src/` 或 `experiments/` 的變更；私有檔（`data/`、`.env`、GPX、FIT）的追蹤數是 0。
+
+**R1-90-01（Low，non-blocking）與更正**：第 3 節原寫 `tests/test_kb_integration.py` 有 270 行，錯誤。正確值：**335 行**（`\n` 的數目）、**15,011 位元組**、SHA-256 `2fa8ad91ff91149fcc44259c3ff4b2aa19a3e29477675d42c28e763bba14c1ea`、6 個測試（本 Executor 以 Python 讀檔重算 335 行與 15,011 位元組）。錯誤的原因：當時以 PowerShell 的 `Measure-Object -Line` 計數，它不計空行。第 3 節的該句已做最小更正（270 → 335 行，加位元組數與本節的指向）；其他內容不變。這個數字不影響任何 AC 或測試結果。
+
+**結案**：KB-3 cycle 1 依 orch-default §7 結案（P8）。剩餘的 SPEC-KB SIA 與 DA phase acceptance 不屬本 work item。
