@@ -317,3 +317,17 @@
 - **CC-3（沿用，DA 已裁決）**：TI-CONF-UA-DOC（C-4，`routing/valhalla.py` 的 `USER_AGENT` 說明）由 SPEC-DOC v3 處理，本 work item 沒有修改 `valhalla.py`。
 
 **NOT VERIFIED／NOT RUN**：真實的 HTTPS 連線與真實的 Valhalla 回覆（不連網，NOT RUN；TI-CONF-LIVE-RUN：本 work item 不送出真實的 live 請求）；在畫面上以 `live` 規劃（第 6.2 節 AC(5) 不要求）。
+
+## 18. P8 Closure
+
+| 欄位 | 內容 |
+| --- | --- |
+| Subject | `6171bdaee8e64cb1e0238e08b9ba4d06bfc4b08f`（第二階段）與 `b16c15b`（第一階段），branch `oc1-run7-e2` |
+| R1 record | `docs/governance/records/audit/issue-88-c1-r1.md`（commit `96b18ba`，SHA-256 `83a3aeb1bd53f50a6fcb1f31e63472cfb551afc220b1a1b7dd88096dc37de456`） |
+| Verdict | **PASS**。blocking 0、non-blocking 0、routing signal 0；第 17 節的四項 concern 判定不構成 finding |
+| Reviewer 的驗證（依 R1 record） | 目標測試 `995 passed, 1 deselected`（被排除的是 AC(5) 畫面的 AppTest `test_ac5_the_snapshot_mode_switch_can_be_turned_on_and_off`：reviewer 的 sandbox 封鎖 loopback，記為 NOT RUN）；`tests/test_routing_transport.py` 單獨 `65 passed in 1.48s`；重跑突變 N1、N3、N5、N8、N10、N12、N13 並另做 3 項自己的突變，10／10 被抓到 |
+| 派工者的核對 | 事件 413：第 17 節 CC-4（共用 checkout）的紀錄。事件 416（NV-1）：以 AST 逐函式比對，四個既有測試檔只改了 CL-CONF-16 第 4 項與 CL-CONF-20 允許的函式或 fixture，模組層不變；禁止修改的檔與凍結路徑不變 |
+| 派工者的完整測試 | 乾淨 worktree 上 `6171bda` 的完整 pytest（fs88），結果由 run record §8.1 記錄；本節不等待它 |
+| NOT RUN | AC(5) 畫面的 AppTest 在 R1 中 NOT RUN（由 fs88 補；Executor 端在第 17 節的目標測試與兩次完整 pytest 中都有執行並通過）；真實的 HTTPS 連線與真實的 Valhalla 回覆（TI-CONF-LIVE-RUN：本 work item 不送出真實的 live 請求） |
+| Executor 端的後續修改 | 沒有。R1 沒有 finding，`6171bda` 之後程式與測試都沒有再修改；本 commit 只追加本節 |
+| 狀態 | CONF-7 cycle 1 的 Executor 工作結束；結案由 Orchestrator 依 run record 處理 |
