@@ -205,3 +205,22 @@ AC(11) 要求的 M1～M5 都使 AppTest 測試失敗，M1～M3 也使對照失�
 - 狀態：**DONE**。
 - Commits：`725ff4e`（新檔）、本 worklog 的 commit（回報中列出）。沒有 push。
 - 完成：CL-CONF-21 AC(1)～(13) 的 Executor 部分；SCONF-AC2 依 CL-CONF-22 (a)～(g) 的 AppTest 證據。
+
+## 15. 結案（P8，R1 PASS 之後）
+
+本節依 Orchestrator 的 P8 指示追加（run record 事件 421、422，HEAD `b687eda`）；上面各節不修改。下列事實取自 run record 與 R1 record；R1 record 的 SHA-256 由本 Executor 在 `b687eda` 重算核對。
+
+| 項目 | 內容 |
+| --- | --- |
+| Independent audit（R1） | `docs/governance/records/audit/issue-95-c1-r1.md`，SHA-256 `94fb21ecdfeb9925f68f1ba95b2c74248f6cb7158291393725ab6d36b20a966e`（最後的變更 `b687eda`；本 Executor 重算相同）。Reviewer：agy `gemini-4-neon-medium`，fresh context |
+| Verdict | **PASS**；blocking 0、non-blocking 0 |
+| Concerns 的判定 | Reviewer 判定 CC-1～CC-5 都在契約之內，並確認 CC-3 的 AC(10) 讀法（CL-KB-8：「情境執行期間」是 `start_plan` 之中） |
+| Reviewer 的突變 | 對 AC(8) 的對照測試重跑 M1、M2、M3、M3b，另加 Reviewer 自己的兩個突變；全部使測試失敗 |
+| NV-1（git） | 派工者在事件 421 核對 `73282f9..2035bde` 只有兩個新檔（`tests/test_conf_integration.py`、本 worklog）；私有檔計數 0 |
+| NV-2（完整 pytest） | 派工者在乾淨 worktree（`fs95`，subject `2035bde`，Python 3.11.2）的完整 pytest：`17377 passed`，exit 0，含 AppTest 測試 `test_sconf_ac2_a_round_trip_through_main_config_in_snapshot_mode`。這是 AC(12) 的正式證據 |
+| NV-3（binding） | 派工者在事件 422 核對 |
+| Run record 事件 | 421（CONF-8 的派工與回報）、422（R1 與完整 pytest） |
+
+**H-3 的陳述（不變）**：本 Ticket 的測試以腳本化的回覆執行，結果只顯示程式怎麼處理這些回覆，不是語言模型的行為；這不是 AB-1 的實際執行，不是 W-LIVE-2 或 E2 的結果，AB-1 不因 CONF-8 或其 R1 PASS 而記為 PASS；路線幾何與知識庫條目是合成的；Snapshot Mode 的結果是資料快照，不稱為即時或真實的執行。
+
+**結案狀態**：CONF-8 的 Executor 工作與 R1 都已完成（R1 PASS，沒有 targeted correction）。之後的步驟（SIA cycle 1 的 R2，CL-CONF-24；SPEC-CONF 的 phase acceptance）由 Orchestrator 依 run record 進行，不屬本 worklog。剩餘工作：沒有。
