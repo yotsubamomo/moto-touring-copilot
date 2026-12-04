@@ -6,15 +6,17 @@
 - **個人配速的典型與保守估計。** 典型抵達時間 `ETA_typ` 來自騎士自己的配速表；保守抵達時間 `ETA_safe` 再加上安全餘裕。`ETA_safe` 是保守估計，不是百分位數，也沒有涵蓋率的保證。本專題不宣稱個人配速比 Google Maps 或一般導航準確。
 - **天氣規則是自訂的提醒。** 規則 3 把檢查範圍內降雨機率 ≥70% 的路段視為高降雨機率路段。這是本專題自訂的提醒，不是官方的警特報，也不代表降雨強度。
 
+**Planner 與資料取得的實際分工。** Planner（語言模型）負責理解行程描述與追問、重新規劃，以及附出處的說明；預報、暮光終、加油站與路況由主程式取得。設計中由 Planner 規劃工具呼叫的部分（Algorithm 1 第 08 行）沒有實作（依專題負責人 2026-12-05 的決定（D-61）提前放掉）。正式入口使用事先取得的預報快照，不在規劃時即時取得。
+
 MVP 的架構（①～⑧）、Flowchart 與 Algorithm 1 見 [DESIGN.md](DESIGN.md) 的 §3、§3.1 與 §8。
 
-## 目前狀態（截至 2026-12-03，程式基線 `d5f157b`）
+## 目前狀態：現況（2026-12-05，程式基線 `9fefbb7`）
 
-- **已實作（以合成資料測試）**：資料契約、GPX 的裁切與切段、路線快照與國道檢查、路段對應鄉鎮、配速與 ETA、油量計算、氣象署預報與民用暮光終的解析、加油站快照、路況事件的情境檔、Validator 的規則 1–5（規則 3 的產品判定由預報與路段對應鄉鎮得到）、結果的 Schema 與固定文字、Planner 的主程式，以及 E2 的程式（題庫格式、Oracle、三組的執行、指標與報告）。`b4ed9c6` 之後沒有任何程式的修改。規則 3 的產品判定目前只接到 E2 的程式。
-- **示範入口** `app/demo.py` 是示範（模擬）：合成資料、腳本化的 Planner，不是實際執行，也不呼叫任何 API。
-- **正式入口** `app/main.py` 在 v1 按「規劃」只會列出缺少的元件，**不能規劃**；預報、加油站快照與規則 3 都還沒有接到這個入口。介面目前不顯示逐段的降雨機率；規則 3 只能在預報有值的期間內判定，限制見 [DESIGN.md](DESIGN.md) 的 §12。
-- **執行過的實驗**：E1 Lite（2026-11-28）與 E2（2026-12-03）各依凍結的分析計畫正式執行一次，結果摘要在下一節。E2 的 Pilot、氣象署的結構探測與 Planner 的真實 API 技術檢查（17 個合成案例）都不是 E1 Lite 或 E2 的結果，也不是產品的驗證。
-- **尚未實作**：產品中預報的即時取得、介面的天氣顯示、知識庫、歷史 GPX 的上傳與 Profile 更新、正式的路線解析與正式入口的設定。產品中的真實路線請求與真實 LLM 呼叫都還沒有接到正式入口。
+- **已實作（以合成資料測試）**：資料契約、GPX 的裁切與切段、路線快照與國道檢查、路段對應鄉鎮、配速與 ETA、油量計算、氣象署預報與民用暮光終的解析、加油站快照、路況事件的情境檔、Validator 的規則 1–5、Planner 的主程式、知識庫（KB-v1）與公路地標詞彙表（VOCAB-v1）、歷史 GPX 的保存區與 Profile 的更新、正式入口的設定檔與資料接線、介面的逐段天氣表、命令列的 `plan`，以及 E2 的程式。
+- **正式入口** `app/main.py` 以 `--config` 指定設定檔後可以規劃（Snapshot Mode 的實際執行見下一節的 W-LIVE-2）；沒有設定檔時按「規劃」只列出缺少的設定，不產生計畫。**示範入口** `app/demo.py` 是示範（模擬）：合成資料、腳本化的 Planner，不是實際執行，也不呼叫任何 API。
+- **沒有實作的部分**：Planner（語言模型）負責理解行程描述與追問、重新規劃，以及附出處的說明；預報、暮光終、加油站與路況由主程式取得。設計中由 Planner 規劃工具呼叫的部分（Algorithm 1 第 08 行）沒有實作（依專題負責人 2026-12-05 的決定（D-61）提前放掉）。正式入口使用事先取得的預報快照，不在規劃時即時取得。
+- **沒有執行的部分**：`live` 模式向路線服務送出的新路線請求已實作（以合成資料測試），但沒有任何 work item 被授權以真實的錨點送出，真實請求 NOT RUN。產品沒有真實的路況事件來源，規則 4 在正式入口是 UNKNOWN。
+- **執行過的實驗與實際執行**：E1 Lite（2026-11-28）與 E2（2026-12-03）各依凍結的分析計畫正式執行一次；W-LIVE-2（2026-12-05）在正式入口以 Snapshot Mode 實際執行一次，它不是 E1 Lite 或 E2 的結果。E2 的 Pilot、氣象署的結構探測與 Planner 的真實 API 技術檢查都不是 E1 Lite 或 E2 的結果，也不是產品的驗證。
 - 逐項的現況、缺少的條件與由誰解決，見 [DESIGN.md](DESIGN.md) 的 §9.7。
 
 ## 結果摘要
@@ -30,6 +32,16 @@ MVP 的架構（①～⑧）、Flowchart 與 Algorithm 1 見 [DESIGN.md](DESIGN.
 - 報告的判讀：**不支持 H2**
 
 A1、A2 的這兩個指標依計畫自己宣告的出發與抵達時間判定，表示「計畫在自己宣告的時間下滿足限制」，不表示計畫實際可行（報告的 VP-D1）。使用模擬預報的 2 題（Q11、Q12）另成一表，不用來改變 H2 的結論；模擬預報不是氣象署的預報。真實預報題在兩個方案下的規則 3 都是 PASS（題目日期 12/1 的預報在路線的範圍內都是 0–39）；模擬題中 Q11 在兩個方案下都是 FAIL，Q12 的規則 3 雖然不同（方案 A UNKNOWN、方案 B PASS），但不是額外的 FAIL、預期狀態也相同。所以敏感度分析的兩個數都是 0，本次沒有提供方案 A 比方案 B 嚴格多少的資訊。Pilot（3 題獨立的開發測試案例）不是 E2 的結果：它在正式執行之前執行一次，執行前的通過條件都成立。E2 的 API 支出估計 US$2.112178（token 乘價格的估計，不是帳單）。
+
+**W-LIVE-2（正式入口的實際執行；不是 E1 Lite 或 E2 的結果）。** 2026-12-05 依專題負責人的授權執行一次，紀錄是 `docs/governance/records/worklog/20261204-live2.md` 的第 15 節，獨立審查是 `docs/governance/records/audit/20261205-live2-c1-r1.md` 與 `docs/governance/records/audit/20261205-live2-c1-r2.md`。行程是公開地標之間的來回路線（埔里酒廠 → 武嶺），規劃的是執行的隔天。
+
+- 模式：Snapshot Mode。路線來自已保存的路線快照，預報與暮光終是當天取得的快照；結果是資料快照的結果，畫面標示「資料快照」。
+- 氣象署的請求：兩次執行、共 6 個請求，第一次未被使用（結構摘要是 `experiments/cwa_probe/results/probe-20261204-live2.json` 與 `experiments/cwa_probe/results/probe-20261205-live2.json`）。
+- Rider Profile：D-24 的一般值（一般的重型機車，不是騎士的車）。
+- 結果：四次規劃（三次由程式直接呼叫產品的規劃，一次在 Streamlit 正式入口以 `--config` 啟動）都產生計畫，推薦候選的計畫狀態是 CONDITIONAL（有條件可行）。Validator 的判定：規則 1、2、3、5 是 PASS，規則 4 是 UNKNOWN（沒有路況事件的來源）。
+- 說明的出處：四次都附上 Planner 的說明文字，但 `citations` 都是空的，這次沒有任何一次說明引用知識庫的條目。
+- 支出：計入 US$2.444166。程式呼叫的部分是 `usage()` 的估計 US$0.044166；Streamlit 那一次的實際支出 NOT VERIFIED，以上限 US$2.40 計入。這些都是估計或計入值，不是帳單。
+- 由騎士配速導出的時間、各路段的時刻、配速與畫面擷取不進 git（D-57）。
 
 ## 文件
 
@@ -53,13 +65,15 @@ python -m venv .venv
 .venv/Scripts/python.exe -m pip install "jsonschema>=4.18" "pytest>=8" "streamlit==1.67.0"
 ```
 
-這三項是 `pyproject.toml` 的依賴與 `dev`、`ui` 兩個 extras（Streamlit 固定為 1.67.0）。這兩行在 2026-11-27 於全新的 checkout 與全新的虛擬環境中照文字執行過；之後 `pyproject.toml` 沒有變更（DESIGN.md 的 §10）。
+這三項是 `pyproject.toml` 的依賴與 `dev`、`ui` 兩個 extras（Streamlit 固定為 1.67.0）。這兩行在 2026-12-05 於程式基線 `9fefbb7` 的全新 checkout 與全新的虛擬環境中照文字執行過，安裝的套件版本記在 `docs/governance/records/worklog/issue-93.md`。`pyproject.toml` 的第三個 extra `llm`（`anthropic>=2.8`）不在這裡安裝：只有 Planner 的真實呼叫需要它，見下面「需要授權、本次沒有執行」。
 
 ## 執行（How to Run）
 
-以下指令都在 repo 根目錄、Git Bash 下執行，都不需要金鑰，也不讀取私有的騎乘資料；2026-11-28 都照文字執行過（DESIGN.md 的 §10），2026-12-03 在 `d5f157b` 上再執行一次（使用既有的 `.venv`；`docs/governance/records/worklog/issue-75.md`）。
+### 已驗證的步驟
 
-測試（只用合成資料，不連網）：
+以下指令都在 repo 根目錄、Git Bash 下執行，都不需要金鑰，也不讀取私有的騎乘資料；2026-12-05 在程式基線 `9fefbb7` 的全新 checkout 與全新的 `.venv` 中照文字執行過（`docs/governance/records/worklog/issue-93.md`）。
+
+測試（只用合成資料，不需要金鑰、不讀任何 GPX、不連網）：
 
 ```bash
 .venv/Scripts/python.exe -m pytest -q
@@ -71,19 +85,25 @@ python -m venv .venv
 PYTHONPATH=src .venv/Scripts/python.exe -m moto_copilot.contracts tests/fixtures/contract_v02/mock_dataset.json
 ```
 
-示範入口（見下一節 Demo）：
+示範入口（只用合成資料與腳本化的 Planner，全頁標「模擬」，不呼叫任何 API，結果不是實際執行；見下面的 Demo）：
 
 ```bash
 PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/demo.py
 ```
 
-正式入口（v1 不能規劃：按「規劃」只會列出缺少的元件）：
+正式入口，不帶設定檔（按「規劃」只列出這個環境缺少的設定，不產生計畫；2026-12-05 的檢查中，頁面列出 Planner 的使用授權、公路與地標詞彙表、Rider Profile 設定檔、個人配速表、路線的解析、暮光終、加油站與路況的資料來源，以及規則 3 的判定）：
 
 ```bash
 PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/main.py
 ```
 
-兩個入口啟動後，以瀏覽器開啟終端機顯示的網址（預設是 `http://localhost:8501`），在終端機按 Ctrl+C 停止。`.streamlit/config.toml` 使伺服器只聽 `localhost`、不送使用統計，也不自動開啟瀏覽器。
+UI-0 Skeleton（UI Delta Review 用的 Mock-data Skeleton，只有模擬資料，沒有接到規劃的程式）：
+
+```bash
+.venv/Scripts/python.exe -m streamlit run app/ui0_mock_app.py
+```
+
+Streamlit 啟動後，以瀏覽器開啟終端機顯示的網址（預設是 `http://localhost:8501`），在終端機按 Ctrl+C 停止。`.streamlit/config.toml` 使伺服器只聽 `localhost`、不送使用統計，也不自動開啟瀏覽器。
 
 UI 原型（G3 凍結的靜態 HTML，沒有連到程式）：用瀏覽器直接開啟 `prototype/index.html`，或啟動本機的靜態伺服器後開啟 `http://127.0.0.1:8765/`：
 
@@ -91,45 +111,153 @@ UI 原型（G3 凍結的靜態 HTML，沒有連到程式）：用瀏覽器直接
 python -m http.server 8765 --bind 127.0.0.1 --directory prototype
 ```
 
-### 需要授權的指令（不在本 README 的步驟中）
+命令列 `plan` 的用法說明，以及缺少參數時的錯誤（顯示「參數錯誤：參數不完整或無法辨識。請以 --help 查看用法。」，exit code 2）：
 
-需要私有騎乘資料、金鑰、付費 API 或對外網路的指令（以真實 GPX 重建配速資料、E1 Lite、氣象署的結構探測、Planner 的真實 API 技術檢查、E2、C3 的真實 API 測試）都不列在這裡；它們的形式與所需的授權見 [DESIGN.md](DESIGN.md) 的 §10（該表的狀態欄除了 E2 那一列都是 2026-11-28 的紀錄，各項的現況以 §9.7 為準）。
+```bash
+PYTHONPATH=src .venv/Scripts/python.exe -m moto_copilot.product plan --help
+PYTHONPATH=src .venv/Scripts/python.exe -m moto_copilot.product plan
+```
 
-E2 的執行（`experiments/e2/run_e2.py`）需要：Anthropic 的金鑰（只放在未追蹤的 `.env`，由專題負責人填入）；專題負責人的支出授權與執行指示（會計費）；repo 之外的凍結資料；研究用配速表的讀取授權。正式 E2 已在 2026-12-03 依專題負責人的授權執行一次，結果見 DESIGN.md 的 §11；之後的任何執行都需要新的授權。
+歷史 GPX 保存區的建立指令 `seed` 的用法說明（只有 `--help`；真正執行見下面「需要授權、本次沒有執行」）：
+
+```bash
+PYTHONPATH=src .venv/Scripts/python.exe -m moto_copilot.history seed --help
+```
+
+### 正式入口的設定檔（`--config`）
+
+已在 W-LIVE-2 實際執行（commit `2bc3ada`；`docs/governance/records/worklog/20261204-live2.md`）。`2bc3ada` 與 `9fefbb7` 之間，`app/` 與產品的模組（`product`、`planner`、`routing`、`routes`、`sources`、`kb`、`history`）沒有差異（`docs/governance/records/worklog/issue-93.md` 的核對）。這一步需要私有的設定與資料檔，不在上面的全新環境中執行。
+
+```bash
+PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/main.py -- --config <設定檔路徑>
+```
+
+**設定檔**（`moto-app-config/1`，`src/moto_copilot/product/config.py`；SPEC-CONF 的 DD-CONF-2）是 UTF-8 的嚴格 JSON，鍵的集合是固定的：
+
+```text
+{"format": "moto-app-config/1", "rider_profile": P, "anchors": P, "vocabulary": P,
+ "knowledge": P 或 null, "profile_store": P, "route_snapshots": P, "town_areas": P,
+ "forecast": P, "dusk": P, "road_events": P 或 null,
+ "planner": {"cap_usd": 數, "reference": 字串} 或 null}
+```
+
+`P` 是絕對路徑，或相對於設定檔所在資料夾的路徑；`~`、環境變數與萬用字元都不展開。任何一項不符就拒絕整份設定檔。產品沒有預設的設定檔路徑；路徑與設定值不顯示在畫面上。
+
+| 鍵 | 內容 |
+| --- | --- |
+| `rider_profile` | Rider Profile 檔（`moto-rider-profile/1`）：油箱容量、油耗、預留油量、加油時間、預設的休息間隔與時間，以及出發錨點（`start_anchor`，只有代號與名稱，或 null）。W-LIVE-2 用的是 D-24 的一般值（一般的重型機車，不是騎士的車） |
+| `anchors` | 錨點檔（`moto-anchors/1`）：地點代號對應的座標。它可以含出發錨點的座標，所以只放在呼叫者提供的路徑，不進 git |
+| `vocabulary`、`knowledge` | 公路與地標詞彙表 `src/moto_copilot/kb/content/vocabulary-v1.json`、知識庫 `src/moto_copilot/kb/content/kb-v1.json`（`knowledge` 可以是 null，這時頁面會列出缺少「說明用的知識庫」） |
+| `profile_store` | 歷史 GPX 保存區的資料夾（見下面「資料與隱私」） |
+| `route_snapshots` | 路線快照的資料夾 |
+| `town_areas` | 鄉鎮檔（`moto-town-areas/1`；重新產生的方式見「資料來源與授權」） |
+| `forecast`、`dusk` | 預報快照（`moto-forecast-snapshot/1`，規則 3 需要鄉鎮層級的預報）與暮光終表（`moto-dusk-table/1`） |
+| `road_events` | 路況事件的情境檔，或 null。情境檔是模擬的，不是真實的公告；null 時規則 4 是 UNKNOWN |
+| `planner` | Planner 的支出上限（`cap_usd`，美元）與支出授權紀錄的路徑（`reference`，`docs/governance/records/` 之下）。null 時沒有 Planner，頁面會列出缺少的設定、不產生計畫 |
+
+使用時要注意：
+
+- **預報快照要事先取得。** 正式入口使用事先取得的預報快照，不在規劃時即時取得；產品本身不呼叫氣象署。快照由氣象署的結構探測（`experiments/cwa_probe/probe.py`，需要氣象署授權碼與專題負責人的授權）取得原始回應，再以 `sources/forecast.py`（`parse_forecast`、`merge`、`write_snapshot`）與 `sources/dusk.py`（`parse_dusk_table`、`write_table`）轉成上表的格式。規則 3 只在預報涵蓋的時段內判定；快照取得之後發布的預報不會反映在計畫中。
+- **改設定要重新啟動。** 設定在伺服器啟動時以 Streamlit 的 `st.cache_resource` 載入一次（`app/main.py`）；改了設定檔之後，要停止並重新啟動伺服器。
+- **Snapshot Mode 的開關。** 以 `--config` 啟動時，表單的 Snapshot Mode 開關可以切換，而且預設是關閉的。按「規劃」之前要先把它開啟：開關關閉時，產品會以 `live` 模式向 FOSSGIS e.V. 的公開 Valhalla 路線服務送出新的路線請求（見「資料與隱私」）。目前沒有任何 work item 被授權這樣做（NOT RUN）。
+- **只有錨點檔中有座標的地點才能規劃。** 沒有錨點的地點，路線解析的結果是 `routing_unavailable`；產品不在規劃時查詢地名服務。W-LIVE-2 的錨點檔只有 D-23 的六個公開地標，詞彙表中的公路與其他地標都沒有錨點。
+- **目標路線 GPX 的路徑欄位。** 表單可以輸入伺服器所在電腦上的一個目標路線 GPX 路徑；產品只開啟那一個路徑，檔案不得超過 50 MB，讀不到時在欄位下方顯示錯誤、不規劃。畫面、說明與紀錄中的路徑只能是合成的或空白（CL-CONF-12）。
+
+### 命令列 `plan`
+
+```text
+python -m moto_copilot.product plan [-h] --config CONFIG --gpx GPX
+                                    --trip-type {round_trip,one_way}
+                                    --date DATE --earliest EARLIEST
+                                    --deadline DEADLINE --fuel FUEL
+                                    [--turnaround-km TURNAROUND_KM]
+                                    [--text TEXT] [--json JSON]
+```
+
+`--config` 是上一節的設定檔，`--gpx` 是目標路線 GPX，`--date` 是 `YYYY-MM-DD`，`--earliest`、`--deadline` 是 `HH:MM`，`--fuel` 是出發油量（%），`--turnaround-km` 是來回行程的折返位置（距起點的軌跡里程，大於 0、小於軌跡總長），`--json` 是 PlanResult 的輸出檔。命令列一律使用 Snapshot Mode（`src/moto_copilot/product/__main__.py`）。
+
+| exit code | 意義 | 依據 |
+| --- | --- | --- |
+| 0 | 產生 PlanResult（`--help` 也是 0） | 依程式與測試：`tests/test_product_cli.py` 的 `test_ac1_a_legal_turnaround_position_cuts_the_loop_there`；`--help` 本次實際執行（`test_help_exits_0_and_names_no_path`） |
+| 2 | 參數或設定錯誤、`RefuelUnsupported`、`BreakBlocked`，或 `--json` 無法寫入 | 本次實際執行了缺少參數的情形（上面「已驗證的步驟」）；其他依程式與測試：`test_exit_2_for_arguments_dates_times_fuel_and_trip_type`、`test_exit_2_for_a_configuration_that_is_not_ready`、`test_outcomes_without_a_plan_result_show_only_their_kind`、`test_ac3_an_unwritable_json_path_is_reported_without_the_path` |
+| 3 | 需要追問：只印出追問的問題；問題中引用的行程描述以「（這裡引用的行程描述不在命令列顯示）」代替 | 依程式與測試：`test_ac2_a_clarification_prints_only_the_questions_and_exit_3` |
+| 4 | `PlannerUnavailable`、`PreparationFailed` 或程式錯誤 | 依程式與測試：`test_outcomes_without_a_plan_result_show_only_their_kind`、`test_exit_4_for_an_exception_with_nothing_of_it_shown` |
+
+四個值的對應另見 `test_the_exit_codes_are_dd_conf_16s`。真正規劃一次需要私有的設定與資料檔，Planner 會呼叫付費的 API，所以除了上面兩行，命令列沒有在本 README 的步驟中執行。
+
+### 需要授權、本次沒有執行
+
+以下都是 NOT RUN（本 README 的驗證沒有執行），需要的授權寫在各項。
+
+- **正式入口或命令列的真實規劃**：需要 `pyproject.toml` 的 `llm` extra（`anthropic>=2.8`）、`.env` 的 `ANTHROPIC_API_KEY`、設定檔中的支出上限與支出授權紀錄（會計費），以及私有的設定與資料檔的使用授權。W-LIVE-2 的執行見上面的結果摘要。
+- **`seed`（建立歷史 GPX 保存區）**：真正執行會讀私有的 GPX，需要專題負責人對明確路徑的授權。用法：
+
+  ```text
+  python -m moto_copilot.history seed --trip-manifest M --gpx-dir D --store S [--reserved-hashes R]
+  ```
+
+  `S` 必須是已存在、空的、不進版控的資料夾；只印計數。exit code：0 已建立；2 拒絕（什麼都沒寫）；1 保存區無法寫入。行程對照表（manifest）中任何一項的 `role_status` 不是字串、或去掉前後空白並不分大小寫後等於 `provisional` 時，`seed` 拒絕；行程的角色是否已確認由使用者以對照表的雜湊自行核對，`seed` 不判斷（`docs/governance/records/decisions/decision-20261204-ing-seed-qda.md` 的 CL-ING-12）。
+- **正式入口的「更新 Profile」**（上傳歷史 GPX）：會讀騎士的 GPX，需要私有資料的使用授權。
+- **`live` 模式的路線請求**：會把座標送往路線服務；沒有任何 work item 被授權以真實的錨點送出（NOT RUN）。
+- **氣象署的結構探測**（`experiments/cwa_probe/probe.py --key-env-name CWA_API_KEY`）：需要氣象署授權碼與專題負責人的授權。W-LIVE-2 依授權執行過，見上面的結果摘要。
+- **以真實 GPX 重建配速資料（`ingest`）、E1 Lite、Planner 的真實 API 技術檢查、E2**：形式與所需的授權見 [DESIGN.md](DESIGN.md) 的 §10。E2 的重現以凍結的 commit 為準，不是在目前的程式上重跑（DESIGN.md 的 §10、§12）。
+
+### 憑證（`.env`）
+
+本 README 的「已驗證的步驟」都不需要金鑰。需要金鑰的只有上一節的項目，金鑰只放在 repo 根目錄未追蹤的 `.env`，由專題負責人親自填入，不進版控：
+
+- `ANTHROPIC_API_KEY`：Planner 的 API 金鑰，產品由 `src/moto_copilot/product/keys.py` 的 `load_api_key` 讀取（環境變數優先於 `.env`）。
+- `CWA_API_KEY`：氣象署的授權碼，只有結構探測（`experiments/cwa_probe/probe.py --key-env-name CWA_API_KEY`）使用；產品不讀取氣象署的授權碼（D-43）。
+
+不要把金鑰寫進命令列、設定檔或任何追蹤中的檔案。
 
 ## Demo
 
 1. 以上面的指令啟動示範入口。
 2. 在「示範情境（模擬）」選一個情境，按「載入情境」，再按「規劃」。需要追問的情境，回答後按「回覆並繼續規劃」。
 
-示範入口的畫面全部是合成的資料，Planner 的回覆是預先寫好的腳本，全頁標「模擬」。結果只顯示程式如何處理這些輸入：它不是實際執行，不是語言模型的實際表現，也不是實驗結果。示範入口不呼叫路線服務、語言模型或任何 API，也不讀取上傳的檔案；情境中的目標路線 GPX 也是合成的。介面目前不顯示逐段的降雨機率。正式入口在 v1 還不讀取目標 GPX；目標 GPX 的折返位置輸入（命令列或介面）尚未實作。
+示範入口的畫面全部是合成的資料，Planner 的回覆是預先寫好的腳本，全頁標「模擬」。結果只顯示程式如何處理這些輸入：它不是實際執行，不是語言模型的實際表現，也不是實驗結果。示範入口不呼叫路線服務、語言模型或任何 API，也不讀取上傳的檔案；情境中的目標路線 GPX 也是合成的，路徑欄位不能修改。示範入口的 Snapshot Mode 固定開啟；示範情境沒有逐段的降雨機率。
 
 ## 資料來源與授權
 
 | 資料 | 用途 | 出處與授權 | 在 repo 中 |
 | --- | --- | --- | --- |
 | 中油加油站資料 | 加油站的位置、營業中與營業時間（規則 2） | 台灣中油股份有限公司「台灣中油公司加油站服務資訊」（政府資料開放平臺 data.gov.tw dataset 6065，`https://data.gov.tw/dataset/6065`），依政府資料開放授權條款－第1版使用；資料集更新日期 2024-05-24，2026-11-28 取得 | 站點快照 `src/moto_copilot/sources/snapshots/stations-cpc-20261128.json`（出處與授權寫在它的 `source` 與 `attribution` 欄位）。資料集只記授權代碼，代碼與條款的對應是推定；內容可能已過時；台塑的加油站不在其中 |
-| 鄉鎮市區界線 | 路段對應鄉鎮，用來查鄉鎮的預報（規則 3） | 內政部國土測繪中心 鄉鎮市區界線(TWD97經緯度)（data.gov.tw 資料集 7441，版本 1140318），授權記為政府資料開放授權條款－第1版（`https://data.gov.tw/license`）；資料集只記授權代碼 1，代碼與條款的對應是推定 | 不在 repo 中：轉換後的鄉鎮檔放在 repo 之外，是否進 git 還沒有決定 |
-| 中央氣象署開放資料（鄉鎮天氣預報、日出日沒時刻） | 抵達時段的降雨機率（規則 3）、民用暮光終（規則 1） | 提供機關／交通部中央氣象署　資料名稱：鄉鎮天氣預報、日出日沒時刻（A-B0062-001）；依政府資料開放授權條款－第1版釋出；授權條款：`https://data.gov.tw/license`。各檔使用的資料集代號見 `experiments/cwa_probe/results/ATTRIBUTION.md` 與 `experiments/e2/bank/ATTRIBUTION.md`。需要授權碼；每個授權碼的請求上限 NOT VERIFIED（使用說明所連結的文件沒有取得） | 結構探測與 E2 真實預報取得的摘要在 `experiments/cwa_probe/results/`；E2 的題庫與標準答案中由預報導出的值在 `experiments/e2/bank/`；原始回應與預報快照不進 git |
-| OpenStreetMap 的資料（經路線服務與地名查詢） | 由公開地標產生實際道路路線；E2 的路線、道路名稱與里程 | 地圖資料 © OpenStreetMap 貢獻者（© OpenStreetMap contributors），以 Open Database License（ODbL）提供：<https://www.openstreetmap.org/copyright>。路線由 FOSSGIS e.V. 營運的公開 Valhalla 路線服務計算，地名由 Nominatim 查詢；地圖資料的錯誤可在 <https://www.openstreetmap.org/fixthemap> 回報。`experiments/e2/bank/` 中由 OpenStreetMap 導出的部分（道路名稱、路線的里程、各路段的累計距離與依道路名稱所作的國道核對結果）依 ODbL 提供。OSMF 的 Attribution Guidelines 頁沒有取得，上面的寫法依已取得的 copyright 頁與 FOSSGIS 的使用條件 | 路線快照、路線目錄與地標的座標放在 repo 之外，不公開 |
+| 鄉鎮市區界線 | 路段對應鄉鎮，用來查鄉鎮的預報（規則 3） | 內政部國土測繪中心 鄉鎮市區界線(TWD97經緯度)（data.gov.tw 資料集 7441，版本 1140318），授權記為政府資料開放授權條款－第1版（`https://data.gov.tw/license`）；資料集只記授權代碼 1，代碼與條款的對應是推定 | 不在 repo 中：轉換後的鄉鎮檔放在 repo 之外，不進 git。重新產生：取得資料集 7441（版本 1140318）的檔案，以 `src/moto_copilot/routes/boundary_import.py` 的 `convert_boundaries` 轉換 |
+| 中央氣象署開放資料（鄉鎮天氣預報、日出日沒時刻） | 抵達時段的降雨機率（規則 3）、民用暮光終（規則 1） | 提供機關／交通部中央氣象署　資料名稱：鄉鎮天氣預報、日出日沒時刻（A-B0062-001）；依政府資料開放授權條款－第1版釋出；授權條款：`https://data.gov.tw/license`。各檔使用的資料集代號見 `experiments/cwa_probe/results/ATTRIBUTION.md` 與 `experiments/e2/bank/ATTRIBUTION.md`。需要授權碼；每個授權碼的請求上限 NOT VERIFIED（使用說明所連結的文件沒有取得） | 結構探測（含 W-LIVE-2 的兩次）與 E2 真實預報取得的摘要在 `experiments/cwa_probe/results/`；E2 的題庫與標準答案中由預報導出的值在 `experiments/e2/bank/`；原始回應與預報快照不進 git |
+| 知識庫 KB-v1 | Planner 說明的出處（10 個條目） | 發布者是交通部中央氣象署（9 個條目）與政府資料開放平臺（資料提供：台灣中油股份有限公司；1 個條目）；2026-12-04 取得，每個條目的出處網址寫在條目的 `source` 欄位 | `src/moto_copilot/kb/content/kb-v1.json`。畫面在「出處」下顯示條目的標題與位置，不顯示出處網址或發布者；網址可以由條目的 `doc_id` 在這個檔中找到 |
+| 公路與地標詞彙表 VOCAB-v1 | 理解行程描述中的公路與地標（19 個選項） | 8 個出處都是維基百科條目，2026-12-04 取得；不是官方資料。台21 的別名比詞彙表中那一段（RD-05）的範圍寬 | `src/moto_copilot/kb/content/vocabulary-v1.json`（只有代號、名稱、別名與公路進入端的名稱，沒有座標） |
+| OpenStreetMap 的資料（經路線服務與地名查詢） | 由公開地標產生實際道路路線；E2 的路線、道路名稱與里程 | 地圖資料 © OpenStreetMap 貢獻者（© OpenStreetMap contributors），以 Open Database License（ODbL）提供：<https://www.openstreetmap.org/copyright>。路線由 FOSSGIS e.V. 營運的公開 Valhalla 路線服務計算，地名由 Nominatim 查詢；地圖資料的錯誤可在 <https://www.openstreetmap.org/fixthemap> 回報。`experiments/e2/bank/` 中由 OpenStreetMap 導出的部分（道路名稱、路線的里程、各路段的累計距離與依道路名稱所作的國道核對結果）依 ODbL 提供。OSMF 的 Attribution Guidelines 頁沒有取得，上面的寫法依已取得的 copyright 頁與 FOSSGIS 的使用條件。介面在路線來自路線服務時，於路線確認區塊的最後顯示同樣的出處與兩個連結 | 路線快照、路線目錄與地標的座標放在 repo 之外，不公開。路線快照由 `src/moto_copilot/routing/` 的路線服務 client 取得，需要網路與專題負責人的授權 |
 
-降雨機率是預報時段的機率，不是抵達那一刻的預報，也不是官方的警特報。模擬的資料（例如封路情境、E2 的模擬天氣情境）一律標示為模擬，不是真實的公告或氣象署的預報。
+降雨機率是預報時段的機率，不是抵達那一刻的預報，也不是官方的警特報。模擬的資料（例如路況事件的情境檔、E2 的模擬天氣情境）一律標示為模擬，不是真實的公告或氣象署的預報。
 
-使用條件的偏離（照實揭露）：E2 的資料準備取得路線快照時，請求的頻率曾超過公開伺服器每秒 1 個請求的使用條件，之後沒有再送出請求；對地名查詢與路線服務送出的 User-Agent 是不含個人或專案資訊的通用名稱，不是可識別應用程式的名稱。細節與之後的處理見 DESIGN.md 的 §12。
+知識庫的深度有已知的缺口：沒有公路局的山區道路與管制資訊（規則 4 沒有對應的條目）、騎乘安全中沒有休息的條目、油量與續航只有營業時間、車款規格依 D-41 不納入；深度是否足夠由專題負責人向老師確認（D-53）。細節見 [DESIGN.md](DESIGN.md) 的 §7 與 §12。
+
+**路線服務的請求頻率與 User-Agent。** 自 `b16c15b` 起，送往路線服務的請求在同一個主機的兩次請求之間至少間隔 1 秒、依序送出，User-Agent 是可以識別本專題的固定字串（D-49；`src/moto_copilot/routing/http_transport.py` 的 `WIRE_USER_AGENT`）；`src/moto_copilot/routing/valhalla.py` 的 `USER_AGENT` 是 client 層的值，實際送出的值由 `http_transport` 決定。在這之前的偏離照實揭露：E2 的資料準備取得路線快照時，請求的頻率曾超過公開伺服器每秒 1 個請求的使用條件；E1、E2 對地名查詢與路線服務送出的 User-Agent 是不含個人或專案資訊的通用名稱，不是可識別應用程式的名稱。E1、E2 以凍結的 commit 重現；在目前的程式上重跑取得步驟會送出新的 User-Agent、會被節流，也需要另外的網路授權。細節見 DESIGN.md 的 §12。
 
 ## 資料與隱私
 
 - 騎士的原始 GPX 含住家附近的位置。原始 GPX 與由它導出的私有資料不進版控（見 `.gitignore`）。
-- 依設計（NFR2），私有 GPX 與住家位置不送到第三方（路線服務、地名查詢與語言模型都算第三方）；對路線服務與地名查詢的請求只使用公開地標；送給語言模型的只有騎士輸入的行程文字、結構化的條件，以及不含座標與軌跡點的工具輸出。
+- **歷史 GPX 保存區。** 正式入口上傳的歷史 GPX 與由它建立的配速表，存在設定檔的 `profile_store` 所指的資料夾；產品沒有預設的位置。這個資料夾要放在不進版控的地方（W-LIVE-2 使用的是 `.gitignore` 排除的私有資料夾，D-47）。單一檔案的上限是 50 MB；重複的上傳只在位元組相同或軌跡點相同時才被認出。介面沒有刪除已上傳行程或 Profile 的功能：要刪除資料，停止伺服器之後刪除整個保存區資料夾。
+- **保存區不一致時的手動處理**（畫面顯示「Profile 的保存資料不一致……請依 README 的說明處理」時）。程式不會自動恢復；以下步驟沒有以真實資料驗證過（`docs/governance/records/decisions/derivation-spec-ing.md` 的 CL-ING-5）：
+  1. 確定沒有 app 或 `seed` 正在執行，才移除保存區中的 `store.lock`。
+  2. 更新失敗之後，先以同一組檔再更新一次。
+  3. 仍然不一致或更新一直失敗時：先校正系統時鐘；把整個保存區資料夾備份；然後只保留 `store.json`、`store.json` 中 `pace` 行程的雜湊所對應的 `gpx/` 檔，以及 `store.json` 的 `pace_version` 所對應的 `rows/` 與 `pace/` 檔，其他檔（含 `store.json.*.tmp` 暫存檔、其他版本的 `rows/` 與 `pace/` 檔）都移出保存區。
+  4. 仍然不一致時，以新的空資料夾重新建立保存區（`seed` 或重新上傳）。
+
+  保存區不一致的期間，畫面不顯示涵蓋度摘要，保存的配速表也不會用於規劃；已有的規劃結果標示為過期（同一份 record 的 CL-ING-10）。
+- **送往第三方的內容。** 依設計（NFR2），私有 GPX 與住家位置不送到第三方。實際送出的是：
+  - Planner（Anthropic 的 API）：騎士輸入的行程文字、結構化的條件、檢索到的知識庫條目，以及不含座標與軌跡點的工具輸出。
+  - 氣象署：只有結構探測送出請求（資料集代號與日期等查詢條件）；產品本身不呼叫氣象署。
+  - 路線服務：`live` 模式把被引用的地標與出發錨點的座標（不含名稱或代號）送往 FOSSGIS e.V. 的公開 Valhalla 服務，所以出發錨點應該是公開地標，不是住家。新的路線快照寫入設定的快照資料夾、不進 git，30 天內同樣的請求重用快照。沒有任何 work item 被授權以真實的錨點送出 `live` 請求（NOT RUN）；Snapshot Mode 只讀已保存的路線快照，不送出請求。
 - 行程描述送出前，以樣式比對擋下門牌與座標的常見寫法。它擋不住所有的寫法，也會誤擋與門牌同形的道路寫法；限制見 [DESIGN.md](DESIGN.md) 的 §12。
-- E1 Lite 進 git 的只有公開的彙總結果表（不含行程代號、座標或檔名）。E2 進 git 的結果檔只有計數與比率。E2 的路線只用公開地標之間的路線；E2 的執行使用由配速行程導出的研究用配速表（不進 git），由它算出的值進 git 的只有標準答案中每題的四個秒數（專題負責人的決定 D-30）。
-- 本 README 的步驟都不需要 API 金鑰。需要金鑰的指令只在 DESIGN.md 的 §10；金鑰只放在未追蹤的 `.env`，由專題負責人填入。
+- E1 Lite 進 git 的只有公開的彙總結果表（不含行程代號、座標或檔名）。E2 進 git 的結果檔只有計數與比率。E2 的路線只用公開地標之間的路線；E2 的執行使用由配速行程導出的研究用配速表（不進 git），由它算出的值進 git 的只有標準答案中每題的四個秒數（專題負責人的決定 D-30）。W-LIVE-2 的執行結果進 git 的只有 worklog、審查紀錄與氣象署的結構摘要；設定檔、錨點檔、快照、PlanResult 與畫面擷取都在 repo 之外。
 
 ## AI 使用
 
 - Proposal 階段依課程規範使用 AI 工具輔助研究、撰寫與製作，使用方式與驗證說明見 Proposal 的附錄 A（原稿：[docs/proposal/source/05-ai-usage.md](docs/proposal/source/05-ai-usage.md)）。
 - 實作與文件由 AI coding agents 依 Minimal Operational Governance v2.2 進行，規則見 [docs/governance/project-bindings.md](docs/governance/project-bindings.md)，每一項工作的紀錄與獨立審查的紀錄在 `docs/governance/records/`。
-- 產品的 Planner 使用 Claude（PD-5 選定 `claude-sonnet-5-5`）。它的三個 LLM 步驟以真實 API 執行過一次技術檢查（示範入口的 17 個合成案例），E2 的三組也以同一個模型執行；正式入口還沒有接上真實的呼叫。
+- 產品的 Planner 使用 Claude（PD-5 選定 `claude-sonnet-5-5`）。它的三個 LLM 步驟以真實 API 執行過一次技術檢查（示範入口的 17 個合成案例），E2 的三組也以同一個模型執行；正式入口的 Planner 在 W-LIVE-2 以真實 API 執行過（見結果摘要）。
 
 ## 選題與 Proposal 原稿
 

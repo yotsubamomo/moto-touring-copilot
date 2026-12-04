@@ -425,3 +425,46 @@ UI_ACCEPTANCE 第 6 節以原型的十四個情境作為測試的範圍。CR-01 
 以上是這份文件自己的確認事項。P-1 至 P-11 已在 2026-11-15 裁決；SPEC-RESOLUTION-001 也在同一天裁決，下列三項已定案：規則 3 在來回行程上的範圍與天氣呈現（方案 A，第 10 節）；停等寬放在畫面上的說法（第 8 節）；目標路線 GPX 的終點沒有回到起點時的訊息（第 4、7.1 節）。裁決與尚未解決的 Spec Blockers 在 SPEC-001 第 11.1 節。和介面有關、還沒有定案的是：行程描述輸入保護的樣式清單與訊息文字（SB-6）；預報時段在天氣表的排法（SB-4）。目標路線 GPX 的折返位置已裁決（2026-11-15；SB-7 是 CLOSED）：先由 CLI 指定，介面上選填的欄位是 Should，不是 UI-0 的要求；無法確認折返點時的訊息文字是提案（第 4、7.1 節）。騎士明確要求的休息對應不到地點時的呈現已依 Q-1 的裁決定案（2026-11-15；第 5、7.1 節），文字是提案。來回行程途經點的休息方向不明時的追問已依 Q-3 第 3 項的裁決定案（2026-11-15；第 5 節），只需確認選項的文字；行程型態與休息方向在同一輪追問也已裁決（2026-11-15）。第一張 Streamlit 的 Ticket（UI-0，Mock-data Skeleton）之前要先確認的固定文字與操作流程，整理在 `docs/cr/CR-01-appendix/ui0_decision_table.md`（由 lead 撰寫；CR-01 第 24 節）。來回行程天氣表的版面細節在 Streamlit 實作時決定，不重做原型。
 
 確認之後，介面的變更記入 DESIGN.md 的 Change Log（UI_ACCEPTANCE 第 5 節的規定）。
+
+## 14. 實作紀錄（SPEC-CONF，程式基線 `9fefbb7`）
+
+> 這是實作紀錄，不是對本文件提案的確認。本文件檔首的狀態不變，第 1～13 節的文字不修改，HTML 原型不重做。這一節依 SPEC-DOC v3 的 Q-DOC3-1（採 (A)；`docs/governance/records/decisions/derivation-spec-doc-v3.md` 第 10 節）新增，只記錄在程式基線 `9fefbb7` 的程式中核對過、而且有紀錄的介面決定。每一項寫出依據的 record 與程式的位置（行號以 `9fefbb7` 為準）。
+
+### 14.1 逐段天氣表的分組與列（第 10 節）
+
+第 10 節留給 Streamlit 實作時決定的「去程與回程各分成幾列、欄位怎麼排」，由專題負責人的決定 D-42（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md`）與 SPEC-CONF 的 DD-CONF-12（`docs/governance/records/decisions/derivation-spec-conf.md`）決定：
+
+- 依 `in_rule3_range` 分兩組，每組一個表格。來回行程是「去程」與「回程（規則 3 的範圍：折返點之後的全部回程）」；單向行程是「規則 3 的範圍以外」與「最後 20%（規則 3 的範圍）」。單向行程因此不是第 10 節第一點所寫的「前段、中段與最後 20% 三列」，而是這兩組。
+- 相鄰而且採用的預報時段、時段長度、降雨機率與分類都相同的路段合成一列。每一格都是原始的值，不取平均或最大值；沒有值時顯示 UNKNOWN，不顯示為低降雨機率。
+- 欄位是「區段」「抵達時段」「採用的預報時段」「時段長度」「降雨機率」「分類」。有高降雨機率提醒的列時，表格下方另以標籤列出它們的區段並附固定說明；表格下方一律顯示預報涵蓋時段的固定說明（TX-CONF-HORIZON）。
+- 示範入口照舊：示範的情境沒有逐段的降雨機率（DD-CONF-12 (7)）。
+
+程式：`app/mtc_app/results.py` 第 447～542 行（`WEATHER_GROUPS`、`weather_runs`、`weather_row`、`weather_groups`、`render_weather`）；組名、欄名與分類名在 `app/mtc_app/texts.py` 第 424～447 行（「去程」沿用 `plan/texts.py` 的 `TX_OPT_OUTBOUND`）。
+
+### 14.2 Snapshot Mode 的開關（第 4 節）
+
+依據：SPEC-CONF 的 DD-CONF-9（`derivation-spec-conf.md`），以及 SPEC-CONF 的 phase acceptance（`docs/governance/records/decisions/decision-20261204-spec-conf-phase-acceptance.md` 第 1.3 節 SCONF-AC7 與第 6.1 節）。
+
+- 元件是 `st.toggle`（第 4 節寫「`st.checkbox` 或 `st.toggle`」）。
+- 示範入口的開關固定開啟、不能切換（下方是示範入口自己的說明）。正式入口的後端 `live_routing` 是 False 時，開關同樣固定開啟，下方顯示 TX-CONF-SNAPSHOT-ONLY，沒有快照的路線錯誤之後也顯示同一句。
+- 在 `9fefbb7`，正式入口以 `--config` 啟動時使用的後端 `ConfiguredBackend` 的 `live_routing` 是 True（CONF-7），所以開關可以切換，而且預設是關閉的。開關關閉時按「規劃」，產品會向公開的路線服務送出新的路線請求；沒有任何 work item 被授權這樣做（TI-CONF-LIVE-RUN）。不帶 `--config` 的後端沒有 `live_routing`，開關照第 4 節可以切換。
+
+程式：`app/mtc_app/form.py` 第 138～141 行（`snapshot_fixed`）、第 144～168 行（`init_defaults`）、第 311 行（開關）與第 315 行（說明）；`app/mtc_app/results.py` 第 281 行（路線錯誤之後的說明）；`src/moto_copilot/product/backend.py` 第 177 行（`live_routing = True`）。
+
+### 14.3 目標路線 GPX 的路徑欄位（第 4 節，FI-6）
+
+依據：SPEC-CONF 的 DD-CONF-8 與 CL-CONF-12（`derivation-spec-conf.md`）。
+
+- 元件是 `st.text_input`，標籤是「目標路線 GPX 的檔案路徑」。示範入口的欄位不能修改，顯示情境自己的標示。
+- 正式入口把欄位的文字交給後端的 `read_target_gpx`：只開啟那一個路徑，不展開 `~`、環境變數或萬用字元，檔案不得超過 50 MB。讀不到時在欄位下方顯示 TX-CONF-GPX-UNREADABLE，不規劃；讀到時以固定文字 TX-CONF-GPX-LABEL 標示，不顯示檔名。
+- 路徑不複製到應用程式的其他狀態；畫面擷取、說明文件與紀錄中的這個欄位只能是合成的路徑或空白（CL-CONF-12）。
+
+程式：`app/mtc_app/form.py` 第 306 行（欄位）與第 167 行（示範入口的標示）；`app/mtc_app/session.py` 第 172 行（讀取失敗的欄位錯誤）；`src/moto_copilot/product/backend.py` 第 230 行（`read_target_gpx`）；標籤在 `app/mtc_app/texts.py` 第 188 行。
+
+### 14.4 新增的固定文字（DD-CONF-18）
+
+TX-CONF-SNAPSHOT-ONLY、TX-CONF-GPX-UNREADABLE、TX-CONF-GPX-LABEL、TX-CONF-HORIZON、TX-CONF-OSM、天氣表的組名、欄名與分類名、BE-3 的「說明用的知識庫」，以及公路進入端的寫法。逐字的文字以 SPEC-CONF 的 DD-CONF-18（`derivation-spec-conf.md`）為準，這裡不重抄。程式：`app/mtc_app/texts.py` 第 424～447 行與第 449～465 行。
+
+### 14.5 OpenStreetMap 的出處（第 6 節的路線確認區塊）
+
+依據：SPEC-CONF 的 DD-CONF-13（`derivation-spec-conf.md`）。路線來自路線服務（`route_source` 是 `routing`）時，路線確認區塊的最後以 TX-CONF-OSM 顯示地圖資料的出處、授權與兩個連結；路線來自目標路線 GPX 時不顯示。示範入口同樣顯示（示範的快照是合成的，「模擬」的標示照舊）。程式：`app/mtc_app/results.py` 第 265～267 行。
