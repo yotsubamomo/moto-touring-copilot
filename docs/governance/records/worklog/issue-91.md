@@ -176,3 +176,14 @@ git grep -n -E "P90|P50|百分位|分位數|警特報|Google|已驗證|驗證過
 ## 11. Commit
 
 `git commit --only` 只含本 Ticket 的五個 `.py` 與本 worklog；commit 的 hash 由派工者以 `git log -- docs/governance/records/worklog/issue-91.md` 取得（本檔在 commit 之前寫定）。沒有 push；沒有 stage `docs/review/ui-delta-review-20261120.zip` 或 CONF-7 的任何檔。commit 前 `git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` 的行數：0。
+
+## 12. P8 Closure（R1 PASS 之後）
+
+- 實作 commit：`3dd827707fe3858493085423b82deed12203349a`（BASE `03b40aa`；只含本 Ticket 的五個 `.py` 與本 worklog）。
+- R1 record：`docs/governance/records/audit/issue-91-c1-r1.md`，SHA-256 `f2de5c6cef2593231ce74c904671a6594b3d4707a00a59881299a1d772429ded`（本 Executor 以 `Get-FileHash` 核對相符；由 Orchestrator 在 `fbb191e` commit，Run 7 事件 412）。受審 commit：`3dd8277`。
+- **Verdict：PASS**；blocking findings 0、non-blocking findings 0；沒有需要修改的地方。
+- R1 的 NOT VERIFIED 與補驗：NV-1（BASE `03b40aa` 與 `3dd8277` 五個檔去掉 docstring 後的 `ast.dump` 比對）、NV-2（`3dd8277` 的 commit 邊界）由派工者在主 checkout 核對並記在 run record 事件 412：五個檔的 `ast.dump` 相同；`3dd8277` 只含六個檔；受保護路徑的差異為 0。
+- 派工者完整測試（`fs91`，乾淨 worktree）的結果由 run record §8.1 記錄；本節不等待、也不記錄該結果。本 Executor 的完整 pytest（第 7.5 節，`17371 passed`）是 self-verification，不代替派工者的結果。
+- Executor 端沒有後續修改：`3dd8277` 之後沒有再改五個 `.py`；本節只在本 worklog 檔尾追加（append-only，既有各行沒有修改）。
+- **結案狀態：DONE**。R1 PASS；沒有未解的 finding。C-0（第 9 節的程序偏離）照舊由 Orchestrator／acceptor 處置。
+- 剩下的事：關閉 GitHub Issue #91 與 push 屬 RB-1，保留給使用者；本 Executor 沒有操作 Issue、沒有 push。本節的 commit 只含本檔（`git commit --only`），hash 由派工者以 `git log -- docs/governance/records/worklog/issue-91.md` 取得。
