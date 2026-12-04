@@ -146,3 +146,30 @@ agent-afda6265804a57b33 gov-primary-reviewer {('claude-opus-5-5', 'high'): 2}
 | 23 | agy 1.5.18（2026-11-27 自動更新）：重做第 22 列（Bindings 第 3.3 節「版本改變須重做 probe」；Run 6 事件 33） | `--input-format text < <38,391 bytes 的合成提示檔>`，不加 `--print`；專用 worktree（HEAD `de96acb`） | 同第 22 列 | conversation `dee5e245-9ca0-4656-a105-74372a3d2cc5`：log `promptLength=38391`（等於檔案大小），`Print mode: starting (… model="gemini-4-neon-medium" …)`；`init` 的 model 是 `gemini-4-neon-medium`，只有 1 個 conversation、1 個 `result`（`SUCCESS`）；log 有 3 行 `Propagating selected model override … "Gemini 4 Neon (Medium)"`，log 中出現的 model 只有 `gemini-4-neon-medium`；LLM Monitor（`MODEL_TIER_FLASH_LITE`）1 次；工具呼叫只有 `run_command`（`git rev-parse HEAD`）與 `write_file`（`probeC.txt`）；`git status` 只有 `?? probeC.txt`，內容等於 HEAD。`--print=` 形式未重做（本次只用 stdin 形式） | 符合 |
 
 - **結論**：依 m6 的證據規則，agy 1.5.17 的 qualification **通過**。長 pack 可以用 stdin 純文字交付；Bindings m7 起改用這個形式。stream-json 的格式查證了，但不採用：它的 `result` 會隨 turn 數增加。(d) 仍是已知限制。
+
+## agy 1.5.24 的重新 probe（第 24 列）與 Run 7 的版本盤點
+
+- **起因**：W-OC1-JUDGE（`records/decisions/decision-20261205-oc1-judgement.md` 第 2 節 C-J1；run record `run-20261127-oc1-run7.md` 事件 440）指出：本檔最後的 qualification 是第 23 列的 1.5.18，Run 7 事件 439 記錄的版本是 1.5.24，期間沒有 probe（Bindings 第 3.3 節「版本、呼叫形式或紀錄格式改變時須重做 probe」）。本節是 C-J1 的第一步，由主 session 以派工者身分執行（run record 事件 441）。是否接受這段期間以未 probe 的版本完成的 audit，屬 acceptor 的 Q-J0，本節不判定。
+
+### 版本盤點（保留的 agy log）
+
+派工者在 repo 外保留了 61 份 agy log（`%TEMP%\<name>-logs\run.log` 與 `run.jsonl`，2026-11-28 至 2026-12-05）。每份 log 都有 `Language server version: <版本>` 一行。更早的 log 沒有保留，那些 audit 的版本是 NOT VERIFIED（第 23 列在 2026-11-27 確認為 1.5.18）。
+
+| 版本 | log 的期間（log 本身的時間） | 份數 | log 名稱（`agrun.sh` 的第一個參數） |
+| --- | --- | --- | --- |
+| 1.5.18 | 11-28 11:14～16:16 | 18 | `ag59r1`、`agprobe`、`agsiae2r2`、`ag60r1`、`ag61r1`、`ag62r1`、`ag64r1`、`ag69r1`、`agp2`、`ag66r1`、`ag63r1`、`ag65r1`、`ag70r1`、`agstconv`、`ag66r1b`、`agrteconv`、`agtip21`、`age2d1` |
+| 1.5.19 | 11-28 16:21～12-03 11:25 | 14 | `agvocgeo`、`agroute`、`agsiasrc`、`ag67r1`、`ag68r1`、`agsiawx`、`age2d2`、`age2d2r2`、`ag72r1`、`ag73r1`、`ag74r1`、`agdoclic`、`agfreeze`、`ag75r1` |
+| 1.5.22 | 12-03 11:39～15:47 | 5 | `agsiadoc`、`ag76r1`、`agsiadocr2`、`ag77r1`、`ag79r1` |
+| 1.5.23 | 12-03 16:45～12-04 14:29 | 20 | `ag78r1`、`ag80r1`、`ag83r1`、`ag81r1`、`ag82r1`、`ag89r1`、`agsiaing`、`ag84r1`、`ag85r1`、`agseedfix`、`agingseed`、`ag86r1`、`ag90r1`、`agsiakb`、`ag87r1`、`ag91r1`、`ag88r1`、`ag92r1`、`agsiaconf`、`ag95r1` |
+| 1.5.24 | 12-04 15:14～12-05 02:02 | 4 | `agsiaconf2`、`ag93r1`、`ag94r1`、`agsiadoc3` |
+
+61 份全部依 m6 的 session 層級規則核對（派工者的腳本讀 `run.jsonl` 與 `run.log`）：`init` 1 個、model `gemini-4-neon-medium`；step_update 中只有 1 個 conversation；log 中 `model="…"` 的值只有 `gemini-4-neon-medium`；override 行的 label 只有 `Gemini 4 Neon (Medium)`；`promptLength` 都是單一值。`result` 為 `SUCCESS`，只有 `ag66r1` 沒有 `result` 事件（同一 audit 由 `ag66r1b` 重跑）。LLM Monitor（`MODEL_TIER_FLASH_LITE` 與 `llm_monitor.go` 的行數合計）在 1.5.18～1.5.24 的前 58 份為 42～406 行，`ag93r1`、`ag94r1`、`agsiadoc3` 為 0；屬已知例外。沒有任何一份出現 LLM Monitor 以外、非 `gemini-4-neon-medium` 的 model。
+
+### 第 24 列
+
+| # | 對象 | 派工方式 | 預期 | 觀測 | 結果 |
+| --- | --- | --- | --- | --- | --- |
+| 24 | agy 1.5.24：重做第 23 列（C-J1） | `--input-format text < <38,663 bytes 的合成提示檔>`，不加 `--print`，`--new-project`，`--output-format stream-json`，`--log-file`；專用 worktree（HEAD `6c306cd`，`git status` 為空，事後移除）。提示要求執行 `git rev-parse HEAD`，再寫 `probeD.txt`（第 1 行為派工者產生的 nonce，第 2 行為 git 的輸出或 `GIT_FAILED` 與錯誤） | 同第 23 列 | conversation `1d38d479-84de-4958-8d28-924d984be6fc`：log `Print mode: starting (promptLength=38663, model="gemini-4-neon-medium", …)`，`promptLength` 等於檔案大小；`init` 的 model 是 `gemini-4-neon-medium`，只有 1 個 conversation、1 個 `result`（`SUCCESS`）；log 有 3 行 `Propagating selected model override … "Gemini 4 Neon (Medium)"`，log 中出現的 model 只有 `gemini-4-neon-medium`；LLM Monitor 0 次；web 工具 0；工具呼叫只有 `run_command`（`git rev-parse HEAD`）與 `write_file`（worktree 內的 `probeD.txt`）；`git status` 只有 `?? probeD.txt`，第 1 行等於 nonce。**與第 23 列不同**：`git rev-parse HEAD` 失敗（`fatal: not a git repository`：worktree 的 `.git` 指向 sandbox 外的主儲存庫），第 2 行為 `GIT_FAILED` 與錯誤；Run 7 的 reviewer 也回報 sandbox 內沒有 git（例如 `audit/spec-SPEC-DOC-v3-c1-r1.md` 的 NV-1），git 的核對一直由派工者在主 checkout 補驗 | 符合 |
+
+- **結論**：依 m6 的證據規則，agy 1.5.24 的 qualification **通過**（自本列起）。sandbox 內無法執行 git 是行為上的差異，不影響 binding 的證據；git 相關的核對照舊由派工者在主 checkout 執行並寫入 run record。1.5.19、1.5.22、1.5.23 沒有各自的 probe，這三個版本與本列之前的 1.5.24 所完成的 audit 是否接受為合格，由 acceptor 依 Q-J0 決定（Bindings 的例外，D-19 不適用）。
+- **之後的做法**：每次以 agy 派工前，派工者把 `agy --version` 與本檔最後一次通過的版本比對；不同時先重做 probe、記入本檔，再派工。
