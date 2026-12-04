@@ -678,6 +678,29 @@ v0.3 相對於 v0.2 改三處。(1) 共通規則的 ID 格式放寬（`route_id`
 | ETA 路段列的 `seg_index` | 同一條路線的路線路段 |
 | ETA `breaks` 的 `after_checkpoint_id` | 同一條路線的檢查點 |
 
+### 歷史 GPX 保存區（SPEC-ING）
+
+本小節描述 SPEC-ING v1 在其 phase acceptance 時的設計：`docs/governance/records/decisions/derivation-spec-ing.md` 第 5 節的 DD-ING-1～DD-ING-14 與第 16～19 節的 CL-ING-1～CL-ING-11；phase acceptance 是 `docs/governance/records/decisions/decision-20261203-spec-ing-phase-acceptance.md`（commit `7270d48`，接受的整合 subject 是 `ad8c104`）。它是上面「資料處理流程（GPX）」第 5、6 項的設計。實作與執行的情形見 §9.7，已知限制見 §12。
+
+- **模組位置**（DD-ING-1；derivation 第 4 節第 2 項）：程式放在新的套件 `src/moto_copilot/history/`，只匯入 `ingest`、`pace`、`contracts` 的既有函式，不修改 `ingest/`、`pace/`、`contracts/`，也不在其中新增檔。那些檔屬 E1 凍結的程式指紋（FM-6），新增檔會改變凍結的指紋鍵集合（D-39）。`history` 不連網、不寫 log、不讀環境變數，也不匯入 Planner、Validator 或任何語言模型的 client。
+- **保存區的結構**（DD-ING-4、DD-ING-7、DD-ING-8 (1)(2)）：保存區是呼叫者提供的資料夾，`history` 沒有預設路徑。資料夾中有：
+  - `store.json`：行程清單（格式 `moto-history-store/1`）。每趟只有 `trip_id`、`trip_role`（`pace`、`holdout`、`excluded`）、`content_sha256`、`track_sha256` 與 `origin`（`seed` 或 `upload`），另有清單對應的配速表版本 `pace_version`（`user-NN`）。不含檔名、路徑、日期時間或座標。
+  - `gpx/`：配速行程的原始 GPX 位元組，以 `content_sha256` 命名，不保存原始檔名。
+  - `rows/`：每個配速表版本的公開版衍生路段表（格式 `moto-history-rows/1`）。
+  - `pace/`：每個版本的 `user-` 配速表。
+  - `store.lock`：更新進行中才存在的鎖檔。
+
+  保留行程與被排除的行程只保存代號、角色與（若有）內容雜湊；它們沒有 GPX 與路段列，也不在配速表與涵蓋度摘要中（DD-ING-6）。
+- **以內容去重複**（DD-ING-2、CL-ING-1、CL-ING-2）：每個上傳檔有兩個鍵：檔案位元組的 SHA-256（`content_sha256`），以及讀出的帶時間軌跡點（經緯度取小數 6 位、時間戳記取小數 3 位）依序串接後的 SHA-256（`track_sha256`）。位元組等於清單中任何項目或同一批中先處理的檔，或軌跡等於任何配速行程或同一批中先被接受的檔，就是重複，略過不加入。同一批依 `content_sha256` 由小到大處理；每個檔的判定先後是：與保留行程或被排除行程位元組相同 → 位元組重複 → 無法讀取 → 軌跡重複 → 接受。與保留行程或被排除行程位元組相同的檔略過，不重新歸為配速行程（上面第 5 項）；這些項目的雜湊是 `null`（未知）時不比對。去重複只涵蓋位元組或軌跡點相同的檔，同一趟以不同軌跡點重新匯出的檔不會被認出（DD-ING-2）。
+- **行程清單接續編號**（DD-ING-5）：既有項目的 `trip_id` 與順序不變。被接受的檔依 `content_sha256` 由小到大，從清單中**所有角色**的最大號加 1 開始編號，保留行程與被排除行程的代號也不重用；所以重複上傳、改檔名或改變上傳順序，都不會讓既有的行程換編號。編號超過 `T999` 時整批拒絕；沒有任何檔被接受時，清單與配速表都不變。
+- **讀取與 50 MB 上限**（DD-ING-3、DD-ING-13）：單一檔案超過 50 MB（`MAX_FILE_BYTES`）不解析，記為無法讀取。其他無法讀取的原因是：不是可讀取的 GPX 檔、檔案中沒有帶時間的軌跡點、裁掉起點與終點附近的路段之後太短。介面只顯示各原因的檔數，不列出檔名。
+- **Profile 更新**（DD-ING-6）：有檔被接受時，以清單中全部配速行程重建公開版的衍生路段表與新的 `user-NN` 配速表；各類別的最低路段數是 30，與 §6.1 的暫行值相同。沒有任何計時路段，或衍生路段表不合格時，整次更新取消，保存區不變。某個類別的路段不足時，該類別沒有速度，經過它的路線 ETA 是 UNKNOWN。
+- **寫入與讀取的 fail closed**（DD-ING-7、CL-ING-4）：更新開始時以排他的方式建立 `store.lock`，它已存在時什麼都不寫。寫入的順序是 `gpx/`、`rows/`、`pace/`，最後以暫存檔加原子取代更新 `store.json`。讀取時，鎖檔存在、或版本與檔案不一致，都不回傳任何配速表。程式不刪除、不覆寫任何檔（`store.json` 的取代與 `store.lock` 的刪除除外），中途失敗留下的檔不自動清除，處理方式見 §12。
+- **保留行程與被排除的行程**（DD-ING-10、DD-ING-11；derivation 第 4 節第 4 項）：程式不開啟、不雜湊、不 stat 行程清單中非配速行程所指的檔。由既有的行程對照表建立保存區時（`python -m moto_copilot.history seed`），它們的雜湊只能由呼叫者另外提供，沒有提供時是 `null`。提供給規劃的軌跡（`tracks`）只接受配速表表頭中的行程代號。
+- **介面**（DD-ING-12、DD-ING-13）：Profile 區提供多檔上傳與「更新 Profile」按鈕。畫面不列出任何檔名；處理之後清除上傳元件，不把位元組或檔名放進 session state。Profile 更新之後，舊的規劃結果標為過期（CR-P6）。app 使用哪一個保存區由入口的設定提供，不在 SPEC-ING 的接受範圍內（phase acceptance 第 2 節）。
+- **隱私**（DD-ING-8）：保存區的內容不送第三方：`history` 不連網，軌跡只交給本機的涵蓋比例計算；送給語言模型的內容不因保存區而改變（LM-6）。部署只限騎士自己的電腦（`server.address = "localhost"`）。上傳的位元組在處理前存在 Streamlit 的上傳元件中；框架在單一檔案超過 1 MiB 時會先寫入作業系統的暫存目錄，這一點沒有重新實測（DD-ING-8 (4)）。本小節描述的只是保存區的性質，不表示產品的所有資料都留在本機。
+- **用語**（DD-ING-14）：配速表的保守估計 `ETA_safe` 不是百分位數；去重複的規則、軌跡雜湊與 50 MB 上限是 MVP 的設定，沒有以真實資料驗證。
+
 ## 6. AI / Analytics
 
 ### 6.1 配速、ETA 與安全餘裕
@@ -947,6 +970,29 @@ Oracle 違規率的分母是提出計畫的題數，所以一組即使全部拒�
 | 山區道路狀態是動態的 | 驗證規則 4；沒有事件來源時回報 UNKNOWN |
 
 知識庫內容（最小集合）：氣象署預報與警特報說明、公路局行車資訊、騎乘安全資料、BMW 車系規格（油箱、油耗）。以關鍵字檢索，回答時附出處。CR-01 加入公路與地標詞彙表：公路名稱、別名與地標對到錨點，人工整理並附出處，先 5–8 條；路線工具用它把行程描述中的名稱對到座標。向量檢索等進階做法為 Should。現況（2026-12-03；程式與 §9.7 的基線 `d5f157b` 相同）：知識庫與產品的詞彙表尚未實作（`src/moto_copilot/kb/` 尚未建立），知識庫的 Spec 沒有 derive（G-KB、W-PLN-KB）；`src/moto_copilot/planner/profile.py` 只有詞彙表的資料型別 `PlaceVocabulary`，沒有內容。依 D-5（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 第 1、2 節），公路與地標的清單由 Agents 依公開知識草擬、專題負責人逐項審核；目前經專題負責人接受的只有 E2 的四條公開路線與它們的地標（D-23），寫成只供 E2 使用的詞彙檔 `experiments/e2/bank/E2-VOCAB-v1.json`（W-E2-VOCAB），不是產品的詞彙表。回答的出處（`citations`）因此還沒有來源（§9.7）。E2 只用其中的 R1～R3（D-31，`docs/governance/records/decisions/decision-20261129-e2d4-qda.md`）；E2 在沒有知識庫的情況下執行（A2 沒有知識庫工具，A3 的說明沒有知識庫的出處），依 D-36（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 第 10 節；在正式 E2 執行之後才記錄）。
+
+### 知識庫與詞彙表（SPEC-KB）
+
+本小節描述 SPEC-KB v1 在其 phase acceptance 時的設計與內容：`docs/governance/records/decisions/derivation-spec-kb.md` 第 5 節的 DD-KB-1～DD-KB-9 與第 15～18 節的 CL-KB-1～CL-KB-9；phase acceptance 是 `docs/governance/records/decisions/decision-20261204-spec-kb-phase-acceptance.md`（commit `fc1edc8`，接受的整合 subject 是 `8d7a150`）。上一段的設計句不變。實作與執行的情形見 §9.7 與 §11。
+
+- **模組**（DD-KB-1）：`src/moto_copilot/kb/` 的 `store.py`（知識庫）與 `vocabulary.py`（詞彙表檔）。`kb` 不開檔、不連網、不讀環境變數、不寫 log；呼叫者讀檔之後把位元組交給 `load_kb`、`load_vocabulary`。
+- **知識庫的格式**（DD-KB-2）：嚴格 JSON（格式 `moto-kb/1`）。每筆條目有 `doc_id`、`title`、`locator`、`source`（發布者、以 `https://` 開頭的網址與取得日期）、`excerpt`（摘要）、`tags` 與 `road_names`。`doc_id` 與 `excerpt` 都不含數字字元，所以知識庫不會成為規則 5 無法追溯的數值來源。任何一處不符就拒絕整份；版本是檔案位元組的 SHA-256。
+- **內容 KB-v1**（phase acceptance 第 2 節）：`src/moto_copilot/kb/content/kb-v1.json`，10 筆，6,606 bytes，SHA-256 `02fff4a8654d26d5ff60f1c9705187a92adcc5fdce359f565e2e7a5d57575a1c`。依 phase acceptance 的核對，10 筆都是中央氣象署與政府資料開放平臺的公開說明；條目 `KB-CWA-WARN` 寫明高降雨機率提醒不是氣象署的特報（第 1.3 節的 SKB-AC5）。條目是公開出處的摘要，不是本專題驗證過的事實；出處頁面在取得日期（2026-12-04）之後的變化 NOT VERIFIED（DD-KB-9；phase acceptance 第 3 節第 2、3 項）。
+- **詞彙表 VOCAB-v1**（DD-KB-4；phase acceptance 第 2 節、第 5 節的 AB-2）：`src/moto_copilot/kb/content/vocabulary-v1.json`，8 筆 `sources`、19 個選項，5,216 bytes，SHA-256 `206d559ac84fc81474a96ae523d1485d1bbec3328e8c1be4659147da6ac9ad66`。選項是 D-23 的三條公路與六個地標，加上專題負責人逐項審核接受的 V-1～V-5 五條公路與它們的入口地標，合計 8 條公路（D-50，`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md`）。前 9 項與只供 E2 使用的 `experiments/e2/bank/E2-VOCAB-v1.json` 相同。詞彙表檔不含座標。
+- **詞彙表的出處**（D-52；phase acceptance 第 4 節）：8 筆 `sources` 都是維基百科條目，2026-12-04 取得，用來核對公路的名稱與路線編號。它們是社群編輯的第三方資料，不是公路主管機關的資料。改用維基百科的原因是公路局網站對程式只回傳防機器人的挑戰頁，不允許繞過（D-52）。
+- **「台21」的別名**（phase acceptance 第 4 節）：詞彙表把「台21」列為「新中橫公路」（RD-05）的別名。取得的頁面支持水里—玉山段屬台21線，但台21線還有其他路段，所以這個別名的範圍比 RD-05 大；行程描述寫「台21」時，可能對應到 RD-05 以外的路段。依 D-50 照寫；修改別名是詞彙表內容的變更，需要專題負責人逐項審核（D-5）。
+- **關鍵字檢索**（DD-KB-3、CL-KB-1）：`search` 只計算條目的 `tags` 與 `road_names` 中和關鍵字**完全相同**的字串數，不做斷詞、正規化、模糊比對、向量或嵌入。分數 0 的條目不回傳；最多 3 筆，依分數由高到低，同分依檔案順序。同一輸入得到同一結果。
+- **關鍵字由主程式產生**（DD-KB-5）：`planner/kb_query.py` 的 `query_terms` 以確定性的方式產生關鍵字，來源是候選計畫的規則 1～4 的結果與原因代碼、計畫狀態、來回或單向，以及路線摘要中的道路名稱。不經語言模型，不含數值、時間、座標或行程描述的文字。
+- **EXPLAIN 使用檢索結果產生 `citations`**（DD-KB-6、DD-KB-7、CL-KB-4；Algorithm 1 第 23 行）：`PlanContext.knowledge` 有知識庫時，主程式在規則 5 的關卡之前檢索，把 0～3 筆摘要（只有 `doc_id` 與 `excerpt`）放進 EXPLAIN 的輸入，送出前仍經 LM-6 的檢查。語言模型以 `cited_doc_ids` 標出它用到的摘要；其中有不在檢索結果中的代號時，輸出不合格，等同沒有產生說明（fail closed）。只有 Planner 的說明通過規則 5 而附加時，`explanation.citations` 才是被引用條目的 Citation（`doc_id`、`title`、`locator`）；其他情況是空清單。沒有知識庫時（`knowledge` 是 `None`），送出的內容與加入知識庫之前位元相同。規則 5 的關卡不變。
+- **DD-KB-8**：UNDERSTAND 與 REPLAN 不使用知識庫。Algorithm 1 第 01 行的 KB 輸入由詞彙表承擔（詞彙表放在知識庫；`PlaceVocabulary` 是 UNDERSTAND 的輸入），第 18 行沒有 KB。這是分階段實作的範圍選擇，Algorithm 1 沒有修改。
+- **整合的證據**（CL-KB-5、CL-KB-6；phase acceptance 第 1.3 節的 SKB-AC2）：`tests/test_kb_integration.py` 以 committed 的兩個內容檔、合成的路線快照與腳本化的 transport 走完一次規劃，`citations` 非空並通過 Schema。回覆是腳本化的，只顯示程式怎麼處理這些回覆，不是語言模型的行為，也不是 E2 的結果；路線是合成的，幾何不是所寫地點之間的實際道路。語言模型實際使用檢索結果、產生附出處的說明，不在 SPEC-KB 的接受範圍內（phase acceptance 第 3 節第 1 項），實際執行的紀錄見 §11。app 如何提供 `PlanContext.knowledge` 與出處的顯示，也不在接受範圍內（同一 record 第 2 節）。
+- **知識庫深度的缺口**（TI-KB-DEPTH；phase acceptance 第 4 節；D-53）：KB-v1 只部分涵蓋上一段最小集合中的「公路局行車資訊」與「騎乘安全資料」，「BMW 車系規格」不放。
+  - G-1：公路局的山區道路與管制資訊沒有取得（公路局網站對程式只回傳防護頁，沒有繞過），所以規則 4 沒有對應的條目。
+  - G-2：騎乘安全中沒有休息的條目。
+  - G-3：油量與續航的一般知識沒有取得（D-40 的請求額度已用完），規則 2 只有營業時間的條目。
+  - G-4：特定車款的規格依 D-41 不放；油箱與油耗以 Rider Profile 的值為準。
+
+  依 D-53，KB-v1 維持不變，缺口在此與 §12 揭露；知識庫深度是否足夠，由專題負責人向老師確認（OC-1 §5）。本文件不寫成知識庫已經足夠。
 
 ## 8. Algorithm
 
@@ -1714,8 +1760,40 @@ A1 的 `no_answer` 1 題（`invalid_output`）是模擬預報題 Q12 的答案�
 | 回覆追問之後，鍵盤焦點回到頁首 | 回覆追問之後，Streamlit 重新執行頁面，使鍵盤焦點回到文件開頭；操作仍都可以只用鍵盤進行 | 這是 Streamlit 的行為：標準元件無法控制焦點（`docs/ui/UI_DESIGN.md` 第 8 節；`decision-20261126-issue42-qda.md` 第 2.3 節的 C-3 與 R-42-DOC-1） |
 | 路線引擎連線的信任來源受環境變數影響 | 連線一律驗證 TLS 憑證，但載入預設的信任來源時，OpenSSL 會讀 `SSL_CERT_FILE`、`SSL_CERT_DIR`；它們可以增加信任的根憑證，不改變連線的主機與連接埠。`OPENSSL_CONF` 的影響 NOT VERIFIED | 不宣稱傳輸層完全不受環境變數影響（`src/moto_copilot/routing/http_transport.py` 的模組說明；`docs/governance/records/decisions/decision-20261118-spec-r1-phase-acceptance.md` 第 7 節的 TI-C2R1F3-1） |
 | 只在一種環境執行過 | 測試與所有 evidence 只在 Windows（Git Bash）、Python 3.11.2 上取得；其他作業系統與 Python 版本 NOT VERIFIED。`pyproject.toml` 的 `requires-python = ">=3.11"` 不表示 3.13 以後已經驗證 | 文件只把 Windows、Python 3.11.2 寫成實際執行過的環境（§10；各 phase acceptance 的 NV-PY） |
+| 歷史 GPX 保存區的更新中途失敗之後，程式不會自動恢復（CL-ING-4、CL-ING-5 (1)） | 更新在寫入途中發生錯誤時，留下的 `gpx/`、`rows/`、`pace/` 檔不自動刪除，也不覆寫。失敗在原子取代 `store.json` 那一步，或沒有留下與下一版同名、位元組不同的檔時，下一次成功的更新會建立更大的版本而恢復一致；失敗在配速表那一步時，以同一組檔重試會成功，換成另一批檔則讀取與更新都 fail closed（Profile 的保存資料不一致）。寫到一半的檔也使相關的更新或讀取 fail closed。保存區讀取不到的期間（鎖檔存在或保存資料不一致），已有的規劃結果都標為過期，待回覆的追問會被取消而無法回覆（ING-3 的 C-7） | 程式不會自動恢復，要手動處理（CL-ING-5）：1. 確定沒有 app 或 `seed` 正在執行，才移除 `store.lock`。2. 更新失敗後，先以同一組檔再更新一次。3. 仍然不一致或更新一直失敗時：先校正系統時鐘；把整個保存區資料夾備份；然後只保留 `store.json`、`store.json` 中配速行程的雜湊所對應的 `gpx/` 檔，以及 `store.json` 的 `pace_version` 所對應的 `rows/` 與 `pace/` 檔，其他檔（含 `store.json.*.tmp` 暫存檔、其他版本的 `rows/` 與 `pace/` 檔）都移出保存區。4. 仍然不一致時，以新的空資料夾重新建立保存區（`seed` 或重新上傳）。這些步驟沒有以真實資料驗證（`docs/governance/records/decisions/derivation-spec-ing.md` 第 17 節；`docs/governance/records/decisions/decision-20261203-issue80-qda.md` 第 2 節；`docs/governance/records/decisions/decision-20261203-issue81-qda.md` 第 10 節） |
+| 程序被強制結束時留下 `store.lock`（CL-ING-5 (2)；ING-2 的 C-2） | 之後每一次讀取與更新都顯示「Profile 正在更新」；程式不判斷鎖是否過期 | 依「保存區的更新中途失敗」那一列的手動處理第 1 步移除鎖檔；程式不會自動移除（`decision-20261203-issue80-qda.md` 第 3 節） |
+| 系統時鐘倒退（CL-ING-5 (3)；ING-2 的 C-3） | 以較早的時刻建立的配速表使保存區的讀取不一致，不回傳任何配速表 | 之後在正確的時鐘下加入新檔的更新會恢復；仍然不一致時，依「保存區的更新中途失敗」那一列的手動處理（`decision-20261203-issue80-qda.md` 第 4 節） |
+| 沒有刪除資料的介面（TI-ING-DELETE） | 已上傳的行程與 Profile 不能在介面或程式中刪除；FR2 沒有要求這項功能 | 保存的資料保留到騎士自己刪除為止；刪除的方式是由騎士手動刪除整個保存區資料夾（`derivation-spec-ing.md` 的 DD-ING-8 (3) 與第 12 節的 TI-ING-DELETE、TI-ING-DOC） |
+| 以內容去重複的範圍與 50 MB 上限（含 CL-B1-11 第 4 項的殘餘） | 保存區的去重複只認得位元組相同或軌跡點相同的檔；同一趟以不同軌跡點重新匯出的檔會被當成新的行程。保留行程或被排除行程的雜湊是 `null`（未知）時，與它們內容相同的檔無法被認出。`python -m moto_copilot.ingest` 的重建指令維持原狀（FM-6），不做內容去重複，內容相同、名稱不同的檔仍是它的殘餘。單一檔案超過 50 MB 不讀取 | 不寫成能認出任何重複的行程。去重複的規則、軌跡雜湊與 50 MB 上限是 MVP 的設定，沒有以真實資料驗證；真實檔案重新匯出時位元組或軌跡點是否穩定 NOT VERIFIED（`derivation-spec-ing.md` 的 DD-ING-2、DD-ING-14 與第 12 節；`docs/governance/records/decisions/decision-20261203-spec-ing-phase-acceptance.md` 第 3 節） |
+| 知識庫深度不完整（TI-KB-DEPTH 的 G-1～G-4） | KB-v1 只有 10 筆。G-1：公路局的山區道路與管制資訊沒有取得，規則 4 沒有對應的條目；G-2：騎乘安全中沒有休息的條目；G-3：油量與續航的一般知識沒有取得，規則 2 只有營業時間的條目；G-4：特定車款的規格依 D-41 不放。§7 最小集合中的「公路局行車資訊」與「騎乘安全資料」只部分涵蓋，「BMW 車系規格」沒有放入 | 依 D-53 維持 KB-v1，缺口如實揭露（§7）；知識庫深度是否足夠，由專題負責人向老師確認（OC-1 §5）。補齊 G-1～G-3 需要新的網路授權，只有專題負責人能決定。本文件不寫成知識庫已經足夠（`docs/governance/records/decisions/decision-20261204-spec-kb-phase-acceptance.md` 第 4 節與第 6 節指示 4；`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 的 D-53） |
+| 詞彙表的出處是維基百科條目（D-52） | 詞彙表的 8 筆出處都是維基百科條目（2026-12-04 取得），是社群編輯的第三方資料，不是公路主管機關的資料 | 提到詞彙表的出處時一律寫「維基百科條目，2026-12-04 取得」，不寫成主管機關的資料（`decision-20261204-spec-kb-phase-acceptance.md` 第 4 節；`decision-20261127-acceptor-authorizations.md` 的 D-52） |
+| 「台21」別名的範圍比新中橫公路（RD-05）大 | 取得的頁面支持水里—玉山段屬台21線，但台21線還有其他路段；行程描述寫「台21」時，可能對應到 RD-05 以外的路段 | 依 D-50 照寫並揭露；修改別名是詞彙表內容的變更，需要專題負責人逐項審核（D-5）（`decision-20261204-spec-kb-phase-acceptance.md` 第 4 節） |
 
 Future Work（本次列為 Won't 的項目）：279 趟全量與完整地形路網特徵、分位數模型與 conformal 校正、多 Agent 分工、任意地名的自動解析、歷史封路回測與每日資料收集、跨 Session 的騎士記憶、L3 即時串流與語音提醒。
+
+### Conclusion：Contributions 與 Future Work
+
+本小節依 §13.1 的方向寫成：期末報告的貢獻以「確定性工具＋獨立驗證＋獨立 Oracle 評估」陳述，並說明範圍變更。每一項都附依據的紀錄或結果檔；結果的數字見 §11，限制見上方的表。
+
+**範圍變更。** Proposal「主要創新」中的 conformal 校正與多 Agent 架構，在 2026-11-14 的 Scope Reduction 之後不再成立（§13.1）；CR-01 之後的範圍見 §13.5 與 `docs/cr/CR-01-proposal-alignment.md`。以下的貢獻都在縮減後的 MVP 範圍內。
+
+**Contributions**
+
+1. **確定性工具與獨立驗證。** Planner（語言模型）負責理解行程描述、規劃工具呼叫、重新規劃與說明；計畫的數值由主程式從工具輸出填入，候選的規則 1～4 判定與排序由確定性程式執行，規則 5 是 Planner 附加文字的最終關卡（§4.1、§4.2、§8）。依據：SPEC-PLN 與 SPEC-VAL 的 phase acceptance（`docs/governance/records/decisions/decision-20261121-spec-pln-phase-acceptance.md`、`docs/governance/records/decisions/decision-20261121-spec-val-phase-acceptance.md`），兩者的驗收範圍是合成資料、腳本化的 Planner、程式閱讀與離線測試。固定模板對規則 5 的結果是論證加有限的執行，不是窮舉驗證（後者第 6 節的 INV-T）。
+2. **以騎士自己的 GPX 建立的配速表與保守估計。** 依路段類別估計移動速度，加上停等寬放與安全餘裕；保守估計 `ETA_safe` 是安全餘裕，不是百分位數，沒有涵蓋保證（§6.1）。依據：SPEC-B1 的 phase acceptance（`docs/governance/records/decisions/decision-20261118-spec-b1-phase-acceptance.md`）。E1 Lite 在 2026-11-28 正式執行一次（凍結清單 `FM-20261120-01`）。結果檔的 H1 判定是 `supported`（AP-10：只以 16 趟配速行程的留一趟、移動時間、`C2+C3` 組判定）；這是開發的數字，不是事前預測，保留行程的結果只作描述，不判定 H1。B0 是單一移動速度，不是 Google Maps 或任何導航服務，這個判定不表示個人配速比任何導航服務準確（`experiments/e1_lite/results/final/e1-results.md`；`docs/governance/records/worklog/20261128-e1-run.md`；`docs/governance/records/audit/20261128-e1-run-c1-r1.md`）。
+3. **獨立 Oracle 評估（E2）。** E2 以凍結的題目與路線快照比較三組：A1 沒有工具，A2 由語言模型依工具輸出自行決策，A3 是驗證輔助的確定性決策流程；計畫由另外實作的 Oracle 評分。Oracle 獨立的只有程式碼，路線目錄、Profile、凍結資料與策略的定義都和 production 共用（OR-9，§12）。正式 E2 在 2026-12-03 執行一次（凍結清單 `E2FM-20261129-01`，15 題）；主要結果表（13 題真實預報）的判讀照報告的原句是「不支持 H2」。模擬預報的 2 題分開報告，不用來改變 H2 的結論；E2 沒有真實行程題，執行時也沒有知識庫（§12）（`experiments/e2/results/report-E2FM-20261129-01.md`；`docs/governance/records/worklog/20261203-e2-run.md`；`docs/governance/records/audit/20261203-e2-run-c1-r1.md`）。
+4. **附出處的說明（SPEC-KB）。** 最小領域知識庫以完全相同的字串做關鍵字檢索，關鍵字由主程式產生；說明只在通過規則 5 而附加時帶出處，引用不在檢索結果中的條目時 fail closed（§7「知識庫與詞彙表（SPEC-KB）」）。依據：`docs/governance/records/decisions/decision-20261204-spec-kb-phase-acceptance.md`。整合的證據使用腳本化的回覆，不是語言模型的行為，也不是 E2 的結果；知識庫深度的缺口 G-1～G-4 見 §12。
+5. **可接續的歷史 GPX 保存區（SPEC-ING）。** 上傳的歷史 GPX 以位元組或軌跡點的雜湊去重複，行程清單保留既有代號並接續編號，與保留行程或被排除的行程內容相同的檔略過，保留行程的檔不被開啟；Profile 的更新與讀取在不一致時 fail closed（§5「歷史 GPX 保存區（SPEC-ING）」）。依據：`docs/governance/records/decisions/decision-20261203-spec-ing-phase-acceptance.md`；驗收只用合成的 GPX，真實 GPX 上的表現不在其接受範圍內（該 record 第 3 節）。
+
+**Limitations。** 見上方 §12 的表，這裡不重複。
+
+**Future Work。** 本次列為 Won't 的項目見上方「Future Work」一段，照舊保留。以下是這次揭露的缺口，之後可以做，不是已規劃的承諾：
+
+- 補齊知識庫的 G-1～G-3（公路局的山區道路與管制資訊、休息、油量與續航的一般知識）；這需要新的網路授權（D-53）。
+- 讓 UNDERSTAND 與 REPLAN 也使用知識庫（DD-KB-8）。
+- 認出以不同軌跡點重新匯出的同一趟行程（`derivation-spec-ing.md` 的 DD-ING-2）。
+- 刪除已上傳行程的介面（TI-ING-DELETE），以及保存區中途失敗之後的自動恢復（CL-ING-5）。
+- 規則 3 支援經過兩個以上縣市的路線（TI-SRC-MULTICOUNTY；`docs/governance/records/decisions/decision-20261129-e2d4-qda.md` 第 3 節）。
 
 ## 13. Change Log
 
@@ -1768,6 +1846,7 @@ Future Work（本次列為 Won't 的項目）：279 趟全量與完整地形路�
 | 2026-11-28 | **W-DOC-FINAL DOC-7（Issue #74）：Architecture、Flowchart、Pseudocode 與實作的對照**（SPEC-DOC v2，`docs/governance/records/decisions/derivation-spec-doc.md` 第 15 節）。依程式基線 `2141ab4`（程式與 `b4ed9c6` 相同）更新對照，§3 的兩個 Mermaid 區塊與 §8 的 Algorithm 1 程式碼區塊都沒有修改，與實作不一致的地方寫在說明中。§3：「路線解析與 Profile 管理」的現況句；①～⑧ 與架構圖元件的對照表中 `PL`、`VA`、④、`T0`～`T4`、⑥、⑦、⑧ 的實作、狀態與說明（`sources` 的 `cwa`、`forecast`、`dusk`、`stations`、`road_events`，`routes.towns`、`routes.boundary_import`，`planner.weather`、`planner.rule3_provider` 已實作（以合成資料測試），規則 3 的產品判定只接到 E2 的程式，LLM 步驟在產品中的真實呼叫由 BLOCKED 改為 NOT RUN 並記錄 W-PLN-LIVE-1 的技術檢查，E1 Lite 已正式執行，介面不顯示逐段的降雨機率）；新增「新模組在架構中的位置」（含 `experiments/e2/`、`experiments/e2_data/`）；§3.1 圖下的狀態句。§4.3：課程 Workflow 各步驟的現況。§8：Algorithm 1 對照表的前言與 Input／Output、第 01、03、08、09～15、18、23、26 行（第 08 行的工具已實作而 PLANNER_ACQUIRE 仍未實作、工具輸出由呼叫者注入；E2 的 A1、A2 已實作、A3 以主程式執行，Pilot 與正式 E2 NOT RUN）；測試規格前的狀態句。逐列的依據在 `docs/governance/records/worklog/issue-74.md` |
 | 2026-12-03 | **W-DOC-FINAL DOC-8（Issue #75）：E2 的結果與限制、§9.7 的最後同步**（SPEC-DOC v2 第二部分，`docs/governance/records/decisions/derivation-spec-doc.md` 第 16 節，含 CL-DOC-8）。檔首新增 2026-12-03 的現況區塊（程式基線 `d5f157b`，`.py` 與 `b4ed9c6` 相同），2026-11-28 的區塊逐字保留並標為歷史。§6.3：現況句改為第二階段凍結（`E2FM-20261129-01`）、Pilot（執行前的通過條件成立，不是 E2 的結果）與正式 E2 已執行；依 CL-DOC-8 在敏感度分析的段落句尾之後加一句（原句不改）；Pilot 的現況子句。§9.2：`experiments/e2_data` 與 `experiments/pln_live` 兩列補上非 `src/` 的匯入（R1-73-02）。§9.7：以 `d5f157b` 重寫兩張表（E2 的真實預報、題庫、第二階段凍結、Pilot、正式 E2、出處、支出的累計 US$2.780174（估計）；移除已完成的 E2 項目，新增 TI-SRC-MULTICOUNTY、TI-RTE-THROTTLE、TI-CWA-LIMIT 等列），前言的欄名改正（R1-73-01）並寫明介面不顯示逐段的降雨機率。§11：E2 列改為已正式執行，新增「E2 的結果」：主要結果表（N＝13）、全部題目表（N＝15）、模擬預報題表（Q11、Q12）與敏感度分析表逐字取自 `experiments/e2/results/report-E2FM-20261129-01.md`，H2 照報告的原句「不支持 H2」，三個計數取自 `notes-E2FM-20261129-01.md`，S-2 附 CL-DOC-8 的說明，Pilot 不是結果，E2 的資料出處。§12：新增十四列（OR-9、VP-D1、NC-D1～NC-D6、A2／A3 的流程差異、事前寫定的設定、RT-D1、知識庫、沒有暮光終不可用與營業時間不明的題、TI-SRC-MULTICOUNTY、12/1 的真實預報、方案 A／B 的敏感度分析沒有資訊、路線請求的頻率與 User-Agent、TI-CWA-LIMIT、OpenStreetMap 的出處），更新八列既有列的現況；沒有刪除任何列。逐處的依據在 `docs/governance/records/worklog/issue-75.md` |
 | 2026-12-03 | **W-DOC-FINAL DOC-9（Issue #76）：SPEC-DOC v2 SIA 的修正——各節的現況同步到 2026-12-03**（SPEC-DOC v2，`docs/governance/records/decisions/derivation-spec-doc.md` 第 16 節的 CL-DOC-10；SIA `docs/governance/records/audit/spec-SPEC-DOC-v2-c1-r1.md` 的 SIA-SDOC2-01、-02）。DOC-5～DOC-7 在 2026-11-28 寫的狀態陳述改為 `現況（2026-12-03）`：§3（`PL`、④、`T2`、⑥ 列，新模組的 `experiments/e2/`、`experiments/e2_data/`）、§3.1 圖下的說明、§4.1、§4.2、§4.3 的現況、§5（氣象署預報與路況事件情境檔兩列、表下的現況）、§7、§8（對照表的前言、第 01、18、23 行、測試規格前的現況）、§9.1（Planner 與 E2 列、氣象署探測列、LLM API 預算的已使用金額）、§9.5、§9.6 的 Issue 範圍、§10「已驗證的步驟」的再執行日期、§12 鄉鎮代號列：E2 的 Pilot 與正式執行已執行、W-E2-WX 已取得、E2 的情境檔已建立、真實 API 與網路的使用逐項列出 work item（都不是產品介面中的請求）、API 支出的累計估計 US$2.780174（估計，不是帳單）；§3 ⑥、§7 等描述 E2 範圍的地方加上 D-31（只用 R1～R3）與 D-36。另補 DOC-8 那一列沒有列的內容：`12aff6d` 依 CL-DOC-9 更正 §6.3 加的一句、§12 的敏感度列與 §11 的 Q12 說明，更新 §10 的 E2 列為已正式執行，並在 §9.7 與 §12 引用 D-36（AQ-E2-3 的回答 (A)，在正式 E2 執行之後才記錄）。保留的文字（Mermaid、Algorithm 1、需求文字、規則定義、§6.1～§6.3 的設計與驗收標準、§9.3、§9.4、§13.1～§13.5）沒有修改；逐處的依據在 `docs/governance/records/worklog/issue-76.md` |
+| 2026-12-04 | **W-DOC-FINAL DOC-11（Issue #92）：SPEC-KB、SPEC-ING 的內容、限制與 Conclusion**（SPEC-DOC v3，`docs/governance/records/decisions/derivation-spec-doc-v3.md` 第 5.2、5.4、5.5、6.2 節）。依已 phase accept 的 SPEC-KB（`docs/governance/records/decisions/decision-20261204-spec-kb-phase-acceptance.md`，`fc1edc8`）與 SPEC-ING（`docs/governance/records/decisions/decision-20261203-spec-ing-phase-acceptance.md`，`7270d48`）新增：§5 的小節「歷史 GPX 保存區（SPEC-ING）」；§7 的小節「知識庫與詞彙表（SPEC-KB）」（§7 既有的文字沒有修改）；§12 表尾 8 列（CL-ING-5 的已知限制與手動處理、留下的 `store.lock`、時鐘倒退、TI-ING-DELETE、去重複的範圍與 CL-B1-11 第 4 項的殘餘、TI-KB-DEPTH 的 G-1～G-4、維基百科的出處、台21 的別名）；§12 之後的小節「Conclusion：Contributions 與 Future Work」（既有的 Future Work 一行留在原位）。依 DD-DOC3-3 不寫狀態陳述；各節的狀態與 §9.7 由 DOC-13 同步 |
 
 ### 13.1 Scope Reduction 紀錄（2026-11-14）
 
