@@ -32,6 +32,7 @@ import test_integration_pln as integ
 from app_support import no_network_no_llm  # noqa: F401 - the E-4 guard, used by `guard` below
 from test_product_components import _dd_conf_1_violations, _module_imports
 from moto_copilot.plan import has_coordinate_pair, has_gpx_name, starts_like_path, validate_plan_response
+from moto_copilot.plan import texts as TX
 from moto_copilot.plan.texts import ROUTE_ERROR_TEXTS_NOT_ROUND_TRIP
 from moto_copilot.planner import run as RUN
 from moto_copilot.planner.llm import budget, explain_kb, prompts
@@ -396,18 +397,79 @@ def test_ac2_a_clarification_prints_only_the_questions_and_exit_3(cli_of, tmp_pa
     assert not target.exists() and cli.steps() == ["understand"]
 
 
-def test_ac2_the_options_of_a_question_follow_it(cli_of):
-    text = "合成環狀路線一圈，在合成休息處休息 20 分鐘。"
-    quote = "在合成休息處休息 20 分鐘"
-    reply = gpx_reply(rest_policy="none", break_requests=[{"place": None, "direction": None, "duration_min": 20,
-                                                           "source_text": quote}])
-    cli = cli_of(replies=[reply])
-    code, out, err = cli.run(cli.argv(km="3.3", text=text))
+SENTINEL = "合成哨兵休息片段甲"
+SENTINEL_TEXT = "合成環狀路線一圈，" + SENTINEL + "。"
+QUOTING = (TX.TX_BREAK_PLACE_QUESTION, TX.TX_BREAK_DIRECTION_QUESTION, TX.TX_BREAK_DIRECTION_QUESTION_TRIP_UNKNOWN,
+           TX.TX_Q_DIR_PLACE, TX.TX_Q_BDUR)
+FIXED = (TX.TX_Q_TRIP, TX.TX_Q_DDUR, TX.TX_Q_DINT)
+PROGRAM_ERROR = (4, "", "程式錯誤：這次規劃沒有完成。\n")
+
+
+def sentinel_reply() -> str:
+    """One break without a place and without a length, quoting the sentinel of `SENTINEL_TEXT`."""
+    return gpx_reply(rest_policy="none", break_requests=[{"place": None, "direction": None, "duration_min": None,
+                                                          "source_text": SENTINEL}])
+
+
+def hidden(template: str) -> str:
+    return template.format(source_text=CLI.TX_CLI_QUOTE_HIDDEN)
+
+
+def test_ac2_t1_the_quoted_trip_text_is_hidden_and_the_options_follow_their_question(cli_of, tmp_path):
+    """CL-CONF-13 T1: the scripted flow; the quote of each question is the fixed text."""
+    cli = cli_of(replies=[sentinel_reply()])
+    target = tmp_path / "result.json"
+    code, out, err = cli.run(cli.argv(km="3.3", text=SENTINEL_TEXT, json_out=target))
     assert code == 3 and err == ""
-    question = ("行程描述中的這段休息，系統沒有辦法對到這次行程的地點：「" + quote + "」。"
-                "請從下列選項選擇休息的地點，或選擇不安排這段休息。")
-    assert out.splitlines() == ["1. " + question, "   - 折返點", "   - 不安排這段休息"]
-    assert text not in out                                         # the whole trip description is not printed
+    assert out.splitlines() == ["1. " + hidden(TX.TX_BREAK_PLACE_QUESTION), "   - 折返點", "   - 不安排這段休息",
+                                "2. " + hidden(TX.TX_Q_BDUR)]
+    for text in (out, err):
+        assert SENTINEL not in text and SENTINEL_TEXT not in text
+        assert "{" not in text and "}" not in text
+    assert not target.exists() and cli.steps() == ["understand"]
+    assert CLI.TX_CLI_QUOTE_HIDDEN == "（這裡引用的行程描述不在命令列顯示）"
+
+
+def test_t2_the_quoting_templates_are_shown_with_the_fixed_text():
+    for template in QUOTING:
+        assert template.count("{source_text}") == 1
+        got = CLI._question_text(template.format(source_text=SENTINEL))
+        assert got == hidden(template) and SENTINEL not in got
+    assert CLI._QUOTING_TEMPLATES == QUOTING and all(a is b for a, b in zip(CLI._QUOTING_TEMPLATES, QUOTING))
+
+
+def test_t2_the_three_fixed_questions_are_shown_as_they_are():
+    for question in FIXED:
+        assert CLI._question_text(question) == question
+    assert CLI._FIXED_QUESTIONS == FIXED
+
+
+def test_t2_any_other_question_is_refused():
+    others = [TX.TX_Q_START, TX.TX_Q_ENTRY.format(road_name="合成公路"), "合成的其他題目？", "", SENTINEL]
+    others += [template.replace("{source_text}", "") for template in QUOTING]          # the quote is empty
+    for text in others:
+        assert CLI._question_text(text) is None, text
+
+
+def test_t2_two_matching_templates_are_refused(monkeypatch):
+    monkeypatch.setattr(CLI, "_QUOTING_TEMPLATES", (TX.TX_Q_BDUR, TX.TX_Q_BDUR))
+    assert CLI._question_text(TX.TX_Q_BDUR.format(source_text=SENTINEL)) is None
+
+
+def test_t2_the_templates_are_imported_and_never_copied_as_literals():
+    for text in _strings(CLI_FILE):
+        for template in QUOTING + FIXED:
+            prefix = template.split("{source_text}")[0]
+            assert prefix not in text, prefix
+
+
+@pytest.mark.parametrize("refused", [TX.TX_Q_BDUR, TX.TX_BREAK_PLACE_QUESTION])
+def test_t3_one_refused_question_means_no_question_is_shown(cli_of, monkeypatch, tmp_path, refused):
+    monkeypatch.setattr(CLI, "_QUOTING_TEMPLATES", tuple(t for t in QUOTING if t is not refused))
+    cli = cli_of(replies=[sentinel_reply()])
+    target = tmp_path / "result.json"
+    assert cli.run(cli.argv(km="3.3", text=SENTINEL_TEXT, json_out=target)) == PROGRAM_ERROR
+    assert not target.exists()
 
 
 # ================================================================ AC(3): --json and the scan of the outputs
@@ -467,6 +529,9 @@ def test_ac3_the_json_file_passes_validate_and_the_outputs_have_no_location(cli_
     cli.run(["plan", "--config", str(tmp_path / FOLDER / LOOP_NAME)])
     cli.run(cli.argv(text="從 C:\\rider\\home" + LOOP_NAME + " 出發"))         # the guard's own form error
     cli.run(cli.argv(json_out=tmp_path / FOLDER / "no-such-folder" / "x.json"))
+    cli.understand[:] = [sentinel_reply()]                            # T4: the questions that quote the text
+    code, out, err = cli.run(cli.argv(km="3.3", text=SENTINEL_TEXT))
+    assert code == 3 and err == "" and out.startswith("1. ")
 
     def boom(*args, **kwargs):
         raise RuntimeError(SECRET)
@@ -476,7 +541,7 @@ def test_ac3_the_json_file_passes_validate_and_the_outputs_have_no_location(cli_
     assert (code, out, err) == (4, "", "程式錯誤：這次規劃沒有完成。\n")
     everything = "\n".join(cli.outputs)
     assert everything.count("result_kind:") >= 3
-    check_no_location(everything, tmp_path)
+    check_no_location(everything, tmp_path, SENTINEL, SENTINEL_TEXT)
     check_wording(everything)
 
 
@@ -565,6 +630,28 @@ def test_exit_4_for_an_exception_with_nothing_of_it_shown(cli_of, monkeypatch):
 
     monkeypatch.setattr(B.ConfiguredBackend, "new_context", boom)
     assert cli.run(cli.argv(km="3.3")) == (4, "", "程式錯誤：這次規劃沒有完成。\n")
+
+
+@pytest.mark.parametrize("held", [None, "not bytes", bytearray(b"<gpx/>")])
+def test_t5_a_holder_that_gives_no_bytes_is_a_program_error(cli_of, monkeypatch, tmp_path, held):
+    """CL-CONF-15 point 2: nothing is shown, the Planner is not called and no JSON is written."""
+    monkeypatch.setattr(CLI, "_held_bytes", lambda backend, ref: held)
+    cli = cli_of(replies=[gpx_reply()])
+    target = tmp_path / "result.json"
+    assert cli.run(cli.argv(km="3.3", json_out=target)) == PROGRAM_ERROR
+    assert cli.steps() == [] and not target.exists()
+
+
+def test_t6_the_only_private_member_read_is_staged_in_held_bytes():
+    """CL-CONF-15 point 1: one attribute whose name starts with `_`: `_staged`, read, in `_held_bytes`."""
+    tree = ast.parse(CLI_FILE.read_text(encoding="utf-8"))
+    private = [n for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr.startswith("_")]
+    assert len(private) == 1
+    assert private[0].attr == "_staged" and isinstance(private[0].ctx, ast.Load)
+    held = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_held_bytes"]
+    assert len(held) == 1
+    assert any(node is private[0] for statement in held[0].body for node in ast.walk(statement))
+    assert "CL-CONF-15" in ast.get_docstring(held[0])
 
 
 def test_help_exits_0_and_names_no_path(cli_of, tmp_path):
@@ -674,8 +761,9 @@ def test_the_module_texts_follow_the_wording_rules():
         check_wording(text)
     doc = ast.get_docstring(ast.parse(CLI_FILE.read_text(encoding="utf-8")))
     assert "has not been validated" in doc and doc.count("validated") == 1      # H-3: never described as validated
+    assert "CL-CONF-13" in doc
     for text in (CLI.TX_CLI_USAGE, CLI.TX_CLI_NOT_READY, CLI.TX_CLI_FORM, CLI.TX_CLI_NO_RESULT, CLI.TX_CLI_PROGRAM,
-                 CLI.TX_CLI_JSON_UNWRITABLE, CLI.TX_CLI_GPX_UNREADABLE):
+                 CLI.TX_CLI_JSON_UNWRITABLE, CLI.TX_CLI_GPX_UNREADABLE, CLI.TX_CLI_QUOTE_HIDDEN):
         check_wording(text)
         assert "{" not in text.replace("{name}", "").replace("{codes}", "").replace("{kind}", "")
 

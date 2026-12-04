@@ -29,8 +29,14 @@ The outcome:
 - a PlanResult (exit 0): it is checked with `plan.validate_plan_response`; standard output has
   only the result kind, the plan status (of the recommended plan, `-` without one) and the route
   error code (`-` without one); `--json OUT` writes the PlanResult (UTF-8 JSON) to that path only;
-- the questions of a clarification (exit 3): standard output has only the questions and their
-  options; this command does not ask them (there is no interaction);
+- the questions of a clarification (exit 3; CL-CONF-13): standard output has only the questions
+  and their options; this command does not ask them (there is no interaction). Only reviewed
+  question texts are shown: a question of one of the five quoting templates of `plan.texts` (the
+  break's place, its direction, its length) is shown with the quoted part of the trip description
+  replaced by the fixed `TX_CLI_QUOTE_HIDDEN`; the three questions without a quote (trip type,
+  default break length, default break interval) are shown as they are; the options are shown as
+  they are. Any other question means that nothing is shown on standard output: a fixed text on
+  standard error, exit 4 (all questions or none);
 - a form error (exit 2): the FM-2 codes on standard error;
 - another outcome without a PlanResult: its kind on standard error, exit 2 for the rider's input
   (`refuel_unsupported`, `break_blocked`), exit 4 otherwise (`planner_unavailable`,
@@ -54,6 +60,16 @@ import uuid
 from datetime import date, datetime, time, timedelta, timezone
 
 from ..plan import validate_plan_response
+from ..plan.texts import (
+    TX_BREAK_DIRECTION_QUESTION,
+    TX_BREAK_DIRECTION_QUESTION_TRIP_UNKNOWN,
+    TX_BREAK_PLACE_QUESTION,
+    TX_Q_BDUR,
+    TX_Q_DDUR,
+    TX_Q_DINT,
+    TX_Q_DIR_PLACE,
+    TX_Q_TRIP,
+)
 from ..planner import run
 from ..planner.form import PlanForm
 from ..routing.target_gpx import (
@@ -75,6 +91,7 @@ __all__ = [
     "TX_CLI_NO_RESULT",
     "TX_CLI_NOT_READY",
     "TX_CLI_PROGRAM",
+    "TX_CLI_QUOTE_HIDDEN",
     "TX_CLI_USAGE",
     "main",
 ]
@@ -94,6 +111,19 @@ TX_CLI_FORM = "表單錯誤：{codes}"
 TX_CLI_NO_RESULT = "沒有產生 PlanResult：{kind}"
 TX_CLI_PROGRAM = "程式錯誤：這次規劃沒有完成。"
 TX_CLI_JSON_UNWRITABLE = "無法寫入 --json 指定的檔案。"
+TX_CLI_QUOTE_HIDDEN = "（這裡引用的行程描述不在命令列顯示）"
+"""CL-CONF-13 point 1: put in place of the quoted part of the trip description in a question."""
+
+# CL-CONF-13 point 2: the questions this command may show (imported, never copied as literals).
+_FIXED_QUESTIONS = (TX_Q_TRIP, TX_Q_DDUR, TX_Q_DINT)
+_QUOTING_TEMPLATES = (
+    TX_BREAK_PLACE_QUESTION,
+    TX_BREAK_DIRECTION_QUESTION,
+    TX_BREAK_DIRECTION_QUESTION_TRIP_UNKNOWN,
+    TX_Q_DIR_PLACE,
+    TX_Q_BDUR,
+)
+_QUOTE_FIELD = "{source_text}"
 
 _TURNAROUND_INVALID = "turnaround_invalid"
 _NO_VALUE = "-"
@@ -102,11 +132,7 @@ _OTHER_OUTCOMES = {run.PlannerUnavailable: "planner_unavailable", run.Preparatio
 
 
 class _UsageError(Exception):
-    """A parameter error; `name` is the argument's name (never its value)."""
-
-    def __init__(self, name: str) -> None:
-        super().__init__(name)
-        self.name = name
+    """A parameter error; its only argument is the argument's name (never its value)."""
 
 
 class _Parser(argparse.ArgumentParser):
@@ -227,11 +253,41 @@ def _plan_result(outcome: run.PlanOutcome, json_target: str | None) -> int:
     return EXIT_OK
 
 
+def _question_text(text: str) -> str | None:
+    """CL-CONF-13 point 2: the text to show for a question, or None when it may not be shown.
+
+    A text equal to one of the three questions without a quote is shown as it is. Otherwise the
+    text matches a quoting template when it starts with the template's prefix, ends with its
+    suffix and is longer than both (the quote is not empty); exactly one template must match, and
+    the template is shown with `TX_CLI_QUOTE_HIDDEN` as its quote. Only the prefix and the suffix
+    are compared: the quote itself is never taken out, returned or kept."""
+    if text in _FIXED_QUESTIONS:
+        return text
+    matched = []
+    for template in _QUOTING_TEMPLATES:
+        prefix, suffix = template.split(_QUOTE_FIELD)    # not exactly two parts: a program error
+        if len(text) > len(prefix) + len(suffix) and text.startswith(prefix) \
+                and text.endswith(suffix):
+            matched.append(template)
+    if len(matched) != 1:
+        return None
+    return matched[0].format(source_text=TX_CLI_QUOTE_HIDDEN)
+
+
 def _questions(outcome: run.Clarification) -> int:
+    """CL-CONF-13 point 3: every line is made first; one question that may not be shown means no
+    line on standard output, `TX_CLI_PROGRAM` on standard error and exit 4."""
+    lines = []
     for number, question in enumerate(outcome.request["questions"], start=1):
-        _out(f"{number}. {question['text']}")
+        text = _question_text(question["text"])
+        if text is None:
+            _err(TX_CLI_PROGRAM)
+            return EXIT_PROGRAM
+        lines.append(f"{number}. {text}")
         for option in question["options"] or ():
-            _out(f"   - {option}")
+            lines.append(f"   - {option}")
+    for line in lines:
+        _out(line)
     return EXIT_CLARIFICATION
 
 
@@ -257,7 +313,11 @@ def _outcome(outcome, json_target: str | None) -> int:
 # ---------------------------------------------------------------- the plan
 
 def _held_bytes(backend, ref: str) -> bytes | None:
-    """The bytes `read_target_gpx` just read (the backend's holder; nothing is read again)."""
+    """The bytes `read_target_gpx` just read (the backend's holder; nothing is read again).
+
+    CL-CONF-15: the only access of this module to a private member of another module's object is
+    this one read of `backend._staged` (then its public `get`); nothing is assigned, deleted or
+    called through another private member. A value that is not `bytes` is a program error."""
     return backend._staged.get(ref)
 
 
@@ -314,7 +374,7 @@ def main(argv: list[str] | None = None, *, env_file=_backend.ENTRY_ENV_FILE, cli
         args = _parser().parse_args(argv)
         inputs = _Inputs(args)
     except _UsageError as error:
-        _err(TX_CLI_USAGE.format(name=error.name))
+        _err(TX_CLI_USAGE.format(name=error.args[0]))
         return EXIT_USAGE
     except SystemExit as done:                           # --help
         return done.code if type(done.code) is int else EXIT_USAGE

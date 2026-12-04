@@ -6,7 +6,7 @@
 | Lane | Formal（`derivation-spec-conf.md` 第 3 節；OC-1 Run 7） |
 | Run | `docs/governance/records/run/run-20261127-oc1-run7.md`（派工＝事件 391；並行度 2：同一 checkout 中有 KB-3（#90）的 Executor，它只新增 `tests/test_kb_integration.py`。本 Executor 沒有修改、stage 或 revert 它的任何檔） |
 | 高風險類別 | **H-2**、**H-3**（第 0 節） |
-| 狀態 | **DONE_WITH_CONCERNS**：AC(1)～(5) 自我驗證 PASS（第 5 節）；C-0（程序偏離）給 Orchestrator／acceptor，C-1～C-3 給 DA（第 9 節）。等待 Orchestrator 派 R1 |
+| 狀態 | **DONE**（targeted correction 後，第 12 節）：DA 已裁決 C-1～C-3（`decision-20261204-issue87-qda.md`，CL-CONF-13～15）；CL-CONF-13、CL-CONF-15 的修正與 T1～T6 完成，K1～K6、M1～M14 全部被抓到，完整 pytest 0 failed。C-0 由 Orchestrator 記錄。等待 Orchestrator 派 R1。（第一次回報的狀態：DONE_WITH_CONCERNS，第 9 節） |
 | 起點 | branch `oc1-run7-e2`，派工時 HEAD `6ea2dd8` |
 | 日期 | 2026-12-04（本機時間 `+08:00`） |
 
@@ -147,3 +147,84 @@
 ## 11. Commit
 
 `git commit --only` 只含三個新檔：`src/moto_copilot/product/__main__.py`、`tests/test_product_cli.py`、本 worklog；commit 的 hash 由派工者以 `git log -- docs/governance/records/worklog/issue-87.md` 取得（本檔在 commit 之前寫定）。沒有 push；沒有 stage `docs/review/ui-delta-review-20261120.zip` 或其他 session 的檔。
+
+## 12. Targeted correction（cycle 1；DA `decision-20261204-issue87-qda.md`、`derivation-spec-conf.md` §22 CL-CONF-13～15）
+
+- 派工：Run 7 事件 395（Orchestrator 的 targeted correction 訊息），HEAD `9744942`；工作期間 HEAD 由 Orchestrator 的 records commit 前進到 `8d7a150`（只改 records）。
+- 角色與 binding：同一個 Executor subagent 的延續（context 曾被壓縮，以壓縮後的摘要與重讀的檔案續做）；環境宣告的模型照舊是 `claude-opus-5-5`，agentId 與觀測到的 model／effort 由派工者依 Bindings 第 3.6 節核對。沒有派任何 bounded assignment 或其他 subagent。
+- 修改的檔：只有 `src/moto_copilot/product/__main__.py`、`tests/test_product_cli.py` 與本 worklog（本節追加；前面各節只改了表頭的狀態列）。`product/backend.py`、`plan/texts.py` 沒有修改。
+- 依據的契約：CL-CONF-13（C-2 的修正）、CL-CONF-14（C-1 接受，不修改）、CL-CONF-15（C-3 附條件接受）；O-1 接受。C-0 由 Orchestrator 記錄，本節不再重述。
+
+### 12.1 CL-CONF-13 的落實（`__main__.py`）
+
+1. `TX_CLI_QUOTE_HIDDEN = "（這裡引用的行程描述不在命令列顯示）"`（逐字），加入 `__all__`（MAY）。
+2. 允許清單：`_FIXED_QUESTIONS = (TX_Q_TRIP, TX_Q_DDUR, TX_Q_DINT)`、`_QUOTING_TEMPLATES`（`TX_BREAK_PLACE_QUESTION`、`TX_BREAK_DIRECTION_QUESTION`、`TX_BREAK_DIRECTION_QUESTION_TRIP_UNKNOWN`、`TX_Q_DIR_PLACE`、`TX_Q_BDUR`），全部自 `moto_copilot.plan.texts` 匯入，沒有字面值複本（有測試）。
+3. 純函式 `_question_text(text) -> str | None`：等於三個固定題目之一 → 原樣；否則對每個引用樣板 `prefix, suffix = template.split("{source_text}")`（不是恰好兩段 → `ValueError`，由 `main` 的例外處理成為 `TX_CLI_PROGRAM`／exit 4），`len(text) > len(prefix) + len(suffix)` 且前綴、後綴相符者計入；恰好一個 → `template.format(source_text=TX_CLI_QUOTE_HIDDEN)`，否則 None。函式只比較前綴與後綴，不取出、不回傳、不保存引用。
+4. `_questions`：先對每一題求出全部輸出行；任何一題是 None → 標準輸出不寫任何東西、標準錯誤 `TX_CLI_PROGRAM`、exit 4；全部允許 → 照原格式（`{n}. {文字}`、`   - {option}`）輸出、exit 3、不寫 JSON。選項原樣。
+5. 模組說明中「the questions of a clarification」一段改寫為上述規則並引用 CL-CONF-13；用語照舊通過 DD-CONF-19、CL-CONF-8 的掃描（`test_the_module_texts_follow_the_wording_rules`，另加斷言說明含 `CL-CONF-13`；「validated」照舊只出現一次，在 has not been validated 中）。
+
+### 12.2 CL-CONF-15 的落實
+
+- `_held_bytes` 的 docstring 引用 CL-CONF-15；本體照舊是 `backend._staged.get(ref)`。holder 不給 `bytes` 時照舊 `TX_CLI_PROGRAM`／exit 4（行為不變，補上 T5）。
+- T6（AST 固定）第一次執行時發現模組中另有一個底線屬性：`_UsageError.__init__` 裡的 `super().__init__(name)`（`attr == "__init__"`）。為了使「底線開頭的 `ast.Attribute` 恰好一個」依字面成立，`_UsageError` 改為不定義 `__init__`，參數名稱由 `error.args[0]` 取得（`args` 是公開屬性）；顯示的文字與 exit code 不變（`test_exit_2_for_arguments_dates_times_fuel_and_trip_type` 照舊通過）。這是在 `__main__.py` 內、契約之內的 HOW。
+
+### 12.3 測試（`tests/test_product_cli.py`；55 → 66 個 test case）
+
+| # | 測試 | 內容 |
+| --- | --- | --- |
+| T1 | `test_ac2_t1_the_quoted_trip_text_is_hidden_and_the_options_follow_their_question` | 取代原本的 `test_ac2_the_options_of_a_question_follow_it`（逐字引用的斷言改為遮蔽後的文字並併入 T1）。腳本化 UNDERSTAND：一筆休息 `place=None`、`duration_min=None`、`source_text="合成哨兵休息片段甲"`（在 `--text` 之中），`rest_policy="none"`、來回、`--turnaround-km=3.3`、`--json`：exit 3、標準錯誤為空、標準輸出逐行等於地點題（遮蔽）、`   - 折返點`、`   - 不安排這段休息`、長度題（遮蔽）；哨兵與 `--text` 全文不在標準輸出或標準錯誤；沒有 JSON；只呼叫 UNDERSTAND |
+| T2 | `test_t2_the_quoting_templates_are_shown_with_the_fixed_text`、`test_t2_the_three_fixed_questions_are_shown_as_they_are`、`test_t2_any_other_question_is_refused`、`test_t2_two_matching_templates_are_refused`、`test_t2_the_templates_are_imported_and_never_copied_as_literals` | 五個樣板各恰好一個 `{source_text}`、以哨兵 `format` 後得到遮蔽文字且不含哨兵；CLI 的清單與 `plan.texts` 的物件相同；三個固定題目原樣；`TX_Q_START`、`TX_Q_ENTRY.format(road_name="合成公路")`、任意合成文字、空字串、哨兵本身、五個樣板的空引用（`prefix + suffix`）→ None；兩個樣板同時符合（以 monkeypatch 放入同一樣板兩次）→ None；模組的字串常數不含任何樣板的前綴 |
+| T3 | `test_t3_one_refused_question_means_no_question_is_shown[...]`（兩個參數：不含 `TX_Q_BDUR`、不含 `TX_BREAK_PLACE_QUESTION`） | monkeypatch `_QUOTING_TEMPLATES` → `(4, "", "程式錯誤：這次規劃沒有完成。\n")`，沒有 JSON |
+| T4 | `test_ac3_the_json_file_passes_validate_and_the_outputs_have_no_location`（擴充） | 「其他結束方式」加入 T1 的執行（exit 3 的斷言），`check_no_location` 以哨兵與 `--text` 全文為 extra；`check_wording` 照舊 |
+| T5 | `test_t5_a_holder_that_gives_no_bytes_is_a_program_error[...]`（`None`、`"not bytes"`、`bytearray`） | monkeypatch `_held_bytes` → `(4, "", TX_CLI_PROGRAM 一行)`、`cli.steps() == []`、沒有 JSON |
+| T6 | `test_t6_the_only_private_member_read_is_staged_in_held_bytes` | 全部 `ast.Attribute` 中底線開頭的恰好一個：`_staged`、`ast.Load`、位在 `_held_bytes` 的本體之內；`_held_bytes` 的 docstring 含 `CL-CONF-15` |
+
+另外 `test_the_module_texts_follow_the_wording_rules` 的固定文字清單加入 `TX_CLI_QUOTE_HIDDEN`。
+
+### 12.4 突變（方法同第 7.2 節：repo 外的暫存副本，只改副本的 `__main__.py`，執行副本的 `tests/test_product_cli.py`）
+
+副本未突變的基準：`66 passed`。結果（全部被抓到）：
+
+| # | 突變 | 失敗的測試（摘要） |
+| --- | --- | --- |
+| K1 | `_questions` 逐字輸出 `question["text"]` | T1、T4（AC(3) 掃描）、T3 |
+| K2 | 允許清單對不認得的題目回傳原文 | T2（`any_other`、`two_matching`）、T3 |
+| K3 | 逐題輸出、遇到被拒的題目才停止 | T3 |
+| K4 | 取出的引用放回樣板（不是 `TX_CLI_QUOTE_HIDDEN`） | T1、T4、T2（`quoting_templates`） |
+| K5 | `_held_bytes` 不是 `bytes` 時略過核對、照常規劃 | T5（3 個參數） |
+| K6 | `backend._staged.get(backend._staged_ref)` | T6 |
+| M1 | 忽略 `--turnaround-km` | 24 failed（AC(1) 各測試） |
+| M2 | 只在表單忽略位置 | 6 failed |
+| M3 | 把 GPX 路徑印到標準輸出 | 40 failed |
+| M4 | 未就緒時在標準錯誤加上設定檔路徑 | 4 failed |
+| M5 | 不核對總長 | `test_ac1_an_illegal_turnaround_position_is_the_form_error_exit_2` |
+| M6 | 追問 exit 0 | AC(2) 兩個、T1、AC(3) 掃描 |
+| M7 | `data_mode="live"` | `test_ac1_a_legal_turnaround_position_cuts_the_loop_there` |
+| M8 | 例外文字印到標準錯誤 | AC(3) 掃描、`test_exit_4_for_an_exception_with_nothing_of_it_shown` |
+| M9 | 顯示之前不再 `validate_plan_response` | `test_ac3_a_result_that_does_not_pass_validate_is_not_shown` |
+| M10 | argparse 自己的訊息 | `test_exit_2_for_arguments_dates_times_fuel_and_trip_type` |
+| M11 | 不印選項（錨點改為 `lines.append(f"   - {option}")`） | T1 |
+| M12 | 第一個候選的 plan status | `test_the_plan_status_is_the_recommended_candidates` |
+| M13 | 非數字的位置變成沒有位置 | `test_ac1_a_position_that_is_not_a_number_is_never_dropped` |
+| M14 | 追問時也寫 JSON | AC(2)、T1、T3 |
+
+### 12.5 O-1
+
+DA 第 4.3 節：位置合法（`0 < m < 總長`）而 `rider_turnaround_index` 沒有可用軌跡點時，`routing.target_gpx` 同樣回傳 `turnaround_unconfirmed`，CLI 因此報 `turnaround_invalid`。在 `MIN_TOTAL_M = 1000`、終點距起點 ≤ 200 m 的條件下實際上不會發生；DA 接受現狀，本 correction 不修改、不另加測試。
+
+### 12.6 驗證的實際輸出（PowerShell，repo 根目錄）
+
+- `.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_product_cli.py` → `66 passed in 32.23s`。
+- 目標：`tests/test_product_cli.py tests/test_planner_pln5.py tests/test_product_components.py tests/test_product_backend.py tests/test_product_resolver.py` → `889 passed in 64.60s (0:01:04)`。
+- 完整：`.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider` → **`17301 passed in 1167.80s (0:19:27)`**（執行後兩個程式檔的 SHA-256 與下列相同；HEAD 為 `8d7a150`，加上本 Ticket 未 commit 的修改）（在本節兩個程式檔的最終內容上執行；之後只追加了本 worklog）。含 `tests/test_e2_runner.py::test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes`。
+- `git diff --stat ff18db9 -- src/moto_copilot/ingest src/moto_copilot/pace src/moto_copilot/contracts experiments src/moto_copilot/planner/llm`：空的。
+- `git diff --name-only ff18db9`（commit 之前）：本 Ticket 的兩個程式檔，加上 Orchestrator 只改 records 的檔（`docs/governance/records/` 下的 audit、decisions、run）；commit 之後加上本 worklog。
+- `git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` 的行數：0。
+- 兩個程式檔是 LF（`git ls-files --eol`：`i/lf w/lf`；`test_lf_line_endings` 通過）。
+- 修改後的 SHA-256：`src/moto_copilot/product/__main__.py` `06528044469351b4f54ca342cc635130892a001e51af129f8fc1eb30c206c321`；`tests/test_product_cli.py` `016c179aec5775f8e9b0c526846b21e31d1e8e106c9d93f95abd34f0f80ce32b`。
+
+### 12.7 NOT RUN 與剩下的事
+
+- 真實 API、真實設定檔、GPX 或騎乘資料：NOT RUN（沒有授權）。E1 Lite、E2：NOT RUN。
+- Independent audit：尚未執行（Orchestrator 依 Bindings 第 3.7 節派 R1；DA 第 6 節列了 R1 的核對）。本節是 self-verification。
+- Commit：`git commit --only` 只含本 Ticket 的三個檔，hash 由派工者以 `git log -- docs/governance/records/worklog/issue-87.md` 取得；沒有 push；沒有 stage `docs/review/ui-delta-review-20261120.zip`。
