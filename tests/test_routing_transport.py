@@ -311,7 +311,7 @@ def test_t6_the_wire_request_is_a_post_with_the_given_body_and_only_the_listed_h
     assert sent_body == body
     assert set(headers) == {"Host", "Accept-Encoding", "Content-Length", "Content-Type", "User-Agent"}
     assert headers["Host"] == HOST and headers["Content-Length"] == str(len(body))
-    assert headers["Content-Type"] == "application/json" and headers["User-Agent"] == USER_AGENT
+    assert headers["Content-Type"] == "application/json" and headers["User-Agent"] == http_transport.WIRE_USER_AGENT
     assert headers["Accept-Encoding"] == "identity"
 
 
