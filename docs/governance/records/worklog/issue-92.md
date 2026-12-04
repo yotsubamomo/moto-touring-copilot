@@ -276,3 +276,14 @@
 - 狀態：DONE_WITH_CONCERNS（C-1～C-5 都是交接或記錄，沒有需要 DA 裁決的阻擋事項）。
 - BASE `3ded784`；subject 是本 worklog 所在的 commit。
 - 修改的 `DESIGN.md` 區段：§5 新增小節、§7 新增小節、§12 表尾 8 列、§12 之後的 Conclusion 小節、Change Log 一列。
+
+## 13. P8 Closure
+
+- R1：`docs/governance/records/audit/issue-92-c1-r1.md`（commit `dcab3dd`，SHA-256 `ca84fc876d78837df14f985fa30c54dcfa7df1449998af30cc51ab8cc59c4e3d`；本 Executor 以 `Get-FileHash` 核對工作樹的檔，值相同）。Verdict **PASS**，blocking findings 0、non-blocking findings 0。Reviewer 判定第 10 節的 C-1～C-4、C-6（C-6 見 Executor 的回報）符合 SPEC-DOC v3 §5.2、DD-DOC3-3、DD-DOC3-4。
+- 第 9.4 節「目標測試 `834 passed`」的說明（依 R1 的資訊事項，不是 finding）：`tests/` 中沒有任何測試讀取工作樹的 `DESIGN.md`，只有三處以 `git show <commit>:DESIGN.md` 讀固定的歷史版本。所以 `834 passed` 是那五個測試檔的測試數，表示本 Ticket 的修改沒有影響它們，**不是**對新增文字的測試。新增文字的核對是第 8、9.1～9.3 節的掃描與雜湊。
+- 派工者的核對：
+  - 事件 414：記錄本 Executor 的 binding 是 `gov-executor`、`claude-opus-5-5`（第 10 節 C-5 由此關閉）。
+  - 事件 415：補驗 NV-2。五個 hunk 都是純新增，分別在 §5、§7、§12 表尾、Conclusion、Change Log 表尾；刪除行 0；§3、§6、§8 整節與基線相同。
+  - 派工者在乾淨 worktree 執行的完整測試（fs92）的結果，由 run record §8.1 記錄。
+- 第 10 節 C-6 的補充：本 worklog 表頭只寫到 HEAD 前進到 `1047a5c`。之後 CONF-7 的 `6171bda`、`c8345df` 也在本 Ticket 的 commit 之前落地，所以 `13a5522` 的 parent 是 `c8345df`。這兩個 commit 都沒有修改 `DESIGN.md`（`git diff --name-only 3ded784 c8345df` 不含它），所以 diff 的基準不受影響。
+- Executor 端：R1 之後沒有修改 `DESIGN.md`，也沒有其他後續修改。本節是 cycle 1 在 Executor 端的最後一次更新。
