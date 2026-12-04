@@ -70,7 +70,7 @@ otherwise FAIL (`R5_UNTRACEABLE`, R5-5). `untraceable` holds the untraceable fra
 they appear in the NFKC-normalised text (CL-VAL-3); it goes only into `rule5_log` and is never
 displayed. Rule 5's RuleResult has no evidence IDs.
 
-**Limits (R5-6; decision-20261121-issue32-qda L1 to L7).** Every ASCII digit of the text must fall
+**Limits (R5-6; decision-20261121-issue32-qda L1 to L9).** Every ASCII digit of the text must fall
 inside a traceable fragment, a masked occurrence of a usable road name, a structure identifier or
 an eligible name, or a road writing. A masked occurrence is a word-for-word, separated writing of a
 name or identifier the tools supplied; rule 5 does not check that the sentence uses it as that name
@@ -78,6 +78,16 @@ name or identifier the tools supplied; rule 5 does not check that the sentence u
 other than P1 to P6 are not recognised. After a traceable road writing only the units of the table
 are caught. Chinese numerals without a unit (for example 三個加油站) and numbers written out in
 words are not checked. A name that is not usable or not eligible is never masked.
+Whether a name looks like a value is judged with the R5-3 patterns: a name holding a number
+writing that R5-3 does not recognise (`1,5` or `1.2.3` with a unit, which CL-VAL-9 excludes, or a
+`123:45` that is not a time) is usable, so when the tools supply such a name and the text writes it
+as a separated item, it passes (for example 距離：1,5 公里。 when a road name is `1,5 公里`).
+Rule 5 does not check that a string that looks like an identifier is one of the structure
+identifiers; it checks only the digits in it. When a whole `route_id` is followed by `-` and other
+characters, the `route_id` is masked and the rest goes through the steps as usual: the text passes
+when the digits left are traceable values or the exceptions of step 7 (for example
+`RS-0a1b2c3d4e-CP0.20`, or `RS-0a1b2c3d4e-CP08:00` when 08:00 is one of the times). A string
+that looks like an identifier but has no digit gives no fragment.
 This is pattern matching; it does not claim to find every error in an explanation.
 
 Malformed input raises TypeError or ValueError with fixed text that contains no value (DD-VAL-3);

@@ -1,4 +1,6 @@
 """Moto Touring Copilot.
 
-Only the data-contract package exists so far. See DESIGN.md §9.1 for the planned modules.
+The code is in the subpackages (`contracts`, `history`, `ingest`, `kb`, `pace`, `plan`, `planner`,
+`product`, `routes`, `routing`, `sources`, `validator`); each one's module docstring says what it
+holds. DESIGN.md §9.1 maps the design's modules to the code.
 """

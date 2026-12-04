@@ -50,9 +50,13 @@ point, the route, or a count given to `share_pct`) while it is read or checked i
 subclass) raised by the caller's code is replaced too, so the reason is always the module's own
 and the message carries no value. The original exception is not chained (`__cause__` and
 `__context__` are `None`), and neither is an exception the caller is handling when it calls this
-module. A point that has no `lat` or no `lon` at all (neither the point nor its class defines it)
-is an invalid point; an exception raised while reading an attribute the point does define is a
-read failure of the track. Exceptions that are not `Exception` subclasses (for example
+module. A point that has no `lat` or no `lon` at all is an invalid point; an exception raised
+while reading an attribute the point does define is a read failure of the track. Which of the two
+applies is decided after the read has failed, from the static structure: the point defines the
+attribute when a static lookup finds it on the point or its class, or when the class has a dynamic
+attribute hook (`__getattr__`, or a `__getattribute__` that is not the built-in one). This says
+what this module does, not how every failing getter is classified; both cases are a `CoverageError`
+with a fixed reason and no value. Exceptions that are not `Exception` subclasses (for example
 `KeyboardInterrupt`) pass.
 
 Whether a listed trip has a track is decided by `trip_id in tracks`; an exception that the

@@ -24,8 +24,16 @@ same bytes), `rows/` (exclusive creation; an existing file of that version must 
 bytes), `pace/` (`pace.create_pace_table`, which numbers the version as the largest user- number in
 `pace/` plus 1) and last `store.json` (a temporary file in the same folder, then `os.replace`).
 `store.json` changes only in that last step, so a failure before it leaves the trip list and the
-current version as they were. Files left by a failed update are not deleted; the next successful
-update builds a larger version.
+current version as they were. Files left by a failed update are neither deleted nor overwritten,
+and nothing here repairs a store. A later successful update builds a larger version and makes the
+store consistent again only in two cases: the failure was at the `os.replace` step, or it left no
+file that has the next version's name and other bytes. After a failure at the pace step
+(`rows/<user-NN>.json` written, `pace/<user-NN>.json` not), `current` still returns the earlier
+table; a retry with the same files reuses the byte-identical rows and succeeds, while a different
+batch gives `StoreInconsistent("rows")` and writes nothing. A partly written `gpx/`, `rows/` or
+`pace/` file makes the updates or reads that use it fail closed. Those two situations (a different
+batch after a failure at the pace step, and a partly written file) need the manual steps of SPEC-ING
+CL-ING-5; the program does not carry them out.
 
 Reading (`current`, DD-ING-7) fails closed: `store.lock` -> `StoreBusy`; a null version -> None;
 otherwise the latest user- table in `pace/` (`pace.latest_user_pace_table`) must be the version in
