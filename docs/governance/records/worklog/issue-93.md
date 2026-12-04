@@ -41,7 +41,7 @@
 
 ## 3. 變更表（E-3）
 
-### 3.1 `README.md`（全文以 B3 同步；BASE 的 137 行 → 184 行；SHA-256 `8d13c8329c15bd4a79b0a284b0029a98af8318e91b930b7ce23904b9b0fca1a6`，LF）
+### 3.1 `README.md`（全文以 B3 同步；BASE 的 137 行 → 184 行〔**P8 更正（R1-93-02）**：這兩個數字是錯的（184 是 PowerShell `Measure-Object -Line` 不計空行的結果）。以 `git show 6ebb9e9:README.md | wc -l` 與 `git show 5327dde:README.md | wc -l` 重算，正確是 **BASE 136 行 → 264 行**〕；SHA-256 `8d13c8329c15bd4a79b0a284b0029a98af8318e91b930b7ce23904b9b0fca1a6`，LF）
 
 | 位置 | 舊內容 | 新內容 | 依據 |
 | --- | --- | --- | --- |
@@ -163,6 +163,13 @@
 | 229 | 維基百科、官方 | RS-DOC3-4 的寫法：「維基百科條目，2026-12-04 取得；不是官方資料」 |
 | 242 | 驗證過 | 否定句：「沒有以真實資料驗證過」（CL-ING-5） |
 
+**P8 更正（R1-93-02）**：上表漏列下面兩行的命中（原表保留不改），補列與分類如下：
+
+| 行 | 詞 | 分類 |
+| --- | --- | --- |
+| 26 | E1 Lite、Google | E1 Lite 結果檔的引用（既有文字，結果檔的原句）；「B0 不是 Google Maps 或任何導航服務」是否定句（保留） |
+| 232 | E2 | 「E2 的模擬天氣情境」：模擬資料的標示（保留）；同一行的 `官方`、`警特報` 已在上表分類 |
+
 `P90`、`P50`、`分位數`、`只留在`、`不離開本機`、`只在記憶體`、`不寫入磁碟`、`多個 Agent`、`完成`、`已接上` 在 README 沒有命中。
 
 `docs/ui/UI_CR01_DELTA.md`：新增的第 14 節（第 428 行以後）**0 筆**。第 1～427 行（既有位元組，位元相同，本 Ticket 不得修改）27 筆，不屬本 Ticket 的修改範圍，沒有修正。
@@ -242,6 +249,14 @@
 3. **W-LIVE-2 的 `citations` 為空**：README 照實寫「這次沒有任何一次說明引用知識庫的條目」；它對 AB-9 是否足夠由 W-OC1-JUDGE 判定，本 Ticket 不判定任何 AB。
 4. 沒有需要 Design Authority 裁決的問題：規格沒有涵蓋而停止的項目，沒有。
 
-## 12. Audit
+## 12. P8：R1 結果與更正
 
-依 Bindings 第 3.7 節由派工者派 R1；本 Executor 沒有自行派 audit，也沒有把自己 context 內的檢查記為 audit。狀態：等待 R1。
+- **R1（cycle 1）**：**Verdict: PASS**，record `docs/governance/records/audit/issue-93-c1-r1.md`（run record 事件 434，commit `ae04015`）。沒有 blocking finding。
+- **R1-93-01**（Low，non-blocking）：以 `gh issue view 93` 唯讀核對 Issue 內文，超出 §6.0 的網路字面範圍（PyPI 與 `localhost`）。Disposition：**accept-as-is**（第 10 節第 9 項已揭露）；本 P8 沒有任何網路請求。
+- **R1-93-02**（Low，non-blocking）：worklog 的兩處筆誤或漏列。Disposition：**在本次 P8 更正**。(1) 第 3.1 節標題的 README 行數，以 `wc -l` 重算為 BASE（`6ebb9e9`）136 行、`5327dde` 264 行；(2) 第 8.1 節補列 README 第 26 行（`E1 Lite`、否定句中的 `Google`）與第 232 行（`E2`）的命中並分類。兩處都在原處標「P8 更正（R1-93-02）」，原來的文字保留。
+- **派工者補驗的 NV-1**（run record 事件 434）：`UI_CR01_DELTA.md` 前 61,493 bytes 的 SHA-256 與 BASE 相同；HR-12 的 `git diff --quiet 2bc3ada 9fefbb7 -- …` exit 0；私有檔計數 `git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` 是 0。
+- 本 P8 只修改本 worklog；`README.md`、`docs/ui/UI_CR01_DELTA.md` 與 `5327dde` 相同，交付文件的內容沒有改變。
+
+## 13. Audit
+
+依 Bindings 第 3.7 節由派工者派 R1；本 Executor 沒有自行派 audit，也沒有把自己 context 內的檢查記為 audit。狀態：等待 R1。（P8 補記：R1 已完成，Verdict PASS，見第 12 節。）
