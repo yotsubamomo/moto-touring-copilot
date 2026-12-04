@@ -228,3 +228,18 @@ DA 第 4.3 節：位置合法（`0 < m < 總長`）而 `rider_turnaround_index` 
 - 真實 API、真實設定檔、GPX 或騎乘資料：NOT RUN（沒有授權）。E1 Lite、E2：NOT RUN。
 - Independent audit：尚未執行（Orchestrator 依 Bindings 第 3.7 節派 R1；DA 第 6 節列了 R1 的核對）。本節是 self-verification。
 - Commit：`git commit --only` 只含本 Ticket 的三個檔，hash 由派工者以 `git log -- docs/governance/records/worklog/issue-87.md` 取得；沒有 push；沒有 stage `docs/review/ui-delta-review-20261120.zip`。
+
+## 13. 結案（P8，R1 PASS 之後）
+
+- R1 record：`docs/governance/records/audit/issue-87-c1-r1.md`，SHA-256 `278ded147eb66d2a75622ebbe87112fc6600e79e568ad39390a71c10f7335944`（本 Executor 以 `Get-FileHash` 核對相符；由 Orchestrator 在 `ffd2c24` commit，Run 7 事件 403）。審查的 subject：`e0e69d4`。
+- **Verdict：PASS**；blocking 0、routing signal 0。第 12.2 節移除 `_UsageError.__init__` 的修改，R1 判定在 DA record §5.2 之內。
+- **R1-87-01**（Low、non-blocking）：第 12 節的 targeted correction 改了表頭狀態列（第 9 行），worklog 的刪除行數因此是 1 而不是 0（DA record §5.1 的 append-only、§6 第 4 項）。§0～§11 的內容與證據沒有遺失。**Disposition：accept-as-is**（不修改，以免增加刪除行）。本節依此嚴格追加：表頭狀態列與前面各行都沒有修改，結案狀態寫在本節。
+- R1 的 NOT VERIFIED 項目與補驗來源：
+  - NV-1（git 範圍、`product/backend.py`／`plan/texts.py` 與 `ff18db9` 位元相同、凍結檔 diff 為空、`git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` 為 0）：派工者的 git 核對，記在 Run 7 事件 400。本 Executor 在 commit 之後也做了同樣的核對（第 12.6 節，與 commit 後的確認）。
+  - NV-2（完整 pytest 與 `tests/test_app_*.py`）：派工者在乾淨 worktree `e0e69d4` 執行的完整套件 `fs87c` 仍在執行中，**pending dispatcher**，這裡不記結果。本 Executor 的完整套件結果（第 12.6 節，`17301 passed`）是 self-verification，不代替派工者的結果。
+  - NV-3（R1 派工與 Executor 的執行期 binding 核對）：由派工者依 Bindings 第 3.3 節 (3)、第 3.6 節核對並記在 run record（`ffd2c24`，事件 403）。
+  - NV-4（真實設定檔、真實 `.env`／Anthropic API、真實 GPX／騎乘資料下的 CLI 行為）：NOT VERIFIED，required authority = acceptor（RB-3、RB-4、RB-7；屬 W-LIVE-2 的範圍）。
+- **結案狀態：DONE**。R1 PASS；沒有未解的 blocking finding；剩下的只有派工者的 `fs87c` 結果（pending dispatcher）。
+- 剩下的事：關閉 GitHub Issue #87 與 push 屬 RB-1，保留給使用者；本 Executor 沒有操作 Issue、沒有 push。
+- 本節的 commit 只含本檔（`git commit --only`）；hash 由派工者以 `git log -- docs/governance/records/worklog/issue-87.md` 取得。
+- 本節的 git diff 顯示 1 行刪除：那一行是第 12.7 節的最後一行，內容不變，只補上 `e0e69d4` 遺漏的檔尾換行（`\ No newline at end of file`）。位元組層面是純追加：`e0e69d4` 的本檔 31972 bytes 是新檔的完整前綴（逐位元組比對為真）；`git diff --numstat --ignore-space-at-eol` 的刪除行數是 0。依 Orchestrator 的指示，這件事併入 R1-87-01 記錄，不另立項目。
