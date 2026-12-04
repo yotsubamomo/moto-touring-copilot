@@ -322,3 +322,18 @@ Future Work（DOC-11 的文字）沒有修改：它沒有與 B3 矛盾的句子�
 ## 12. 回報摘要
 
 DOC-13 cycle 1：`DESIGN.md` 的 DOC-13 位置以 B3（`9fefbb7`）同步，R-1 依 D-61 寫成放掉、不是完成，§10 依 HR-11～HR-15 實際執行並改寫，§11 新增 W-LIVE-2，§12 更新與新增的列依 §6.4 (6)、(7)，保留區塊位元相同。狀態 DONE_WITH_CONCERNS（第 10 節）。
+
+## 13. P8：R1 結果
+
+- 受審的 commit：`24c9e24`（`DESIGN.md` 與本 worklog）。
+- R1（cycle 1，`primary_reviewer` agy）：**Verdict: PASS**。Record `docs/governance/records/audit/issue-94-c1-r1.md`；run record `docs/governance/records/run/run-20261127-oc1-run7.md` 事件 435（commit `34da08d`）。Blocking findings 0；non-blocking findings 2，都是 Low：
+
+| ID | 內容 | Disposition |
+| --- | --- | --- |
+| R1-94-01 | §10「需要授權、本次沒有執行」的 `history seed` 列只引用 CL-ING-12，沒有展開 `role_status` 的規則（`provisional` 時拒絕；角色由使用者依 manifest 的雜湊確認） | accept-as-is；交 SPEC-DOC v3 的 SIA 判斷 `DESIGN.md` 與 `README.md` 兩份文件是否互補 |
+| R1-94-02 | §10「正式入口的設定檔（`--config`）」沒有逐一列出所引用資料檔的格式識別字串（`README.md` 有列） | accept-as-is；同上，交 SIA |
+
+- 本 worklog 第 10 節的 concerns：C-1、C-3、C-4 交 SPEC-DOC v3 的 SIA；C-2 交 W-OC1-JUDGE。C-5、C-6 維持記錄。R1 對 C-1～C-6 的判斷：都不是 finding（audit record 第 4 節）。
+- 派工者補驗 R1 的 NV-1（事件 435）：在 `9fefbb7` 與 `24c9e24` 的 `DESIGN.md` 中，兩個 Mermaid 區塊與 Algorithm 1 區塊在新檔中逐字存在；§13（Change Log 起至檔尾，含 §13.1～§13.5）的差異只有 Change Log 的一列新增（difflib：一個 insert，0 個 replace／delete）；私有檔計數 0。NV-2 的完整套件由派工者的 `fs94`（`24c9e24`）提供。
+- 筆誤：R1 沒有指出本 worklog 的筆誤，本 Executor 也沒有發現，所以沒有「P8 更正」。R1 的掃描數字與本 worklog 不同處是範圍不同，不是筆誤：第 8.2 節的 E-4 只掃 `git diff` 的新增行（PASS 20 筆），R1 掃非歷史的全文（PASS 67 筆）；第 9.1 節的 §13.1～§13.5「348 行」是含結尾換行分割後的元素數，R1 寫實際的 347 行，兩者的 SHA-256 相同。
+- 本節只修改本 worklog；`DESIGN.md` 沒有改。
