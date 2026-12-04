@@ -165,3 +165,155 @@
 - 沒有開始：DD-CONF-17 (3)～(5)（AC(3)、(4)、(5) NOT RUN）。
 - 選定的 User-Agent：`moto-touring-copilot (+https://github.com/yotsubamomo/moto-touring-copilot)`。
 - Independent audit：Formal，由 Orchestrator 依 Bindings 第 3.7 節在 C-1 處理之後派工；本 worklog 的驗證是 self-verification，不是 audit。
+
+## 11. 續做（DA 裁決之後，cycle 1 的剩餘部分）
+
+本節起是追加的紀錄；第 0～10 節照原文保留，其中「狀態」「C-1」「剩餘工作」「回報」寫的是第一階段（`b16c15b`）當時的狀態。現在的狀態以第 17 節為準。
+
+| 欄位 | 內容 |
+| --- | --- |
+| 依據 | DA 的裁決 `docs/governance/records/decisions/decision-20261204-issue88-qda.md`（run record event 407，commit `c2f8d73`），特別是第 6 節（續做的契約）與第 7 節（R1 的核對）；`derivation-spec-conf.md` §23（CL-CONF-16～20 生效）；協調者的續做指示 |
+| 起點 | branch `oc1-run7-e2`，續做開始時 HEAD `3e33f61`；commit 時 HEAD `1047a5c`（`b16c15b` 之後是 Orchestrator／DA 的紀錄 commit `d838308`、`c2f8d73`、`3e33f61`、`03b40aa`、`818caef`、`f9868dd`、`3ded784`、`fbb191e`，只改 `docs/governance/records/`；以及另一個 work item（#91）的 `3dd8277`（五個 `src/` 檔的模組說明與 `issue-91.md`）與 `1047a5c`（`issue-91.md`）） |
+| 範圍 | 第 6.1 節的檔：`product/resolver.py`、`product/backend.py`、`tests/test_product_live_routing.py`（新）、`tests/test_product_resolver.py` 與 `tests/test_product_backend.py` 各兩個函式本體、`tests/test_app_product_entry.py` 的一個 fixture、`tests/test_routing_transport.py` 的一個 fixture、本 worklog。`routing/http_transport.py` 沒有再修改（SHA-256 與第 8 節相同），所以 M1～M12 沒有重做 |
+| 高風險類別 | H-2：live 請求送出的位置（第 12 節、第 14 節）；H-4：快照的重用與引擎失敗時不改用過期的快照（AC(3a)～(3c)，N2、N5、N13） |
+
+## 12. Work performed（第二階段）
+
+**`src/moto_copilot/product/resolver.py`**
+
+- CL-CONF-16 第 1 項：`engine` 只接受 `None` 或 `routing.ValhallaClient`（`isinstance`），其他值 → `ValueError("ProductResolver engine must be a routing.ValhallaClient or None (DD-CONF-17)")`。`ValhallaClient` 這個名稱只出現在 `isinstance` 的第二個引數；engine 以關鍵字 `client=` 傳給 `get_route`，沒有名為 `client` 的變數或屬性。
+- CL-CONF-19：keyword-only 的 `clock`（`None` 或 callable，否則 `TypeError("ProductResolver clock must be callable or None")`）。只在 `data_mode == "live"`、有 engine、所有地點都合格之後呼叫，一次呼叫最多一次，值原樣作為 `now=` 傳給 `get_route`（不檢查它）；`clock=None` 時 `now=None`。
+- CL-CONF-17、CL-CONF-18：`live` 且有 engine → `get_route(EngineRouteRequest(..., positions=...), store=store, client=engine, now=now)`。去程的位置＝起點、依序的途經點、目的地；每個位置是 `{"ref_id", "role", "lat", "lon"}`，座標是錨點檔的原值，角色是 `origin`／`via`／`destination`；公路目的地送出它的進入端（`entry_ref_id`）的錨點，公路代號本身的錨點只在 `request_key` 的定義中。來回行程的回程是去程的反向，每個地點保留自己的角色。出發錨點作為起點時沿用 CL-CONF-1 的檢查（`_places` 沒有改）。`get_route` 的 `RouteFailure` 原樣回傳；路線 → `ResolvedRoute(route, store.load(route.snapshot_id), waypoints)`，waypoints 與 Snapshot Mode 相同（WP-1）。
+- `live` 沒有 engine → `routing_unavailable`（照舊）；Snapshot Mode 的請求照舊沒有 `positions`、不呼叫 clock、不碰 engine；目標 GPX 的路徑沒有改。
+- 模組說明第 4 點與「Nothing here writes a file …」改寫為實際行為（新的快照由 `get_route` 經 `SnapshotStore.put` 寫入；resolver 自己不寫檔、不開連線）。`repr` 不變。
+
+**`src/moto_copilot/product/backend.py`**
+
+- CL-CONF-16 第 2 項：模組層 `from ..routing import ValhallaClient`；`_make_engine(route_transport, clock)`：`route_transport is None` → 在函式內 `from ..routing.http_transport import valhalla_client`，回傳 `valhalla_client(clock=clock)`；否則 `ValhallaClient(route_transport, clock=clock)`。建立 engine 不送出任何請求。
+- `load_backend(..., route_transport=None)`：一開始拒絕不 callable 的 `route_transport`（`TypeError("load_backend route_transport must be callable or None")`，沒有 `__cause__`／`__context__`）；設定檔有效時建立一個 engine，設定檔無法讀取或無效時不建立 engine（也不匯入 `http_transport`）。
+- `ConfiguredBackend`：`__slots__` 加 `_engine`、建構子加 `engine=None`、`live_routing = True`；`new_context` 的 `ProductResolver` 拿到同一個 engine、Profile 的 `start_anchor` 與後端的 clock（CL-CONF-19 第 3 項：engine 的 clock 也是這個 callable，`clock` 沒給時兩者都是 `_default_clock`）。`_staged`、`read_target_gpx`、`_plan_holder` 沒有改。
+- 模組說明補上第 5 點（routing engine），`live_routing` 與「Nothing here … opens a network connection」改寫為實際行為。
+
+**沒有修改**：`routing/http_transport.py`、`routing/valhalla.py`（C-4 的裁決）、`app/`、`plan/`、`planner/`、`product/__main__.py`、任何凍結檔。
+
+## 13. 修改的既有斷言與新增的 fixture（§6.0、CL-CONF-16 第 4 項、CL-CONF-20）
+
+| 檔::函式 | 修改 |
+| --- | --- |
+| `tests/test_product_resolver.py::test_ac4_a_resolver_takes_no_engine_before_conf7` | 加一行引用 CL-CONF-16 的註解；三個被拒絕的值（`object()`、`eng.FakeEngine()`、`"engine"`）照舊，期望的訊息改為新的逐字訊息；`engine=None` 照舊可用；新增：`eng.ValhallaClient(eng.FakeEngine())` 被接受，且該 FakeEngine 沒有任何呼叫。函式名稱沒有改 |
+| `tests/test_product_resolver.py::test_dd_conf_1_the_resolver_uses_no_logging_print_environment_or_file_writes` | 加註解；禁止名稱的集合拿掉 `ValhallaClient`，加上 `valhalla_client`、`https_transport`、`http_transport`（`client` 與其餘照舊）；新增：每一個 `ast.Name` `ValhallaClient` 都是某個 `isinstance(x, T)` 的第二個引數（至少一個），且沒有以 `ValhallaClient` 為 `func` 的呼叫 |
+| `tests/test_product_backend.py::test_be1_the_other_methods` | 加註解；`backend.live_routing is False` → `is True`，其他斷言不變 |
+| `tests/test_product_backend.py::test_dd_conf1_the_new_modules_import_only_what_they_may` | 加註解；只對 `backend.py` 另外允許恰好兩個模組名稱 `moto_copilot.routing`、`moto_copilot.routing.http_transport`（`continue`）。`routing.valhalla` 與其他 `routing.*` 照舊被拒絕（不在 `ALLOWED_PREFIXES`），`keys.py` 的規則、`ALLOWED_PREFIXES`、`LLM_ALLOWED` 不變 |
+| `tests/test_app_product_entry.py`（新增 fixture） | autouse `snapshot_fixed_formal_entry(monkeypatch)`：`monkeypatch.setattr(B.ConfiguredBackend, "live_routing", False)`，docstring 說明它是 DD-CONF-9 False 分支的證據、True 分支在 `tests/test_product_live_routing.py`。其他行沒有改；CONF-5 的斷言（開關固定、TX-CONF-SNAPSHOT-ONLY）不變 |
+| `tests/test_routing_transport.py`（新增 fixture） | autouse `fake_clock_throttle(monkeypatch)`：把 `http_transport.THROTTLE` 換成 `RequestThrottle(clock=<假時鐘>, sleep=<只推進假時鐘>)`。`b16c15b` 的一個 User-Agent 斷言照舊；其他行沒有改 |
+
+`git diff -U0 8cb01ed -- <上面四個檔>` 的每一個 hunk 都落在上表的函式內（`test_routing_transport.py` 另有 `b16c15b` 的 `test_t6` 一行）。
+
+## 14. AC 表（第二階段；`tests/test_product_live_routing.py`，除非另註）
+
+| AC | 測試 | 結果 |
+| --- | --- | --- |
+| (3a) 30 天內的快照重用、沒有請求 | `test_ac3a_a_snapshot_of_the_last_30_days_is_reused_without_a_request`（clock = T：engine 收到 route、trace_attributes 各兩次與 status 一次，新快照只寫入 `tmp_path`；clock = T＋29 天、沒有任何回覆的 FakeEngine → 同一個 `snapshot_id`、engine 沒有呼叫、資料夾位元組不變） | PASS |
+| (3b) 過期 → 一次新請求、新檔 | `test_ac3b_an_expired_snapshot_makes_one_new_request_and_a_new_file`（T＋31 天；既有檔的位元組不變；`ResolvedRoute.snapshot == store.load(id)`） | PASS |
+| (3c) 引擎失敗 → 路線錯誤，不是過期的快照 | `test_ac3c_an_engine_failure_is_the_route_error_and_never_the_expired_snapshot[unreachable, error_reply]`（`TransportError`；HTTP 500 → `routing_unavailable`；資料夾不變） | PASS |
+| (3d) 請求的內容（CL-CONF-17、CL-CONF-18） | `test_ac3d_the_request_positions_follow_cl_conf_17_and_cl_conf_18[one_way, round_trip, via, road, start_one_way, start_round_trip]`（`positions` 的代號、角色與座標的同一物件；送出的 `locations` 逐一等於期望、回程反向；`locations` 的鍵只有 `lat`、`lon`、`type`；每個請求本文的位元組不含 `SYN-`、`合成`、`ref_id`、`role`、`origin`、`destination`、JSON 鍵 `"name"`；公路代號的錨點不出現）、`test_ac3d_the_waypoints_are_those_of_snapshot_mode`、`test_ac3d_a_road_destination_sends_its_entry_and_keys_on_the_road` | PASS |
+| (3e) 經 `start_plan`（CR-R3） | `test_ac3e_a_new_route_through_start_plan_is_live_and_has_no_snapshot_label`、`test_ac3e_a_reused_route_through_start_plan_has_the_snapshot_label`（第 15 節） | PASS |
+| (3f) Snapshot Mode 與目標 GPX 不用 engine、不呼叫 clock | `test_ac3f_snapshot_mode_with_an_engine_is_as_without_one[6 個案例]`、`test_ac3f_a_target_gpx_with_an_engine_is_as_without_one[snapshot, live]`（一被呼叫就拋出的 clock；結果與沒有 engine 時相等） | PASS |
+| (4) 沒有錨點等 → `routing_unavailable`、沒有請求 | `test_ac4_a_place_without_an_anchor_is_routing_unavailable_with_no_request[11 個案例：起點、目的地、途經點、公路進入端、公路代號各自沒有錨點；不在詞彙表；出發錨點沒有給、代號不同、沒有錨點、作為目的地、作為途經點]`（engine 沒有呼叫、clock 0 次、`get_route` 沒有被呼叫、資料夾不變）、`test_ac4_live_without_an_engine_is_still_routing_unavailable` | PASS |
+| (5) 後端與開關 | `test_ac5_the_backend_has_live_routing_and_one_engine_over_the_given_transport`（兩次 `new_context` 的 engine `is` 同一個、transport 是注入的替身、engine 與 resolver 的 clock 是後端的 clock）、`test_ac5_without_a_transport_the_engine_uses_the_real_https_transport`（只比對物件）、`test_ac5_a_route_transport_that_is_not_callable_is_refused`、`test_ac5_a_broken_configuration_has_no_engine`、`test_ac5_a_broken_configuration_loads_no_network_module`（`python -I`）、`test_ac5_the_snapshot_mode_switch_can_be_turned_on_and_off`（AppTest：`proto.disabled is False`、沒有 TX-CONF-SNAPSHOT-ONLY、設為 True／False／True 都保持）；`tests/test_product_backend.py::test_be1_the_other_methods` | PASS |
+| (6) 沒有網路 | 本檔 autouse `guard`（`socket.socket`、`create_connection`、`getaddrinfo` 都拋出；AppTest 的一個測試改用 `tests/app_support.py` 的 `apptest_socketpair`）、`test_ac6_the_network_guard_is_in_effect`；`tests/test_routing_throttle.py` 的守衛（第一階段） | PASS |
+| 匯入與守衛 | `test_the_backend_imports_the_transport_once_inside_a_function`、`test_the_resolver_imports_no_transport_and_no_valhalla_module`、`test_python_isolated_import_of_the_backend_loads_no_transport`；`tests/test_product_resolver.py::test_dd_conf_1_…`、`tests/test_product_backend.py::test_dd_conf1_…` | PASS |
+| 其他 | `test_the_resolver_takes_only_a_routing_engine_and_a_callable_clock`（含 `https_transport` 本身被拒絕；`repr` 與 CONF-2 相同）、`test_a_clock_value_without_a_time_zone_is_an_exception_not_a_route`（沒有時區的值 → `get_route` 的 `ValueError("now must be timezone-aware")`，訊息不含座標，資料夾空）、`test_lf_line_endings` | PASS |
+| (7) 突變 | 第 16 節 | 見第 16 節 |
+
+## 15. CR-R3 的對應欄位（AC(3e)）
+
+`plan/`、`planner/`、`app/` 都沒有修改；標示依 SPEC-APP RS-5 既有的 `mtc_app.results.snapshot_label_time(result)`：
+
+| 欄位 | 新路線（`test_ac3e_a_new_route_…`） | 30 天內重用（`test_ac3e_a_reused_route_…`） |
+| --- | --- | --- |
+| `adopted_conditions.data_mode` | `"live"` | `"live"` |
+| `route.route_source` | `"routing"` | `"routing"` |
+| EV-ROUTE 的 `snapshot_at` 與 `adopted_conditions.requested_at`（截到秒） | `snapshot_at` 不早於 `requested_at`（engine 的時鐘從 PLN-6 的 `NOW` 開始） | `snapshot_at` 是兩天前（engine 的時鐘從 `NOW − 2 天` 開始），早於 `requested_at` |
+| `snapshot_label_time(result)` | `(False, None)`：不顯示快照標示 | `(True, <時刻>)`：顯示快照標示 |
+
+兩例的 PlanResult 都通過 `plan.validate_plan_response`（`== []`），`result_kind == "plan"`；重用一例的 engine 沒有任何呼叫、快照資料夾不變。不需要修改 `plan/`、`planner/`、`app/`，所以沒有停止條件。
+
+## 16. 突變 N1～N13（repo 外的暫存副本）
+
+做法同第 7 節，副本另含 `app/`（`tests/test_product_live_routing.py` 的 AppTest 與 `mtc_app` 需要它）與 `git ls-files -- docs DESIGN.md README.md` 列出的追蹤檔（`tests/test_product_resolver.py` 經 `test_integration_pln` 匯入的測試模組在收集時讀 `docs/spec/`、`docs/governance/records/decisions/` 的文件）；不含 `data/`、`.env`、未追蹤的檔。每個突變先核對被取代的文字恰好出現一次；在副本中依序執行 `tests/test_product_live_routing.py`、`tests/test_product_resolver.py`、`tests/test_product_backend.py`（各自 `-x`），之後刪除副本。
+
+第一次執行時副本沒有 `docs/`：前兩個檔在收集時就 `FileNotFoundError`（`1 error`），所以那一輪的「抓到」**無效**、不採用。補上追蹤的文件後，未突變的副本 `263 passed in 14.00s`（三個檔），再重跑全部 13 個突變；下表是重跑的結果。
+
+| # | 突變 | 三個檔（`-x`）的第一個失敗 | DA 第 6.3 節指定的測試（另一輪只跑它們、不用 `-x`） | 結果 |
+| --- | --- | --- | --- | --- |
+| N1 | `live` 有 engine 時仍回傳 `routing_unavailable` | `test_ac3a_…` | `test_ac3a_…` 失敗 | 抓到 |
+| N2 | `live` 改用 `snapshot_mode=True` | `test_ac3a_…` | `test_ac3b_…`、`test_ac3c_…[unreachable, error_reply]` 失敗 | 抓到 |
+| N3 | 回程的位置與去程相同（不反向） | `test_ac3a_…`（`via` 是來回行程，回程的回覆對不上位置） | `test_ac3d_the_request_positions_…[round_trip, via, start_round_trip]` 失敗（單向的三例照舊通過，符合預期） | 抓到 |
+| N4 | 公路目的地送出公路代號本身的錨點 | `test_ac3d_the_request_positions_…[road]` | 同左與 `test_ac3d_a_road_destination_…` 失敗 | 抓到 |
+| N5 | 不傳 `now`（忽略 clock） | `test_ac3a_…` | `test_ac3a_…` 失敗（2030 年的快照晚於目前時間而不重用，沒有回覆的 engine 被呼叫） | 抓到 |
+| N6 | 先呼叫 clock 再檢查地點（呼叫移到 `_places` 之前） | `test_ac3f_snapshot_mode_…[one_way]`（Snapshot Mode 也呼叫了 clock） | `test_ac4_a_place_without_an_anchor_…` 的 11 例全部失敗（clock 被呼叫） | 抓到 |
+| N7 | `live` 不接受出發錨點 | `test_ac3d_the_request_positions_…[start_one_way]` | 同左與 `[start_round_trip]` 失敗 | 抓到 |
+| N8 | resolver 接受任何 callable 的 engine（`isinstance` 或 `callable`） | `test_the_resolver_takes_only_a_routing_engine_and_a_callable_clock`；`tests/test_product_resolver.py` 的 `test_ac4_a_resolver_takes_no_engine_before_conf7` | `test_ac4_a_resolver_takes_no_engine_before_conf7` 失敗 | 抓到 |
+| N9 | 後端每次 `new_context` 建立新的 engine | `test_ac5_the_backend_has_live_routing_and_one_engine_…` | 同左失敗（`is`） | 抓到 |
+| N10 | 預設 transport 不是 `https_transport`（什麼都不做的替身） | `test_ac5_without_a_transport_…` | 同左失敗 | 抓到 |
+| N11 | `live_routing = False` | `test_ac5_the_backend_has_live_routing_…`；`tests/test_product_backend.py::test_be1_the_other_methods` | `test_ac5_the_snapshot_mode_switch_can_be_turned_on_and_off`（畫面）與 `test_be1_the_other_methods` 都失敗 | 抓到 |
+| N12 | `http_transport` 的匯入移到 `backend.py` 的模組層 | `test_ac5_a_broken_configuration_loads_no_network_module` | `test_the_backend_imports_the_transport_once_inside_a_function`（AST）與 `test_python_isolated_import_of_the_backend_loads_no_transport`（`python -I`）都失敗 | 抓到 |
+| N13 | 引擎失敗時以 Snapshot Mode 重選（過期的快照） | `test_ac3c_…[unreachable]` | `test_ac3c_…[unreachable, error_reply]` 失敗 | 抓到 |
+
+13 個突變全部被抓到，而且每一個都被 DA 第 6.3 節指定的測試抓到。腳本在 session 的暫存資料夾（repo 外），不進 git。
+
+## 17. 驗證、邊界與狀態
+
+| 項目 | 指令（repo 根目錄，PowerShell） | 結果 |
+| --- | --- | --- |
+| TDD 的紅燈 | `.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_product_live_routing.py`（實作之前） | `43 failed, 4 passed in 15.64s`（預期的失敗：`ProductResolver` 沒有 `clock`、engine 被拒絕、`load_backend` 沒有 `route_transport`、`live_routing` 是 False；通過的 4 個是守衛、resolver 的匯入檢查、`python -I` 匯入檢查與 LF） |
+| 綠燈 | 同上（實作之後） | 第一次 41 passed、6 failed：測試本身的錯（`trace_attributes` 固定的屬性過濾器含 `edge.names`，字串 `name` 因此出現在本文中），改為檢查 JSON 鍵 `"name"` 後 `47 passed in 3.80s` |
+| `tests/test_routing_transport.py` 單獨執行 | `… pytest -q -p no:cacheprovider tests/test_routing_transport.py` | `65 passed in 1.09s`（第一階段有真的節流時 48～60 秒；C-3 已由 CL-CONF-20 解決） |
+| 目標測試（第 6.4 節第 2 項） | `… pytest -q -p no:cacheprovider tests/test_product_live_routing.py tests/test_product_resolver.py tests/test_product_backend.py tests/test_app_product_entry.py tests/test_product_cli.py tests/test_routing_throttle.py tests/test_routing_transport.py tests/test_routing_engine.py tests/test_routing_store.py tests/test_product_components.py tests/test_product_route_tools.py tests/test_app_backend.py tests/test_planner_pln5.py tests/test_app_page.py tests/test_app_results.py` | `2032 passed in 156.85s (0:02:36)`。`tests/test_product_cli.py` 照舊通過（CL-CONF-15 第 4 點）；`tests/test_app_product_entry.py` 在新的 fixture 下照舊通過 |
+| 完整 pytest（第一次，repo 的工作目錄；**不採用為 subject 的證據**） | `.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`（10:46:30 開始，突變結束之後） | 最後一行：`17371 passed in 1119.83s (0:18:39)`。執行期間（10:51～10:53）另一個 session 在同一個 checkout 修改了不屬於本 work item 的 `src/moto_copilot/__init__.py`、`history/store.py`、`routes/__init__.py`、`routes/coverage.py`、`validator/rule5.py`（未 commit；另有未追蹤的 `issue-91.md`），同時也在跑 pytest。所以這一次的工作目錄不是位元等於 subject 的狀態，時間也偏長 |
+| 完整 pytest（`f9868dd` 的乾淨副本加本次的檔） | `git -c core.autocrlf=false -c core.eol=lf worktree add --detach <暫存路徑> f9868dd`（repo 外的短路徑，只有追蹤檔，沒有 `data/`、`.env`），覆蓋本次的 7 個程式與測試檔（`git status` 只顯示這 7 個；`http_transport.py` 的 SHA-256 等於第 8 節；匯入解析到副本自己的 `src/`），在副本的根目錄執行 `<repo>/.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider`，之後 `git worktree remove`。先前以 `git archive` 解開的副本因兩個測試在收集時執行 `git show <commit>:…`（需要 git 歷史）而 `2 errors`，放在 session 暫存資料夾的 worktree 則超過 Windows 的路徑長度而沒有建立；兩者都不是測試結果 | `17371 passed in 1111.78s (0:18:31)`。之後另一個 session commit 了 `3dd8277`（#91，五個 `src/` 檔的模組說明），所以這一次的基底不是本 commit 的 parent |
+| 完整 pytest（subject：`3ded784` 的乾淨副本加本次的檔，**採用**） | 同上的做法，基底是 `3ded784`（`3dd8277` 之後的 HEAD）。之後到本 commit 的 parent `1047a5c` 只多了 `fbb191e`、`1047a5c`，`git diff --stat 3ded784 1047a5c -- src tests app pyproject.toml` 是空的，所以程式與測試和本 commit 位元相同 | `17371 passed in 1124.96s (0:18:44)` |
+
+目標測試（約 10:2x）與突變（10:46 以前結束）都在另一個 session 修改那五個檔（10:51 起）之前執行；那五個檔是 `routes/`、`validator/`、`history/` 與套件說明，不在目標測試與突變的對象之內。採用的乾淨副本與本 commit 的程式與測試位元相同（本 worklog 除外；它不是測試的輸入，在完整 pytest 之後才完成）。本 commit 以 `git commit --only` 只收本 work item 的檔，另一個 session 在工作目錄的修改（commit 時是 `DESIGN.md` 與未追蹤的 `issue-92.md`）與未追蹤的 `docs/review/ui-delta-review-20261120.zip` 都沒有 stage。
+
+**實際風險的核對**（治理 §3.5）：
+
+- H-4 快照的重用：重用只經 `get_route` → `find_reusable`（同一 `request_key`、同一方法、`0 ≤ now − acquired ≤ 30 天`）；resolver 沒有自己的重用邏輯。引擎失敗不改用過期的快照（N13 證明有測試）；`live` 不改用 Snapshot Mode（N2）；不傳 `now` 會被抓到（N5）。
+- clock 的值：resolver 不檢查它；沒有時區的值讓 `get_route` 拋出 `ValueError`（run 會把任何例外轉為 `routing_unavailable`，DD-PLN-5），訊息不含座標。
+- H-2：送給 engine 的只有 `ValhallaClient` 組成的 `lat`、`lon`、位置類型與固定的路線參數；代號、角色、名稱不送出（AC(3d) 檢查每個請求本文的位元組）。出發錨點只能是起點（CL-CONF-18 第 1 項；AC(4) 的三個出發錨點案例）。測試的座標都是合成的（緯度 10、經度 20 附近；PLN-6 的 0、0 附近），時刻是 2030 年的合成時刻；新快照只寫入 `tmp_path`。
+- 匯入：`http_transport` 只在 `backend._make_engine` 的函式內匯入；`python -I` 匯入 `backend` 與 `resolver` 之後沒有 `moto_copilot.routing.http_transport`（N12 證明有測試）；設定檔損壞時不建立 engine、不匯入 transport。
+- 並行：engine 每個後端一個，多個 plan 共用；請求的節流在 `http_transport.THROTTLE`（行程內，第一階段）。
+- 沒有連網、沒有呼叫 Valhalla／Nominatim／Anthropic、沒有讀金鑰、沒有執行 `experiments/`、沒有讀 `data/` 或 `.env`。
+
+**邊界核對**（第 6.4 節第 4 項；commit 之前以工作目錄核對）：
+
+- `git diff --stat 8cb01ed30fbccd682cfd63c68198fcf96ecb5ba0 -- src/moto_copilot/ingest src/moto_copilot/pace src/moto_copilot/contracts experiments src/moto_copilot/planner/llm`：空的。
+- `git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` 的計數：0。
+- `git diff --name-only 8cb01ed30fbccd682cfd63c68198fcf96ecb5ba0`（加上新檔）：Executor 的檔是 `src/moto_copilot/product/backend.py`、`src/moto_copilot/product/resolver.py`、`src/moto_copilot/routing/http_transport.py`（`b16c15b`）、`tests/test_app_product_entry.py`、`tests/test_product_backend.py`、`tests/test_product_live_routing.py`（新）、`tests/test_product_resolver.py`、`tests/test_routing_throttle.py`（`b16c15b`）、`tests/test_routing_transport.py`、本 worklog，都在第 6.1 節與 §6.7 的檔表內。另外的檔 `docs/governance/records/decisions/decision-20261204-issue88-qda.md`、`decision-20261127-acceptor-authorizations.md`、`derivation-spec-conf.md`、`derivation-spec-doc-v3.md`、`docs/governance/records/run/run-20261127-oc1-run7.md` 是 Orchestrator／DA 的紀錄 commit（`362c597`、`e6523c3`、`d838308`、`c2f8d73`、`3e33f61`、`03b40aa`、`818caef`、`f9868dd`、`3ded784`、`fbb191e`）改的，`docs/governance/records/audit/issue-91-c1-r1.md` 也是（`fbb191e`）；`src/moto_copilot/__init__.py`、`history/store.py`、`routes/__init__.py`、`routes/coverage.py`、`validator/rule5.py` 與 `docs/governance/records/worklog/issue-91.md` 是 #91 的 `3dd8277`、`1047a5c` 改的。它們都不是本 work item 的變更。R1 的檔案範圍核對可以用 `git log --name-only 8cb01ed..<subject> -- src tests` 只看程式與測試。
+- 凍結檔（FM-6、`experiments/`、兩個 `prompts.py`、`planner/llm/*`）沒有修改；`app/main.py` 沒有修改。
+- 程式與新測試檔都是 LF、以換行結尾（`test_lf_line_endings`）。
+
+| 檔 | SHA-256（工作目錄的位元組，commit 時的內容） |
+| --- | --- |
+| `src/moto_copilot/product/resolver.py` | `2bf9076af4724a76fe159b0a040ce5d38299d639363b9a75754e1b22209bc73f` |
+| `src/moto_copilot/product/backend.py` | `32d0bff37a34c0e95374357df07972b0aeb4e29adbac19cbaca53339fbe7f29e` |
+| `tests/test_product_live_routing.py` | `3281449a35a61534fd4ef8e6441d4d78a701593ac09b7b9aa0ff2a5b6b66716b` |
+| `tests/test_product_resolver.py` | `fa3cbc34c74490762acca2dbd97df5fee04282904331efe09c5974802a73767d` |
+| `tests/test_product_backend.py` | `03097e018bf12d59c6790602b1a00467c9e8198485173e22c73cb67795193a80` |
+| `tests/test_app_product_entry.py` | `493dc09775bf5be62064bcf9c23b5b6f726ae3ea6b41eb6960c5bc31274936a8` |
+| `tests/test_routing_transport.py` | `45894ff5b240c89116465f61960ac598ab90b6be9c081447a37747fcecdd22fa` |
+| `src/moto_copilot/routing/http_transport.py`（沒有再修改） | `4909fbfb5e25c63755cdd3f9748d5eb354698c9641843c14f91f2f24ce424036` |
+
+**Binding 紀錄**（Bindings 第 3.6 節）：角色 Executor（`gov-executor` definition），subagent；第二階段在第一階段的同一個 subagent 中續做（context 經過一次壓縮後接續）。環境宣告的模型是 `claude-opus-5-5`；agentId 與觀測到的 model／effort 由派工者依 Bindings 第 3.6 節核對（transcript 在 repo 之外）。Bounded assignments：沒有派工。Escalation／替代：沒有。程序：Bash 工具照舊無法啟動，全部指令以 PowerShell 在 repo 根目錄執行；沒有 `cd` 進子資料夾；Grep 都指定 `src/`、`tests/`、`docs/` 下的路徑；突變副本只含 `src/`、`tests/`、`app/`、`pyproject.toml` 的複本。
+
+**狀態**：DD-CONF-17 (1)～(5) 與 AC(1)～(7) 的 Executor 部分完成（self-verification）。Independent audit（R1）由 Orchestrator 依 Bindings 第 3.7 節派工，R1 的核對見 DA 裁決第 7 節；本 worklog 的驗證不是 audit。
+
+**Concerns**（都不阻擋）：
+
+- **CC-1（紀錄的範圍）**：第 6.4 節第 4 項寫「`git diff --name-only 8cb01ed..HEAD` 只含第 6.1 節的檔」；HEAD 上另有 Orchestrator／DA 的紀錄 commit 改的三個 `docs/governance/records/` 檔（上面的邊界核對），所以這個指令的字面結果不會只含第 6.1 節的檔。Executor 的 commit（`b16c15b` 與本次）只改第 6.1 節與 §6.7 的檔；R1 以 `git log --name-only` 或 `-- src tests` 限定路徑核對即可。
+- **CC-2（觀察）**：第 0～10 節的「狀態」「C-1」「剩餘工作」「回報」保留第一階段的文字（worklog 只追加）；現在的狀態以本節為準。
+- **CC-4（環境）**：另一個 session 在同一個 checkout 工作（第 17 節的五個 `src/` 檔與 `issue-91.md`，後來成為 `3dd8277`），在本次的完整 pytest 期間修改了工作目錄。本 commit 沒有收它們；R1 若在這個 checkout 重跑測試，工作目錄會含那些修改，subject 的證據應在 `git worktree` 的乾淨副本上取得（本節的做法；`git archive` 的副本沒有 git 歷史，兩個測試無法收集）。
+- **CC-3（沿用，DA 已裁決）**：TI-CONF-UA-DOC（C-4，`routing/valhalla.py` 的 `USER_AGENT` 說明）由 SPEC-DOC v3 處理，本 work item 沒有修改 `valhalla.py`。
+
+**NOT VERIFIED／NOT RUN**：真實的 HTTPS 連線與真實的 Valhalla 回覆（不連網，NOT RUN；TI-CONF-LIVE-RUN：本 work item 不送出真實的 live 請求）；在畫面上以 `live` 規劃（第 6.2 節 AC(5) 不要求）。

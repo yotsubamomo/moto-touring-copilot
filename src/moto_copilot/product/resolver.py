@@ -1,6 +1,7 @@
 """The product's route resolver (SPEC-CONF DD-CONF-7, W-PLN-RREQ; CONF-2).
 
-`ProductResolver(store, anchors, vocabulary, gpx_holder, engine=None, *, start_anchor=None)` is the
+`ProductResolver(store, anchors, vocabulary, gpx_holder, engine=None, *, start_anchor=None,
+clock=None)` is the
 `PlanContext.resolve_route` of the formal entry: `(route_request, data_mode) -> ResolvedRoute |
 RouteFailure` (PD-INJ). The run (`planner.run._resolve`) turns any exception of it into the route
 error `routing_unavailable` and keeps nothing of it (DD-PLN-5).
@@ -24,16 +25,28 @@ error `routing_unavailable` and keeps nothing of it (DD-PLN-5).
    `request_key` hold only the referred codes, each `{"lat", "lon"}` as given (CL-R1-2, CL-CONF-2).
 3. `data_mode == "snapshot"`: `get_route(EngineRouteRequest(...), store=store,
    snapshot_mode=True)`; its route error (for example `snapshot_missing`) is returned as it is.
-4. `data_mode == "live"`: there is no engine before CONF-7 (DD-CONF-17), so `routing_unavailable`;
-   Snapshot Mode is never used instead. A resolver is built only with `engine=None`.
+4. `data_mode == "live"` (DD-CONF-17, CL-CONF-16 to CL-CONF-19): without an engine
+   (`engine=None`), `routing_unavailable`. With one (a `routing.ValhallaClient`; anything else is
+   refused at construction), `get_route(EngineRouteRequest(..., positions=...), store=store,
+   client=engine, now=now)` in normal mode: a snapshot of the same request from the last 30 days is
+   reused without a request, otherwise the engine is asked once per direction and the new snapshot is
+   kept in the store. Its route error is returned as it is; Snapshot Mode is never used instead.
+   The positions (CL-CONF-17) are the origin, the vias in order and the destination, each
+   `{"ref_id", "role", "lat", "lon"}` with the anchor's values as given and the role `origin`, `via`
+   or `destination`; a road destination is sent as its entry (the road's own anchor is only a
+   definition of `request_key`). A round trip's return is the outbound list reversed, each place
+   keeping its role. The start anchor is accepted as the origin by the rules of (2) (CL-CONF-18).
+   `now` is `clock()` when a clock is given (called only here, after the places are checked, at
+   most once per call; its value is not checked), otherwise None (CL-CONF-19).
 5. Waypoints (WP-1): `{"outbound": [{"name", "lat", "lon"} of each via in order]}`, and for a
    round trip `"return"`, the same list reversed. The result is `ResolvedRoute(route,
    store.load(route.snapshot_id), waypoints)`. No turnaround is inferred here: the stored route
    decides it.
 
 Errors of the snapshot store (`SnapshotIntegrityError`, ...) are not caught here. Nothing here
-writes a file (the store is only read in Snapshot Mode), opens a network connection, reads an
-environment variable or logs. The `repr`s show counts only; error messages hold no coordinate,
+writes a file itself or opens a network connection itself: only `get_route` writes a new snapshot
+to the store and only the given engine sends requests, both in `live` with an engine. Nothing here
+reads an environment variable or logs. The `repr`s show counts only; error messages hold no coordinate,
 name, code or path.
 
 `GpxHolder` keeps the bytes of one target route GPX in memory only (DD-CONF-8): at most one, keyed
@@ -55,6 +68,7 @@ from ..routing import (
     RouteFailure,
     SnapshotStore,
     TargetGpxRequest,
+    ValhallaClient,
     get_route,
 )
 
@@ -150,19 +164,23 @@ def _checked_start_anchor(start_anchor, vocabulary: PlaceVocabulary) -> str | No
 class ProductResolver:
     """DD-CONF-7: the formal entry's `resolve_route` (see the module docstring)."""
 
-    __slots__ = ("_store", "_anchors", "_vocabulary", "_holder", "_start_ref")
+    __slots__ = ("_store", "_anchors", "_vocabulary", "_holder", "_start_ref", "_engine", "_clock")
 
     def __init__(self, store: SnapshotStore, anchors: Mapping[str, Mapping],
                  vocabulary: PlaceVocabulary, gpx_holder: GpxHolder, engine=None, *,
-                 start_anchor: PlaceOption | None = None) -> None:
+                 start_anchor: PlaceOption | None = None, clock=None) -> None:
         if not isinstance(store, SnapshotStore):
             raise TypeError("ProductResolver needs a routing.SnapshotStore")
         if type(vocabulary) is not PlaceVocabulary:
             raise TypeError("ProductResolver needs a PlaceVocabulary")
         if type(gpx_holder) is not GpxHolder:
             raise TypeError("ProductResolver needs a GpxHolder")
-        if engine is not None:
-            raise ValueError("ProductResolver takes no routing engine before CONF-7 (DD-CONF-17)")
+        if engine is not None and not isinstance(engine, ValhallaClient):
+            raise ValueError("ProductResolver engine must be a routing.ValhallaClient or None (DD-CONF-17)")
+        if clock is not None and not callable(clock):
+            raise TypeError("ProductResolver clock must be callable or None")
+        self._engine = engine
+        self._clock = clock
         self._start_ref = _checked_start_anchor(start_anchor, vocabulary)
         self._store = store
         self._anchors = _checked_anchors(anchors)
@@ -191,12 +209,19 @@ class ProductResolver:
         places = self._places(route_request)
         if places is None:
             return RouteFailure(ROUTING_UNAVAILABLE)
-        if data_mode != "snapshot":  # "live": no engine before CONF-7 (DD-CONF-7 (4))
-            return RouteFailure(ROUTING_UNAVAILABLE)
-        origin, destination, via, definitions, via_names = places
-        request = EngineRouteRequest(trip_type=trip_type, origin=origin, destination=destination,
-                                     via=via, definitions=definitions)
-        route = get_route(request, store=self._store, snapshot_mode=True)
+        origin, destination, via, definitions, via_names, sent = places
+        if data_mode == "snapshot":
+            request = EngineRouteRequest(trip_type=trip_type, origin=origin, destination=destination,
+                                         via=via, definitions=definitions)
+            route = get_route(request, store=self._store, snapshot_mode=True)
+        else:  # "live" (DD-CONF-7 (4), DD-CONF-17)
+            if self._engine is None:
+                return RouteFailure(ROUTING_UNAVAILABLE)
+            now = self._clock() if self._clock is not None else None
+            request = EngineRouteRequest(trip_type=trip_type, origin=origin, destination=destination,
+                                         via=via, definitions=definitions,
+                                         positions=self._positions(trip_type, sent))
+            route = get_route(request, store=self._store, client=self._engine, now=now)
         if isinstance(route, RouteFailure):
             return route
         return ResolvedRoute(route, self._store.load(route.snapshot_id),
@@ -267,8 +292,24 @@ class ProductResolver:
             for code in codes:
                 lat, lon = self._anchors[code]
                 definitions[code] = {"lat": lat, "lon": lon}
+        sent = ([(origin[1][-1], "origin")] + [(v[1][-1], "via") for v in via]
+                + [(destination[1][-1], "destination")])
         return (origin[0], destination[0], [v[0] for v in via], definitions,
-                [(v[2], v[1][0]) for v in via])
+                [(v[2], v[1][0]) for v in via], sent)
+
+    # ---------------------------------------------------------------- (4) CL-CONF-17
+
+    def _positions(self, trip_type: str, sent: list) -> dict:
+        """The request positions of each direction: the code sent for each place (a road's entry)
+        with its role and its anchor's values as given; the return is the outbound reversed."""
+        outbound = []
+        for code, role in sent:
+            lat, lon = self._anchors[code]
+            outbound.append({"ref_id": code, "role": role, "lat": lat, "lon": lon})
+        positions = {"outbound": outbound}
+        if "return" in _DIRECTIONS[trip_type]:
+            positions["return"] = [dict(p) for p in reversed(outbound)]
+        return positions
 
     # ---------------------------------------------------------------- (5) WP-1
 

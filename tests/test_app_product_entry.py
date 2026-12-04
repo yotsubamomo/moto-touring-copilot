@@ -87,6 +87,12 @@ def guard(apptest_socketpair, monkeypatch):
     assert apptest_socketpair == []
 
 
+@pytest.fixture(autouse=True)
+def snapshot_fixed_formal_entry(monkeypatch):
+    """CONF-5 的測試是 DD-CONF-9 False 分支的證據；True 分支在 tests/test_product_live_routing.py（CL-CONF-16）。"""
+    monkeypatch.setattr(B.ConfiguredBackend, "live_routing", False)
+
+
 # ================================================================ the synthetic world and the fake client
 
 def store_round_trip(store: SnapshotStore) -> AdoptedRoute:

@@ -372,7 +372,8 @@ def test_ac15_profile_summary_is_none_and_the_store_is_the_components(world, tmp
 
 def test_be1_the_other_methods(world, tmp_path):
     backend = backend_of(world, tmp_path)
-    assert backend.mode == "product" and backend.live_routing is False
+    # CL-CONF-16 (2) (decision-20261204-issue88-qda): live_routing is True from CONF-7 on.
+    assert backend.mode == "product" and backend.live_routing is True
     assert backend.vocabulary_names() == (P.NAMES[P.PLACE_A], P.NAMES[P.PLACE_B], P.NAMES[P.ROAD])
     assert backend.place_name(P.ROAD_N) == P.NAMES[P.ROAD_N] and backend.place_name(P.PLACE_A) == P.NAMES[P.PLACE_A]
     assert backend.place_name("SYN-CONF5-NONE") is None and backend.place_name(None) is None
@@ -420,6 +421,8 @@ def _imports(path: Path):
 
 
 def test_dd_conf1_the_new_modules_import_only_what_they_may():
+    # CL-CONF-16 (2) (decision-20261204-issue88-qda): backend.py alone may also import exactly these two.
+    backend_routing = {"moto_copilot.routing", "moto_copilot.routing.http_transport"}
     for path in NEW_FILES:
         found = list(_imports(path))
         assert found, path.name
@@ -427,6 +430,8 @@ def test_dd_conf1_the_new_modules_import_only_what_they_may():
             top = module.split(".")[0]
             if top in sys.stdlib_module_names:
                 assert top not in {"logging", "socket", "urllib", "http", "subprocess"}, (path.name, module)
+                continue
+            if path.name == "backend.py" and module in backend_routing:
                 continue
             assert module.startswith(ALLOWED_PREFIXES), (path.name, module)
             if module.startswith("moto_copilot.planner.llm"):

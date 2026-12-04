@@ -392,12 +392,16 @@ def test_ac4_live_without_engine_is_routing_unavailable_and_never_snapshot_mode(
 
 
 def test_ac4_a_resolver_takes_no_engine_before_conf7(world):
+    # CL-CONF-16 (1) (decision-20261204-issue88-qda): only a routing.ValhallaClient or None is taken.
     store, _, _ = world
     for engine in (object(), eng.FakeEngine(), "engine"):
         with pytest.raises(ValueError) as caught:
             ProductResolver(store, ANCHORS, VOCAB, GpxHolder(), engine=engine)
-        assert str(caught.value) == "ProductResolver takes no routing engine before CONF-7 (DD-CONF-17)"
+        assert str(caught.value) == "ProductResolver engine must be a routing.ValhallaClient or None (DD-CONF-17)"
     assert type(ProductResolver(store, ANCHORS, VOCAB, GpxHolder(), engine=None)) is ProductResolver
+    transport = eng.FakeEngine()
+    taken = ProductResolver(store, ANCHORS, VOCAB, GpxHolder(), engine=eng.ValhallaClient(transport))
+    assert type(taken) is ProductResolver and transport.calls == []
 
 
 def test_ac4_no_socket_is_made_through_any_path(world):
@@ -1035,10 +1039,18 @@ def test_dd_conf_1_lower_packages_never_import_product(package):
 
 def test_dd_conf_1_the_resolver_uses_no_logging_print_environment_or_file_writes():
     tree = ast.parse((PRODUCT_DIR / "resolver.py").read_text(encoding="utf-8"))
+    # CL-CONF-16 (1) (decision-20261204-issue88-qda): `ValhallaClient` only as the type of `isinstance`.
     names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} | \
             {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
     assert names & {"print", "open", "environ", "getenv", "putenv", "logging", "getLogger", "write_text",
-                    "write_bytes", "mkdir", "socket", "urlopen", "ValhallaClient", "client"} == set()
+                    "write_bytes", "mkdir", "socket", "urlopen", "client", "valhalla_client",
+                    "https_transport", "http_transport"} == set()
+    as_type = [c.args[1] for c in ast.walk(tree) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)
+               and c.func.id == "isinstance" and len(c.args) == 2]
+    uses = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "ValhallaClient"]
+    assert uses and all(any(n is a for a in as_type) for n in uses)
+    assert not any(isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "ValhallaClient"
+                   for c in ast.walk(tree))
 
 
 def test_dd_conf_1_python_isolated_import_loads_no_llm_no_http_and_no_app():

@@ -54,6 +54,22 @@ def no_network(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
 
 
+@pytest.fixture(autouse=True)
+def fake_clock_throttle(monkeypatch):
+    """CL-CONF-20 (decision-20261204-issue88-qda): the module's throttle runs on a fake clock whose
+    sleep only moves that clock, so these tests do not wait; the throttle itself is tested in
+    tests/test_routing_throttle.py."""
+    now = [1000.0]
+
+    def clock() -> float:
+        return now[0]
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+
+    monkeypatch.setattr(http_transport, "THROTTLE", http_transport.RequestThrottle(clock=clock, sleep=sleep))
+
+
 class Recorder:
     def __init__(self):
         self.made = []

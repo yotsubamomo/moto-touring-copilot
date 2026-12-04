@@ -1,6 +1,7 @@
 """The formal entry's backend (SPEC-CONF DD-CONF-8, DD-CONF-9, DD-CONF-14, DD-CONF-15; CONF-5).
 
-`load_backend(config_path, *, env_file=None, client_factory=None, clock=None)` builds the
+`load_backend(config_path, *, env_file=None, client_factory=None, clock=None, route_transport=None)`
+builds the
 `ConfiguredBackend` of one configuration file, once per process (the entry keeps it with
 `st.cache_resource`, R-37-LIVE-1):
 
@@ -18,6 +19,13 @@
    are made here and used by every plan of the process; making them fails -> `planner` is not ready.
    `client_factory` is `AnthropicTransport`'s (None: the SDK client, made only at the first call).
    `planner.llm` is imported only here, when a Planner is made.
+5. The routing engine (DD-CONF-17, CL-CONF-16 (2), CL-CONF-19 (3)): when the configuration is valid,
+   one `routing.ValhallaClient` is made here and used by every plan of the process, with the backend's
+   clock (the `clock` given, otherwise the +08:00 clock) as its clock. `route_transport` (None or a
+   callable; anything else raises `TypeError`) is its transport; None gives
+   `routing.http_transport.valhalla_client(clock=...)` (the HTTPS transport of DD-CONF-17 (1) and (2)),
+   imported only here, when that engine is made. A configuration that cannot be read or is not valid
+   makes no engine. Making the engine sends nothing.
 
 `ConfiguredBackend` is BE-1 (with ING-3's `profile_store()`) and:
 
@@ -26,7 +34,8 @@
   `profile_store()` (the components' `history.store.ProfileStore`) with BE-4's rules of `app`.
 - `vocabulary_names()`, `place_name(ref_id)` (the vocabulary's name of a place or a road entry,
   DD-CONF-15 (7)) and `margin_basis()` come from the components.
-- `live_routing` is False (DD-CONF-9): there is no new route request before CONF-7.
+- `live_routing` is True (DD-CONF-9, DD-CONF-17): the page's Snapshot Mode switch can be turned off,
+  and a plan in `live` may make new route requests through the engine.
 - `read_target_gpx(path_text)` (DD-CONF-8, FI-6): the spaces around the text are taken off; an empty
   text gives `FormExtras(None, None)`; otherwise only that one path is opened (no `~`, environment
   variable or wildcard is expanded, no folder is listed). More than `history.reading.MAX_FILE_BYTES`
@@ -36,7 +45,8 @@
   live as long as that plan's `PlanContext` (its clarification and `continue_plan` included).
 - `form_extras()`: the `FormExtras` of the bytes held now (None for both without them).
 - `new_context(request_id=..., now=...)`: a `PlanContext` with the Profile, the vocabulary, the one
-  `LlmPlanner`, a `resolver.ProductResolver` (the Profile's `start_anchor`, CL-CONF-1), the
+  `LlmPlanner`, a `resolver.ProductResolver` (the one engine, the Profile's `start_anchor`, CL-CONF-1,
+  and the backend's clock, CL-CONF-19), the
   `PaceInputs` of the current pace table (DD-CONF-5; a changed table raises, fail closed), the four
   placeholders of DD-CONF-11 (6), the knowledge base (or None) and `route_tools.ProductRouteTools`.
 - `usage()`: `ledger_for(authorization).totals()` (counts and the estimated cost only; None without
@@ -46,7 +56,8 @@
 `FormExtras` is BE-5's shape on the product's side (`product` does not import `app`, DD-CONF-1): the
 page only reads its two fields. Errors have fixed messages with no path, file name, coordinate, name,
 key or setting value; the `repr`s show counts and flags only. Nothing here writes a file, logs, prints
-or opens a network connection (the transport does, only when a plan calls the Planner).
+or opens a network connection itself (the Planner's transport does, only when a plan calls the
+Planner; the routing engine's transport does, only when a plan in `live` asks it for a new route).
 """
 from __future__ import annotations
 
@@ -57,6 +68,7 @@ from pathlib import Path
 
 from ..history.reading import MAX_FILE_BYTES
 from ..planner.run import PlanContext
+from ..routing import ValhallaClient
 from .components import COMPONENT_CODES, Components, load_components
 from .config import AppConfig, PlannerSetting, load_config
 from .keys import load_api_key
@@ -159,12 +171,13 @@ def _read_gpx(text: str) -> bytes | GpxReadError:
 class ConfiguredBackend:
     """DD-CONF-15 (2) (see the module text). Made by `load_backend`."""
 
-    __slots__ = ("_components", "_authorization", "_planner", "_staged", "_staged_ref", "_clock")
+    __slots__ = ("_components", "_authorization", "_planner", "_staged", "_staged_ref", "_clock",
+                 "_engine")
     mode = "product"
-    live_routing = False                                      # DD-CONF-9: no CONF-7
+    live_routing = True                                       # DD-CONF-9, DD-CONF-17 (CONF-7)
 
     def __init__(self, components: Components | None, *, authorization=None, planner=None, clock=None,
-                 _token=None) -> None:
+                 engine=None, _token=None) -> None:
         if _token is not _TOKEN:
             _raise(TypeError("use load_backend"))
         self._components = components
@@ -173,6 +186,7 @@ class ConfiguredBackend:
         self._staged = GpxHolder()
         self._staged_ref: str | None = None
         self._clock = clock if clock is not None else _default_clock
+        self._engine = engine
 
     def __repr__(self) -> str:
         return (f"ConfiguredBackend(configured={self._components is not None}, "
@@ -251,7 +265,8 @@ class ConfiguredBackend:
         pace = c.pace_inputs()                                # DD-CONF-5: fail closed
         tools = placeholder_tools()                           # DD-CONF-11 (6)
         resolver = ProductResolver(c.snapshot_store, c.anchors, c.vocabulary, self._plan_holder(),
-                                   start_anchor=profile.start_anchor)       # CL-CONF-1
+                                   self._engine, start_anchor=profile.start_anchor,   # CL-CONF-1
+                                   clock=self._clock)                       # CL-CONF-19
         return PlanContext(profile=profile, vocabulary=c.vocabulary, planner=self._planner,
                            resolve_route=resolver, pace=pace, dusk=tools.dusk, stations=tools.stations,
                            road_events=tools.road_events, rule3=tools.rule3, request_id=request_id,
@@ -280,6 +295,15 @@ def _make_planner(setting: PlannerSetting, client_factory):
     return authorization, LlmPlanner(transport)
 
 
+def _make_engine(route_transport, clock):
+    """DD-CONF-17, CL-CONF-16 (2): the process's one routing engine; nothing is sent here."""
+    if route_transport is None:
+        from ..routing.http_transport import valhalla_client
+
+        return valhalla_client(clock=clock)
+    return ValhallaClient(route_transport, clock=clock)
+
+
 def _config_or_none(config_path) -> AppConfig | None:
     config = None
     try:
@@ -289,8 +313,11 @@ def _config_or_none(config_path) -> AppConfig | None:
     return config
 
 
-def load_backend(config_path, *, env_file=None, client_factory=None, clock=None) -> ConfiguredBackend:
+def load_backend(config_path, *, env_file=None, client_factory=None, clock=None,
+                 route_transport=None) -> ConfiguredBackend:
     """DD-CONF-15 (1) (see the module text)."""
+    if route_transport is not None and not callable(route_transport):
+        _raise(TypeError("load_backend route_transport must be callable or None"))
     if clock is not None and not callable(clock):
         _raise(TypeError("load_backend clock must be callable"))
     if client_factory is not None and not callable(client_factory):
@@ -309,5 +336,6 @@ def load_backend(config_path, *, env_file=None, client_factory=None, clock=None)
             failed = True
     if failed:
         authorization, planner = None, None
+    engine = _make_engine(route_transport, clock if clock is not None else _default_clock)
     return ConfiguredBackend(components, authorization=authorization, planner=planner, clock=clock,
-                             _token=_TOKEN)
+                             engine=engine, _token=_TOKEN)
