@@ -197,3 +197,16 @@ Decision: CL-KB-3（KB-2 只能另外修改三個既有測試檔中的四處允�
 | CL-KB-7 | §6.0 的「私有資料」項與「不得修改」項（只對 KB-3） | §6.0「測試只用合成資料：合成的條目代號、標題、摘要、網址（`https://example.invalid/…`）與地名（以「示範」開頭）」對 KB-3 讀為：除了 (i) committed 的 `kb-v1.json`、`vocabulary-v1.json` 兩個公開內容檔（原樣讀取，不複製其內容到測試檔，字面斷言的 `doc_id` 與 vocabulary 代號除外）與 (ii) 表單 `free_text` 中 vocabulary-v1 的 landmark 名稱之外，其他輸入都是合成的；不使用任何其他非合成資料。這是 SKB-AC2 要求使用 L1、L2 的檔的必然結果。§6.0「不得修改」對 KB-3 另加：`src/` 全部（含 `src/moto_copilot/kb/content/`）與全部既有測試檔 |
 
 Decision: CL-KB-5（新增 Formal Ticket KB-3，只新增 `tests/test_kb_integration.py`，以 committed 的兩個內容檔、合成路線與腳本化 transport 證明 SKB-AC2，檢索結果字面斷言、三個突變；含自己的 R1）、CL-KB-6（SKB-AC1 改為 KB-1～KB-3；SKB-AC2 的讀法；§10 的順序）與 CL-KB-7（§6.0 對 KB-3 的讀法）寫定；高風險類別 H-3；不改變 accepted 語義；沒有 acceptor 問題；沒有 escalation。
+
+## 18. Clarifications（2026-12-04，KB-3）
+
+以下是 SPEC-KB v1 的 clarification（治理 §5.3 第 2 類，不改變 accepted 語義，SPEC-KB 的版本不變），由 Design Authority 依 KB-3（#90）worklog `docs/governance/records/worklog/issue-90.md` 的 C-1、C-4（Run 7 事件 392）寫定。依據：該 worklog 第 113、116 行；`tests/test_kb_integration.py` 的 `run_scenario`、`_record_opens` 與 `test_ac1_only_the_two_content_files_and_tmp_path_are_opened_and_no_environment_is_read`；`tests/test_plan_con1.py` 第 31～44 行（模組層的路徑常數與 `_read`）；`tests/conftest.py` 第 11 行；`tests/test_e2_runner.py` 第 2169 行。上文沒有改動；與本節衝突時以本節為準。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-KB-8 | CL-KB-5 AC(1)「除了這兩個檔與 `tmp_path`，不開啟 repo 中的其他資料檔」 | 這一句約束的是 (a) 新檔自己的程式（模組層、fixture、測試函式）開啟的檔，以及 (b) 情境執行期間（`start_plan` 之中）被測程式開啟的檔。它**不包含** CL-KB-5 允許匯入的既有測試模組在匯入時、以及 `tests/conftest.py` 在收集時的讀取：那些是既有測試套件本來就有的讀取（追蹤中的 Spec 與紀錄文件、合成的 `tests/fixtures/` 檔），不是本 Ticket 的情境輸入，不修改既有檔也無法避免，而 CL-KB-7 不允許修改既有檔。該句的目的是確保情境只以兩個內容檔為非合成的輸入，由 (a)、(b) 達成。**不變的部分**：`data/`、`.env` 與環境變數的禁令沒有例外，也適用於匯入與收集時的讀取；R1 核對 CL-KB-5 允許匯入的模組（含它們再匯入的測試輔助）與 `tests/conftest.py` 在匯入、收集時讀取的路徑都不在 `data/` 之下、不是 `.env`，並核對新檔記錄開啟與環境變數的測試確實涵蓋 (b)。KB-3 Executor 在 C-1 的讀法與本項相同 |
+| CL-KB-9 | §6.0 最後一項；CL-KB-5 AC(8) | 測試 `test_e2_9_ac3_both_prompt_files_are_the_frozen_bytes` 的位置**更正**為 `tests/test_e2_runner.py`（不是 `tests/test_e2_groups.py`；與 SPEC-CONF CL-CONF-7 (1) 同一筆誤）。要求不變：該測試不修改且通過。KB-1、KB-2 的結案不因此重開 |
+
+**對 KB-3 的指示**：不需要 targeted correction。`b26a53d` 依 CL-KB-8、CL-KB-9 讀，可以直接進入 R1；R1 的 bounded pack 列入本節，R1 依 CL-KB-8 的「不變的部分」核對。完整 pytest 的正式證據仍是派工者在 clean worktree 的執行（CL-KB-5 AC(8)）。
+
+Decision: CL-KB-8（CL-KB-5 AC(1) 只約束新檔自己的程式與情境執行期間開啟的檔，不含允許匯入的既有模組在匯入時與 `conftest.py` 在收集時的讀取；`data/`、`.env`、環境變數的禁令沒有例外，由 R1 核對）與 CL-KB-9（凍結位元組測試在 `tests/test_e2_runner.py`）寫定；KB-3 不需要 targeted correction，可以進入 R1；不改變 accepted 語義；沒有 acceptor 問題；沒有 escalation。
