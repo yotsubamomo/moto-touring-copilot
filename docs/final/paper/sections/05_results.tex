@@ -1,0 +1,61 @@
+% Source: DESIGN.md section 11 (lines 1582-1756 and the W-LIVE-4 paragraph).
+% Every number is copied from the published aggregate tables; nothing is recomputed.
+\section{Results}
+\label{sec:results}
+
+\subsection{E1 Lite}
+Table~\ref{tab:e1} lists the moving-time results on the 16 pace trips. On C2+C3, M1 reached a MAPE of 9.97\% against 14.56\% for B0, so the result file judges H1 as supported. M1 was also lower over whole trips (8.31\% versus 17.75\%) and on C1 (20.28\% versus 25.87\%), where both errors are large. For riding time over whole trips, M1 reached 9.49\% against 17.22\% for B1. M1 tends to be optimistic: its mean signed error over whole trips is $-4.54\%$, and $-16.02\%$ on C1.
+
+These are development figures, not a prospective test: an earlier technical check had previewed the same pace trips, and the stop allowance was tuned with them. B0 is a single speed from the same rider, not a navigation service, so the result does not show that a personal pace table is more accurate than any navigation service; the planned comparison with routing-engine times between public landmarks was not run because no landmark coordinates were provided at the freeze. With the margin coefficient 0.20 derived from the pace trips, 14 of 16 actual riding times fell within the conservative estimate; this count follows from how the coefficient is built and is not an independent check. The hold-out trips were not fully unseen, because they had served as pace trips in an earlier exploratory spike; only 3 of the 4 had comparable segments. On them, the whole-trip moving-time MAPE was 13.76\% for M1 and 23.77\% for B0, reported descriptively and not used to judge H1.
+
+\begin{table}[!t]
+\centering
+\caption{E1 Lite: Moving Time, Leave-One-Trip-Out on 16 Pace Trips}
+\label{tab:e1}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}l r l r r r@{}}
+\toprule
+Group & Trips & Model & MAE (min) & MAPE (\%) & Signed (\%) \\
+\midrule
+all   & 16 & M1 & 6.20  & 8.31  & $-4.54$ \\
+      &    & B0 & 12.63 & 17.75 & 2.53 \\
+C1    & 14 & M1 & 3.49  & 20.28 & $-16.02$ \\
+      &    & B0 & 7.90  & 25.87 & 21.36 \\
+C2+C3 & 16 & M1 & 4.28  & 9.97  & $-0.33$ \\
+      &    & B0 & 8.23  & 14.56 & $-6.94$ \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+
+\parbox{\columnwidth}{\scriptsize Development figures, not a prospective test. Signed: mean signed error; negative means optimistic. B0 is a single median speed, not a navigation service.}
+\end{table}
+
+\subsection{E2}
+All 15 questions were completed by all three groups (88 model calls; estimated cost US\$2.11 from token counts, not an invoice). Table~\ref{tab:e2} gives the main table. Both A2 and A3 produced a valid plan for 8 of 8 feasible questions, refused all 5 infeasible ones, and had no oracle violations, while A1 produced no valid plan, violated the oracle in all 8 of its plans, and refused 2 feasible questions. Because H2 requires A3 to exceed A2, and the two are equal, \textbf{H2 is not supported}. All plans proposed by A2 and A3 were CONDITIONAL, since rule~4 has no event source.
+
+Three caveats apply. First, for the simulated scenarios the oracle checks whether a plan satisfies the constraints at the departure and arrival times the plan itself states; A3's times are computed from the pace table, whereas A1's and A2's are written by the LLM, so a valid plan for A1 or A2 does not mean that the plan is achievable. This bias favours A1 and A2. Second, the A2--A3 difference includes the fixed template and the deterministic decision process, not only the validator. Third, there were no real-trip questions, the knowledge base was not used during the run, and the question set is small; we make no claim of statistical significance.
+
+\begin{table}[!t]
+\centering
+\caption{E2 Main Table: 13 Real-Forecast Questions (8 Feasible, 5 Infeasible)}
+\label{tab:e2}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}l c c c@{}}
+\toprule
+Metric & A1 & A2 & A3 \\
+\midrule
+Valid plan yield        & 0/8 & 8/8 & 8/8 \\
+Correct refusal rate    & 3/5 & 5/5 & 5/5 \\
+Over-refusal rate       & 2/8 & 0/8 & 0/8 \\
+Oracle violation rate   & 8/8 & 0/8 & 0/8 \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+
+\parbox{\columnwidth}{\scriptsize A1: LLM only; A2: LLM + tools; A3: LLM + tools + validator. Same model and settings for all groups.}
+\end{table}
+
+\subsection{Use of the Product}
+Outside the two experiments, the product planned five trips between two public landmarks in snapshot mode, where the route is a stored snapshot and the forecast and dusk times were fetched on the day, not live. All five plans were CONDITIONAL because rule~4 was UNKNOWN, and in the three plans made through the back end the explanation cited knowledge-base entries such as the definition of civil dusk. Five runs do not show that explanations generally carry citations, and they are neither an experimental result nor a validation of the product. Some explanations exposed internal field names, which we list as a limitation.

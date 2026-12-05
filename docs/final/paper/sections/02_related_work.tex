@@ -1,0 +1,15 @@
+% Uses only references already verified in references.bib (from the Proposal source list).
+% TODO (optional): extend with the Related Work sources of the Proposal after verifying each.
+\section{Related Work}
+\label{sec:related}
+
+\subsection{LLM Agents for Trip Planning}
+TravelPlanner showed that tool-using LLM agents rarely produce itineraries that satisfy all hard and commonsense constraints~\cite{xie2024travelplanner}, and RETAIL confirmed the gap on more realistic requests~\cite{deng2025retail}. Two remedies keep the LLM but move checking outside it: LLM-Modulo pairs the generator with critics that reject invalid plans~\cite{gundawar2024llmmodulo}, and Hao \emph{et al.} translate the problem into constraints for an SMT solver~\cite{hao2025smt}. MapEval reports that foundation models are weak at distance and route reasoning~\cite{dihan2025mapeval}. Our design follows the external-checking line, but the checks concern continuous time: arrival before civil dusk, rain probability during the arrival window, and fuel between stations.
+
+\subsection{Travel-Time Estimation}
+Large navigation services estimate arrival times from aggregate traffic, for example with graph neural networks in Google Maps~\cite{derrow2021eta}, and provide a motorcycle mode in Taiwan~\cite{google2018scooter}. These estimates target the typical road user. Motorcycle apps focus on winding-road routing and ride logging~\cite{henges2025apps,rever2026pro}. We do not compare against these services; we compare a rider's own pace table with a single median speed from the same rider.
+
+\subsection{Comparison}
+Table~\ref{tab:comparison} summarizes the differences. Prior LLM planners address flight-and-hotel itineraries; navigation services do not describe per-rider adjustment; our system targets one rider's day tour and checks time-dependent constraints with rules.
+
+\input{sections/table_comparison}

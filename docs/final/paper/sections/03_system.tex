@@ -1,0 +1,100 @@
+% Source: DESIGN.md sections 3, 4, 5, 6.1, 7, 8, 9.1 and 9.7 (baseline 058b19e).
+\section{System Design}
+\label{sec:system}
+
+\subsection{Architecture}
+Fig.~\ref{fig:arch} maps the system onto the eight-module framework of the course: (1) user and scenario, (2) query input, (3) planner and validator, (4) data acquisition, (5) analytics engine, (6) domain knowledge, (7) decision and recommendation, and (8) output and interaction. Four principles govern the design. First, the LLM interprets, plans, and explains, and deterministic tools compute every number. Second, the validator is a Python program without an LLM, executed by the host program outside the planner, so the planner cannot skip or rewrite its results. Third, missing data are reported as UNKNOWN and never filled by guessing. Fourth, only the routing tool produces a route; the LLM never produces or alters one.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{architecture}
+\caption{Architecture of Moto Touring Copilot, mapped onto the eight-module framework. The single LLM (planner) appears only in the three steps marked LLM; the route, the arrival times, and all checks are deterministic.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Planner and Tools}
+A single planner LLM has three steps. \textsc{Understand} turns the free-text trip description and the form fields (date, earliest departure, deadline, starting fuel) into a structured route request, rest breaks, and a fuel strategy; if the start point, the entry side, or the trip type is missing, the system asks the rider once. \textsc{Replan} may change only rest breaks and refuelling stops, never the route, the date, or the rider's time limits. \textsc{Explain} writes a short explanation with knowledge-base citations. The tools cover routing, pace and arrival times, weather, daylight, fuel stations and fuel level, and road events. In the original design the planner also chose which tools to call (line~08 of Algorithm~\ref{alg:plan}); this step was dropped before implementation, so the host program builds the dusk, fuel-station, road-event, and forecast inputs in a fixed order after the route is resolved, and the deployed entry point reads forecasts that were fetched before planning rather than live data.
+
+\subsection{Data and Privacy}
+The rider's GPX tracks, exported from the BMW Motorrad Connected app, are the source of the pace table. Each track is trimmed near its start and end, cleaned of speed spikes, split into moving time and stops, and cut into segments whose category is derived from the track geometry: C1 (low), C2 (medium), and C3 (high curvature), with thresholds at the terciles of curvature in degrees per kilometre. New files are merged into a trip list with content-based de-duplication. The current list holds 21 trips: 16 pace trips, 4 hold-out trips, and 1 excluded trip. Routes come from the public Valhalla routing engine on OpenStreetMap data, requested only between public landmarks; township forecasts and sunrise--sunset times come from the CWA open-data platform~\cite{cwa2026opendata}; fuel stations come from a static open-data snapshot of one operator; road closures exist only as labelled simulated scenarios. Raw GPX files are not versioned and are not sent to third parties: the LLM receives only the rider's trip text, the structured conditions, and tool outputs without coordinates or track points.
+
+\subsection{Pace Table and Arrival Times}
+For each category $c$, the pace table stores the unweighted median segment speed $v_c$ and the stop ratio $r_c$, the total short-stop time (3 to 180~s) divided by the total moving time. Stops shorter than 3~s are treated as GPS artefacts and counted as moving; stops of 180~s or more are excluded. This is a basic pace analysis, not a regression or quantile model. For a segment $s$ of length $\ell_s$ in category $c$, the typical riding time is
+\begin{equation}
+t_s = \frac{\ell_s}{v_c}\,(1 + r_c),
+\end{equation}
+and at the end of segment $k$, with departure time $d$, riding time $R_k = \sum_{s \le k} t_s$, and scheduled breaks $B_k$,
+\begin{align}
+\etatyp(k) &= d + R_k + B_k, \\
+\etasafe(k) &= \etatyp(k) + m\,R_k .
+\end{align}
+The margin coefficient $m$ is the smallest multiple of 0.05 (at least 0.05) such that, in a leave-one-trip-out pass over the pace trips, every trip except at most two satisfies \emph{actual riding time} $\le$ \emph{prediction} $\times (1+m)$; with fewer than eight usable folds a default of 0.20 is used. $\etasafe$ is therefore a conservative estimate with a safety margin; it is not a percentile and carries no coverage guarantee.
+
+\subsection{Validation Rules and Plan Status}
+Candidate departures are generated every 15~minutes, from the earliest departure to the last one that can meet the deadline, and every candidate is evaluated. Table~\ref{tab:rules} lists the rules. Rules 1--4 return PASS, FAIL, or UNKNOWN; rule~5 returns PASS or FAIL. A plan is FEASIBLE if all rules pass, CONDITIONAL if no rule fails and at least one is UNKNOWN (the output then lists every UNKNOWN rule and what the rider must check), and INFEASIBLE otherwise. Among non-infeasible candidates, FEASIBLE ranks above CONDITIONAL and, within a status, the latest departure wins, which answers ``how late can I leave''. If no candidate survives, the planner may replan at most twice; an infeasibility report with reasons and alternatives follows if that fails. Because no live road-event source is connected, rule~4 is UNKNOWN for real dates, so real plans are at most CONDITIONAL; this is intended.
+
+\begin{table}[!t]
+\centering
+\caption{Validation Rules (Summary)}
+\label{tab:rules}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{1.25cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{2.15cm}@{}}
+\toprule
+Rule & PASS condition & UNKNOWN when \\
+\midrule
+1 Daylight & $\etasafe$ at the route end $\le \min$(civil dusk, deadline); for a round trip, the return to the start & dusk unavailable and deadline not exceeded \\
+2 Fuel & remaining fuel at every checkpoint $\ge$ reserve; station open during $[\etatyp, \etasafe]$ & tank size, consumption, or opening hours missing \\
+3 Weather$^{a}$ & no segment in scope with rain probability $\ge 70\%$ in its arrival window; scope: last 20\% of a one-way route, or the whole return leg & some segment in scope lacks a rain probability \\
+4 Road & no closure or control event on the route & no event source (never a default PASS) \\
+5 Traceable & plan numbers filled from tool outputs; every number in the explanation appears in a tool output & -- (PASS or FAIL) \\
+\bottomrule
+\end{tabularx}
+\vspace{2pt}
+
+\parbox{\columnwidth}{\scriptsize $^{a}$A project-defined heuristic, not validated. A rain probability $\ge 70\%$ triggers a \emph{high-rain-probability reminder}; it is not an official CWA warning and does not indicate rain intensity.}
+\end{table}
+
+\subsection{Domain Knowledge}
+The knowledge base holds 10 entries summarizing public notes of the CWA and the government open-data platform, such as the definition of civil dusk and the meaning of rain probability; one entry states explicitly that the high-rain-probability reminder is not an official warning. A gazetteer of 8 highways and their landmarks maps place names to route anchors. Retrieval counts exact matches between entry tags and keywords that the host program derives from rule results, plan status, trip type, and road names, with no embedding or fuzzy matching, and returns at most three entries. Only \textsc{Explain} uses the knowledge base. A citation that is not among the retrieved entries invalidates the explanation, and citations are shown only when the explanation passes rule~5.
+
+\subsection{Planning Algorithm}
+Algorithm~\ref{alg:plan} gives the planning loop as implemented; line numbers follow the design document. The LLM appears on lines 1, 18, and 23, and the rider is asked on line~2. Line~8 shows the fixed-order data acquisition that replaced the dropped LLM tool planning.
+
+\begin{algorithm}[!t]
+\caption{Plan With Deterministic Tools and Independent Validation}
+\label{alg:plan}
+\footnotesize
+\begin{algorithmic}[1]
+\Require request $Q$, rider profile $U$, gazetteer $G$, pace table $P$, knowledge base $K$
+\State $ctx \gets$ \textsc{Understand}$(Q, U, K)$ \Comment{LLM}
+\State \textbf{if} \textsc{Ambiguous}$(ctx)$ \textbf{then return} \textsc{AskRider}
+\State $route \gets$ \textsc{ResolveRoute}$(ctx, G)$ \Comment{no LLM}
+\State \textbf{if} $route$ is an error \textbf{then return} \textsc{RouteError}
+\State $D \gets$ departures every 15 min up to the deadline
+\State $n \gets 0$;\ $best \gets \emptyset$;\ $V_{all} \gets \emptyset$
+\State \textbf{loop}
+\State \hskip1em $data \gets$ \textsc{Acquire}$(route, ctx)$ \Comment{fixed order}
+\State \hskip1em \textbf{for each} $d \in D$ \textbf{do} \Comment{all candidates}
+\State \hskip2em $E \gets$ \textsc{Pace}$(route, d, P, ctx)$ \Comment{$\etatyp$, $\etasafe$}
+\State \hskip2em $plan \gets$ \textsc{Fill}$(d, E, data, ctx)$ \Comment{tool numbers}
+\State \hskip2em $V \gets$ \textsc{Validate}$(plan)$ \Comment{rules 1--4}
+\State \hskip2em $s \gets$ \textsc{Status}$(V)$
+\State \hskip2em $V_{all} \gets V_{all} \cup \{(d, s, V)\}$
+\State \hskip2em \textbf{if} $s \ne$ INFEASIBLE and \textsc{Rank}$(s,d) >$ \textsc{Rank}$(best)$ \textbf{then} $best \gets (plan, s, V)$
+\State \hskip1em \textbf{if} evaluation failed \textbf{then return} \textsc{EvaluationFailed}
+\State \hskip1em \textbf{if} $best \ne \emptyset$ or $n = 2$ \textbf{then exit loop}
+\State \hskip1em $next \gets$ \textsc{Replan}$(ctx, V_{all})$ \Comment{LLM: breaks, fuel}
+\State \hskip1em \textbf{if} $next$ invalid or unchanged \textbf{then exit loop}
+\State \hskip1em $ctx \gets next$;\ $n \gets n + 1$
+\State \textbf{if} $best = \emptyset$ \textbf{then return} \textsc{InfeasibilityReport}
+\State $text \gets$ \textsc{Template}$(best)$
+\State $note \gets$ \textsc{Explain}$(best, K)$ \Comment{LLM, citations}
+\State \textbf{if} \textsc{Traceable}$(note)$ \textbf{then} $text \gets text + note$ \Comment{rule 5}
+\State \textbf{if not} \textsc{Traceable}$(text)$ \textbf{then return} \textsc{OutputError}
+\State \Return \textsc{Render}$(best, text, V_{all})$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Implementation}
+The system is written in Python 3.11 with jsonschema and the official Anthropic Python SDK, uses the model \texttt{claude-sonnet-5-5}, and provides a Streamlit 1.67.0 interface with a Profile area for GPX upload and three screens (Trip Planner, Trip Result, and Validation \& Replanning). A separate demonstration entry point runs on synthetic data with a scripted planner and needs no API key. The test suite (17,382 tests, synthetic data only, no network) passed on a fresh checkout of the implementation baseline; the tests show program behaviour and are not experimental results.

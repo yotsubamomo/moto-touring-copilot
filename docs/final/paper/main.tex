@@ -1,0 +1,55 @@
+% Moto Touring Copilot -- conference paper draft (IEEE conference format)
+% Compiler: pdfLaTeX (Overleaf default). BibTeX with IEEEtran.bst.
+% Every figure in the text comes from DESIGN.md (implementation baseline 058b19e);
+% see docs/governance/records/worklog/20261206-final-paper.md.
+
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{makecell}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+
+% Unfinished text is marked with \todo{}; search for TODO before submission.
+\newcommand{\todo}[1]{\textbf{[TODO: #1]}}
+\newcommand{\etatyp}{\mathrm{ETA}_{\mathrm{typ}}}
+\newcommand{\etasafe}{\mathrm{ETA}_{\mathrm{safe}}}
+
+\begin{document}
+
+\title{Moto Touring Copilot: A Verification-Driven LLM Planner With Personal Pace Profiles for Heavy-Motorcycle Day Touring}
+
+% TODO: replace with the real author list before submission.
+\author{%
+\IEEEauthorblockN{\todo{Author names}}
+\IEEEauthorblockA{\textit{\todo{Department}} \\
+\textit{\todo{University}}\\
+\todo{City, Country}}
+}
+
+\maketitle
+
+\input{sections/00_abstract}
+\input{sections/01_introduction}
+\input{sections/02_related_work}
+\input{sections/03_system}
+\input{sections/04_experiments}
+\input{sections/05_results}
+\input{sections/06_conclusion}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

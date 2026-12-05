@@ -1,0 +1,21 @@
+% Source: DESIGN.md sections 6.2 (E1 Lite) and 6.3 (E2).
+\section{Experiments}
+\label{sec:exp}
+
+Both experiments were specified, and their analysis plans frozen, before they were run; each was run once (E1 Lite on 2026-11-28, E2 on 2026-12-03).
+
+\subsection{E1 Lite: Pace Table Versus a Single Speed (RQ1)}
+\textbf{Data and split.} The 16 pace trips are evaluated by leave-one-trip-out: each trip is predicted from a pace table built on the other 15, with the category thresholds recomputed in each fold. The 4 hold-out trips, the latest by start time, are read only once at the end. A ``trip'' is the trimmed recording of one GPX file; it excludes long stops and is not a door-to-door duration.
+
+\textbf{Models.} For moving time, M1 is the curvature-stratified pace table and B0 is a single moving speed, the unweighted median speed of all timed training segments. For riding time (moving time plus short stops), M1 adds the stop allowance and B1 is a single riding speed; a reference row R multiplies B0 by one plus the overall short-stop ratio. Only timed segments are compared; suspicious segments are removed from both prediction and actual time.
+
+\textbf{Metrics and hypothesis.} We report trip-level MAE, MAPE, and mean signed error, where the error is (prediction $-$ actual)/actual, so a negative value means an optimistic prediction. Results are stratified into C1 (low curvature) and C2+C3, our proxy for mountain roads; cells with fewer than three trips report counts only. The hypothesis H1, fixed in advance, is that on C2+C3 segments M1 has a lower moving-time MAPE than B0, judged on the 16 pace trips only.
+
+\subsection{E2: Tools and Independent Validation (RQ2)}
+\textbf{Groups.} A1 (LLM only) has no tools, knowledge base, or validator. A2 (LLM + tools) can call the tools and the knowledge base and decides the departure and writes the plan itself. A3 (LLM + tools + validator) is the full system: the host program fills each candidate from tool outputs and the deterministic rules validate and rank the candidates. All groups use the same model (\texttt{claude-sonnet-5-5}), the same settings (effort \texttt{medium}, at most 4096 output tokens), and the same output format; A2 and A3 share candidates, tools, data snapshots, and plan schema. A3 therefore adds a deterministic, validation-assisted decision process, so any gain cannot be attributed to the validator alone.
+
+\textbf{Questions.} Fifteen simulated scenarios use three frozen routes: 13 with real CWA forecasts and 2 with simulated forecasts in CWA format. The 13 real-forecast questions form the main table, with 8 expected feasible and 5 expected infeasible. E2 covers this set of frozen routes, not arbitrary routes.
+
+\textbf{Oracle.} An independent script that does not import the planner, the validator, or any tool scores the answers. It does not reuse validation rules 1--5, which would be circular for A3; the inputs, such as the route catalogue, are shared with the system, so only the code is independent.
+
+\textbf{Metrics and hypothesis.} Valid plan yield is the share of expected-feasible questions answered with a plan that violates no oracle fact; correct refusal rate is the share of expected-infeasible questions refused; over-refusal rate is the share of expected-feasible questions refused; and the oracle violation rate is the share of proposed plans that violate any oracle fact. The hypothesis H2, fixed in advance, is that A3 has a higher valid plan yield and a lower oracle violation rate than both A2 and A1 without a marked rise in over-refusal; H2 is judged on the main table only.

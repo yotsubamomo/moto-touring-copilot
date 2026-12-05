@@ -1,0 +1,19 @@
+% Source: DESIGN.md section 1 (RQ1, RQ2), section 12 Conclusion (contributions 1-5).
+% E. Approach and research questions
+We built Moto Touring Copilot, a pre-ride decision aid that separates language from computation: an LLM interprets the request and explains the result, while deterministic tools produce every time, distance, and probability, and a validator outside the LLM decides the plan status. The system does not predict crashes. We ask two questions:
+\begin{itemize}
+  \item \textbf{RQ1:} How large is the error of a personal pace table, stratified by road curvature, when it estimates riding time, compared with a single median speed?
+  \item \textbf{RQ2:} Does an LLM planner combined with deterministic tools and independent validation produce more feasible touring plans?
+\end{itemize}
+
+% F. Contributions
+The contributions are:
+\begin{enumerate}
+  \item \textbf{Deterministic tools with independent validation.} All numbers in a plan are filled in from tool outputs; a rule-based validator with three-valued results (PASS, FAIL, UNKNOWN) decides the plan status, and the LLM cannot skip or override it.
+  \item \textbf{A pace table from the rider's own GPX tracks} with a typical and a conservative arrival estimate. The conservative estimate is a safety margin, not a calibrated quantile.
+  \item \textbf{An ablation scored by an independent oracle} that compares an LLM-only planner, an LLM with tools, and the full system on frozen routes, reporting refusals together with violations.
+  \item \textbf{Explanations with sources}: a small knowledge base of public CWA notes is retrieved by exact keyword match, and an explanation is attached only if every number in it traces to a tool output.
+\end{enumerate}
+All results come from one rider ($n=1$) and a small question set; they are descriptive.
+
+The rest of the paper is organized as follows. Section~\ref{sec:related} reviews related work, Section~\ref{sec:system} describes the system, Section~\ref{sec:exp} the experiments, Section~\ref{sec:results} the results, and Section~\ref{sec:conclusion} the limitations and conclusions.
