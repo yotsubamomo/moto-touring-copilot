@@ -1,0 +1,38 @@
+{
+  "mode": "real-api",
+  "provider": "anthropic",
+  "sdk_version": "2.8.0",
+  "endpoint": "https://api.anthropic.com",
+  "cap_usd": 2.5,
+  "effort": "medium",
+  "max_tokens": 4096,
+  "repeats": 3,
+  "models": {
+    "claude-haiku-5-5": {
+      "smoke": {},
+      "dev": {},
+      "runs_completed": 0,
+      "runs_planned": 18,
+      "smoke_all_pass": false,
+      "dev_all_pass": false,
+      "meets_bar": false,
+      "truncated_runs": 0,
+      "error": "authentication failed: the credential was rejected",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "estimated_cost_usd": 0.0,
+      "avg_cost_per_case_usd": null,
+      "runs": []
+    }
+  },
+  "not_tested": {
+    "claude-sonnet-5-5": "run stopped early",
+    "claude-opus-5-5": "run stopped early"
+  },
+  "stopped_reason": "authentication failed: the credential was rejected",
+  "price_note": "estimated from token counts and PRICES; not an invoice",
+  "total_input_tokens": 0,
+  "total_output_tokens": 0,
+  "spent_usd": 0.0,
+  "run_at": "2026-11-20T14:34:10+08:00"
+}

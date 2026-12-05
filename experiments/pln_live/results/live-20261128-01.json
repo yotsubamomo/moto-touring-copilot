@@ -1,0 +1,542 @@
+{
+  "title": "W-PLN-LIVE-1 技術檢查（不是 E2 的結果，也不是產品的驗證）",
+  "kind": "technical_check",
+  "is_e2_result": false,
+  "is_product_validation": false,
+  "statement": "以真實 API 對示範入口的 17 個合成案例各執行一次 Planner 的三個步驟的技術檢查。它不是 E2 的結果，不是 AB-1 或 AB-9 的實際執行，也不是產品的驗證；結果只描述這一次執行中回覆的狀態與估計費用。",
+  "work_item": "W-PLN-LIVE-1",
+  "authorization_ref": "docs/governance/records/decisions/decision-20261128-w-pln-live.md",
+  "cap_usd": 2.4,
+  "request": {
+    "endpoint": "https://api.anthropic.com",
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 4096,
+    "effort": "medium"
+  },
+  "started_at": "2026-11-28T03:59:05.668670+08:00",
+  "finished_at": "2026-11-28T04:00:13.495972+08:00",
+  "interrupted": false,
+  "cases_planned": 17,
+  "cases_run": 17,
+  "outcome_counts": {
+    "BreakBlocked": 1,
+    "FormBlocked": 1,
+    "PlanOutcome": 14,
+    "PreparationFailed": 1
+  },
+  "usage": {
+    "calls": 28,
+    "input_tokens": 76338,
+    "output_tokens": 5268,
+    "unknown_cost_calls": 0,
+    "estimated_usd": 0.205356,
+    "stopped": false,
+    "in_flight": 0
+  },
+  "usage_note": "估計，不是帳單",
+  "cases": [
+    {
+      "case_id": "feasible-attached",
+      "outcome": "PlanOutcome",
+      "result_kind": "plan",
+      "rule5": {
+        "planner_text_status": "attached",
+        "attempts": [
+          {
+            "attempt": 1,
+            "text_origin": "template",
+            "result": "PASS"
+          },
+          {
+            "attempt": 2,
+            "text_origin": "planner",
+            "result": "PASS"
+          },
+          {
+            "attempt": 3,
+            "text_origin": "final_output",
+            "result": "PASS"
+          }
+        ]
+      },
+      "clarification": null,
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        },
+        {
+          "step": "explain",
+          "reply": "ok"
+        }
+      ],
+      "calls": 2,
+      "estimated_usd": 0.010948
+    },
+    {
+      "case_id": "conditional-rejected",
+      "outcome": "PlanOutcome",
+      "result_kind": "plan",
+      "rule5": {
+        "planner_text_status": "attached",
+        "attempts": [
+          {
+            "attempt": 1,
+            "text_origin": "template",
+            "result": "PASS"
+          },
+          {
+            "attempt": 2,
+            "text_origin": "planner",
+            "result": "PASS"
+          },
+          {
+            "attempt": 3,
+            "text_origin": "final_output",
+            "result": "PASS"
+          }
+        ]
+      },
+      "clarification": null,
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        },
+        {
+          "step": "explain",
+          "reply": "ok"
+        }
+      ],
+      "calls": 2,
+      "estimated_usd": 0.01122
+    },
+    {
+      "case_id": "round-trip-break-direction",
+      "outcome": "PlanOutcome",
+      "result_kind": "plan",
+      "rule5": {
+        "planner_text_status": "attached",
+        "attempts": [
+          {
+            "attempt": 1,
+            "text_origin": "template",
+            "result": "PASS"
+          },
+          {
+            "attempt": 2,
+            "text_origin": "planner",
+            "result": "PASS"
+          },
+          {
+            "attempt": 3,
+            "text_origin": "final_output",
+            "result": "PASS"
+          }
+        ]
+      },
+      "clarification": {
+        "questions": 1,
+        "topics": [
+          "other"
+        ],
+        "answered": true,
+        "answered_questions": [
+          0
+        ],
+        "applied_answers": [
+          {
+            "question": 0,
+            "answer": "回程",
+            "source": "DM-4 (3)"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        },
+        {
+          "step": "replan",
+          "reply": "ok"
+        },
+        {
+          "step": "explain",
+          "reply": "ok"
+        }
+      ],
+      "calls": 3,
+      "estimated_usd": 0.03069
+    },
+    {
+      "case_id": "one-round-several-questions",
+      "outcome": "PlanOutcome",
+      "result_kind": "route_error",
+      "rule5": null,
+      "clarification": null,
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        }
+      ],
+      "calls": 1,
+      "estimated_usd": 0.007532
+    },
+    {
+      "case_id": "replan-found",
+      "outcome": "PlanOutcome",
+      "result_kind": "plan",
+      "rule5": {
+        "planner_text_status": "attached",
+        "attempts": [
+          {
+            "attempt": 1,
+            "text_origin": "template",
+            "result": "PASS"
+          },
+          {
+            "attempt": 2,
+            "text_origin": "planner",
+            "result": "PASS"
+          },
+          {
+            "attempt": 3,
+            "text_origin": "final_output",
+            "result": "PASS"
+          }
+        ]
+      },
+      "clarification": null,
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        },
+        {
+          "step": "replan",
+          "reply": "ok"
+        },
+        {
+          "step": "explain",
+          "reply": "ok"
+        }
+      ],
+      "calls": 3,
+      "estimated_usd": 0.028316
+    },
+    {
+      "case_id": "replan-infeasible",
+      "outcome": "PlanOutcome",
+      "result_kind": "plan",
+      "rule5": {
+        "planner_text_status": "attached",
+        "attempts": [
+          {
+            "attempt": 1,
+            "text_origin": "template",
+            "result": "PASS"
+          },
+          {
+            "attempt": 2,
+            "text_origin": "planner",
+            "result": "PASS"
+          },
+          {
+            "attempt": 3,
+            "text_origin": "final_output",
+            "result": "PASS"
+          }
+        ]
+      },
+      "clarification": null,
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        },
+        {
+          "step": "replan",
+          "reply": "ok"
+        },
+        {
+          "step": "explain",
+          "reply": "ok"
+        }
+      ],
+      "calls": 3,
+      "estimated_usd": 0.029156
+    },
+    {
+      "case_id": "not-in-gazetteer",
+      "outcome": "PlanOutcome",
+      "result_kind": "route_error",
+      "rule5": null,
+      "clarification": null,
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        }
+      ],
+      "calls": 1,
+      "estimated_usd": 0.00704
+    },
+    {
+      "case_id": "snapshot-missing",
+      "outcome": "PlanOutcome",
+      "result_kind": "route_error",
+      "rule5": null,
+      "clarification": null,
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        }
+      ],
+      "calls": 1,
+      "estimated_usd": 0.007152
+    },
+    {
+      "case_id": "evaluation-failed",
+      "outcome": "PlanOutcome",
+      "result_kind": "evaluation_failed",
+      "rule5": null,
+      "clarification": null,
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        }
+      ],
+      "calls": 1,
+      "estimated_usd": 0.007152
+    },
+    {
+      "case_id": "preparation-failed",
+      "outcome": "PreparationFailed",
+      "result_kind": null,
+      "rule5": null,
+      "clarification": null,
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        }
+      ],
+      "calls": 1,
+      "estimated_usd": 0.007152
+    },
+    {
+      "case_id": "planner-unavailable",
+      "outcome": "PlanOutcome",
+      "result_kind": "plan",
+      "rule5": {
+        "planner_text_status": "attached",
+        "attempts": [
+          {
+            "attempt": 1,
+            "text_origin": "template",
+            "result": "PASS"
+          },
+          {
+            "attempt": 2,
+            "text_origin": "planner",
+            "result": "PASS"
+          },
+          {
+            "attempt": 3,
+            "text_origin": "final_output",
+            "result": "PASS"
+          }
+        ]
+      },
+      "clarification": null,
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        },
+        {
+          "step": "explain",
+          "reply": "ok"
+        }
+      ],
+      "calls": 2,
+      "estimated_usd": 0.011238
+    },
+    {
+      "case_id": "refuel-unsupported",
+      "outcome": "PlanOutcome",
+      "result_kind": "route_error",
+      "rule5": null,
+      "clarification": null,
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        }
+      ],
+      "calls": 1,
+      "estimated_usd": 0.00735
+    },
+    {
+      "case_id": "break-blocked",
+      "outcome": "BreakBlocked",
+      "result_kind": null,
+      "rule5": null,
+      "clarification": {
+        "questions": 1,
+        "topics": [
+          "other"
+        ],
+        "answered": true,
+        "answered_questions": [],
+        "applied_answers": []
+      },
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        }
+      ],
+      "calls": 1,
+      "estimated_usd": 0.00767
+    },
+    {
+      "case_id": "form-blocked",
+      "outcome": "FormBlocked",
+      "result_kind": null,
+      "rule5": null,
+      "clarification": null,
+      "steps": [],
+      "form_errors": [
+        "free_text_blocked"
+      ],
+      "calls": 0,
+      "estimated_usd": 0.0
+    },
+    {
+      "case_id": "target-gpx",
+      "outcome": "PlanOutcome",
+      "result_kind": "plan",
+      "rule5": {
+        "planner_text_status": "attached",
+        "attempts": [
+          {
+            "attempt": 1,
+            "text_origin": "template",
+            "result": "PASS"
+          },
+          {
+            "attempt": 2,
+            "text_origin": "planner",
+            "result": "PASS"
+          },
+          {
+            "attempt": 3,
+            "text_origin": "final_output",
+            "result": "PASS"
+          }
+        ]
+      },
+      "clarification": null,
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        },
+        {
+          "step": "explain",
+          "reply": "ok"
+        }
+      ],
+      "calls": 2,
+      "estimated_usd": 0.010394
+    },
+    {
+      "case_id": "coverage-zero",
+      "outcome": "PlanOutcome",
+      "result_kind": "plan",
+      "rule5": {
+        "planner_text_status": "attached",
+        "attempts": [
+          {
+            "attempt": 1,
+            "text_origin": "template",
+            "result": "PASS"
+          },
+          {
+            "attempt": 2,
+            "text_origin": "planner",
+            "result": "PASS"
+          },
+          {
+            "attempt": 3,
+            "text_origin": "final_output",
+            "result": "PASS"
+          }
+        ]
+      },
+      "clarification": null,
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        },
+        {
+          "step": "explain",
+          "reply": "ok"
+        }
+      ],
+      "calls": 2,
+      "estimated_usd": 0.010978
+    },
+    {
+      "case_id": "default-margin",
+      "outcome": "PlanOutcome",
+      "result_kind": "plan",
+      "rule5": {
+        "planner_text_status": "attached",
+        "attempts": [
+          {
+            "attempt": 1,
+            "text_origin": "template",
+            "result": "PASS"
+          },
+          {
+            "attempt": 2,
+            "text_origin": "planner",
+            "result": "PASS"
+          },
+          {
+            "attempt": 3,
+            "text_origin": "final_output",
+            "result": "PASS"
+          }
+        ]
+      },
+      "clarification": null,
+      "steps": [
+        {
+          "step": "understand",
+          "reply": "ok"
+        },
+        {
+          "step": "explain",
+          "reply": "ok"
+        }
+      ],
+      "calls": 2,
+      "estimated_usd": 0.011368
+    }
+  ],
+  "limitations": [
+    "工具輸入（路線快照、配速表、日落、加油站、路況、規則 3）都是示範入口的合成資料；示範用的規則 3 是固定結果，不是規則 3 的實作。",
+    "費用是依 token 數與價格表的估計，不是帳單；實際帳單由 acceptor 在 Console 確認。",
+    "每個案例只執行一次，沒有重試；結果不代表語言模型在其他輸入或其他時間的行為。",
+    "追問的回覆：案例預設的回覆依問題的選項比對（PRESET_ANSWERS）；沒有預設回覆，或有必答題沒有對應的預設值時，不執行 continue_plan。",
+    "OBS-ALT-5：usage 的 token 數大到無法轉成浮點數時，預留會留在在途；真實 API 不會回報這種數值，本工具不處理。"
+  ]
+}

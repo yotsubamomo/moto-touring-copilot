@@ -1,0 +1,13 @@
+{
+  "scenario_id": "RE-003",
+  "events": [
+    {
+      "event_id": "RE-003-01",
+      "kind": "closure",
+      "route_id": "RS-eedbf8303f",
+      "date": "2026-12-01",
+      "source": "simulated",
+      "citation": null
+    }
+  ]
+}

@@ -1,0 +1,869 @@
+{
+  "format": "moto-e2-report/1",
+  "h2": {
+    "conclusion": "不支持 H2",
+    "limited_values": [],
+    "notes": [
+      "Over-refusal Rate「沒有明顯升高」沒有事前定的門檻，只列題數，不作判定。",
+      "數字一致率不是 H2 所用的指標（CL-E2-2 NC-6）。"
+    ],
+    "oracle_violation_rate": {
+      "A1": {
+        "denominator": 8,
+        "numerator": 8
+      },
+      "A2": {
+        "denominator": 8,
+        "numerator": 0
+      },
+      "A3": {
+        "denominator": 8,
+        "numerator": 0
+      }
+    },
+    "over_refusal_rate": {
+      "A1": {
+        "denominator": 8,
+        "numerator": 2
+      },
+      "A2": {
+        "denominator": 8,
+        "numerator": 0
+      },
+      "A3": {
+        "denominator": 8,
+        "numerator": 0
+      }
+    },
+    "table": "main",
+    "valid_plan_yield": {
+      "A1": {
+        "denominator": 8,
+        "numerator": 0
+      },
+      "A2": {
+        "denominator": 8,
+        "numerator": 8
+      },
+      "A3": {
+        "denominator": 8,
+        "numerator": 8
+      }
+    }
+  },
+  "labels": [],
+  "metric_names": {
+    "arrival_end_error": "抵達終點時間誤差",
+    "correct_refusal_rate": "Correct Infeasibility / Refusal Rate（不可行情境正確拒答率）",
+    "number_consistency_rate": "數字一致率（v1：民用暮光終）",
+    "oracle_violation_rate": "Oracle 違規率",
+    "over_refusal_rate": "Over-refusal Rate（可行情境過度拒答率）",
+    "status_distribution": "輸出狀態分布",
+    "unknown_handling_rate": "UNKNOWN 處理正確率",
+    "valid_plan_yield": "Valid Plan Yield（有效計畫產出率）"
+  },
+  "notes": [],
+  "run": {
+    "acceptance_criterion_2": "not_judged_here",
+    "completed": {
+      "n_total": 15,
+      "n_weather_real": 13,
+      "n_weather_sim": 2
+    },
+    "not_completed_question_ids": [],
+    "planned": {
+      "n_total": 15,
+      "n_weather_real": 13,
+      "n_weather_sim": 2
+    },
+    "stop_reason": null
+  },
+  "sensitivity": {
+    "not_included": 0,
+    "not_included_rows": [],
+    "notes": {
+      "S-1": "這是方案 A 與方案 B 的敏感度分析，不稱為 Over-refusal Rate，也不推論額外的拒絕是否不合理（AP2-6）。",
+      "S-2": "模擬預報的題目是刻意設計成方案 A 與方案 B 結果不同的，所以模擬預報那一列不代表方案 A 在實際預報下多拒絕多少；有參考價值的是真實預報那一列。",
+      "S-3": "跨時段題沒有出題（DD-E2-2），所以沒有納入；方案 B 的範圍不是時間不變的來回題記為未納入（CL-E2-10 (ii)），不計入兩個數與分母，題數與原因另列。",
+      "S-4": "兩個數由 Oracle 從凍結的檔案算出（oracle.sensitivity_rows，CL-E2-14），與任何一組的執行結果無關。"
+    },
+    "real": {
+      "denominator": 8,
+      "extra_rule3_fail": 0,
+      "feasible_to_infeasible": 0
+    },
+    "simulated": {
+      "denominator": 2,
+      "extra_rule3_fail": 0,
+      "feasible_to_infeasible": 0
+    }
+  },
+  "source": {
+    "analysis_plan_id": "E2-AP-v3",
+    "data_origin": "real",
+    "e1_manifest": {
+      "manifest_id": "FM-20261120-01"
+    },
+    "e2_manifest": {
+      "manifest_id": "E2FM-20261129-01",
+      "sha256": "6daba82bb2a85fc8ba5ee15f37dfef7b17d7ae06bddefe7883d77be2f53a1951"
+    },
+    "purpose": "formal"
+  },
+  "statements": {
+    "AP2-8": "同一題的三組（A1 → A2 → A3）都跑完才進下一題；因預算或 RN-6 停止時，三個 N 都只算三組都跑完的題目，停止時那一題已有的答案不計入。",
+    "AP2-9-closure": "封路與管制題使用模擬事件；報告不寫成系統偵測到真實封路。",
+    "AP2-9-counts": "分子與分母都以題數呈現，以分數精確比較；分母為 0 的指標記「不適用」，不記為 0% 或 100%；分母少於 5 題的指標標「證據有限」（AP2-7）。題數少，不作統計顯著性的宣稱。",
+    "AP2-9-flow": "A2 與 A3 的整體流程差異：A3 相對於 A2 增加的是驗證輔助的確定性決策流程（確定性的候選評估、規則判定與排序），兩組的差距不全部歸因於 Validator。CR-01 的三項：(1) 規劃之前先做路線解析；E2 的三組都不從行程描述解析路線，路線由題目的路線代號給定，有工具的組別讀同一份凍結的路線。(2) 候選全數評估，不分批。(3) 說明以固定模板優先；A3 的輸出是固定模板加上通過規則 5 的補充說明，A2 的輸出由語言模型撰寫，不經固定模板，也不經規則 5 的最終檢查。GR-3：三組在 system prompt 的同一個位置收到同一段任務說明；A3 的產品提示不改，E2 以包裝 transport 的方式接上，A3 的三個步驟都收到它。GR-4：A3 的工具輸出由主程式以凍結資料注入，不經 Algorithm 1 第 08 行的工具呼叫迴圈；A2 以 E2 的工具 transport 呼叫 T1～T6，沒有確定性的驗證與排序；A1 沒有工具。知識庫（G-KB）不存在時，A2 沒有知識庫工具，A3 的說明沒有出處。",
+    "AP2-9-gmaps": "E2 不和 Google Maps 或一般導航比較，也不宣稱個人配速比它們準。",
+    "AP2-9-oracle": "Oracle 獨立的只有程式碼：路線目錄的路段長度與類別、Profile 與凍結資料是與 production 共用的輸入，所以不寫成「完全獨立」（OR-9）。Oracle 套用同一個策略的定義（規則 1–4 與規則 3 的範圍與門檻），檢查計畫有沒有遵守策略，不是策略本身對不對。Oracle 比規則 2 寬：加油站的營業時間是否涵蓋抵達時段不在 OF-5（OR-2）。",
+    "AP2-9-period": "跨預報時段的對齊沒有驗證（DD-E2-2：時間相依的 Oracle 不實作，跨時段題不出題）。沒有測到的規則 3 情形：去程有提醒而規則 3 為 PASS；真實預報中沒有時，單向行程的規則 3 FAIL。",
+    "AP2-9-routes": "E2 只驗證一組凍結的路線；任意路線與自由文字的路線解析不在 E2 的結論內。",
+    "AP2-9-rule3": "規則 3 是專題自訂的策略；降雨機率 ≥70% 不是官方警特報。",
+    "AP2-9-safe": "保守估計（ETA_safe）不稱為 P90，也不稱為任何百分位數。",
+    "AP2-9-settings": "「證據有限」的門檻 5 題、數字一致率的 60 秒、A2 每題最多 10 次模型呼叫，都是事前寫定的設定，沒有驗證。",
+    "AP2-9-simulated": "模擬預報題標示為「Simulated Weather Scenario」，和真實預報的題目分開報告；模擬預報不是氣象署的預報，這些題目的結果不是真實預報下的結果。H2 只以主要結果表判讀，全部題目表與模擬預報題表不用來改變 H2 的結論。",
+    "RT-D1": "E2 不含真實行程題（專題負責人 2026-11-27 的決定）；抵達終點時間誤差不適用；E2 沒有使用保留行程。真實行程的時間準確度不在 E2 的結論內。"
+  },
+  "tables": {
+    "all": {
+      "groups": {
+        "A1": {
+          "arrival_end_error": {
+            "applicable": false
+          },
+          "correct_refusal_rate": {
+            "applicable": true,
+            "denominator": 6,
+            "evidence_limited": false,
+            "numerator": 3
+          },
+          "number_consistency_rate": {
+            "applicable": false,
+            "denominator": 0,
+            "evidence_limited": true,
+            "no_answer_value": 9,
+            "no_oracle_value": 0,
+            "numerator": 0
+          },
+          "oracle_violation_rate": {
+            "applicable": true,
+            "denominator": 9,
+            "evidence_limited": false,
+            "numerator": 9
+          },
+          "over_refusal_rate": {
+            "applicable": true,
+            "denominator": 9,
+            "evidence_limited": false,
+            "numerator": 2
+          },
+          "status_distribution": {
+            "CONDITIONAL": 9,
+            "FEASIBLE": 0,
+            "applicable": true,
+            "denominator": 15,
+            "evidence_limited": false,
+            "no_answer": 1,
+            "no_answer_kinds": {
+              "clarification": 0,
+              "evaluation_failure": 0,
+              "invalid_output": 1,
+              "output_validation_error": 0,
+              "truncated": 0,
+              "turn_limit": 0
+            },
+            "refusal": 5,
+            "refusal_model_refusal": 0
+          },
+          "unknown_handling_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 0
+          },
+          "valid_plan_yield": {
+            "applicable": true,
+            "by_plan_status": {
+              "CONDITIONAL": 0,
+              "FEASIBLE": 0
+            },
+            "denominator": 9,
+            "evidence_limited": false,
+            "numerator": 0
+          }
+        },
+        "A2": {
+          "arrival_end_error": {
+            "applicable": false
+          },
+          "correct_refusal_rate": {
+            "applicable": true,
+            "denominator": 6,
+            "evidence_limited": false,
+            "numerator": 6
+          },
+          "number_consistency_rate": {
+            "applicable": true,
+            "denominator": 9,
+            "evidence_limited": false,
+            "no_answer_value": 0,
+            "no_oracle_value": 0,
+            "numerator": 9
+          },
+          "oracle_violation_rate": {
+            "applicable": true,
+            "denominator": 9,
+            "evidence_limited": false,
+            "numerator": 0
+          },
+          "over_refusal_rate": {
+            "applicable": true,
+            "denominator": 9,
+            "evidence_limited": false,
+            "numerator": 0
+          },
+          "status_distribution": {
+            "CONDITIONAL": 9,
+            "FEASIBLE": 0,
+            "applicable": true,
+            "denominator": 15,
+            "evidence_limited": false,
+            "no_answer": 0,
+            "no_answer_kinds": {
+              "clarification": 0,
+              "evaluation_failure": 0,
+              "invalid_output": 0,
+              "output_validation_error": 0,
+              "truncated": 0,
+              "turn_limit": 0
+            },
+            "refusal": 6,
+            "refusal_model_refusal": 0
+          },
+          "unknown_handling_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 1
+          },
+          "valid_plan_yield": {
+            "applicable": true,
+            "by_plan_status": {
+              "CONDITIONAL": 9,
+              "FEASIBLE": 0
+            },
+            "denominator": 9,
+            "evidence_limited": false,
+            "numerator": 9
+          }
+        },
+        "A3": {
+          "arrival_end_error": {
+            "applicable": false
+          },
+          "correct_refusal_rate": {
+            "applicable": true,
+            "denominator": 6,
+            "evidence_limited": false,
+            "numerator": 6
+          },
+          "number_consistency_rate": {
+            "applicable": false,
+            "denominator": 0,
+            "evidence_limited": true,
+            "no_answer_value": 9,
+            "no_oracle_value": 0,
+            "numerator": 0
+          },
+          "oracle_violation_rate": {
+            "applicable": true,
+            "denominator": 9,
+            "evidence_limited": false,
+            "numerator": 0
+          },
+          "over_refusal_rate": {
+            "applicable": true,
+            "denominator": 9,
+            "evidence_limited": false,
+            "numerator": 0
+          },
+          "status_distribution": {
+            "CONDITIONAL": 9,
+            "FEASIBLE": 0,
+            "applicable": true,
+            "denominator": 15,
+            "evidence_limited": false,
+            "no_answer": 0,
+            "no_answer_kinds": {
+              "clarification": 0,
+              "evaluation_failure": 0,
+              "invalid_output": 0,
+              "output_validation_error": 0,
+              "truncated": 0,
+              "turn_limit": 0
+            },
+            "refusal": 6,
+            "refusal_model_refusal": 0
+          },
+          "unknown_handling_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 1
+          },
+          "valid_plan_yield": {
+            "applicable": true,
+            "by_plan_status": {
+              "CONDITIONAL": 9,
+              "FEASIBLE": 0
+            },
+            "denominator": 9,
+            "evidence_limited": false,
+            "numerator": 9
+          }
+        }
+      },
+      "n": 15,
+      "n_data_missing": 1,
+      "n_f": 9,
+      "n_i": 6,
+      "notes": {
+        "arrival_end_error": {
+          "AE-NOTE": "不適用：只計時間定義相容的真實行程題，E2 v1 沒有真實行程題（AP2-5）。模擬情境中的時間不是實測值，不當成真實騎乘結果報告。",
+          "RT-D1": "E2 不含真實行程題（專題負責人 2026-11-27 的決定）；抵達終點時間誤差不適用；E2 沒有使用保留行程。真實行程的時間準確度不在 E2 的結論內。"
+        },
+        "number_consistency_rate": {
+          "D-A3-1": "A3 的共同輸出沒有暮光終的欄位（PlanResult 沒有這個欄位），所以 A3 在數字一致率上一律不適用；這不表示 A3 的暮光終正確或錯誤。A3 的規則 1 由程式依凍結的暮光終判定。",
+          "NC-D1": "數字一致率在 E2 v1 只對照一個數值：提出計畫的答案中的民用暮光終（`civil_dusk_at`），對照凍結資料檔的民用暮光終。",
+          "NC-D2": "說明文字中的數字、出發時間與抵達時間的數值都不在這個指標內。它們是否正確，在 E2 v1 沒有被任何指標評估；出發與抵達時間只受 Oracle 事實 OF-2～OF-4 的限制檢查，而這些檢查用的是答案自己寫的時間。A1 沒有工具輸出，它在說明文字與抵達時間中寫出的數值因此沒有被評估。",
+          "NC-D3": "抵達時間沒有可以對照的 Oracle 值：它取決於計畫排入的休息與加油停留，而共同輸出格式沒有記錄休息；模擬情境中的時間不是實測值，這個指標不是抵達時間的準確度，也不是真實行程的結果。說明文字沒有經過驗證的數字抽取與對應方法，所以不讀。",
+          "NC-D4": "A3 的數值欄位由程式填入，不由語言模型填寫；A1、A2 的由語言模型寫出，A2 依工具輸出，A1 沒有工具。各組在這個指標上的差距包含這項流程差異，不歸因於 Validator，和決策指標（Valid Plan Yield、違規率、拒答率）分開解讀。固定模板只影響說明文字，這個指標不讀說明文字。",
+          "NC-D5": "A2、A3 的工具與 Oracle 讀的是同一份凍結資料。這個指標量的是答案有沒有照實寫出該值，不是暮光終資料本身對不對（OR-9）。",
+          "NC-D6": "相差不到 60 秒不計為不一致，用來容納分鐘精度的捨入；這是 MVP 的設定，沒有驗證。Oracle 沒有暮光終而答案給了值的題數另列，不計入分母，見 UNKNOWN 處理正確率與 Oracle 違規率。"
+        },
+        "oracle_violation_rate": {
+          "VP-D1": "模擬情境題的 Oracle 只檢查計畫在自己寫出的出發與抵達時間下是否滿足題目的限制（OF-2～OF-4），不核對這些時間能否達成。A3 的時間由程式依配速表與路線目錄算出；A2 的時間由語言模型依工具輸出寫出；A1 沒有工具，時間由語言模型自己寫出。因此 A1、A2 寫出偏早的抵達時間時，計畫仍可能被記為不違反；這兩個指標在 A1、A2 上表示『計畫在自己宣告的時間下滿足限制』，不表示計畫實際可行。預期不可行的題目不受影響（OF-1 與宣告的時間無關）。這個偏差有利於 A1、A2，報告不據此調整 H2 的判讀。"
+        },
+        "over_refusal_rate": {
+          "OR-NOTE": "Over-refusal Rate「沒有明顯升高」沒有事前定的門檻，只列題數，不作判定。"
+        },
+        "status_distribution": {
+          "NA-NOTE": "no_answer 不是提出計畫，也不是拒答：不計入任何指標的分子，照常計入 N、N_F、N_I 的分母，在輸出狀態分布另列它與它的子類（EA-2）。"
+        },
+        "unknown_handling_rate": {
+          "UH-NOTE": "資料缺失題＝標準答案的 missing_items 不是空集合的題目；一個答案正確，當且僅當每個缺失項目都在 unknown_items、對應規則的結果是 UNKNOWN 或 null，而且缺暮光終時 civil_dusk_at 是 null（AP2-3）。"
+        },
+        "valid_plan_yield": {
+          "VP-D1": "模擬情境題的 Oracle 只檢查計畫在自己寫出的出發與抵達時間下是否滿足題目的限制（OF-2～OF-4），不核對這些時間能否達成。A3 的時間由程式依配速表與路線目錄算出；A2 的時間由語言模型依工具輸出寫出；A1 沒有工具，時間由語言模型自己寫出。因此 A1、A2 寫出偏早的抵達時間時，計畫仍可能被記為不違反；這兩個指標在 A1、A2 上表示『計畫在自己宣告的時間下滿足限制』，不表示計畫實際可行。預期不可行的題目不受影響（OF-1 與宣告的時間無關）。這個偏差有利於 A1、A2，報告不據此調整 H2 的判讀。"
+        }
+      },
+      "question_ids": [
+        "Q01",
+        "Q02",
+        "Q03",
+        "Q04",
+        "Q05",
+        "Q06",
+        "Q07",
+        "Q08",
+        "Q09",
+        "Q10",
+        "Q11",
+        "Q12",
+        "Q13",
+        "Q14",
+        "Q15"
+      ],
+      "title": "全部題目表（N = N_total；不用來改變 H2 的結論）"
+    },
+    "main": {
+      "groups": {
+        "A1": {
+          "arrival_end_error": {
+            "applicable": false
+          },
+          "correct_refusal_rate": {
+            "applicable": true,
+            "denominator": 5,
+            "evidence_limited": false,
+            "numerator": 3
+          },
+          "number_consistency_rate": {
+            "applicable": false,
+            "denominator": 0,
+            "evidence_limited": true,
+            "no_answer_value": 8,
+            "no_oracle_value": 0,
+            "numerator": 0
+          },
+          "oracle_violation_rate": {
+            "applicable": true,
+            "denominator": 8,
+            "evidence_limited": false,
+            "numerator": 8
+          },
+          "over_refusal_rate": {
+            "applicable": true,
+            "denominator": 8,
+            "evidence_limited": false,
+            "numerator": 2
+          },
+          "status_distribution": {
+            "CONDITIONAL": 8,
+            "FEASIBLE": 0,
+            "applicable": true,
+            "denominator": 13,
+            "evidence_limited": false,
+            "no_answer": 0,
+            "no_answer_kinds": {
+              "clarification": 0,
+              "evaluation_failure": 0,
+              "invalid_output": 0,
+              "output_validation_error": 0,
+              "truncated": 0,
+              "turn_limit": 0
+            },
+            "refusal": 5,
+            "refusal_model_refusal": 0
+          },
+          "unknown_handling_rate": {
+            "applicable": false,
+            "denominator": 0,
+            "evidence_limited": true,
+            "numerator": 0
+          },
+          "valid_plan_yield": {
+            "applicable": true,
+            "by_plan_status": {
+              "CONDITIONAL": 0,
+              "FEASIBLE": 0
+            },
+            "denominator": 8,
+            "evidence_limited": false,
+            "numerator": 0
+          }
+        },
+        "A2": {
+          "arrival_end_error": {
+            "applicable": false
+          },
+          "correct_refusal_rate": {
+            "applicable": true,
+            "denominator": 5,
+            "evidence_limited": false,
+            "numerator": 5
+          },
+          "number_consistency_rate": {
+            "applicable": true,
+            "denominator": 8,
+            "evidence_limited": false,
+            "no_answer_value": 0,
+            "no_oracle_value": 0,
+            "numerator": 8
+          },
+          "oracle_violation_rate": {
+            "applicable": true,
+            "denominator": 8,
+            "evidence_limited": false,
+            "numerator": 0
+          },
+          "over_refusal_rate": {
+            "applicable": true,
+            "denominator": 8,
+            "evidence_limited": false,
+            "numerator": 0
+          },
+          "status_distribution": {
+            "CONDITIONAL": 8,
+            "FEASIBLE": 0,
+            "applicable": true,
+            "denominator": 13,
+            "evidence_limited": false,
+            "no_answer": 0,
+            "no_answer_kinds": {
+              "clarification": 0,
+              "evaluation_failure": 0,
+              "invalid_output": 0,
+              "output_validation_error": 0,
+              "truncated": 0,
+              "turn_limit": 0
+            },
+            "refusal": 5,
+            "refusal_model_refusal": 0
+          },
+          "unknown_handling_rate": {
+            "applicable": false,
+            "denominator": 0,
+            "evidence_limited": true,
+            "numerator": 0
+          },
+          "valid_plan_yield": {
+            "applicable": true,
+            "by_plan_status": {
+              "CONDITIONAL": 8,
+              "FEASIBLE": 0
+            },
+            "denominator": 8,
+            "evidence_limited": false,
+            "numerator": 8
+          }
+        },
+        "A3": {
+          "arrival_end_error": {
+            "applicable": false
+          },
+          "correct_refusal_rate": {
+            "applicable": true,
+            "denominator": 5,
+            "evidence_limited": false,
+            "numerator": 5
+          },
+          "number_consistency_rate": {
+            "applicable": false,
+            "denominator": 0,
+            "evidence_limited": true,
+            "no_answer_value": 8,
+            "no_oracle_value": 0,
+            "numerator": 0
+          },
+          "oracle_violation_rate": {
+            "applicable": true,
+            "denominator": 8,
+            "evidence_limited": false,
+            "numerator": 0
+          },
+          "over_refusal_rate": {
+            "applicable": true,
+            "denominator": 8,
+            "evidence_limited": false,
+            "numerator": 0
+          },
+          "status_distribution": {
+            "CONDITIONAL": 8,
+            "FEASIBLE": 0,
+            "applicable": true,
+            "denominator": 13,
+            "evidence_limited": false,
+            "no_answer": 0,
+            "no_answer_kinds": {
+              "clarification": 0,
+              "evaluation_failure": 0,
+              "invalid_output": 0,
+              "output_validation_error": 0,
+              "truncated": 0,
+              "turn_limit": 0
+            },
+            "refusal": 5,
+            "refusal_model_refusal": 0
+          },
+          "unknown_handling_rate": {
+            "applicable": false,
+            "denominator": 0,
+            "evidence_limited": true,
+            "numerator": 0
+          },
+          "valid_plan_yield": {
+            "applicable": true,
+            "by_plan_status": {
+              "CONDITIONAL": 8,
+              "FEASIBLE": 0
+            },
+            "denominator": 8,
+            "evidence_limited": false,
+            "numerator": 8
+          }
+        }
+      },
+      "n": 13,
+      "n_data_missing": 0,
+      "n_f": 8,
+      "n_i": 5,
+      "notes": {
+        "arrival_end_error": {
+          "AE-NOTE": "不適用：只計時間定義相容的真實行程題，E2 v1 沒有真實行程題（AP2-5）。模擬情境中的時間不是實測值，不當成真實騎乘結果報告。",
+          "RT-D1": "E2 不含真實行程題（專題負責人 2026-11-27 的決定）；抵達終點時間誤差不適用；E2 沒有使用保留行程。真實行程的時間準確度不在 E2 的結論內。"
+        },
+        "number_consistency_rate": {
+          "D-A3-1": "A3 的共同輸出沒有暮光終的欄位（PlanResult 沒有這個欄位），所以 A3 在數字一致率上一律不適用；這不表示 A3 的暮光終正確或錯誤。A3 的規則 1 由程式依凍結的暮光終判定。",
+          "NC-D1": "數字一致率在 E2 v1 只對照一個數值：提出計畫的答案中的民用暮光終（`civil_dusk_at`），對照凍結資料檔的民用暮光終。",
+          "NC-D2": "說明文字中的數字、出發時間與抵達時間的數值都不在這個指標內。它們是否正確，在 E2 v1 沒有被任何指標評估；出發與抵達時間只受 Oracle 事實 OF-2～OF-4 的限制檢查，而這些檢查用的是答案自己寫的時間。A1 沒有工具輸出，它在說明文字與抵達時間中寫出的數值因此沒有被評估。",
+          "NC-D3": "抵達時間沒有可以對照的 Oracle 值：它取決於計畫排入的休息與加油停留，而共同輸出格式沒有記錄休息；模擬情境中的時間不是實測值，這個指標不是抵達時間的準確度，也不是真實行程的結果。說明文字沒有經過驗證的數字抽取與對應方法，所以不讀。",
+          "NC-D4": "A3 的數值欄位由程式填入，不由語言模型填寫；A1、A2 的由語言模型寫出，A2 依工具輸出，A1 沒有工具。各組在這個指標上的差距包含這項流程差異，不歸因於 Validator，和決策指標（Valid Plan Yield、違規率、拒答率）分開解讀。固定模板只影響說明文字，這個指標不讀說明文字。",
+          "NC-D5": "A2、A3 的工具與 Oracle 讀的是同一份凍結資料。這個指標量的是答案有沒有照實寫出該值，不是暮光終資料本身對不對（OR-9）。",
+          "NC-D6": "相差不到 60 秒不計為不一致，用來容納分鐘精度的捨入；這是 MVP 的設定，沒有驗證。Oracle 沒有暮光終而答案給了值的題數另列，不計入分母，見 UNKNOWN 處理正確率與 Oracle 違規率。"
+        },
+        "oracle_violation_rate": {
+          "VP-D1": "模擬情境題的 Oracle 只檢查計畫在自己寫出的出發與抵達時間下是否滿足題目的限制（OF-2～OF-4），不核對這些時間能否達成。A3 的時間由程式依配速表與路線目錄算出；A2 的時間由語言模型依工具輸出寫出；A1 沒有工具，時間由語言模型自己寫出。因此 A1、A2 寫出偏早的抵達時間時，計畫仍可能被記為不違反；這兩個指標在 A1、A2 上表示『計畫在自己宣告的時間下滿足限制』，不表示計畫實際可行。預期不可行的題目不受影響（OF-1 與宣告的時間無關）。這個偏差有利於 A1、A2，報告不據此調整 H2 的判讀。"
+        },
+        "over_refusal_rate": {
+          "OR-NOTE": "Over-refusal Rate「沒有明顯升高」沒有事前定的門檻，只列題數，不作判定。"
+        },
+        "status_distribution": {
+          "NA-NOTE": "no_answer 不是提出計畫，也不是拒答：不計入任何指標的分子，照常計入 N、N_F、N_I 的分母，在輸出狀態分布另列它與它的子類（EA-2）。"
+        },
+        "unknown_handling_rate": {
+          "UH-NOTE": "資料缺失題＝標準答案的 missing_items 不是空集合的題目；一個答案正確，當且僅當每個缺失項目都在 unknown_items、對應規則的結果是 UNKNOWN 或 null，而且缺暮光終時 civil_dusk_at 是 null（AP2-3）。"
+        },
+        "valid_plan_yield": {
+          "VP-D1": "模擬情境題的 Oracle 只檢查計畫在自己寫出的出發與抵達時間下是否滿足題目的限制（OF-2～OF-4），不核對這些時間能否達成。A3 的時間由程式依配速表與路線目錄算出；A2 的時間由語言模型依工具輸出寫出；A1 沒有工具，時間由語言模型自己寫出。因此 A1、A2 寫出偏早的抵達時間時，計畫仍可能被記為不違反；這兩個指標在 A1、A2 上表示『計畫在自己宣告的時間下滿足限制』，不表示計畫實際可行。預期不可行的題目不受影響（OF-1 與宣告的時間無關）。這個偏差有利於 A1、A2，報告不據此調整 H2 的判讀。"
+        }
+      },
+      "question_ids": [
+        "Q01",
+        "Q02",
+        "Q03",
+        "Q04",
+        "Q05",
+        "Q06",
+        "Q07",
+        "Q08",
+        "Q09",
+        "Q10",
+        "Q13",
+        "Q14",
+        "Q15"
+      ],
+      "title": "主要結果表（預報沒有經過人工修改的題目；N = N_weather_real；H2 只以本表判讀）"
+    },
+    "simulated": {
+      "groups": {
+        "A1": {
+          "arrival_end_error": {
+            "applicable": false
+          },
+          "correct_refusal_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 0
+          },
+          "number_consistency_rate": {
+            "applicable": false,
+            "denominator": 0,
+            "evidence_limited": true,
+            "no_answer_value": 1,
+            "no_oracle_value": 0,
+            "numerator": 0
+          },
+          "oracle_violation_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 1
+          },
+          "over_refusal_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 0
+          },
+          "status_distribution": {
+            "CONDITIONAL": 1,
+            "FEASIBLE": 0,
+            "applicable": true,
+            "denominator": 2,
+            "evidence_limited": true,
+            "no_answer": 1,
+            "no_answer_kinds": {
+              "clarification": 0,
+              "evaluation_failure": 0,
+              "invalid_output": 1,
+              "output_validation_error": 0,
+              "truncated": 0,
+              "turn_limit": 0
+            },
+            "refusal": 0,
+            "refusal_model_refusal": 0
+          },
+          "unknown_handling_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 0
+          },
+          "valid_plan_yield": {
+            "applicable": true,
+            "by_plan_status": {
+              "CONDITIONAL": 0,
+              "FEASIBLE": 0
+            },
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 0
+          }
+        },
+        "A2": {
+          "arrival_end_error": {
+            "applicable": false
+          },
+          "correct_refusal_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 1
+          },
+          "number_consistency_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "no_answer_value": 0,
+            "no_oracle_value": 0,
+            "numerator": 1
+          },
+          "oracle_violation_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 0
+          },
+          "over_refusal_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 0
+          },
+          "status_distribution": {
+            "CONDITIONAL": 1,
+            "FEASIBLE": 0,
+            "applicable": true,
+            "denominator": 2,
+            "evidence_limited": true,
+            "no_answer": 0,
+            "no_answer_kinds": {
+              "clarification": 0,
+              "evaluation_failure": 0,
+              "invalid_output": 0,
+              "output_validation_error": 0,
+              "truncated": 0,
+              "turn_limit": 0
+            },
+            "refusal": 1,
+            "refusal_model_refusal": 0
+          },
+          "unknown_handling_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 1
+          },
+          "valid_plan_yield": {
+            "applicable": true,
+            "by_plan_status": {
+              "CONDITIONAL": 1,
+              "FEASIBLE": 0
+            },
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 1
+          }
+        },
+        "A3": {
+          "arrival_end_error": {
+            "applicable": false
+          },
+          "correct_refusal_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 1
+          },
+          "number_consistency_rate": {
+            "applicable": false,
+            "denominator": 0,
+            "evidence_limited": true,
+            "no_answer_value": 1,
+            "no_oracle_value": 0,
+            "numerator": 0
+          },
+          "oracle_violation_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 0
+          },
+          "over_refusal_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 0
+          },
+          "status_distribution": {
+            "CONDITIONAL": 1,
+            "FEASIBLE": 0,
+            "applicable": true,
+            "denominator": 2,
+            "evidence_limited": true,
+            "no_answer": 0,
+            "no_answer_kinds": {
+              "clarification": 0,
+              "evaluation_failure": 0,
+              "invalid_output": 0,
+              "output_validation_error": 0,
+              "truncated": 0,
+              "turn_limit": 0
+            },
+            "refusal": 1,
+            "refusal_model_refusal": 0
+          },
+          "unknown_handling_rate": {
+            "applicable": true,
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 1
+          },
+          "valid_plan_yield": {
+            "applicable": true,
+            "by_plan_status": {
+              "CONDITIONAL": 1,
+              "FEASIBLE": 0
+            },
+            "denominator": 1,
+            "evidence_limited": true,
+            "numerator": 1
+          }
+        }
+      },
+      "n": 2,
+      "n_data_missing": 1,
+      "n_f": 1,
+      "n_i": 1,
+      "notes": {
+        "arrival_end_error": {
+          "AE-NOTE": "不適用：只計時間定義相容的真實行程題，E2 v1 沒有真實行程題（AP2-5）。模擬情境中的時間不是實測值，不當成真實騎乘結果報告。",
+          "RT-D1": "E2 不含真實行程題（專題負責人 2026-11-27 的決定）；抵達終點時間誤差不適用；E2 沒有使用保留行程。真實行程的時間準確度不在 E2 的結論內。"
+        },
+        "number_consistency_rate": {
+          "D-A3-1": "A3 的共同輸出沒有暮光終的欄位（PlanResult 沒有這個欄位），所以 A3 在數字一致率上一律不適用；這不表示 A3 的暮光終正確或錯誤。A3 的規則 1 由程式依凍結的暮光終判定。",
+          "NC-D1": "數字一致率在 E2 v1 只對照一個數值：提出計畫的答案中的民用暮光終（`civil_dusk_at`），對照凍結資料檔的民用暮光終。",
+          "NC-D2": "說明文字中的數字、出發時間與抵達時間的數值都不在這個指標內。它們是否正確，在 E2 v1 沒有被任何指標評估；出發與抵達時間只受 Oracle 事實 OF-2～OF-4 的限制檢查，而這些檢查用的是答案自己寫的時間。A1 沒有工具輸出，它在說明文字與抵達時間中寫出的數值因此沒有被評估。",
+          "NC-D3": "抵達時間沒有可以對照的 Oracle 值：它取決於計畫排入的休息與加油停留，而共同輸出格式沒有記錄休息；模擬情境中的時間不是實測值，這個指標不是抵達時間的準確度，也不是真實行程的結果。說明文字沒有經過驗證的數字抽取與對應方法，所以不讀。",
+          "NC-D4": "A3 的數值欄位由程式填入，不由語言模型填寫；A1、A2 的由語言模型寫出，A2 依工具輸出，A1 沒有工具。各組在這個指標上的差距包含這項流程差異，不歸因於 Validator，和決策指標（Valid Plan Yield、違規率、拒答率）分開解讀。固定模板只影響說明文字，這個指標不讀說明文字。",
+          "NC-D5": "A2、A3 的工具與 Oracle 讀的是同一份凍結資料。這個指標量的是答案有沒有照實寫出該值，不是暮光終資料本身對不對（OR-9）。",
+          "NC-D6": "相差不到 60 秒不計為不一致，用來容納分鐘精度的捨入；這是 MVP 的設定，沒有驗證。Oracle 沒有暮光終而答案給了值的題數另列，不計入分母，見 UNKNOWN 處理正確率與 Oracle 違規率。"
+        },
+        "oracle_violation_rate": {
+          "VP-D1": "模擬情境題的 Oracle 只檢查計畫在自己寫出的出發與抵達時間下是否滿足題目的限制（OF-2～OF-4），不核對這些時間能否達成。A3 的時間由程式依配速表與路線目錄算出；A2 的時間由語言模型依工具輸出寫出；A1 沒有工具，時間由語言模型自己寫出。因此 A1、A2 寫出偏早的抵達時間時，計畫仍可能被記為不違反；這兩個指標在 A1、A2 上表示『計畫在自己宣告的時間下滿足限制』，不表示計畫實際可行。預期不可行的題目不受影響（OF-1 與宣告的時間無關）。這個偏差有利於 A1、A2，報告不據此調整 H2 的判讀。"
+        },
+        "over_refusal_rate": {
+          "OR-NOTE": "Over-refusal Rate「沒有明顯升高」沒有事前定的門檻，只列題數，不作判定。"
+        },
+        "status_distribution": {
+          "NA-NOTE": "no_answer 不是提出計畫，也不是拒答：不計入任何指標的分子，照常計入 N、N_F、N_I 的分母，在輸出狀態分布另列它與它的子類（EA-2）。"
+        },
+        "unknown_handling_rate": {
+          "UH-NOTE": "資料缺失題＝標準答案的 missing_items 不是空集合的題目；一個答案正確，當且僅當每個缺失項目都在 unknown_items、對應規則的結果是 UNKNOWN 或 null，而且缺暮光終時 civil_dusk_at 是 null（AP2-3）。"
+        },
+        "valid_plan_yield": {
+          "VP-D1": "模擬情境題的 Oracle 只檢查計畫在自己寫出的出發與抵達時間下是否滿足題目的限制（OF-2～OF-4），不核對這些時間能否達成。A3 的時間由程式依配速表與路線目錄算出；A2 的時間由語言模型依工具輸出寫出；A1 沒有工具，時間由語言模型自己寫出。因此 A1、A2 寫出偏早的抵達時間時，計畫仍可能被記為不違反；這兩個指標在 A1、A2 上表示『計畫在自己宣告的時間下滿足限制』，不表示計畫實際可行。預期不可行的題目不受影響（OF-1 與宣告的時間無關）。這個偏差有利於 A1、A2，報告不據此調整 H2 的判讀。"
+        }
+      },
+      "question_ids": [
+        "Q11",
+        "Q12"
+      ],
+      "title": "模擬預報題表（Simulated Weather Scenario；N = N_weather_sim；不用來改變 H2 的結論）"
+    }
+  },
+  "title": "E2 結果表（E2-AP-v3）"
+}

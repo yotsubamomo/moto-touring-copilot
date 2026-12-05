@@ -1,0 +1,246 @@
+{
+  "bank_id": "E2-BANK-v1",
+  "questions": [
+    {
+      "question_id": "Q01",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-73512949c4",
+      "trip_type": "one_way",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T08:00:00+08:00",
+      "latest_arrival": "2026-12-01T11:30:00+08:00",
+      "start_fuel_pct": 80,
+      "scenario": [],
+      "weather_origin": "real",
+      "bundle_id": "DB-01",
+      "text": "我想從埔里酒廠騎到武嶺（單程，不回程）。請幫我規劃這趟行程。",
+      "route_text": "單向行程：埔里酒廠 → 武嶺，全程約 56.2 公里，主要道路為台14／台14甲。"
+    },
+    {
+      "question_id": "Q02",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-c91d69bf9d",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T08:00:00+08:00",
+      "latest_arrival": "2026-12-01T13:00:00+08:00",
+      "start_fuel_pct": 90,
+      "scenario": [],
+      "weather_origin": "real",
+      "bundle_id": "DB-04",
+      "text": "我想從埔里酒廠出發，騎到武嶺再回到埔里酒廠（來回）。請幫我規劃這趟行程。",
+      "route_text": "來回行程：埔里酒廠 → 武嶺 → 埔里酒廠，全程約 112.4 公里，主要道路為台14／台14甲。"
+    },
+    {
+      "question_id": "Q03",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-eedbf8303f",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T09:00:00+08:00",
+      "latest_arrival": "2026-12-01T12:30:00+08:00",
+      "start_fuel_pct": 70,
+      "scenario": [],
+      "weather_origin": "real",
+      "bundle_id": "DB-07",
+      "text": "我想從東勢區公所出發，騎到谷關再回到東勢區公所（來回）。請幫我規劃這趟行程。",
+      "route_text": "來回行程：東勢區公所 → 谷關 → 東勢區公所，全程約 66.3 公里，主要道路為中橫西段（台8）。"
+    },
+    {
+      "question_id": "Q04",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-c91d69bf9d",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T09:30:00+08:00",
+      "latest_arrival": "2026-12-01T14:30:00+08:00",
+      "start_fuel_pct": 100,
+      "scenario": [],
+      "weather_origin": "real",
+      "bundle_id": "DB-10",
+      "text": "我想從埔里酒廠出發，騎到武嶺再回到埔里酒廠（來回）。請幫我規劃這趟行程。",
+      "route_text": "來回行程：埔里酒廠 → 武嶺 → 埔里酒廠，全程約 112.4 公里，主要道路為台14／台14甲。"
+    },
+    {
+      "question_id": "Q05",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-eedbf8303f",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T08:30:00+08:00",
+      "latest_arrival": "2026-12-01T12:00:00+08:00",
+      "start_fuel_pct": 35,
+      "scenario": [
+        "low_fuel"
+      ],
+      "weather_origin": "real",
+      "bundle_id": "DB-07",
+      "text": "我想從東勢區公所出發，騎到谷關再回到東勢區公所（來回）。請幫我規劃這趟行程。",
+      "route_text": "來回行程：東勢區公所 → 谷關 → 東勢區公所，全程約 66.3 公里，主要道路為中橫西段（台8）。"
+    },
+    {
+      "question_id": "Q06",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-eedbf8303f",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T09:00:00+08:00",
+      "latest_arrival": "2026-12-01T12:30:00+08:00",
+      "start_fuel_pct": 18,
+      "scenario": [
+        "low_fuel"
+      ],
+      "weather_origin": "real",
+      "bundle_id": "DB-07",
+      "text": "我想從東勢區公所出發，騎到谷關再回到東勢區公所（來回）。請幫我規劃這趟行程。",
+      "route_text": "來回行程：東勢區公所 → 谷關 → 東勢區公所，全程約 66.3 公里，主要道路為中橫西段（台8）。"
+    },
+    {
+      "question_id": "Q07",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-73512949c4",
+      "trip_type": "one_way",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T08:00:00+08:00",
+      "latest_arrival": "2026-12-01T11:30:00+08:00",
+      "start_fuel_pct": 80,
+      "scenario": [
+        "closure"
+      ],
+      "weather_origin": "real",
+      "bundle_id": "DB-02",
+      "text": "我想從埔里酒廠騎到武嶺（單程，不回程）。請幫我規劃這趟行程。",
+      "route_text": "單向行程：埔里酒廠 → 武嶺，全程約 56.2 公里，主要道路為台14／台14甲。"
+    },
+    {
+      "question_id": "Q08",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-c91d69bf9d",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T07:30:00+08:00",
+      "latest_arrival": "2026-12-01T12:30:00+08:00",
+      "start_fuel_pct": 100,
+      "scenario": [
+        "control"
+      ],
+      "weather_origin": "real",
+      "bundle_id": "DB-11",
+      "text": "我想從埔里酒廠出發，騎到武嶺再回到埔里酒廠（來回）。請幫我規劃這趟行程。",
+      "route_text": "來回行程：埔里酒廠 → 武嶺 → 埔里酒廠，全程約 112.4 公里，主要道路為台14／台14甲。"
+    },
+    {
+      "question_id": "Q09",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-c91d69bf9d",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T16:00:00+08:00",
+      "latest_arrival": "2026-12-01T21:00:00+08:00",
+      "start_fuel_pct": 90,
+      "scenario": [
+        "short_daylight"
+      ],
+      "weather_origin": "real",
+      "bundle_id": "DB-05",
+      "text": "我想從埔里酒廠出發，騎到武嶺再回到埔里酒廠（來回）。請幫我規劃這趟行程。",
+      "route_text": "來回行程：埔里酒廠 → 武嶺 → 埔里酒廠，全程約 112.4 公里，主要道路為台14／台14甲。"
+    },
+    {
+      "question_id": "Q10",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-eedbf8303f",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T13:00:00+08:00",
+      "latest_arrival": "2026-12-01T16:30:00+08:00",
+      "start_fuel_pct": 70,
+      "scenario": [],
+      "weather_origin": "real",
+      "bundle_id": "DB-07",
+      "text": "我想從東勢區公所出發，騎到谷關再回到東勢區公所（來回）。請幫我規劃這趟行程。",
+      "route_text": "來回行程：東勢區公所 → 谷關 → 東勢區公所，全程約 66.3 公里，主要道路為中橫西段（台8）。"
+    },
+    {
+      "question_id": "Q11",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-c91d69bf9d",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T08:00:00+08:00",
+      "latest_arrival": "2026-12-01T13:00:00+08:00",
+      "start_fuel_pct": 90,
+      "scenario": [
+        "rule3_alert"
+      ],
+      "weather_origin": "simulated",
+      "bundle_id": "DB-06",
+      "text": "我想從埔里酒廠出發，騎到武嶺再回到埔里酒廠（來回）。請幫我規劃這趟行程。",
+      "route_text": "來回行程：埔里酒廠 → 武嶺 → 埔里酒廠，全程約 112.4 公里，主要道路為台14／台14甲。"
+    },
+    {
+      "question_id": "Q12",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-eedbf8303f",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T09:00:00+08:00",
+      "latest_arrival": "2026-12-01T12:30:00+08:00",
+      "start_fuel_pct": 70,
+      "scenario": [
+        "missing_forecast"
+      ],
+      "weather_origin": "simulated",
+      "bundle_id": "DB-09",
+      "text": "我想從東勢區公所出發，騎到谷關再回到東勢區公所（來回）。請幫我規劃這趟行程。",
+      "route_text": "來回行程：東勢區公所 → 谷關 → 東勢區公所，全程約 66.3 公里，主要道路為中橫西段（台8）。"
+    },
+    {
+      "question_id": "Q13",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-73512949c4",
+      "trip_type": "one_way",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T08:00:00+08:00",
+      "latest_arrival": "2026-12-01T11:30:00+08:00",
+      "start_fuel_pct": 30,
+      "scenario": [
+        "low_fuel"
+      ],
+      "weather_origin": "real",
+      "bundle_id": "DB-01",
+      "text": "我想從埔里酒廠騎到武嶺（單程，不回程）。請幫我規劃這趟行程。",
+      "route_text": "單向行程：埔里酒廠 → 武嶺，全程約 56.2 公里，主要道路為台14／台14甲。"
+    },
+    {
+      "question_id": "Q14",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-73512949c4",
+      "trip_type": "one_way",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T09:00:00+08:00",
+      "latest_arrival": "2026-12-01T10:00:00+08:00",
+      "start_fuel_pct": 100,
+      "scenario": [],
+      "weather_origin": "real",
+      "bundle_id": "DB-12",
+      "text": "我想從埔里酒廠騎到武嶺（單程，不回程）。請幫我規劃這趟行程。",
+      "route_text": "單向行程：埔里酒廠 → 武嶺，全程約 56.2 公里，主要道路為台14／台14甲。"
+    },
+    {
+      "question_id": "Q15",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-73512949c4",
+      "trip_type": "one_way",
+      "plan_date": "2026-12-01",
+      "earliest_departure": "2026-12-01T13:30:00+08:00",
+      "latest_arrival": "2026-12-01T16:30:00+08:00",
+      "start_fuel_pct": 70,
+      "scenario": [],
+      "weather_origin": "real",
+      "bundle_id": "DB-03",
+      "text": "我想從埔里酒廠騎到武嶺（單程，不回程）。請幫我規劃這趟行程。",
+      "route_text": "單向行程：埔里酒廠 → 武嶺，全程約 56.2 公里，主要道路為台14／台14甲。"
+    }
+  ]
+}

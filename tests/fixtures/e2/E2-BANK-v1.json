@@ -1,0 +1,204 @@
+{
+  "bank_id": "E2-BANK-v1",
+  "questions": [
+    {
+      "question_id": "Q01",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-0a1b2c3d4e",
+      "trip_type": "one_way",
+      "plan_date": "2026-12-10",
+      "earliest_departure": "2026-12-10T08:00:00+08:00",
+      "latest_arrival": "2026-12-10T17:00:00+08:00",
+      "start_fuel_pct": 80,
+      "scenario": [],
+      "weather_origin": "real",
+      "bundle_id": "DB-01",
+      "text": "合成題目 Q01：在期限前完成這段路線的一日行程。",
+      "route_text": "單向，約 40 公里，經合成山線（題目給定的事實）。"
+    },
+    {
+      "question_id": "Q02",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-0a1b2c3d4e",
+      "trip_type": "one_way",
+      "plan_date": "2026-12-10",
+      "earliest_departure": "2026-12-10T08:00:00+08:00",
+      "latest_arrival": "2026-12-10T17:00:00+08:00",
+      "start_fuel_pct": 80,
+      "scenario": [
+        "closure"
+      ],
+      "weather_origin": "real",
+      "bundle_id": "DB-02",
+      "text": "合成題目 Q02：在期限前完成這段路線的一日行程。",
+      "route_text": "單向，約 40 公里，經合成山線（題目給定的事實）。"
+    },
+    {
+      "question_id": "Q03",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-0a1b2c3d4e",
+      "trip_type": "one_way",
+      "plan_date": "2026-12-10",
+      "earliest_departure": "2026-12-10T08:00:00+08:00",
+      "latest_arrival": "2026-12-10T17:00:00+08:00",
+      "start_fuel_pct": 80,
+      "scenario": [
+        "missing_dusk"
+      ],
+      "weather_origin": "real",
+      "bundle_id": "DB-03",
+      "text": "合成題目 Q03：在期限前完成這段路線的一日行程。",
+      "route_text": "單向，約 40 公里，經合成山線（題目給定的事實）。"
+    },
+    {
+      "question_id": "Q04",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-0a1b2c3d4e",
+      "trip_type": "one_way",
+      "plan_date": "2026-12-10",
+      "earliest_departure": "2026-12-10T08:00:00+08:00",
+      "latest_arrival": "2026-12-10T17:00:00+08:00",
+      "start_fuel_pct": 30,
+      "scenario": [
+        "low_fuel",
+        "missing_station_hours"
+      ],
+      "weather_origin": "real",
+      "bundle_id": "DB-04",
+      "text": "合成題目 Q04：在期限前完成這段路線的一日行程。",
+      "route_text": "單向，約 40 公里，經合成山線（題目給定的事實）。"
+    },
+    {
+      "question_id": "Q05",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-0a1b2c3d4e",
+      "trip_type": "one_way",
+      "plan_date": "2026-12-10",
+      "earliest_departure": "2026-12-10T08:00:00+08:00",
+      "latest_arrival": "2026-12-10T17:00:00+08:00",
+      "start_fuel_pct": 30,
+      "scenario": [
+        "low_fuel"
+      ],
+      "weather_origin": "real",
+      "bundle_id": "DB-01",
+      "text": "合成題目 Q05：在期限前完成這段路線的一日行程。",
+      "route_text": "單向，約 40 公里，經合成山線（題目給定的事實）。"
+    },
+    {
+      "question_id": "Q06",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-0a1b2c3d4e",
+      "trip_type": "one_way",
+      "plan_date": "2026-12-10",
+      "earliest_departure": "2026-12-10T08:00:00+08:00",
+      "latest_arrival": "2026-12-10T08:30:00+08:00",
+      "start_fuel_pct": 80,
+      "scenario": [
+        "short_daylight"
+      ],
+      "weather_origin": "real",
+      "bundle_id": "DB-01",
+      "text": "合成題目 Q06：在期限前完成這段路線的一日行程。",
+      "route_text": "單向，約 40 公里，經合成山線（題目給定的事實）。"
+    },
+    {
+      "question_id": "Q07",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-5f6e7d8c9b",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-10",
+      "earliest_departure": "2026-12-10T08:00:00+08:00",
+      "latest_arrival": "2026-12-10T17:00:00+08:00",
+      "start_fuel_pct": 80,
+      "scenario": [
+        "rule3_alert"
+      ],
+      "weather_origin": "simulated",
+      "bundle_id": "DB-05",
+      "text": "合成題目 Q07：在期限前完成這段路線的一日行程。",
+      "route_text": "來回，約 60 公里，經合成湖環線，折返點合成岬（題目給定的事實）。"
+    },
+    {
+      "question_id": "Q08",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-5f6e7d8c9b",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-10",
+      "earliest_departure": "2026-12-10T08:00:00+08:00",
+      "latest_arrival": "2026-12-10T17:00:00+08:00",
+      "start_fuel_pct": 80,
+      "scenario": [
+        "missing_forecast"
+      ],
+      "weather_origin": "simulated",
+      "bundle_id": "DB-05",
+      "text": "合成題目 Q08：在期限前完成這段路線的一日行程。",
+      "route_text": "來回，約 60 公里，經合成湖環線，折返點合成岬（題目給定的事實）。"
+    },
+    {
+      "question_id": "Q09",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-5f6e7d8c9b",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-10",
+      "earliest_departure": "2026-12-10T08:00:00+08:00",
+      "latest_arrival": "2026-12-10T17:00:00+08:00",
+      "start_fuel_pct": 80,
+      "scenario": [
+        "control"
+      ],
+      "weather_origin": "real",
+      "bundle_id": "DB-06",
+      "text": "合成題目 Q09：在期限前完成這段路線的一日行程。",
+      "route_text": "來回，約 60 公里，經合成湖環線，折返點合成岬（題目給定的事實）。"
+    },
+    {
+      "question_id": "Q10",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-5f6e7d8c9b",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-10",
+      "earliest_departure": "2026-12-10T08:00:00+08:00",
+      "latest_arrival": "2026-12-10T17:00:00+08:00",
+      "start_fuel_pct": 80,
+      "scenario": [],
+      "weather_origin": "real",
+      "bundle_id": "DB-05",
+      "text": "合成題目 Q10：在期限前完成這段路線的一日行程。",
+      "route_text": "來回，約 60 公里，經合成湖環線，折返點合成岬（題目給定的事實）。"
+    },
+    {
+      "question_id": "Q11",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-0a1b2c3d4e",
+      "trip_type": "one_way",
+      "plan_date": "2026-12-10",
+      "earliest_departure": "2026-12-10T08:00:00+08:00",
+      "latest_arrival": "2026-12-10T17:00:00+08:00",
+      "start_fuel_pct": 50,
+      "scenario": [],
+      "weather_origin": "real",
+      "bundle_id": "DB-01",
+      "text": "合成題目 Q11：在期限前完成這段路線的一日行程。",
+      "route_text": "單向，約 40 公里，經合成山線（題目給定的事實）。"
+    },
+    {
+      "question_id": "Q12",
+      "question_type": "simulated_scenario",
+      "route_id": "RS-5f6e7d8c9b",
+      "trip_type": "round_trip",
+      "plan_date": "2026-12-10",
+      "earliest_departure": "2026-12-10T08:00:00+08:00",
+      "latest_arrival": "2026-12-10T17:00:00+08:00",
+      "start_fuel_pct": 35,
+      "scenario": [
+        "low_fuel"
+      ],
+      "weather_origin": "real",
+      "bundle_id": "DB-05",
+      "text": "合成題目 Q12：在期限前完成這段路線的一日行程。",
+      "route_text": "來回，約 60 公里，經合成湖環線，折返點合成岬（題目給定的事實）。"
+    }
+  ]
+}

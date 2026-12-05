@@ -1,0 +1,187 @@
+# Acceptor decision：API 額度、氣象署授權碼、私有騎乘資料、地名詞彙、E2 的兩個待決問題與並行度
+
+| 欄位 | 內容 |
+| --- | --- |
+| 決定者 | **acceptor**（專題負責人），2026-11-27 在主 session（`4aa33b53-7e44-4d34-b9b8-e631fb6f55c2`）以選項提問回答。本檔由主 session 轉錄（Bindings §3.5），轉錄者不取得任何 authority |
+| 起因 | 主 session 回答「還有 3～4 週來得及嗎」時指出：剩下的工作幾乎都卡在 acceptor 保留的授權上（RB-4、RB-3、A-4、RB-7）。acceptor 回覆原文：「先決定授權」 |
+| 所在 run | OC-1 Run 7（`docs/governance/records/run/run-20261127-oc1-run7.md`） |
+
+## 1. 提問與回答（回答為原文的選項標籤）
+
+| # | 主題 | 提問摘要 | acceptor 的回答 |
+| --- | --- | --- | --- |
+| D-1 | RB-4 API 支出 | 開發、Demo 與 E2 的 Anthropic API 額度要授權多少（目前只授權了 C3 的 US$3，已用完；`DESIGN.md` §9.1 暫列整體上限 US$30） | 「US$30 全部 (Recommended)」：依 `DESIGN.md` §9.1，涵蓋 Planner 開發與 Demo、E2 Pilot 與正式 E2；累計 US$24 提醒、US$30 停止；之後再分配到各 work item |
+| D-2 | Q-ACC-37-1（DA 要求逐字轉達） | 原文：「程式對一份支出授權的上限，是以估計的費用（依 token 數上界與 2026-11-03 的價格表）在同一次程式執行中累計並在超出前停止；它不讀帳單，重新啟動之後不記得先前的支出。請在授權時決定：(a) 是否接受以估計值執行上限，以及要不要在授權金額內預留差額；(b) 這份授權涵蓋一次執行還是多次執行——若是多次，跨次的總支出由執行的 session 在 worklog 或 run record 累計，超過時停止，是否接受這種做法？」 | 「接受，預留 20%，多次累計 (Recommended)」：(a) 以估計值執行上限，程式的上限設為授權額度的 80%；(b) 授權涵蓋多次執行，跨次總支出由 session 在 run record 累計，超過即停 |
+| D-3 | RB-3 中央氣象署授權碼 | 目前狀態 | 「已有，會自己填 .env (Recommended)」：acceptor 親自填入未追蹤的本機 `.env`；Agents 依指示在授權的 work item 中使用它取得預報，網路請求只到氣象署；Agents 不讀出、不印出、不複製其值 |
+| D-4 | RB-7 私有騎乘資料 | G-ING 與 E1 Lite 正式執行要授權到哪一步 | 「G-ING＋E1 Lite 正式執行 (Recommended)」：授權 G-ING 讀非保留行程（以明確路徑），並授權依 `FM-20261120-01` 執行 E1 Lite，保留行程依計畫最後讀一次；結果不含座標 |
+| D-5 | A-4 地名詞彙 | 公開地標與公路清單怎麼產生 | 「Agents 草擬，我審核 (Recommended)」：DA 依公開知識草擬常見重機路線的公路與公開地標清單，acceptor 逐項刪改後接受；座標由授權的網路查詢取得 |
+| D-6 | AQ-E2-1 真實行程題 | (A) 不出／(B) 重新凍結 E1／(C) 保留行程讀兩次 | 「(A) 不出真實行程題 (Recommended)」 |
+| D-7 | AQ-E2-2 12/5 的 E2 凍結 | (A) 整體延後／(B) 12/5 先凍結程式／(C) 縮小 E2 | 「(B) 12/5 先凍結程式 (Recommended)」：12/5 只凍結 E2 的程式、提示與設定；題庫與資料快照在相關工作完成後再凍結（約 12/9），正式 E2 壓縮到 12/10–12/12 |
+| D-8 | 並行度 | 維持 1、改成 2 或 3 | 「改成 2 (Recommended)」：只讓互不相依、不碰同一批檔案的工作同時跑；每張票仍各自審查 |
+
+## 2. 這些決定的效果與還沒有生效的部分
+
+1. **D-1、D-2（RB-4）**：授權的是**額度**（整體 US$30，含 C3 已用的 US$3 之外的新支出），不是任何一次具體的執行。每一個會花錢的 work item 由 DA 在 derivation 中分配它的子額度並寫明（W-PLN-LIVE、W-E2-PILOT、W-E2-RUN 等）；執行時一份 `SpendAuthorization` 的程式上限設為該子額度的 80%，跨次的累計由執行的 session 記在 run record，累計達到子額度或整體 US$30 時停止。OBS-ALT-4、R-37-LIVE-1 由 W-PLN-LIVE 的 derivation 處理。Bindings §2.6 的 RB-4 列描述「目前已授權的只有 C3」，要改成反映本決定，須經 Bindings m9（第 3 項）。
+2. **D-3（RB-3）**：授權碼由 acceptor 填入 `.env`；`.env` 仍不得進 git，Agents 不讀出其值。需要真實預報的 work item（W-VAL-R3、W-CON-WX、G-SRC 的預報部分、E2 的凍結資料）在 derivation 中寫明網路請求的對象與範圍。
+3. **D-4（RB-7）**：RB-7(1) 要求「只限 acceptor 針對該 work item 以明確路徑授權的檔案」。本決定授權了範圍（G-ING 的非保留行程；E1 Lite 依凍結計畫的正式執行，含最後一次讀保留行程）；**每個 work item 讀取的明確路徑由 DA 在 derivation 中列出，經 acceptor 確認後才可讀**。私有資料與由它導出的位置資訊仍不得進 git、log、文件、evidence 或送往外部服務（RB-7(3)）。
+4. **D-5（A-4）**：DA 草擬的清單只含公開地標與公路，不含 acceptor 的出發錨點或私人地點；acceptor 接受之前不得用於路線請求。地名轉座標的網路查詢服務由 DA 在 derivation 中提出，acceptor 接受後才可發出請求。
+5. **D-6（AQ-E2-1 → A）**：E2 v1 沒有真實行程題；抵達時間誤差記為不適用；封存資料中 E2 的部分定為「無」，E1 的解封不再等待 E2（G-13 依此結束）。
+6. **D-7（AQ-E2-2 → B）**：改變 `DESIGN.md` §9.3 已接受時程中「12/5 凍結題庫、路線快照與 Oracle」的定義，屬 contract change，本決定即 acceptor 的接受。DA 依此更新 SPEC-E2 的凍結條件；`DESIGN.md` 的文字同步由之後的文件工作處理。
+7. **D-8（並行度 2）**：須以 Bindings m9 落實（第 320 行「並行度 1」與 OC-1 §116 引用的 Bindings 第 6 節）；m9 經 acceptor 針對其 commit 接受後才生效。生效前維持 1。
+8. **AQ-E2-3**（凍結時沒有知識庫的處理）本次沒有提問；A-4 已授權，知識庫可能在題庫凍結前完成，屆時再問。
+
+Decision (acceptor): RB-4 授權整體 US$30（程式上限為子額度的 80%，跨次累計記於 run record）；RB-3 由 acceptor 填入 `.env`；RB-7 授權 G-ING 的非保留行程與 E1 Lite 的正式執行（明確路徑逐一確認）；A-4 由 Agents 草擬、acceptor 審核；AQ-E2-1 選 (A)；AQ-E2-2 選 (B)；並行度改為 2（待 Bindings m9 接受）。
+
+## 3. 追加：AQ-E2-4（2026-11-27，同一 session）
+
+DA 在 CL-E2-15（`decision-20261127-e2-aq-answers-qda.md`）依 D-7 提出新問題 AQ-E2-4，預設為 fail closed（相關產品程式須在 12/5 前完成）。主 session 以選項提問。
+
+| # | 主題 | 提問摘要 | acceptor 的回答 |
+| --- | --- | --- | --- |
+| D-9 | AQ-E2-4 | D-7 的「相關工作」是否包含 12/5 之後才完成的產品程式：規則 3 的產品判定（W-VAL-R3）、天氣工具（W-CON-WX）、G-SRC 的工具、A2 的天氣工具，可能還有知識庫 | 「包含，可在 12/9 前完成 (Recommended)」：這些產品程式可以在 12/5 之後、第二階段凍結（約 12/9）之前完成；E2 的提示與設定仍在 12/5 凍結不改 |
+
+效果：取代 CL-E2-15 對 AQ-E2-4 的 fail-closed 預設；第一階段（12/5）凍結的範圍限於 E2 的程式、提示與設定，D-9 所列的產品程式不在第一階段「12/5 之後不加功能」的範圍內，須在第二階段凍結前完成並經各自的 audit。DA 依此在 SPEC-E2 §14 寫定。
+
+Decision (acceptor, 追加): AQ-E2-4 選「包含」——W-VAL-R3、W-CON-WX、G-SRC 的工具、A2 的天氣工具與知識庫可在 12/9 的第二階段凍結前完成。
+
+## 4. 追加：W-E1-RUN 的明確路徑與結果進 git（2026-11-28，同一 session）
+
+DA 在 `decision-20261128-w-e1-run.md`（commit `ce475e9`）第 7 節依 D-4 提出兩個問題。主 session 以選項提問（問題文字為該節的英文轉述，路徑、指令與步驟逐項相同）。
+
+| # | 主題 | 提問摘要 | acceptor 的回答 |
+| --- | --- | --- | --- |
+| D-10 | W-E1-RUN 的明確路徑與執行者（RB-7(1)、(2)） | 讀取：`experiments/freeze/FM-20261120-01.json`；`data/private/e1_freeze/frozen/research-01.json`、`derived-public-01.json`；`data/private/e1_freeze/trip_manifest_e1.json`（先核對雜湊 `9928eba0…cceb6`）；`data/bmw/` 的檔名清單與對照表指定的 16 趟配速行程、4 趟保留行程的 GPX（排除的 1 趟不開啟）。寫入：`data/private/e1_run/` 與其下 `geometry/`、`pace_only/{public,private}/`、`archive/`、`final/{public,private}/`（S6 失敗時另用 `final-2/`）。順序 S3 → S4 → Orchestrator 核對 → S5（解封，只一次）→ S6；不連網、沒有 API 支出 | 「Confirm; Agent runs all (Recommended)」：確認，Agent 依序執行全部步驟（對應第 7 節問題 1 的 (A)） |
+| D-11 | 結果的彙總數字進 git（RB-7(3)） | S4、S6 的公開結果表（JSON、Markdown，只有彙總，不含行程代號、座標、日期時間或檔名）是否進 git；repo 公開，push 即公開 | 「Copy into git (Recommended)」：複製到 `experiments/e1_lite/results/`，與 worklog 一起在本機 commit，不 push（對應問題 2 的 (B)） |
+
+Decision (acceptor, 追加): W-E1-RUN 依 `decision-20261128-w-e1-run.md` 第 3 節的明確路徑由 Agent 執行全部步驟；S4、S6 的公開結果表複製到 `experiments/e1_lite/results/` 並在本機 commit（push 仍保留給 acceptor）。
+
+## 5. 追加：W-PLN-LIVE-1、氣象署的結構探測、授權碼的變數名稱與加油站資料（2026-11-28，同一 session）
+
+DA 在 `decision-20261128-w-pln-live.md`（commit `7e6ad63`）與 `derivation-spec-src.md`（commit `e991642`）提出三個問題。主 session 以選項提問（問題文字為 DA 原文的英文轉述，條件逐項相同），並另問授權碼在 `.env` 中的變數名稱（只問名稱，不問值）。
+
+| # | 主題 | 提問摘要 | acceptor 的回答 |
+| --- | --- | --- | --- |
+| D-12 | W-PLN-LIVE-1（RB-4） | 12/5 凍結 Planner 提示之前，以真實 API 對 17 個合成示範案例各執行一次 Planner 的三個 LLM 步驟（技術檢查，不是 E2 的結果）；子額度 US$3.00（整體 US$30 之內），每次執行的程式上限 min(US$2.40, US$3.00−累計)，跨次累計（估計值）記於 run record；使用 `.env` 中 C3 用過的金鑰，只讀 `ANTHROPIC_API_KEY`、不印出；網路只連 `api.anthropic.com`；報告（只有合成內容與估計費用）進 git：`experiments/pln_live/results/` | 「Confirm (Recommended)」 |
+| D-13 | W-SRC-PROBE（RB-3、D-3） | 網路只連 `opendata.cwa.gov.tw`；最多 6 個請求、各一次、不重試；鄉鎮天氣預報逐 3 小時與逐 12 小時、日出日沒時刻（代號為候選，由請求核對）；只查一個縣市；授權碼從 `.env` 讀取，不印出、不寫檔、不放進 URL；原始回應存在 repo 之外，只有結構摘要進 git | 「Confirm, Nantou (Recommended)」：縣市為南投縣 |
+| D-14 | 氣象署授權碼的變數名稱 | 只問名稱，不問值；程式只讀這一個變數 | 「CWA_API_KEY」 |
+| D-15 | 中油加油站資料（dataset 6065） | D-3 只授權到氣象署；如何取得 | 「Agent downloads once (Recommended)」：Agent 下載一次，網路只連 `data.gov.tw` 與該資料集指向的下載主機；原檔存在 repo 之外；轉換後的站點快照（公開資料，附出處與快照日期）之後放進 git |
+
+Decision (acceptor, 追加): W-PLN-LIVE-1 以子額度 US$3.00 依 `decision-20261128-w-pln-live.md` 執行；W-SRC-PROBE 以南投縣、授權碼變數 `CWA_API_KEY` 執行；dataset 6065 由 Agent 下載一次，轉換後的站點快照之後放進 git。push 仍保留給 acceptor。
+
+## 6. 追加：E1 公開結果表中的凍結清單建立時間（2026-11-28，同一 session）
+
+W-E1-RUN 的 S7 發現四份公開結果複本都含凍結清單本身的 `created_at`（`2026-11-20T12:51:35+08:00`，已在 git 中 `experiments/freeze/FM-20261120-01.json` 第 30 行；不是行程日期，不由騎乘資料導出；FM-6 內的 `run_e1.py` 刻意寫入），與 D-11 提問中「不含日期時間」的描述不符。主 session 以選項提問。
+
+| # | 主題 | acceptor 的回答 |
+| --- | --- | --- |
+| D-16 | 含凍結清單 `created_at` 的公開結果表是否照樣進 git | 「Commit as they are (Recommended)」：`created_at` 不屬「不含日期時間」的範圍；四份複本與 worklog 一起在本機 commit，不 push |
+
+Decision (acceptor, 追加): E1 的四份公開結果表照原樣（含凍結清單的 `created_at`）在本機 commit。
+
+## 7. 追加：W-SRC-PROBE 的日出日沒請求（2026-11-28，同一 session）
+
+DA 在 `derivation-spec-src.md` §11 CL-SRC-11（commit `c142c4f`）提出問題。主 session 以選項提問（問題文字為 DA 原文的英文轉述，條件逐項相同）。
+
+| # | 主題 | 提問摘要 | acceptor 的回答 |
+| --- | --- | --- | --- |
+| D-17 | 日出日沒請求（氣象署 `A-B0062-001`） | 程式只能以 `locationName=南投縣` 限定縣市，該資料集是否接受此參數沒有驗證；若無效，回應可能涵蓋全台各縣市（公開資料；原始檔留在 repo 之外、不進 git；摘要最多列 5 個地點名稱）；只送一次、不重試，是 D-13 之外的第二次執行（同一授權碼，網路仍只到 `opendata.cwa.gov.tw`） | 「Yes, send once (Recommended)」：送一次，接受回應可能涵蓋全台各縣市（對應 CL-SRC-11 問題的 (A)） |
+
+Decision (acceptor, 追加): W-SRC-PROBE 的第二次執行送出 `A-B0062-001;locationName=南投縣` 一次，接受回應可能涵蓋全台各縣市。
+
+## 8. 追加：氣象署原始回應的保存（2026-11-28，同一 session）
+
+DA 在 `derivation-spec-src.md` §11 CL-SRC-12（commit `2448c7e`）提出問題，並要求告知 acceptor：第一次執行的兩個預報請求中 `locationName=南投縣,仁愛鄉` 沒有作用，回應涵蓋全台 22 個縣市，超出先前確認的「只查南投縣」；日出日沒的回應也涵蓋全部縣市（D-17 已事先接受）。主 session 以選項提問並告知上述情形。
+
+| # | 主題 | acceptor 的回答 |
+| --- | --- | --- |
+| D-18 | 原始回應（三個，公開資料）的保存方式 | 「../cwa-probe-raw/ (Recommended)」：保存在 repo 之外、與 repo 同一層的資料夾 `../cwa-probe-raw/`（不進 git；日出日沒的回應也放這裡）。acceptor 已被告知預報回應涵蓋全部縣市 |
+
+Decision (acceptor, 追加): 氣象署探測的原始回應保存在 `../cwa-probe-raw/`，不進 git。
+
+## 9. 追加：常設的委任——之後的 acceptor 問題採建議選項（2026-11-28，同一 session）
+
+acceptor 原文：「don't ask me , all use your recommends.」
+
+| # | 主題 | acceptor 的指示 |
+| --- | --- | --- |
+| D-19 | 之後 DA 或主 session 向 acceptor 提出、且標有建議選項的問題 | 不再提問；一律採建議（Recommended）的選項 |
+
+**範圍與記錄（主 session 轉錄時寫明的適用方式，不擴大授權）。**
+1. 適用於 DA 在 derivation 或 decision record 中寫出、標有 (Recommended) 的 acceptor 問題，以及主 session 依同一方式整理、標有建議選項的問題。每一次採用都在 run record 記一個事件，並在本檔追加一列（問題原文的出處、採用的選項），與先前由 acceptor 親自回答的列區分（標為「D-19 委任」）。
+2. 不因本指示而改變的事項：push、PR、merge 與 Issue 的關閉（RB-1）；超出 D-1 整體 US$30 或各子額度的支出；Bindings 或治理本身的修改；憑證的取得與輸入（由 acceptor 親自進行）；刪除資料。這些若出現在問題中，仍向 acceptor 確認。
+3. 沒有標出建議選項、或建議選項本身需要 acceptor 才能提供的內容（例如路徑、金額、名稱）時，主 session 仍向 acceptor 確認。
+4. acceptor 可隨時撤回本指示。
+
+Decision (acceptor, 追加): 之後標有建議選項的 acceptor 問題一律採建議選項，不再提問；第 2、3 項的事項除外。
+
+## 10. D-19 委任的採用紀錄
+
+| # | 問題的出處 | 採用的選項（D-19 委任） | 日期與事件 |
+| --- | --- | --- | --- |
+| D-20 | `derivation-spec-src.md` §12.6 S2-1（B-E2-5，鄉鎮界線檔） | (A) Agent 下載一次：網路只連到 `data.gov.tw` 與該資料集指向的下載主機；原檔存在 repo 之外、與 repo 同一層的 `../src-boundary-raw/`；不進 git；授權依資料集的條款記錄 | 2026-11-28，Run 7 事件 160 |
+| D-21 | `derivation-e2-stage2-data.md` §5 Q-S2-4（W-E2-GEO 的地名查詢） | (A) Agent 向 Nominatim 每個名稱查一次：最多 14 個 GET，只送公開的地標名稱、通用 User-Agent，結果放在 repo 外 | 2026-11-28，Run 7 事件 223 |
+| D-22 | `derivation-e2-stage2-data.md` §5 Q-S2-5（W-E2-ROUTE 的真實路線請求，B-E2-8、SPEC-R1 NV-1） | (A) 授權：只連 `valhalla1.openstreetmap.de`；每條路線最多 4 個請求、不重試；只送公開地標的座標；快照放在 repo 外 | 2026-11-28，Run 7 事件 223 |
+| D-26 | `derivation-e2-stage2-data.md` §11 Q-S2-6（W-E2-ROUTE 每條路線的請求數；取代 D-22 的「每條路線最多 4 個」） | (A) 單向每條最多 3 個、來回每條最多 5 個，合計最多 18 個（已用 3 個）；D-22 的其他條件不變：只連 `valhalla1.openstreetmap.de`、不重試、只送公開地標的座標、快照放在 repo 外 | 2026-11-28，Run 7 事件 233 |
+| D-27 | `decision-20261128-issue73-qda.md` Q-DOC-1（W-DOC-LIC 的網路請求；DOC-6 C-3） | (A) Agent 取得氣象署開放資料、OpenStreetMap（經 Valhalla 與 Nominatim 使用）的公開說明頁各一次：最多 6 個 GET、不重試、不送任何專案資料、座標或憑證；只連該紀錄列出的主機；只記錄條款的名稱、網址、attribution 的要求與使用限制，並核對本專案已有的請求是否符合；原始網頁放在 repo 外 | 2026-11-28，Run 7 事件 262 |
+| D-28 | `decision-20261128-doc-lic-qda.md` Q-DOC-2（W-DOC-LIC-2 的網路請求；W-DOC-LIC C-8） | (A) 補取 OSMF 的 Attribution Guidelines、OSMF 的 Terms of Use、氣象署的使用說明頁各一次：最多 3 個 GET、不重試、通用 User-Agent、不送任何專案資料；只記錄條款的名稱、網址、出處的要求與使用限制；原始網頁放在 repo 外 | 2026-11-28，Run 7 事件 267 |
+| D-32 | `decision-20261129-e2-freeze-readiness.md` Q-FRZ-1（W-E2-FREEZE 第二階段的執行方式） | (A) 授權 Agent 以真實輸入執行凍結腳本；該紀錄第 2 節的核對（CL-S2-8 (4)、R-S7、R-S9、`freeze_e2.py` 本身的檢查、資料處理）全部成立之後才寫出 E2 的凍結清單並本機 commit（SA-1）；私有檔只讀 D-25 的兩個明確路徑並先核對雜湊；push 仍屬 acceptor（RB-1）。前提：W-E2-WX＋TOWN-RUN＋DATA-RUN 與 W-E2-BANK 的 audit 都 PASS | 2026-11-29，Run 7 事件 295 |
+| D-36 | AQ-E2-3（`derivation-spec-e2.md` G2-17、CL-E2-17 (2)：凍結時知識庫不存在的處理）；DA 在 `derivation-spec-doc.md` §16 CL-DOC-9（`8ff3e59`）指出這一題在第二階段凍結之前就應提出而沒有提出 | (A) 在沒有知識庫的情況下凍結與執行 E2，並在報告與文件中揭露（A2 沒有知識庫工具，A3 的說明沒有知識庫的出處）。**本列在正式 E2 執行之後才記錄**（2026-12-03，事件 312）；這是程序上的缺口，照實記錄；E2 不需要重跑 | 2026-12-03，Run 7 事件 312 |
+| D-39 | `derivation-oc1-remaining.md` §5 Q-REM-1（時程與 12/5 之後的功能；前例 Q-WX-1） | (A) 12/5 之後可以為 OC-1 剩餘的 Must 加功能，新的功能截止是 12/12，12/13～12/15 只做文件、修錯與判定，12/16 交付；E1 的凍結檔（FM-6、`experiments/freeze/`、E1 的分析計畫）與 E2 的凍結檔（兩個 `prompts.py`、`budget.py`、`planner/llm/transport.py`、`experiments/e2/` 的程式與凍結清單）一律不修改，E2 的重現以凍結 commit 為準 | 2026-12-03，Run 7 事件 324 |
+| D-40 | `derivation-spec-kb.md` §11 Q-KB-2（W-KB-CONTENT 的網路請求；前例 D-27、D-28） | (A) Agent 取得公開說明頁各一次：最多 15 個 GET、不重試、通用 User-Agent、不送任何專案資料、座標或憑證；只連 `www.cwa.gov.tw`、`www.thb.gov.tw`、`www.cpc.com.tw`、`data.gov.tw`；原始網頁放在 repo 外 | 2026-12-03，Run 7 事件 324 |
+| D-41 | `derivation-spec-kb.md` §11 Q-KB-3（車款規格；揭露型處理，前例 D-36） | (A) 不放特定車款的規格；油箱與油耗以 Rider Profile 的值為準，知識庫只放油量與續航的一般知識，文件揭露最小集合少了這一類 | 2026-12-03，Run 7 事件 324 |
+| D-42 | `derivation-spec-conf.md` §11 Q-CONF-3（天氣表的列；介面呈現的選擇，前例 DELTA §10） | (A) 依規則 3 的範圍分兩組（來回：去程／回程；單向：範圍以外／最後 20%），相鄰而且預報時段、降雨機率、分類都相同的路段合成一列；每一格都是原始的值，不取平均或最大值 | 2026-12-03，Run 7 事件 334 |
+
+S2-2（條件式：只在 W-SRC-APIDOC 查無鄉鎮層級的預報時才適用）尚未觸發。
+
+## 11. 追加：E2 第二階段資料的路線、Rider Profile 與研究用配速表（2026-11-28，同一 session）
+
+DA 在 `derivation-e2-stage2-data.md` §5（commit `7a23887`）提出 Q-S2-1～Q-S2-3；三題是 acceptor 才能回答的（D-5 的審核、acceptor 提供的值、RB-7 的私有資料），D-19 不適用，主 session 以選項提問（Run 7 事件 224）。回答為原文的選項標籤：
+
+| # | 主題 | acceptor 的回答 |
+| --- | --- | --- |
+| D-23 | Q-S2-1：E2 的路線與地標（D-5／B-E2-7／G2-5） | 「Four routes (A) (Recommended)」：埔里酒廠 ↔ 武嶺（來回）、埔里酒廠 → 武嶺（單向）、東勢區公所 ↔ 谷關（來回）、嘉義車站 ↔ 阿里山車站（來回）；地標名稱照列；都是 CR-01 時寫定的公開路線與地標，不是 acceptor 的出發錨點 |
+| D-24 | Q-S2-2：E2 的 Rider Profile（B-E2-11／G2-13） | 「Generic values (A) (Recommended)」：`tank_capacity_l` 17、`consumption_l_per_100km` 5.5、`reserve_pct` 20、`refuel_duration_min` 10、`default_break_interval_min` 90、`default_break_duration_min` 10（一般的重型機車，不是 acceptor 的車） |
+| D-25 | Q-S2-3：研究用配速表的讀取與人工驗算值（RB-7／B-E2-9／G2-12） | 「Authorize; values in git (A) (Recommended)」：授權 W-E2-BANK、W-E2-FREEZE 與之後的正式 E2 讀 `data/private/e1_freeze/frozen/research-01.json` 與 `data/private/e1_freeze/frozen/derived-public-01.json`（先核對 `FM-20261120-01` 記錄的雜湊）；人工驗算值（每題兩個秒數，沒有行程代號、座標或日期）隨標準答案進 git |
+
+Decision (acceptor, 追加): E2 用 D-23 的四條公開路線與 D-24 的一般 Profile；D-25 只授權上列兩個檔、只用於上列三個 work item，其他私有資料（GPX、保留行程、其他 `data/` 下的檔）仍不得讀取。
+
+## 12. 追加：E2 題庫中由 OpenStreetMap 導出的內容的授權（2026-11-28，同一 session）
+
+DA 在 `decision-20261128-doc-lic-qda.md`（commit `5b6b0df`）提出 Q-LIC-1；它涉及公開 repo 中內容的授權，只有 acceptor 能回答，D-19 不適用，主 session 以選項提問（Run 7 事件 269）。回答為原文的選項標籤：
+
+| 編號 | 問題 | 回答與效果 | 時間 |
+| --- | --- | --- | --- |
+| D-29 | Q-LIC-1：題庫與標準答案（`experiments/e2/bank/`，進 git）中由 OpenStreetMap 導出的內容（道路名稱、路線里程、各路段的累計距離）的處理 | 「Commit + ODbL notice (A) (Recommended)」：這些檔照常進 git；W-E2-BANK 在 `experiments/e2/bank/ATTRIBUTION.md` 標示 © OpenStreetMap 貢獻者（ODbL，連到 copyright 頁），並寫明這些檔中由 OpenStreetMap 導出的部分依 ODbL 提供；路線快照與路線目錄等原始資料維持在 repo 外、不公開（TI-LIC-PUBLIC 不變）。push 與 PR #71 的合併仍屬 RB-1 | 2026-11-28，Run 7 事件 269 |
+| D-30 | Q-S2-7（`decision-20261128-e2-bank-s1-qda.md`，`befe03f`）：標準答案的 `hand_values` 另需 CL-E2-4 的兩個不含休息的秒數（`safe_duration_norest_s`、`typ_duration_norest_s`）；D-25 原文只寫「兩個秒數」 | 「Authorize four values (A) (Recommended)」：每題四個秒數（保守、典型，以及兩者不含休息的值）都可以進 git（`E2-KEY-v1.json`）；研究用配速表的任何其他值、行程代號、座標或日期仍不進 git。D-25 的其他條件不變 | 2026-11-28，Run 7 事件 279 |
+| D-31 | Q-E2D4-2（`decision-20261129-e2d4-qda.md`，`5ad3902`）：R4（嘉義車站 ↔ 阿里山車站）經過嘉義縣與嘉義市，產品的規則 3 一次只能讀一個縣市的預報；D-23 的四條路線中 E2 是否只用 R1～R3（改變 acceptor 在 D-23 選定的內容，所以由 acceptor 回答，不以 D-19 代答） | 「Use R1–R3 only (A) (Recommended)」：E2 只用 R1～R3；R4 的四題（Q04、Q05、Q08、Q14）移到 R1～R3，維持 15／13／2 與必備題；DOC-8 揭露規則 3 每條路線只支援一個縣市、E2 的每條路線都在一個縣市之內；R4 的資料留在 git 外 | 2026-11-29，Run 7 事件 290 |
+| D-33 | Q-RUN-1（`derivation-e2-run.md`，`bec550c`）：E2 Pilot（3 題 × 3 個 arm）的支出與私有檔的讀取（RB-4、RB-7；D-19 不適用） | 「授權 US$3.00 (A) (Recommended)」：Pilot 子額度 US$3.00（D-1 的 US$30 之內），每次執行的程式上限 US$2.40；授權 Pilot 讀 `data/private/e1_freeze/frozen/research-01.json` 與 `derived-public-01.json`（先核對雜湊；只讀這兩個路徑）；Pilot 的凍結清單放在 `experiments/e2/pilot/`、本機 commit。Pilot 不是 E2 的結果 | 2026-12-03，Run 7 事件 302 |
+| D-34 | Q-RUN-2（同上）：正式 E2（15 題 × 3 個 arm × 1 次）的支出（RB-4；D-19 不適用） | 「授權 US$15.00 (A) (Recommended)」：正式 E2 子額度 US$15.00（D-1 的 US$30 之內），每次執行的程式上限 US$12.00；只在 Pilot 達到通過條件之後執行；Pilot 實測的每題平均 × 15 × 1.5 超過程式上限時不執行並再問 acceptor；D-1 的 US$24 警告與 US$30 停止不變 | 2026-12-03，Run 7 事件 302 |
+| D-35 | Q-RUN-KEY（`derivation-e2-run.md` §7 CL-RUN-1，`c5958b6`）：E2 Pilot 與正式 E2 的 Anthropic 金鑰如何提供（RB-3；D-19 不適用） | 「照 W-PLN-LIVE-1 (A) (Recommended)」：Agent 以 repo 外的一次性啟動程式呼叫已審查的 `experiments/pln_live/live_check.py` 的 `load_api_key`，只從 acceptor 填的 `.env` 讀 `ANTHROPIC_API_KEY` 到該次執行的記憶體，再在同一個程序呼叫 `run_e2.main`；金鑰不讀出、不印出、不寫入任何檔、保留的輸出或 worklog；Agent 本身不讀 `.env`。Pilot 與之後的正式 E2 都用這個方式 | 2026-12-03，Run 7 事件 304 |
+| D-37 | Run 7 事件 322 之後、主 session 的提問（wrap-up）：在 Final Handover 之前把 OC-1 仍未完成的項目（AB-1、AB-3、AB-5 的端到端、AB-8 的天氣部分、AB-9、AB-13）做完，或揭露後以目前範圍交出 | 「Continue the items」：繼續做 OC-1 的未完成項目；下一步由 DA 排定其餘 Specs（W-APP-WX、W-PLN-ACQ、W-APP-CONF、G-ING、G-KB、G-RREQ、W-TGPX-TURN 等）的 derive 順序與範圍。push、PR #71 的合併與 Issues 的關閉仍屬 RB-1；新的支出、憑證與私有資料的範圍仍須另外詢問 | 2026-12-03，Run 7 事件 323 |
+| D-38 | `derivation-oc1-remaining.md` §5 Q-REM-2（12/16 期限的轉錄；不是選項題） | acceptor 在 2026-12-03 的對話中口頭告知，原文：「照進度是16號前要完成」，之後補充「所以16號前做完是必須的」。效果：OC-1 剩餘工作以 **2026-12-16 之前完成 Final Handover** 為排程終點（比 OC-1 §5 的 12/20 早，是 acceptor 自己的時程決定，不改變任何 AB 的 PASS 條件）；`derivation-oc1-remaining.md` 的時程以本列為依據 | 2026-12-03，Run 7 事件 324 |
+| D-43 | `derivation-spec-conf.md` §11 Q-CONF-1（正式入口如何取得 Anthropic 金鑰；RB-3，D-19 不適用：憑證） | 「(A) 讀你填的 .env (Recommended)」：產品啟動時，若環境中沒有 `ANTHROPIC_API_KEY`，就從 repo 根目錄、acceptor 自己填的未追蹤 `.env` 只讀這一行到該行程的記憶體（與 C3、E2 已使用的 `load_api_key` 相同的規則）；金鑰任何時候都不顯示、不印出、不寫入檔或紀錄；氣象署授權碼產品不讀；W-LIVE-2 由 Agent 啟動時也照這個方式，Agent 本身不讀 `.env`。CONF-5 的測試只用合成值，不需要真金鑰 | 2026-12-03，Run 7 事件 370 |
+| D-44 | `derivation-oc1-remaining.md` Q-REM-3（時間不足時以揭露處理的範圍；D-19 不適用：放掉 Must 的一部分，OC-1 §4.2） | 「(A) All three may go (Recommended)」：若 12/11 結束時還沒做完，R-1（W-PLN-ACQ：Planner 規劃工具呼叫、產品中的即時取得、第一次規劃的加油）、R-2（W-TGPX-TURN：目標 GPX 的折返位置 CLI）、R-3（產品中為新路線發出的路線請求，只用既有快照）可以依序放掉並揭露；放掉的項目不寫成完成，`DESIGN.md` §9.7 與 §12 寫明。在期限內仍照原計畫做；Q-CONF-2 只在決定做 R-3 時才提問 | 2026-12-04，Run 7 事件 371 |
+| D-45 | `derivation-oc1-remaining.md` Q-REM-4（W-LIVE-2 的支出；RB-4，D-19 不適用） | 「(A) US$3.00 sub-budget (Recommended)」：W-LIVE-2 以真實 API 執行 (a) AB-9 的合成示範情境（最多 3 個情境）與 (b) AB-1 的 Streamlit 一條來回行程（最多 3 次規劃）；子額度 US$3.00，在 D-1 的 US$30 之內；每次執行的程式上限 US$2.40，跨次累計記於 run record；金鑰依 D-35／D-43 的方式由 acceptor 的 `.env` 提供，Agent 本身不讀 `.env` | 2026-12-04，Run 7 事件 371 |
+| D-46 | `derivation-spec-ing.md` Q-ING-1（保留行程與被排除行程的內容雜湊；RB-7(2)、D-4） | 「(A) One-time program reads bytes (Recommended)」：授權 W-ING-SEED 以一次性的程式只讀這 5 個檔（保留 4、被排除 1）的位元組計算 SHA-256，不解析、不讀時間或座標；檔案由 E1 行程對照表（先核對雜湊 `9928eba0…cceb6`）的非 `pace` 項目指定；雜湊只寫入 `data/private/` 之下的私有檔，不進 git、不印出、不寫入 worklog | 2026-12-04，Run 7 事件 371 |
+| D-47 | `derivation-spec-ing.md` Q-ING-2（W-ING-SEED 的明確路徑與保存區的位置；RB-7(1)、(3)；D-4） | 「(A) Confirm; data/private/profile/ (Recommended)」：W-ING-SEED 讀取 `data/private/e1_freeze/trip_manifest_e1.json`（先核對雜湊）、`data/bmw/` 的檔名清單（只取名稱）、對照表 16 個 `pace` 項目所指的 GPX；寫入保存區 `data/private/profile/`（`.gitignore` 涵蓋，仍在 RB-7(1) 的 `data/` 保護之下），正式入口之後也使用這個位置；只有計數進 git，不連網，沒有 API 支出 | 2026-12-04，Run 7 事件 371 |
+| D-48 | `derivation-spec-kb.md` §11 Q-KB-1（詞彙表的審核；D-19 不適用：D-5 規定 acceptor 逐項審核，前例 D-23） | 「(A) D-23 list + 2–5 DA-drafted (Recommended)」：產品詞彙表 v1 包含 D-23 已接受的三條公路與六個地標，加上 DA 草擬的 2～5 條公開公路；L2 產出後送 acceptor 逐項刪改，未經 acceptor 逐項接受的項目不進詞彙表 | 2026-12-04，Run 7 事件 372 |
+| D-49 | `derivation-spec-conf.md` §11 Q-CONF-2（新路線請求的識別資訊與網路範圍；TI-LIC-UA、C-3；D-19 不適用：識別資訊屬 acceptor，網路請求範圍是 D-21 的形式） | 「(A) Project name + public repo URL (Recommended)」：產品為新行程向公開的 Valhalla 路線服務取得路線、為新地標向 Nominatim 查詢座標時，User-Agent 用專案名稱與公開 repo 的網址（不含個人姓名或 email）；每秒最多 1 個請求、依序送出；新地標的座標查詢最多 10 個請求，只查 W-KB-VOCAB 經 acceptor 審核過的公開地標。依 D-44，R-3 仍在計畫內（CONF-7），12/11 結束時未完成才放掉並揭露 | 2026-12-04，Run 7 事件 379 |
+| D-50 | `decision-20261204-kb-vocab-draft.md` Q-VOC-1（產品詞彙表 v1 的新增公路，逐項審核；D-19 不適用：D-5） | acceptor 以逐項勾選回答，**V-1～V-5 全部接受，沒有修改**：V-1 北部橫貫公路（北橫、台7；入口 大溪區公所）、V-2 新中橫公路（台21；入口 水里車站）、V-3 南部橫貫公路（南橫、台20；入口 甲仙區公所）、V-4 花東海岸公路（台11；入口 花蓮大橋）、V-5 南迴公路（南迴；入口 楓港）。與 D-23 合計 8 條公路，達到 FR1「先 5–8 條」。名稱與地標位置的查證依 D-51 | 2026-12-04，Run 7 事件 385 |
+| D-51 | `decision-20261204-kb-vocab-draft.md` Q-VOC-2（詞彙表 `sources` 的出處；形式同 Q-KB-2／D-40） | **主 session 依 D-19 代答 (A)（Recommended）**：W-KB-VOCAB 的 Executor 只連 `www.thb.gov.tw`（D-40 已列的主機），最多 5 個 GET、不重試、通用 User-Agent、不送任何專案資料、座標或憑證；核對被接受的每一條公路（含 D-23 的三條）的名稱與路線編號；`sources` 只寫實際取得的頁面與實際取得日期；原始網頁放在 repo 外；某條公路的名稱或編號在取得的頁面中找不到時，該項不寫入、Executor 停止並回報，由 acceptor 決定 | 2026-12-04，Run 7 事件 385 |
+| D-52 | W-KB-VOCAB 的停止回報（`worklog/20261204-kb-vocab.md`，`91b4e92`）：`www.thb.gov.tw` 對程式只回傳防機器人的挑戰頁，D-51 的核對方式做不到；繞過挑戰不允許 | acceptor 選「Check against zh.wikipedia.org」：W-KB-VOCAB 的 Executor 改以 `zh.wikipedia.org` 核對被接受的 8 條公路（D-23 的三條與 V-1～V-5）的名稱與路線編號：只連這個主機，最多 8 個 GET（每條公路的路線頁一個），不重試，通用 User-Agent，不送任何專案資料、座標或憑證；`sources` 只寫實際取得、內容支持該項的頁面與實際取得日期；原始網頁放在 repo 外；某條公路的頁面取不到或不支持該項時，該項不寫入、Executor 停止並回報。取代 D-51 的主機與額度，D-51 其他條件照舊 | 2026-12-04，Run 7 事件 387 |
+| D-53 | SPEC-KB phase acceptance（`decision-20261204-spec-kb-phase-acceptance.md` 第 6 節指示 4）：TI-KB-DEPTH 的缺口 G-1～G-3（公路局的山區道路與管制資訊、休息、油量與續航的一般知識）要另外授權網路請求補齊，還是維持 KB-v1 並揭露；DA 建議揭露（D-41、D-36 的前例） | 依 D-19 採 DA 的建議：**維持 KB-v1**，缺口由 SPEC-DOC v3 如實揭露，知識庫深度是否足夠由 acceptor 向老師確認（OC-1 §5）；本決定不授權任何新的網路請求。acceptor 之後可以推翻本決定、另行授權補齊（新的 work item 與網路範圍另行決定） | 2026-12-04，Run 7 事件 398（D-19 代答） |
+| D-54 | W-LIVE-2 Q-LIVE-2（`derivation-w-live-2.md` 第 13 節）：正式入口的 Rider Profile 用哪一組值 | 依 D-19 採建議 **(A)**：D-24 的一般值（油箱 17 L、油耗 5.5 L／100 km、預留 20%、加油 10 分、每 90 分休息 10 分），出發錨點 null；紀錄寫明「一般的重型機車，不是騎士的車」。acceptor 可以推翻 | 2026-12-04，Run 7 事件 399（D-19 代答） |
+| D-55 | W-LIVE-2 Q-LIVE-3（同上第 13 節）：氣象署請求 | 依 D-19 採建議 **(A)**：Phase B 當天以已審查的 `probe.py` 執行一次、3 個請求（南投縣 `F-D0047-021`、`F-D0047-023`，`A-B0062-001` 日期 F+1）；授權碼只由程式讀 `CWA_API_KEY`、只放 header；只連 `opendata.cwa.gov.tw`；每個請求一次、不重試；原始回應在 repo 外 `../cwa-probe-raw/live2/`；只有結構摘要進 git。不涉及憑證的取得或輸入。acceptor 可以推翻 | 2026-12-04，Run 7 事件 399（D-19 代答） |
+| D-56 | W-LIVE-2 親自事項 A-1（`derivation-w-live-2.md` 第 13 節；RB-3）：repo 根目錄未追蹤的 `.env` 是否仍有 `ANTHROPIC_API_KEY` 與 `CWA_API_KEY`，Phase B 當天有效 | acceptor 回答 **「是，兩行都在」**（只回答是／否，沒有提供值）。Agents 不讀、不檢查 `.env`；Phase B 由產品的 `load_api_key`（D-43）與 `probe.py` 的 `load_key`（D-14）各讀自己的一行 | 2026-12-04，Run 7 事件 401（acceptor 親自回答） |
+| D-57 | W-LIVE-2 Q-LIVE-1（同上第 13 節；RB-7(1)、(3)；D-4）：產品程式讀取 `data/private/profile/` 與 evidence 的去處 | acceptor 選 **(A)**：確認產品程式在 Phase A 的就緒核對與 Phase B 的規劃中讀取 `data/private/profile/`（`store.json` 與它列出的配速表、路段表與 16 趟配速行程的 GPX；Agent 不列出、不開啟、不寫入、不上傳、不按「更新 Profile」；`data/` 的其他路徑一律不讀）；PlanResult、畫面擷取、頁面文字與伺服器輸出都留在 repo 外的 `../live2-data/evidence/`（不進 git），Reviewer 可以唯讀該資料夾；git 只收 worklog（計數、狀態、規則結果、來源類別、出處的 `doc_id` 與公開網址、token 數與估計金額、檔案雜湊）與氣象署的結構摘要 | 2026-12-04，Run 7 事件 401（acceptor 親自回答） |
+| D-58 | SPEC-DOC v3 Q-DOC3-1（`derivation-spec-doc-v3.md` 第 10 節）：已實作的介面決定（例如 D-42 的天氣表）記在哪裡 | 依 D-19 採建議 **(A)**：在 `docs/ui/UI_CR01_DELTA.md` 檔尾只新增一節實作紀錄，不改既有段落與狀態列，並寫明不是對提案的確認；由 DOC-12 執行。acceptor 可以推翻 | 2026-12-04，Run 7 事件 409（D-19 代答） |
+| D-59 | W-LIVE-2 Q-LIVE-4（`decision-20261205-live2-phaseb-resume.md` 第 5 節）：Phase B 在 2026-12-04 第 3 步之後暫停、跨日後如何續接與第二次氣象署請求 | 依 D-19 採建議 **(A)**：在新的一天 F'（不晚於 12/12）重新開始 Phase B，以已審查的 `probe.py` 再送一次 D-55 形式的 3 個請求（南投縣 `F-D0047-021`、`F-D0047-023`，`A-B0062-001` 日期 F'+1；只連 `opendata.cwa.gov.tw`；每個一次、不重試）；原始回應放 `../cwa-probe-raw/live2-<F'>/`，只有結構摘要 `probe-<F'>-live2.json` 進 git；12-04 的取得保留為未使用、被取代的嘗試（摘要進 git，repo 外的檔不刪除）。支出仍依 D-45。acceptor 可以推翻 | 2026-12-04，Run 7 事件 428（D-19 代答） |
+| D-60 | W-LIVE-2 independent audit F-1（`audit/20261205-live2-c1-r1.md`；RB-7(3)、RB-6）：本機 commit `cb5bda7` 的 worklog §15.3 寫入了由騎士配速導出的時刻與時間餘裕，契約 §10 與 D-57 不允許進 git；`cb5bda7` 與 `502a49c` 都未 push | acceptor 親自回答「改寫本機兩個 commit (Recommended)」：只改寫未 push 的這兩個 commit，把該列的時刻與餘裕換成 NOT RECORDED（值只留在 `../live2-data/evidence/b/`），再重建事件 430 的 commit；之後派 R2 只核對 F-1 | 2026-12-05，Run 7 事件 431 |
+| D-61 | `decision-20261205-r1-disposition.md` Q-R1-1（R-1 是否現在放掉；D-19 不適用：放掉 Must 的一部分，OC-1 §4.2） | acceptor 親自回答「現在放掉並揭露 (Recommended)」：R-1（W-PLN-ACQ：Algorithm 1 第 08 行的規劃工具呼叫、產品中預報與暮光終的即時取得、第一次規劃的加油）現在依 D-44 放掉，不寫成完成；揭露文字依該 record 第 5 節由 DOC-12、DOC-13 寫入；`derivation-spec-doc-v3.md` DD-DOC3-1 (d) 成立 | 2026-12-05，Run 7 事件 431 |
+| D-62 | `decision-20261205-oc1-judgement.md` Q-J0（C-J1：agy 自 1.5.18 自動更新到 1.5.19、1.5.22、1.5.23、1.5.24，期間沒有依 Bindings §3.3 重做 probe 就完成的 audit 如何處理；D-19 不適用：Bindings 的適用例外） | acceptor 親自回答「一次性例外 (Recommended)」：Run 7 中以未 probe 的版本完成的 agy audit 接受為合格的 audit。條件：目前版本的 re-probe 通過（`binding-verification.md` 第 24 列，agy 1.5.24，事件 441）；受影響的每一次 audit 都有 session 層級證據（`init` 的 model、log 的 model 與 override 行、單一 conversation）與存取核對，沒有不符（保留的 61 份 log 已核對，事件 441）。一次性的例外，不改變 Bindings 的規則；在 Bindings 第 9 節留下紀錄。之後每次以 agy 派工前先比對 `agy --version` 與最後通過的版本，不同時先 probe（TI-AGY-VERSION） | 2026-12-05，Run 7 事件 442 |
+| D-63 | `decision-20261205-oc1-judgement.md` Q-J1（W-LIVE-3：AB-9 的重跑；RB-4、RB-7；D-19 不適用：支出與私有資料的明確路徑） | acceptor 親自回答「授權 W-LIVE-3 (Recommended)」：(a) 最多 3 個合成示範情境、(b) 最多 1 次 Streamlit 規劃；不修改程式；支出只用 W-LIVE-2 子額度的剩餘 US$0.555834（不增加金額；計入方法同 `derivation-w-live-2.md` §8）；產品依 D-43 讀金鑰；產品再次讀取 `data/private/profile/`，路徑與處理同 D-57（Agent 不列出、不開啟；PlanResult、畫面與輸出留在 repo 外；git 只收計數、狀態、出處的 `doc_id` 與公開網址、金額與雜湊；不寫入由配速導出的值）。氣象署的新請求由 W-LIVE-3 的 derivation 提出（D-55／D-59 的形式，D-19 適用） | 2026-12-05，Run 7 事件 442 |
+| D-64 | `derivation-w-live-3.md` §16 Q-LIVE3-1（W-LIVE-3 的氣象署請求；網路範圍，形式同 D-55、D-59） | **D-19 委任**（主 session 依 §9 採建議選項；acceptor 可以推翻）：(A) 在 Phase B' 的當天 G（不晚於 12/11）以已審查的 `probe.py` 執行一次、3 個請求（南投縣鄉鎮預報 3 小時 `F-D0047-021`、1 週 `F-D0047-023`、日出日沒 `A-B0062-001` 日期 G+1）；授權碼只由程式從環境或 `.env` 讀、只放 header；只連 `opendata.cwa.gov.tw`；每個請求一次、不重試；原始回應放 repo 外 `../cwa-probe-raw/live3-<G>/`，只有不含授權碼與預報值的結構摘要 `probe-<G>-live3.json` 進 git；第 1 步之後、付費規劃開始之前中斷時，可以在之後的一天 G'（不晚於 12/11）再執行一次同樣的 3 個請求，先前的取得保留、不刪除；合計最多兩次、6 個請求 | 2026-12-05，Run 7 事件 443 |
+| D-65 | `decision-20261205-ti-j-rb.md` 第 6 節 Q-RB-1（AB-9 的處理；D-19 不適用：子額度以外的新支出（RB-4）、RB-7 的明確路徑、以未完成的 Must 交付（RB-2）） | acceptor 親自回答「改提示並重跑 (Recommended)」，即 (A)：DA derive SPEC-KB v1.1，只在 `src/moto_copilot/planner/llm/explain_kb.py` 加一條「說明 UNKNOWN 規則時，與該規則相關的摘要要使用並引用」的規則（保留「沒有使用就不放」與不合格引用的 fail closed；不改知識庫、不改 E2 的凍結檔），單一 Ticket、agy audit（兼 SIA）、phase acceptance；之後授權 **W-LIVE-4**：在新的程式上以真實 API 執行 (a) 最多 3 個合成情境、(b) 最多 2 次 Streamlit 規劃，同時重新取得 AB-9、AB-1、AB-5 的實際執行證據；**新的子額度 US$2.00**（在 D-1 的 US$30 之內，整體計入最多 US$7.780174；程式上限依 D-2 為子額度的 80%，計入方法同 `derivation-w-live-2.md` §8）；產品依 D-43 讀金鑰；產品再次讀取 `data/private/profile/`，路徑與處理同 D-57（Agent 不列出、不開啟；PlanResult、畫面與輸出留在 repo 外；git 只收計數、狀態、出處的 `doc_id` 與公開網址、金額與雜湊；不寫入由配速導出的值）；氣象署請求由 W-LIVE-4 的 derivation 提出（D-19 適用）。12/12 結束前若沒有附出處的說明，或 AB-1、AB-5 的重新取得、pytest 或 audit 任一未成立，以新的 revert commit 把程式回復到 B3，並以 (B)（AB-9 未完成並揭露）交付；本答案同時授權這個條件式的 (B)；G-RB 之後的 audit 若推翻結果，同樣回復 | 2026-12-05，Run 7 事件 447 |
+| D-66 | `derivation-w-live-4.md` §16 Q-LIVE4-1（W-LIVE-4 的氣象署請求；網路範圍，形式同 D-55、D-59、D-64） | **D-19 委任**（主 session 依 §9 採建議選項；acceptor 可以推翻）：(A) 在 Phase L4-B 的當天 G（不晚於 12/10）以已審查的 `probe.py` 執行一次、3 個請求（南投縣鄉鎮預報 3 小時 `F-D0047-021`、1 週 `F-D0047-023`、日出日沒 `A-B0062-001` 日期 G+1）；授權碼只由程式從環境或 `.env` 讀 `CWA_API_KEY`、只放 header；只連 `opendata.cwa.gov.tw`；每個請求一次、不重試；原始回應放 repo 外 `../cwa-probe-raw/live4-<G>/`，只有不含授權碼與預報值的結構摘要 `probe-<G>-live4.json` 進 git；第 1 步之後、付費規劃開始之前中斷時，可以在之後的一天 G'（不晚於 12/10）再執行一次同樣的 3 個請求，先前的取得保留為未使用、被取代的嘗試，不刪除；合計最多兩次、6 個請求 | 2026-12-05，Run 7 事件 454 |
+| D-67 | `decision-20261205-oc1-judgement-2.md` Q-J2（OC-1 再判定之後的處理；RB-1、RB-2；D-19 不適用） | acceptor 親自回答「照 (A) 進行」，即 (A)：release gate 全部成立之後（事件 472，候選 `766979c`），**acceptor** push `oc1-run7-e2`、以該 commit 更新並合併 PR #71 進 `main`、關閉 Issues #77～#97，並於 12/16 之前親自繳交 Final Handover。push、合併、Issue 的關閉與繳交由 acceptor 執行（RB-1、RB-2）；Orchestrator 只提供指令與合併前的核對（`git diff --name-only 766979c <合併的 commit>` 只含 `docs/governance/records/`） | 2026-12-05，Run 7 事件 473 |
+| D-68 | D-67 的執行者（RB-1） | acceptor 親自回答「請你代為執行」：push `oc1-run7-e2`、以 `--merge` 合併 PR #71 進 `main`、關閉 Issues #77～#97，由 Orchestrator 代為執行；Final Handover 的繳交（RB-2）仍由 acceptor 親自進行；#37～#70、#72～#76 不在範圍內 | 2026-12-05，Run 7 事件 474 |

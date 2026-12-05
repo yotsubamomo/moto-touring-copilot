@@ -1,0 +1,21 @@
+{
+  "scenario_id": "RE-902",
+  "events": [
+    {
+      "event_id": "RE-902-01",
+      "kind": "closure",
+      "route_id": "RS-00000000a1",
+      "date": "2031-03-08",
+      "source": "simulated",
+      "citation": null
+    },
+    {
+      "event_id": "RE-902-01",
+      "kind": "control",
+      "route_id": "RS-00000000b2",
+      "date": "2031-03-09",
+      "source": "simulated",
+      "citation": null
+    }
+  ]
+}

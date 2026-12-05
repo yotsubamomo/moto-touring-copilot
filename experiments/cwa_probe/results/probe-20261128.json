@@ -1,0 +1,422 @@
+{
+  "title": "氣象署開放資料的結構探測（SRC-2，技術檢查）",
+  "statement": "本摘要只記錄氣象署開放資料回應的結構：鍵與型別、地點的數目與名稱代號、元素名稱、時段長度的分布與涵蓋期間、日出日沒資料的欄位名稱與日期範圍。它是結構的技術檢查，不是天氣預報，不含任何預報數值，不是官方警特報，也不是對產品或資料的驗證，不是 E1 Lite 或 E2 的結果；降雨機率 ≥70% 的規則不是官方警特報。",
+  "requests_planned": 2,
+  "requests_sent": 2,
+  "stopped": null,
+  "replies": [
+    {
+      "request": {
+        "index": 1,
+        "dataset_id": "F-D0047-089",
+        "locationName": [
+          "南投縣",
+          "仁愛鄉"
+        ],
+        "elementName": []
+      },
+      "status": "ok",
+      "size_bytes": 1051503,
+      "sha256": "592fe12e75845e523198a91d97c2c4e6b977eff907f7bc8415d6b7bb05a142f7",
+      "key_tree": {
+        "success": "string",
+        "result": {
+          "resource_id": "string",
+          "fields": [
+            {
+              "id": "string",
+              "type": "string"
+            }
+          ]
+        },
+        "records": {
+          "Locations": [
+            {
+              "DatasetDescription": "string",
+              "LocationsName": "string",
+              "Dataid": "string",
+              "Location": [
+                {
+                  "LocationName": "string",
+                  "Geocode": "string",
+                  "Latitude": "string",
+                  "Longitude": "string",
+                  "WeatherElement": [
+                    {
+                      "ElementName": "string",
+                      "Time": [
+                        {
+                          "DataTime": "string",
+                          "ElementValue": [
+                            {
+                              "Temperature": "string"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "locations": {
+        "count": 22,
+        "first": [
+          {
+            "name": "連江縣",
+            "code": "09007000"
+          },
+          {
+            "name": "金門縣",
+            "code": "09020000"
+          },
+          {
+            "name": "宜蘭縣",
+            "code": "10002000"
+          },
+          {
+            "name": "新竹縣",
+            "code": "10004000"
+          },
+          {
+            "name": "苗栗縣",
+            "code": "10005000"
+          }
+        ]
+      },
+      "elements": [
+        {
+          "name": "溫度",
+          "periods": null,
+          "earliest_start": null,
+          "latest_end": null
+        },
+        {
+          "name": "露點溫度",
+          "periods": null,
+          "earliest_start": null,
+          "latest_end": null
+        },
+        {
+          "name": "相對濕度",
+          "periods": null,
+          "earliest_start": null,
+          "latest_end": null
+        },
+        {
+          "name": "體感溫度",
+          "periods": null,
+          "earliest_start": null,
+          "latest_end": null
+        },
+        {
+          "name": "舒適度指數",
+          "periods": null,
+          "earliest_start": null,
+          "latest_end": null
+        },
+        {
+          "name": "風速",
+          "periods": null,
+          "earliest_start": null,
+          "latest_end": null
+        },
+        {
+          "name": "風向",
+          "periods": null,
+          "earliest_start": null,
+          "latest_end": null
+        },
+        {
+          "name": "3小時降雨機率",
+          "periods": [
+            {
+              "seconds": 10800,
+              "count": 704
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-02T06:00:00+08:00"
+        },
+        {
+          "name": "天氣現象",
+          "periods": [
+            {
+              "seconds": 10800,
+              "count": 704
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-02T06:00:00+08:00"
+        },
+        {
+          "name": "天氣預報綜合描述",
+          "periods": [
+            {
+              "seconds": 10800,
+              "count": 704
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-02T06:00:00+08:00"
+        }
+      ],
+      "sun": null
+    },
+    {
+      "request": {
+        "index": 2,
+        "dataset_id": "F-D0047-091",
+        "locationName": [
+          "南投縣",
+          "仁愛鄉"
+        ],
+        "elementName": []
+      },
+      "status": "ok",
+      "size_bytes": 645905,
+      "sha256": "d258f0bd735a7447a8419851371003138f186f34b2c2b36b62cb86b2d60fa106",
+      "key_tree": {
+        "success": "string",
+        "result": {
+          "resource_id": "string",
+          "fields": [
+            {
+              "id": "string",
+              "type": "string"
+            }
+          ]
+        },
+        "records": {
+          "Locations": [
+            {
+              "DatasetDescription": "string",
+              "LocationsName": "string",
+              "Dataid": "string",
+              "Location": [
+                {
+                  "LocationName": "string",
+                  "Geocode": "string",
+                  "Latitude": "string",
+                  "Longitude": "string",
+                  "WeatherElement": [
+                    {
+                      "ElementName": "string",
+                      "Time": [
+                        {
+                          "StartTime": "string",
+                          "EndTime": "string",
+                          "ElementValue": [
+                            {
+                              "Temperature": "string"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "locations": {
+        "count": 22,
+        "first": [
+          {
+            "name": "連江縣",
+            "code": "09007000"
+          },
+          {
+            "name": "金門縣",
+            "code": "09020000"
+          },
+          {
+            "name": "宜蘭縣",
+            "code": "10002000"
+          },
+          {
+            "name": "新竹縣",
+            "code": "10004000"
+          },
+          {
+            "name": "苗栗縣",
+            "code": "10005000"
+          }
+        ]
+      },
+      "elements": [
+        {
+          "name": "平均溫度",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 308
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-05T06:00:00+08:00"
+        },
+        {
+          "name": "最高溫度",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 308
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-05T06:00:00+08:00"
+        },
+        {
+          "name": "最低溫度",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 308
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-05T06:00:00+08:00"
+        },
+        {
+          "name": "平均露點溫度",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 308
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-05T06:00:00+08:00"
+        },
+        {
+          "name": "平均相對濕度",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 308
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-05T06:00:00+08:00"
+        },
+        {
+          "name": "最高體感溫度",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 308
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-05T06:00:00+08:00"
+        },
+        {
+          "name": "最低體感溫度",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 308
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-05T06:00:00+08:00"
+        },
+        {
+          "name": "最大舒適度指數",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 308
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-05T06:00:00+08:00"
+        },
+        {
+          "name": "最小舒適度指數",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 308
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-05T06:00:00+08:00"
+        },
+        {
+          "name": "風速",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 308
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-05T06:00:00+08:00"
+        },
+        {
+          "name": "風向",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 308
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-05T06:00:00+08:00"
+        },
+        {
+          "name": "12小時降雨機率",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 308
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-05T06:00:00+08:00"
+        },
+        {
+          "name": "天氣現象",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 308
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-05T06:00:00+08:00"
+        },
+        {
+          "name": "紫外線指數",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 154
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-04T18:00:00+08:00"
+        },
+        {
+          "name": "天氣預報綜合描述",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 308
+            }
+          ],
+          "earliest_start": "2026-11-28T06:00:00+08:00",
+          "latest_end": "2026-12-05T06:00:00+08:00"
+        }
+      ],
+      "sun": null
+    }
+  ]
+}

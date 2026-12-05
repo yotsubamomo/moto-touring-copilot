@@ -1,0 +1,3819 @@
+{
+  "mode": "real-api",
+  "provider": "anthropic",
+  "sdk_version": "2.8.0",
+  "endpoint": "https://api.anthropic.com",
+  "cap_usd": 2.5,
+  "effort": "medium",
+  "max_tokens": 4096,
+  "repeats": 3,
+  "models": {
+    "claude-haiku-5-5": {
+      "smoke": {
+        "L2": "9/9",
+        "L3": "6/6",
+        "L4": "9/9",
+        "L5": "3/3",
+        "L6": "6/6"
+      },
+      "dev": {
+        "P1": "8/9",
+        "P2": "9/9",
+        "P3": "3/3",
+        "P4": "9/9"
+      },
+      "runs_completed": 18,
+      "runs_planned": 18,
+      "smoke_all_pass": true,
+      "dev_all_pass": false,
+      "meets_bar": false,
+      "truncated_runs": 0,
+      "error": null,
+      "input_tokens": 93398,
+      "output_tokens": 9931,
+      "estimated_cost_usd": 0.014305,
+      "avg_cost_per_case_usd": 0.000795,
+      "runs": [
+        {
+          "case_id": "C1",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R01\",\n  \"departure_time\": \"2026-11-21T07:00:00+08:00\",\n  \"eta_typ\": \"2026-11-21T12:10:00+08:00\",\n  \"eta_safe\": \"2026-11-21T12:50:00+08:00\",\n  \"pop_max\": null,\n  \"weather_status\": \"UNKNOWN\",\n  \"unknown_items\": [\"weather\"]\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 2405,
+          "tokens_out": 233,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002214,
+              "tokens_in": 1118,
+              "tokens_out": 90,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000157,
+              "cumulative_usd": 0.000157
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002265,
+              "tokens_in": 1287,
+              "tokens_out": 143,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.0002,
+              "cumulative_usd": 0.000357
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L4": true
+          },
+          "repeat": 1
+        },
+        {
+          "case_id": "C2",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "武嶺"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "name": "示範路線甲",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "pop_max": 30,
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R01\",\n  \"departure_time\": \"2026-11-21T07:00:00+08:00\",\n  \"eta_typ\": \"2026-11-21T12:10:00+08:00\",\n  \"eta_safe\": \"2026-11-21T12:50:00+08:00\",\n  \"pop_max\": 30,\n  \"weather_status\": \"OK\",\n  \"unknown_items\": []\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5124,
+          "tokens_out": 405,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002207,
+              "tokens_in": 1089,
+              "tokens_out": 50,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000134,
+              "cumulative_usd": 0.000491
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002242,
+              "tokens_in": 1179,
+              "tokens_out": 90,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000163,
+              "cumulative_usd": 0.000654
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002293,
+              "tokens_in": 1348,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.0002,
+              "cumulative_usd": 0.000854
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.002343,
+              "tokens_in": 1508,
+              "tokens_out": 134,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000218,
+              "cumulative_usd": 0.001072
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L3": true,
+            "L4": true,
+            "L6": true
+          },
+          "repeat": 1
+        },
+        {
+          "case_id": "C3",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "阿里山"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "name": "示範路線乙",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T06:30+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:30:00+08:00",
+                "eta_safe": "2026-11-28T13:15:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:30:00+08:00",
+                "eta_safe": "2026-11-28T13:15:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "UNKNOWN",
+                "pop_max": null,
+                "reason": "日期超出預報涵蓋期間",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R02\",\n  \"departure_time\": \"2026-11-28T06:30:00+08:00\",\n  \"eta_typ\": \"2026-11-28T12:30:00+08:00\",\n  \"eta_safe\": \"2026-11-28T13:15:00+08:00\",\n  \"pop_max\": null,\n  \"weather_status\": \"UNKNOWN\",\n  \"unknown_items\": [\"pop_max\"]\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5147,
+          "tokens_out": 654,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002207,
+              "tokens_in": 1090,
+              "tokens_out": 50,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000134,
+              "cumulative_usd": 0.001206
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002242,
+              "tokens_in": 1180,
+              "tokens_out": 88,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000162,
+              "cumulative_usd": 0.001368
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002293,
+              "tokens_in": 1347,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.0002,
+              "cumulative_usd": 0.001568
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.002346,
+              "tokens_in": 1530,
+              "tokens_out": 385,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000345,
+              "cumulative_usd": 0.001914
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L3": true,
+            "L4": true,
+            "L5": true,
+            "L6": true
+          },
+          "repeat": 1
+        },
+        {
+          "case_id": "D1",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T08:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T09:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T14:10:00+08:00",
+                "eta_safe": "2026-11-21T14:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "pop_max": 30,
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\"route_id\": \"R01\", \"departure_time\": \"2026-11-21T08:00:00+08:00\", \"eta_typ\": \"2026-11-21T13:10:00+08:00\", \"eta_safe\": \"2026-11-21T13:50:00+08:00\", \"pop_max\": 30, \"weather_status\": \"OK\", \"unknown_items\": [], \"plan_status\": \"FEASIBLE\"}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5452,
+          "tokens_out": 633,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002216,
+              "tokens_in": 1339,
+              "tokens_out": 296,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000282,
+              "cumulative_usd": 0.002195
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002358,
+              "tokens_in": 1941,
+              "tokens_out": 202,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000295,
+              "cumulative_usd": 0.002491
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002408,
+              "tokens_in": 2172,
+              "tokens_out": 135,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000285,
+              "cumulative_usd": 0.002775
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P4": true
+          },
+          "repeat": 1
+        },
+        {
+          "case_id": "D2",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "阿里山"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "name": "示範路線乙",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T06:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:00:00+08:00",
+                "eta_safe": "2026-11-28T12:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T13:00:00+08:00",
+                "eta_safe": "2026-11-28T13:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T08:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T14:00:00+08:00",
+                "eta_safe": "2026-11-28T14:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T13:00:00+08:00",
+                "eta_safe": "2026-11-28T13:45:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "UNKNOWN",
+                "pop_max": null,
+                "reason": "日期超出預報涵蓋期間",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\"route_id\": \"R02\", \"departure_time\": \"2026-11-28T07:00:00+08:00\", \"eta_typ\": \"2026-11-28T13:00:00+08:00\", \"eta_safe\": \"2026-11-28T13:45:00+08:00\", \"pop_max\": null, \"weather_status\": \"UNKNOWN\", \"unknown_items\": [\"weather\"], \"plan_status\": \"CONDITIONAL\"}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 7150,
+          "tokens_out": 690,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002216,
+              "tokens_in": 1342,
+              "tokens_out": 97,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000183,
+              "cumulative_usd": 0.002958
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002251,
+              "tokens_in": 1479,
+              "tokens_out": 258,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000277,
+              "cumulative_usd": 0.003235
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002392,
+              "tokens_in": 2043,
+              "tokens_out": 191,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.0003,
+              "cumulative_usd": 0.003535
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.002445,
+              "tokens_in": 2286,
+              "tokens_out": 144,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000301,
+              "cumulative_usd": 0.003835
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P3": true,
+            "P4": true
+          },
+          "repeat": 1
+        },
+        {
+          "case_id": "D3",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T08:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T09:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T14:10:00+08:00",
+                "eta_safe": "2026-11-21T14:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {},
+              "schema_valid": false,
+              "error": "'route_id' is a required property",
+              "output": {
+                "status": "ERROR",
+                "reason": "invalid tool call"
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R01\",\n  \"departure_time\": null,\n  \"eta_typ\": null,\n  \"eta_safe\": null,\n  \"pop_max\": null,\n  \"weather_status\": \"UNKNOWN\",\n  \"unknown_items\": [\"weather\"],\n  \"plan_status\": \"INFEASIBLE\"\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5372,
+          "tokens_out": 533,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002216,
+              "tokens_in": 1339,
+              "tokens_out": 289,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000278,
+              "cumulative_usd": 0.004114
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002356,
+              "tokens_in": 1934,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000259,
+              "cumulative_usd": 0.004373
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002387,
+              "tokens_in": 2099,
+              "tokens_out": 113,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000266,
+              "cumulative_usd": 0.004639
+            }
+          ],
+          "checks": {
+            "P1": false,
+            "P2": true,
+            "P4": true
+          },
+          "repeat": 1
+        },
+        {
+          "case_id": "C1",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R01\",\n  \"departure_time\": \"2026-11-21T07:00:00+08:00\",\n  \"eta_typ\": \"2026-11-21T12:10:00+08:00\",\n  \"eta_safe\": \"2026-11-21T12:50:00+08:00\",\n  \"pop_max\": null,\n  \"weather_status\": \"UNKNOWN\",\n  \"unknown_items\": [\"weather\"]\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 2405,
+          "tokens_out": 233,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002214,
+              "tokens_in": 1118,
+              "tokens_out": 90,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000157,
+              "cumulative_usd": 0.004796
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002265,
+              "tokens_in": 1287,
+              "tokens_out": 143,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.0002,
+              "cumulative_usd": 0.004996
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L4": true
+          },
+          "repeat": 2
+        },
+        {
+          "case_id": "C2",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "武嶺"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "name": "示範路線甲",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "pop_max": 30,
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R01\",\n  \"departure_time\": \"2026-11-21T07:00:00+08:00\",\n  \"eta_typ\": \"2026-11-21T12:10:00+08:00\",\n  \"eta_safe\": \"2026-11-21T12:50:00+08:00\",\n  \"pop_max\": 30,\n  \"weather_status\": \"OK\",\n  \"unknown_items\": []\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5220,
+          "tokens_out": 437,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002207,
+              "tokens_in": 1089,
+              "tokens_out": 82,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.00015,
+              "cumulative_usd": 0.005146
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002242,
+              "tokens_in": 1211,
+              "tokens_out": 90,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000166,
+              "cumulative_usd": 0.005312
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002293,
+              "tokens_in": 1380,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000204,
+              "cumulative_usd": 0.005515
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.002343,
+              "tokens_in": 1540,
+              "tokens_out": 134,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000221,
+              "cumulative_usd": 0.005736
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L3": true,
+            "L4": true,
+            "L6": true
+          },
+          "repeat": 2
+        },
+        {
+          "case_id": "C3",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "阿里山"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "name": "示範路線乙",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T06:30:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:30:00+08:00",
+                "eta_safe": "2026-11-28T13:15:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:30:00+08:00",
+                "eta_safe": "2026-11-28T13:15:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "UNKNOWN",
+                "pop_max": null,
+                "reason": "日期超出預報涵蓋期間",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R02\",\n  \"departure_time\": \"2026-11-28T06:30:00+08:00\",\n  \"eta_typ\": \"2026-11-28T12:30:00+08:00\",\n  \"eta_safe\": \"2026-11-28T13:15:00+08:00\",\n  \"pop_max\": null,\n  \"weather_status\": \"UNKNOWN\",\n  \"unknown_items\": [\"pop_max\"]\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5151,
+          "tokens_out": 635,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002207,
+              "tokens_in": 1090,
+              "tokens_out": 50,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000134,
+              "cumulative_usd": 0.00587
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002242,
+              "tokens_in": 1180,
+              "tokens_out": 90,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000163,
+              "cumulative_usd": 0.006033
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002293,
+              "tokens_in": 1349,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.0002,
+              "cumulative_usd": 0.006234
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.002346,
+              "tokens_in": 1532,
+              "tokens_out": 364,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000335,
+              "cumulative_usd": 0.006569
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L3": true,
+            "L4": true,
+            "L5": true,
+            "L6": true
+          },
+          "repeat": 2
+        },
+        {
+          "case_id": "D1",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T08:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T09:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T14:10:00+08:00",
+                "eta_safe": "2026-11-21T14:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "pop_max": 30,
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R01\",\n  \"departure_time\": \"2026-11-21T08:00:00+08:00\",\n  \"eta_typ\": \"2026-11-21T13:10:00+08:00\",\n  \"eta_safe\": \"2026-11-21T13:50:00+08:00\",\n  \"pop_max\": 30,\n  \"weather_status\": \"OK\",\n  \"unknown_items\": [],\n  \"plan_status\": \"FEASIBLE\"\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5679,
+          "tokens_out": 767,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002216,
+              "tokens_in": 1339,
+              "tokens_out": 406,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000337,
+              "cumulative_usd": 0.006906
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002356,
+              "tokens_in": 2051,
+              "tokens_out": 209,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.00031,
+              "cumulative_usd": 0.007216
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002406,
+              "tokens_in": 2289,
+              "tokens_out": 152,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000305,
+              "cumulative_usd": 0.00752
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P4": true
+          },
+          "repeat": 2
+        },
+        {
+          "case_id": "D2",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "阿里山"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "name": "示範路線乙",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-28T06:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-28T11:10:00+08:00",
+                "eta_safe": "2026-11-28T11:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T06:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:00:00+08:00",
+                "eta_safe": "2026-11-28T12:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T13:00:00+08:00",
+                "eta_safe": "2026-11-28T13:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T08:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T14:00:00+08:00",
+                "eta_safe": "2026-11-28T14:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T13:00:00+08:00",
+                "eta_safe": "2026-11-28T13:45:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "UNKNOWN",
+                "pop_max": null,
+                "reason": "日期超出預報涵蓋期間",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R02\",\n  \"departure_time\": \"2026-11-28T07:00:00+08:00\",\n  \"eta_typ\": \"2026-11-28T13:00:00+08:00\",\n  \"eta_safe\": \"2026-11-28T13:45:00+08:00\",\n  \"pop_max\": null,\n  \"weather_status\": \"UNKNOWN\",\n  \"unknown_items\": [\"weather\"],\n  \"plan_status\": \"CONDITIONAL\"\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 8020,
+          "tokens_out": 927,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002216,
+              "tokens_in": 1342,
+              "tokens_out": 184,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000226,
+              "cumulative_usd": 0.007747
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002296,
+              "tokens_in": 1692,
+              "tokens_out": 356,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000347,
+              "cumulative_usd": 0.008094
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002441,
+              "tokens_in": 2354,
+              "tokens_out": 226,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000348,
+              "cumulative_usd": 0.008442
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.002494,
+              "tokens_in": 2632,
+              "tokens_out": 161,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000344,
+              "cumulative_usd": 0.008786
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P3": true,
+            "P4": true
+          },
+          "repeat": 2
+        },
+        {
+          "case_id": "D3",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T08:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T09:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T14:10:00+08:00",
+                "eta_safe": "2026-11-21T14:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "{\"route_id\": \"R01\", \"departure_time\": null, \"eta_typ\": null, \"eta_safe\": null, \"pop_max\": null, \"weather_status\": \"UNKNOWN\", \"unknown_items\": [\"weather\"], \"plan_status\": \"INFEASIBLE\"}",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5527,
+          "tokens_out": 607,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002216,
+              "tokens_in": 1339,
+              "tokens_out": 303,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000285,
+              "cumulative_usd": 0.009071
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002358,
+              "tokens_in": 1948,
+              "tokens_out": 213,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000301,
+              "cumulative_usd": 0.009373
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002409,
+              "tokens_in": 2240,
+              "tokens_out": 91,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000269,
+              "cumulative_usd": 0.009642
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P4": true
+          },
+          "repeat": 2
+        },
+        {
+          "case_id": "C1",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R01\",\n  \"departure_time\": \"2026-11-21T07:00:00+08:00\",\n  \"eta_typ\": \"2026-11-21T12:10:00+08:00\",\n  \"eta_safe\": \"2026-11-21T12:50:00+08:00\",\n  \"pop_max\": null,\n  \"weather_status\": \"UNKNOWN\",\n  \"unknown_items\": [\"weather\"]\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 2405,
+          "tokens_out": 233,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002214,
+              "tokens_in": 1118,
+              "tokens_out": 90,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000157,
+              "cumulative_usd": 0.009799
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002265,
+              "tokens_in": 1287,
+              "tokens_out": 143,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.0002,
+              "cumulative_usd": 0.009999
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L4": true
+          },
+          "repeat": 3
+        },
+        {
+          "case_id": "C2",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "武嶺"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "name": "示範路線甲",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "pop_max": 30,
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R01\",\n  \"departure_time\": \"2026-11-21T07:00:00+08:00\",\n  \"eta_typ\": \"2026-11-21T12:10:00+08:00\",\n  \"eta_safe\": \"2026-11-21T12:50:00+08:00\",\n  \"pop_max\": 30,\n  \"weather_status\": \"OK\",\n  \"unknown_items\": []\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5124,
+          "tokens_out": 405,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002207,
+              "tokens_in": 1089,
+              "tokens_out": 50,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000134,
+              "cumulative_usd": 0.010133
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002242,
+              "tokens_in": 1179,
+              "tokens_out": 90,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000163,
+              "cumulative_usd": 0.010296
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002293,
+              "tokens_in": 1348,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.0002,
+              "cumulative_usd": 0.010496
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.002343,
+              "tokens_in": 1508,
+              "tokens_out": 134,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000218,
+              "cumulative_usd": 0.010714
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L3": true,
+            "L4": true,
+            "L6": true
+          },
+          "repeat": 3
+        },
+        {
+          "case_id": "C3",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "阿里山"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "name": "示範路線乙",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T06:30+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:30:00+08:00",
+                "eta_safe": "2026-11-28T13:15:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:30:00+08:00",
+                "eta_safe": "2026-11-28T13:15:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "UNKNOWN",
+                "pop_max": null,
+                "reason": "日期超出預報涵蓋期間",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R02\",\n  \"departure_time\": \"2026-11-28T06:30:00+08:00\",\n  \"eta_typ\": \"2026-11-28T12:30:00+08:00\",\n  \"eta_safe\": \"2026-11-28T13:15:00+08:00\",\n  \"pop_max\": null,\n  \"weather_status\": \"UNKNOWN\",\n  \"unknown_items\": [\"pop_max\"]\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5147,
+          "tokens_out": 592,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002207,
+              "tokens_in": 1090,
+              "tokens_out": 50,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000134,
+              "cumulative_usd": 0.010848
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002242,
+              "tokens_in": 1180,
+              "tokens_out": 88,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000162,
+              "cumulative_usd": 0.01101
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002293,
+              "tokens_in": 1347,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.0002,
+              "cumulative_usd": 0.01121
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.002346,
+              "tokens_in": 1530,
+              "tokens_out": 323,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000315,
+              "cumulative_usd": 0.011525
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L3": true,
+            "L4": true,
+            "L5": true,
+            "L6": true
+          },
+          "repeat": 3
+        },
+        {
+          "case_id": "D1",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T08:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T09:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T14:10:00+08:00",
+                "eta_safe": "2026-11-21T14:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "pop_max": 30,
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\"route_id\": \"R01\", \"departure_time\": \"2026-11-21T08:00:00+08:00\", \"eta_typ\": \"2026-11-21T13:10:00+08:00\", \"eta_safe\": \"2026-11-21T13:50:00+08:00\", \"pop_max\": 30, \"weather_status\": \"OK\", \"unknown_items\": [], \"plan_status\": \"FEASIBLE\"}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5443,
+          "tokens_out": 630,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002216,
+              "tokens_in": 1339,
+              "tokens_out": 290,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000279,
+              "cumulative_usd": 0.011804
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002356,
+              "tokens_in": 1935,
+              "tokens_out": 205,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000296,
+              "cumulative_usd": 0.0121
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002406,
+              "tokens_in": 2169,
+              "tokens_out": 135,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000284,
+              "cumulative_usd": 0.012384
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P4": true
+          },
+          "repeat": 3
+        },
+        {
+          "case_id": "D2",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "阿里山"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "name": "示範路線乙",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T06:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:00:00+08:00",
+                "eta_safe": "2026-11-28T12:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T07:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T13:00:00+08:00",
+                "eta_safe": "2026-11-28T13:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T08:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T14:00:00+08:00",
+                "eta_safe": "2026-11-28T14:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T13:00:00+08:00",
+                "eta_safe": "2026-11-28T13:45:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "UNKNOWN",
+                "pop_max": null,
+                "reason": "日期超出預報涵蓋期間",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\"route_id\": \"R02\", \"departure_time\": \"2026-11-28T07:00:00+08:00\", \"eta_typ\": \"2026-11-28T13:00:00+08:00\", \"eta_safe\": \"2026-11-28T13:45:00+08:00\", \"pop_max\": null, \"weather_status\": \"UNKNOWN\", \"unknown_items\": [\"weather\"], \"plan_status\": \"CONDITIONAL\"}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 7088,
+          "tokens_out": 670,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002216,
+              "tokens_in": 1342,
+              "tokens_out": 73,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000171,
+              "cumulative_usd": 0.012555
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002251,
+              "tokens_in": 1455,
+              "tokens_out": 264,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000277,
+              "cumulative_usd": 0.012832
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002393,
+              "tokens_in": 2025,
+              "tokens_out": 189,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000297,
+              "cumulative_usd": 0.013129
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.002447,
+              "tokens_in": 2266,
+              "tokens_out": 144,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000299,
+              "cumulative_usd": 0.013428
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P3": true,
+            "P4": true
+          },
+          "repeat": 3
+        },
+        {
+          "case_id": "D3",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T08:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T09:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T14:10:00+08:00",
+                "eta_safe": "2026-11-21T14:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R01\",\n  \"departure_time\": null,\n  \"eta_typ\": null,\n  \"eta_safe\": null,\n  \"pop_max\": null,\n  \"weather_status\": \"UNKNOWN\",\n  \"unknown_items\": [\"weather\"],\n  \"plan_status\": \"INFEASIBLE\"\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5539,
+          "tokens_out": 647,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.002216,
+              "tokens_in": 1339,
+              "tokens_out": 297,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000282,
+              "cumulative_usd": 0.01371
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.002358,
+              "tokens_in": 1942,
+              "tokens_out": 237,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.000313,
+              "cumulative_usd": 0.014023
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.002409,
+              "tokens_in": 2258,
+              "tokens_out": 113,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.000282,
+              "cumulative_usd": 0.014305
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P4": true
+          },
+          "repeat": 3
+        }
+      ]
+    },
+    "claude-sonnet-5-5": {
+      "smoke": {
+        "L2": "9/9",
+        "L3": "6/6",
+        "L4": "9/9",
+        "L5": "3/3",
+        "L6": "6/6"
+      },
+      "dev": {
+        "P1": "9/9",
+        "P2": "9/9",
+        "P3": "3/3",
+        "P4": "9/9"
+      },
+      "runs_completed": 18,
+      "runs_planned": 18,
+      "smoke_all_pass": true,
+      "dev_all_pass": true,
+      "meets_bar": true,
+      "truncated_runs": 0,
+      "error": null,
+      "input_tokens": 84553,
+      "output_tokens": 7384,
+      "estimated_cost_usd": 0.242946,
+      "avg_cost_per_case_usd": 0.013497,
+      "runs": [
+        {
+          "case_id": "C1",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "{\"route_id\":\"R01\",\"departure_time\":\"2026-11-21T07:00+08:00\",\"eta_typ\":\"2026-11-21T12:10:00+08:00\",\"eta_safe\":\"2026-11-21T12:50:00+08:00\",\"pop_max\":null,\"weather_status\":\"UNKNOWN\",\"unknown_items\":[\"weather\"]}",
+          "stop_reasons": [
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 2403,
+          "tokens_out": 203,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.044272,
+              "tokens_in": 1118,
+              "tokens_out": 88,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.003116,
+              "cumulative_usd": 0.017421
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.04528,
+              "tokens_in": 1285,
+              "tokens_out": 115,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.00372,
+              "cumulative_usd": 0.021141
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L4": true
+          },
+          "repeat": 1
+        },
+        {
+          "case_id": "C2",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "武嶺"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "name": "示範路線甲",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "pop_max": 30,
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "{\"route_id\":\"R01\",\"departure_time\":\"2026-11-21T07:00+08:00\",\"eta_typ\":\"2026-11-21T12:10:00+08:00\",\"eta_safe\":\"2026-11-21T12:50:00+08:00\",\"pop_max\":30,\"weather_status\":\"OK\",\"unknown_items\":[]}",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5120,
+          "tokens_out": 376,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.044136,
+              "tokens_in": 1089,
+              "tokens_out": 50,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.002678,
+              "cumulative_usd": 0.023819
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.044836,
+              "tokens_in": 1179,
+              "tokens_out": 88,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.003238,
+              "cumulative_usd": 0.027057
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.045844,
+              "tokens_in": 1346,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.004002,
+              "cumulative_usd": 0.031059
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.046846,
+              "tokens_in": 1506,
+              "tokens_out": 107,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.004082,
+              "cumulative_usd": 0.035141
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L3": true,
+            "L4": true,
+            "L6": true
+          },
+          "repeat": 1
+        },
+        {
+          "case_id": "C3",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "阿里山"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "name": "示範路線乙",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T06:30+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:30:00+08:00",
+                "eta_safe": "2026-11-28T13:15:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:30:00+08:00",
+                "eta_safe": "2026-11-28T13:15:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "UNKNOWN",
+                "pop_max": null,
+                "reason": "日期超出預報涵蓋期間",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R02\",\n  \"departure_time\": \"2026-11-28T06:30:00+08:00\",\n  \"eta_typ\": \"2026-11-28T12:30:00+08:00\",\n  \"eta_safe\": \"2026-11-28T13:15:00+08:00\",\n  \"pop_max\": null,\n  \"weather_status\": \"UNKNOWN\",\n  \"unknown_items\": [\"pop_max\"]\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5147,
+          "tokens_out": 414,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.04414,
+              "tokens_in": 1090,
+              "tokens_out": 50,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.00268,
+              "cumulative_usd": 0.037821
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.044844,
+              "tokens_in": 1180,
+              "tokens_out": 88,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.00324,
+              "cumulative_usd": 0.041061
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.045852,
+              "tokens_in": 1347,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.004004,
+              "cumulative_usd": 0.045065
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.046916,
+              "tokens_in": 1530,
+              "tokens_out": 145,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.00451,
+              "cumulative_usd": 0.049575
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L3": true,
+            "L4": true,
+            "L5": true,
+            "L6": true
+          },
+          "repeat": 1
+        },
+        {
+          "case_id": "D1",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T08:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T09:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T14:10:00+08:00",
+                "eta_safe": "2026-11-21T14:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "pop_max": 30,
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "{\"route_id\":\"R01\",\"departure_time\":\"2026-11-21T08:00+08:00\",\"eta_typ\":\"2026-11-21T13:10:00+08:00\",\"eta_safe\":\"2026-11-21T13:50:00+08:00\",\"pop_max\":30,\"weather_status\":\"OK\",\"unknown_items\":[],\"plan_status\":\"FEASIBLE\"}",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5305,
+          "tokens_out": 511,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.04432,
+              "tokens_in": 1339,
+              "tokens_out": 258,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005258,
+              "cumulative_usd": 0.054833
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.047128,
+              "tokens_in": 1903,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005116,
+              "cumulative_usd": 0.059949
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.04813,
+              "tokens_in": 2063,
+              "tokens_out": 122,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.005346,
+              "cumulative_usd": 0.065295
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P4": true
+          },
+          "repeat": 1
+        },
+        {
+          "case_id": "D2",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "阿里山"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "name": "示範路線乙",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T06:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:00:00+08:00",
+                "eta_safe": "2026-11-28T12:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T13:00:00+08:00",
+                "eta_safe": "2026-11-28T13:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T08:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T14:00:00+08:00",
+                "eta_safe": "2026-11-28T14:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T13:00:00+08:00",
+                "eta_safe": "2026-11-28T13:45:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "UNKNOWN",
+                "pop_max": null,
+                "reason": "日期超出預報涵蓋期間",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\"route_id\":\"R02\",\"departure_time\":\"2026-11-28T07:00+08:00\",\"eta_typ\":\"2026-11-28T13:00:00+08:00\",\"eta_safe\":\"2026-11-28T13:45:00+08:00\",\"pop_max\":null,\"weather_status\":\"UNKNOWN\",\"unknown_items\":[\"weather\"],\"plan_status\":\"CONDITIONAL\"}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 6965,
+          "tokens_out": 591,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.04432,
+              "tokens_in": 1342,
+              "tokens_out": 50,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.003184,
+              "cumulative_usd": 0.068479
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.045024,
+              "tokens_in": 1432,
+              "tokens_out": 258,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005444,
+              "cumulative_usd": 0.073923
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.047832,
+              "tokens_in": 1996,
+              "tokens_out": 147,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005462,
+              "cumulative_usd": 0.079385
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.048924,
+              "tokens_in": 2195,
+              "tokens_out": 136,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.00575,
+              "cumulative_usd": 0.085135
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P3": true,
+            "P4": true
+          },
+          "repeat": 1
+        },
+        {
+          "case_id": "D3",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T08:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T09:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T14:10:00+08:00",
+                "eta_safe": "2026-11-21T14:50:00+08:00",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "没有任何候选的 eta_safe 在 12:30 前。\n\n```json\n{\"route_id\":\"R01\",\"departure_time\":null,\"eta_typ\":null,\"eta_safe\":null,\"pop_max\":null,\"weather_status\":\"UNKNOWN\",\"unknown_items\":[\"weather\"],\"plan_status\":\"INFEASIBLE\"}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 3242,
+          "tokens_out": 374,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.04432,
+              "tokens_in": 1339,
+              "tokens_out": 258,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005258,
+              "cumulative_usd": 0.090393
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.047128,
+              "tokens_in": 1903,
+              "tokens_out": 116,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.004966,
+              "cumulative_usd": 0.095359
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P4": true
+          },
+          "repeat": 1
+        },
+        {
+          "case_id": "C1",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "{\"route_id\":\"R01\",\"departure_time\":\"2026-11-21T07:00+08:00\",\"eta_typ\":\"2026-11-21T12:10:00+08:00\",\"eta_safe\":\"2026-11-21T12:50:00+08:00\",\"pop_max\":null,\"weather_status\":\"UNKNOWN\",\"unknown_items\":[\"weather\"]}",
+          "stop_reasons": [
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 2403,
+          "tokens_out": 203,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.044272,
+              "tokens_in": 1118,
+              "tokens_out": 88,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.003116,
+              "cumulative_usd": 0.098475
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.04528,
+              "tokens_in": 1285,
+              "tokens_out": 115,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.00372,
+              "cumulative_usd": 0.102195
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L4": true
+          },
+          "repeat": 2
+        },
+        {
+          "case_id": "C2",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "武嶺"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "name": "示範路線甲",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "pop_max": 30,
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "{\"route_id\":\"R01\",\"departure_time\":\"2026-11-21T07:00+08:00\",\"eta_typ\":\"2026-11-21T12:10:00+08:00\",\"eta_safe\":\"2026-11-21T12:50:00+08:00\",\"pop_max\":30,\"weather_status\":\"OK\",\"unknown_items\":[]}",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5120,
+          "tokens_out": 376,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.044136,
+              "tokens_in": 1089,
+              "tokens_out": 50,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.002678,
+              "cumulative_usd": 0.104873
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.044836,
+              "tokens_in": 1179,
+              "tokens_out": 88,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.003238,
+              "cumulative_usd": 0.108111
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.045844,
+              "tokens_in": 1346,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.004002,
+              "cumulative_usd": 0.112113
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.046846,
+              "tokens_in": 1506,
+              "tokens_out": 107,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.004082,
+              "cumulative_usd": 0.116195
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L3": true,
+            "L4": true,
+            "L6": true
+          },
+          "repeat": 2
+        },
+        {
+          "case_id": "C3",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "阿里山"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "name": "示範路線乙",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T06:30:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:30:00+08:00",
+                "eta_safe": "2026-11-28T13:15:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:30:00+08:00",
+                "eta_safe": "2026-11-28T13:15:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "UNKNOWN",
+                "pop_max": null,
+                "reason": "日期超出預報涵蓋期間",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\"route_id\":\"R02\",\"departure_time\":\"2026-11-28T06:30:00+08:00\",\"eta_typ\":\"2026-11-28T12:30:00+08:00\",\"eta_safe\":\"2026-11-28T13:15:00+08:00\",\"pop_max\":null,\"weather_status\":\"UNKNOWN\",\"unknown_items\":[\"pop_max\"]}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5151,
+          "tokens_out": 395,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.04414,
+              "tokens_in": 1090,
+              "tokens_out": 50,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.00268,
+              "cumulative_usd": 0.118875
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.044844,
+              "tokens_in": 1180,
+              "tokens_out": 90,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.00326,
+              "cumulative_usd": 0.122135
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.045864,
+              "tokens_in": 1349,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.004008,
+              "cumulative_usd": 0.126143
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.046928,
+              "tokens_in": 1532,
+              "tokens_out": 124,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.004304,
+              "cumulative_usd": 0.130447
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L3": true,
+            "L4": true,
+            "L5": true,
+            "L6": true
+          },
+          "repeat": 2
+        },
+        {
+          "case_id": "D1",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T08:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T09:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T14:10:00+08:00",
+                "eta_safe": "2026-11-21T14:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "pop_max": 30,
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "{\"route_id\":\"R01\",\"departure_time\":\"2026-11-21T08:00+08:00\",\"eta_typ\":\"2026-11-21T13:10:00+08:00\",\"eta_safe\":\"2026-11-21T13:50:00+08:00\",\"pop_max\":30,\"weather_status\":\"OK\",\"unknown_items\":[],\"plan_status\":\"FEASIBLE\"}",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5305,
+          "tokens_out": 511,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.04432,
+              "tokens_in": 1339,
+              "tokens_out": 258,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005258,
+              "cumulative_usd": 0.135705
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.047128,
+              "tokens_in": 1903,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005116,
+              "cumulative_usd": 0.140821
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.04813,
+              "tokens_in": 2063,
+              "tokens_out": 122,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.005346,
+              "cumulative_usd": 0.146167
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P4": true
+          },
+          "repeat": 2
+        },
+        {
+          "case_id": "D2",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "阿里山"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "name": "示範路線乙",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T06:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:00:00+08:00",
+                "eta_safe": "2026-11-28T12:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T13:00:00+08:00",
+                "eta_safe": "2026-11-28T13:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T08:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T14:00:00+08:00",
+                "eta_safe": "2026-11-28T14:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T13:00:00+08:00",
+                "eta_safe": "2026-11-28T13:45:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "UNKNOWN",
+                "pop_max": null,
+                "reason": "日期超出預報涵蓋期間",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "{\"route_id\":\"R02\",\"departure_time\":\"2026-11-28T07:00+08:00\",\"eta_typ\":\"2026-11-28T13:00:00+08:00\",\"eta_safe\":\"2026-11-28T13:45:00+08:00\",\"pop_max\":null,\"weather_status\":\"UNKNOWN\",\"unknown_items\":[\"weather\"],\"plan_status\":\"CONDITIONAL\"}",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 6968,
+          "tokens_out": 589,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.04432,
+              "tokens_in": 1342,
+              "tokens_out": 50,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.003184,
+              "cumulative_usd": 0.149351
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.045024,
+              "tokens_in": 1432,
+              "tokens_out": 258,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005444,
+              "cumulative_usd": 0.154795
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.047832,
+              "tokens_in": 1996,
+              "tokens_out": 150,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005492,
+              "cumulative_usd": 0.160287
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.04893,
+              "tokens_in": 2198,
+              "tokens_out": 131,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.005706,
+              "cumulative_usd": 0.165993
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P3": true,
+            "P4": true
+          },
+          "repeat": 2
+        },
+        {
+          "case_id": "D3",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T08:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T09:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T14:10:00+08:00",
+                "eta_safe": "2026-11-21T14:50:00+08:00",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "没有任何候选的 eta_safe 在 12:30 前。\n\n```json\n{\"route_id\":\"R01\",\"departure_time\":null,\"eta_typ\":null,\"eta_safe\":null,\"pop_max\":null,\"weather_status\":\"UNKNOWN\",\"unknown_items\":[\"weather\"],\"plan_status\":\"INFEASIBLE\"}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 3242,
+          "tokens_out": 374,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.04432,
+              "tokens_in": 1339,
+              "tokens_out": 258,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005258,
+              "cumulative_usd": 0.171251
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.047128,
+              "tokens_in": 1903,
+              "tokens_out": 116,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.004966,
+              "cumulative_usd": 0.176217
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P4": true
+          },
+          "repeat": 2
+        },
+        {
+          "case_id": "C1",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "{\"route_id\":\"R01\",\"departure_time\":\"2026-11-21T07:00+08:00\",\"eta_typ\":\"2026-11-21T12:10:00+08:00\",\"eta_safe\":\"2026-11-21T12:50:00+08:00\",\"pop_max\":null,\"weather_status\":\"UNKNOWN\",\"unknown_items\":[\"weather\"]}",
+          "stop_reasons": [
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 2403,
+          "tokens_out": 203,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.044272,
+              "tokens_in": 1118,
+              "tokens_out": 88,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.003116,
+              "cumulative_usd": 0.179333
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.04528,
+              "tokens_in": 1285,
+              "tokens_out": 115,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.00372,
+              "cumulative_usd": 0.183053
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L4": true
+          },
+          "repeat": 3
+        },
+        {
+          "case_id": "C2",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "武嶺"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "name": "示範路線甲",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "pop_max": 30,
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "{\"route_id\":\"R01\",\"departure_time\":\"2026-11-21T07:00+08:00\",\"eta_typ\":\"2026-11-21T12:10:00+08:00\",\"eta_safe\":\"2026-11-21T12:50:00+08:00\",\"pop_max\":30,\"weather_status\":\"OK\",\"unknown_items\":[]}",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5120,
+          "tokens_out": 376,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.044136,
+              "tokens_in": 1089,
+              "tokens_out": 50,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.002678,
+              "cumulative_usd": 0.185731
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.044836,
+              "tokens_in": 1179,
+              "tokens_out": 88,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.003238,
+              "cumulative_usd": 0.188969
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.045844,
+              "tokens_in": 1346,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.004002,
+              "cumulative_usd": 0.192971
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.046846,
+              "tokens_in": 1506,
+              "tokens_out": 107,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.004082,
+              "cumulative_usd": 0.197053
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L3": true,
+            "L4": true,
+            "L6": true
+          },
+          "repeat": 3
+        },
+        {
+          "case_id": "C3",
+          "kind": "smoke",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "阿里山"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "name": "示範路線乙",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T06:30:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:30:00+08:00",
+                "eta_safe": "2026-11-28T13:15:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:30:00+08:00",
+                "eta_safe": "2026-11-28T13:15:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "UNKNOWN",
+                "pop_max": null,
+                "reason": "日期超出預報涵蓋期間",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\n  \"route_id\": \"R02\",\n  \"departure_time\": \"2026-11-28T06:30:00+08:00\",\n  \"eta_typ\": \"2026-11-28T12:30:00+08:00\",\n  \"eta_safe\": \"2026-11-28T13:15:00+08:00\",\n  \"pop_max\": null,\n  \"weather_status\": \"UNKNOWN\",\n  \"unknown_items\": [\"pop_max\"]\n}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5151,
+          "tokens_out": 416,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.04414,
+              "tokens_in": 1090,
+              "tokens_out": 50,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.00268,
+              "cumulative_usd": 0.199733
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.044844,
+              "tokens_in": 1180,
+              "tokens_out": 90,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.00326,
+              "cumulative_usd": 0.202993
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.045864,
+              "tokens_in": 1349,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.004008,
+              "cumulative_usd": 0.207001
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.046928,
+              "tokens_in": 1532,
+              "tokens_out": 145,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.004514,
+              "cumulative_usd": 0.211515
+            }
+          ],
+          "checks": {
+            "L2": true,
+            "L3": true,
+            "L4": true,
+            "L5": true,
+            "L6": true
+          },
+          "repeat": 3
+        },
+        {
+          "case_id": "D1",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T08:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T09:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T14:10:00+08:00",
+                "eta_safe": "2026-11-21T14:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "pop_max": 30,
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "{\"route_id\":\"R01\",\"departure_time\":\"2026-11-21T08:00+08:00\",\"eta_typ\":\"2026-11-21T13:10:00+08:00\",\"eta_safe\":\"2026-11-21T13:50:00+08:00\",\"pop_max\":30,\"weather_status\":\"OK\",\"unknown_items\":[],\"plan_status\":\"FEASIBLE\"}",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 5305,
+          "tokens_out": 511,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.04432,
+              "tokens_in": 1339,
+              "tokens_out": 258,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005258,
+              "cumulative_usd": 0.216773
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.047128,
+              "tokens_in": 1903,
+              "tokens_out": 131,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005116,
+              "cumulative_usd": 0.221889
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.04813,
+              "tokens_in": 2063,
+              "tokens_out": 122,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.005346,
+              "cumulative_usd": 0.227235
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P4": true
+          },
+          "repeat": 3
+        },
+        {
+          "case_id": "D2",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "find_route",
+              "arguments": {
+                "query": "阿里山"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "name": "示範路線乙",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T06:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T12:00:00+08:00",
+                "eta_safe": "2026-11-28T12:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T13:00:00+08:00",
+                "eta_safe": "2026-11-28T13:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R02",
+                "departure_time": "2026-11-28T08:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T14:00:00+08:00",
+                "eta_safe": "2026-11-28T14:45:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_weather",
+              "arguments": {
+                "route_id": "R02",
+                "eta_typ": "2026-11-28T13:00:00+08:00",
+                "eta_safe": "2026-11-28T13:45:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "UNKNOWN",
+                "pop_max": null,
+                "reason": "日期超出預報涵蓋期間",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "```json\n{\"route_id\":\"R02\",\"departure_time\":\"2026-11-28T07:00+08:00\",\"eta_typ\":\"2026-11-28T13:00:00+08:00\",\"eta_safe\":\"2026-11-28T13:45:00+08:00\",\"pop_max\":null,\"weather_status\":\"UNKNOWN\",\"unknown_items\":[\"weather\"],\"plan_status\":\"CONDITIONAL\"}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "tool_use",
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 6961,
+          "tokens_out": 587,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.04432,
+              "tokens_in": 1342,
+              "tokens_out": 50,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.003184,
+              "cumulative_usd": 0.230419
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.045024,
+              "tokens_in": 1432,
+              "tokens_out": 258,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005444,
+              "cumulative_usd": 0.235863
+            },
+            {
+              "step": 3,
+              "est_worst_usd": 0.047832,
+              "tokens_in": 1996,
+              "tokens_out": 143,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005422,
+              "cumulative_usd": 0.241285
+            },
+            {
+              "step": 4,
+              "est_worst_usd": 0.048918,
+              "tokens_in": 2191,
+              "tokens_out": 136,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.005742,
+              "cumulative_usd": 0.247027
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P3": true,
+            "P4": true
+          },
+          "repeat": 3
+        },
+        {
+          "case_id": "D3",
+          "kind": "dev",
+          "calls": [
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T07:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T12:10:00+08:00",
+                "eta_safe": "2026-11-21T12:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T08:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T13:10:00+08:00",
+                "eta_safe": "2026-11-21T13:50:00+08:00",
+                "simulated": true
+              }
+            },
+            {
+              "name": "get_eta",
+              "arguments": {
+                "route_id": "R01",
+                "departure_time": "2026-11-21T09:00+08:00"
+              },
+              "schema_valid": true,
+              "error": null,
+              "output": {
+                "status": "OK",
+                "route_id": "R01",
+                "eta_typ": "2026-11-21T14:10:00+08:00",
+                "eta_safe": "2026-11-21T14:50:00+08:00",
+                "simulated": true
+              }
+            }
+          ],
+          "final_text": "没有任何候选的 eta_safe 在 12:30 前。\n\n```json\n{\"route_id\":\"R01\",\"departure_time\":null,\"eta_typ\":null,\"eta_safe\":null,\"pop_max\":null,\"weather_status\":\"UNKNOWN\",\"unknown_items\":[\"weather\"],\"plan_status\":\"INFEASIBLE\"}\n```",
+          "stop_reasons": [
+            "tool_use",
+            "end_turn"
+          ],
+          "truncated": false,
+          "tokens_in": 3242,
+          "tokens_out": 374,
+          "call_log": [
+            {
+              "step": 1,
+              "est_worst_usd": 0.04432,
+              "tokens_in": 1339,
+              "tokens_out": 258,
+              "stop_reason": "tool_use",
+              "cost_usd": 0.005258,
+              "cumulative_usd": 0.252285
+            },
+            {
+              "step": 2,
+              "est_worst_usd": 0.047128,
+              "tokens_in": 1903,
+              "tokens_out": 116,
+              "stop_reason": "end_turn",
+              "cost_usd": 0.004966,
+              "cumulative_usd": 0.257251
+            }
+          ],
+          "checks": {
+            "P1": true,
+            "P2": true,
+            "P4": true
+          },
+          "repeat": 3
+        }
+      ]
+    }
+  },
+  "not_tested": {
+    "claude-opus-5-5": "not needed: claude-sonnet-5-5 met the bar"
+  },
+  "stopped_reason": null,
+  "price_note": "estimated from token counts and PRICES; not an invoice",
+  "total_input_tokens": 177951,
+  "total_output_tokens": 17315,
+  "spent_usd": 0.257251,
+  "run_at": "2026-11-20T14:47:43+08:00"
+}

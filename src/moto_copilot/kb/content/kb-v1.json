@@ -1,0 +1,136 @@
+{
+  "format": "moto-kb/1",
+  "kb_version": "KB-v1",
+  "entries": [
+    {
+      "doc_id": "KB-CWA-POP",
+      "title": "降雨機率的意義",
+      "locator": "常見問答 > 氣象Q&A > 第 6 題（降雨機率的意思）",
+      "source": {
+        "publisher": "交通部中央氣象署",
+        "url": "https://www.cwa.gov.tw/V8/C/K/CommonFaq/meteorology-06.txt",
+        "retrieved": "2026-12-04"
+      },
+      "excerpt": "降雨機率是預報某地區在預報時段內出現降雨的機會，只表示機會有多少，與下雨時間長短、面積大小及雨量大小並無直接關連。",
+      "tags": ["R3_ALERT_IN_RANGE", "rule_3_FAIL", "R3_NO_ALERT_IN_RANGE", "rule_3_PASS"],
+      "road_names": []
+    },
+    {
+      "doc_id": "KB-CWA-WARN",
+      "title": "高降雨機率提醒不是氣象署的特報",
+      "locator": "常見問答 > 新雨量分級Q&A > 第 1 題（為什麼要有雨量分級）",
+      "source": {
+        "publisher": "交通部中央氣象署",
+        "url": "https://www.cwa.gov.tw/V8/C/K/CommonFaq/rain-01.txt",
+        "retrieved": "2026-12-04"
+      },
+      "excerpt": "氣象署以雨量分級說明不同等級雨量可能出現的天氣現象與災情；未達特報等級但研判有致災之虞時，另發布即時訊息。",
+      "tags": ["R3_ALERT_IN_RANGE", "rule_3_FAIL"],
+      "road_names": []
+    },
+    {
+      "doc_id": "KB-CWA-TOWN",
+      "title": "鄉鎮預報的時段",
+      "locator": "常見問答 > 鄉鎮預報Q&A > 第 1 題（鄉鎮預報是甚麼）",
+      "source": {
+        "publisher": "交通部中央氣象署",
+        "url": "https://www.cwa.gov.tw/V8/C/K/CommonFaq/forecast-01.txt",
+        "retrieved": "2026-12-04"
+      },
+      "excerpt": "鄉鎮天氣預報細分到各鄉鎮市區：三天內以較短的固定時段逐段預報，未來一週分白天與晚上預報；短期預報提供降雨機率。",
+      "tags": ["R3_OUT_OF_COVERAGE", "R3_FORECAST_UNAVAILABLE", "rule_3_UNKNOWN"],
+      "road_names": []
+    },
+    {
+      "doc_id": "KB-CWA-TERRAIN",
+      "title": "同一縣市內山區、平地與沿海的天氣不同",
+      "locator": "常見問答 > 鄉鎮預報Q&A > 第 1 題（鄉鎮預報是甚麼）",
+      "source": {
+        "publisher": "交通部中央氣象署",
+        "url": "https://www.cwa.gov.tw/V8/C/K/CommonFaq/forecast-01.txt",
+        "retrieved": "2026-12-04"
+      },
+      "excerpt": "一個縣市內可能包含山區、平地及沿海鄉鎮，這些區域的天氣通常並不相同，以縣市或分區為單位的大範圍預報很難概括描述。",
+      "tags": ["R3_AREA_UNMAPPED", "rule_3_UNKNOWN"],
+      "road_names": []
+    },
+    {
+      "doc_id": "KB-CWA-ALTITUDE",
+      "title": "山區不同高度的天氣不同",
+      "locator": "常見問答 > 鄉鎮預報Q&A > 第 10 題（同一鄉不同海拔的天氣）",
+      "source": {
+        "publisher": "交通部中央氣象署",
+        "url": "https://www.cwa.gov.tw/V8/C/K/CommonFaq/forecast-10.txt",
+        "retrieved": "2026-12-04"
+      },
+      "excerpt": "不同高度上的天氣會不同；鄉鎮預報預測的是鄉鎮市區公所附近的天氣，山區活動地點可另查氣象署官網休閒旅遊的天氣預報。",
+      "tags": ["R3_NO_ALERT_IN_RANGE", "rule_3_PASS", "R3_AREA_UNMAPPED"],
+      "road_names": []
+    },
+    {
+      "doc_id": "KB-CWA-UPDATE",
+      "title": "鄉鎮預報的更新",
+      "locator": "常見問答 > 鄉鎮預報Q&A > 第 3 題（鄉鎮預報多久更新一次）",
+      "source": {
+        "publisher": "交通部中央氣象署",
+        "url": "https://www.cwa.gov.tw/V8/C/K/CommonFaq/forecast-03.txt",
+        "retrieved": "2026-12-04"
+      },
+      "excerpt": "鄉鎮預報每天更新四次；預報發布之後，天氣變化不如預期時會即時更新。",
+      "tags": ["R3_ALERT_IN_RANGE", "R3_NO_ALERT_IN_RANGE", "R3_FORECAST_UNAVAILABLE"],
+      "road_names": []
+    },
+    {
+      "doc_id": "KB-CWA-DUSK",
+      "title": "民用暮光終的定義",
+      "locator": "產品說明文件「日出日沒時刻」2.4 補充說明",
+      "source": {
+        "publisher": "交通部中央氣象署",
+        "url": "https://www.cwa.gov.tw/Data/data_catalog/8-1-1.pdf",
+        "retrieved": "2026-12-04"
+      },
+      "excerpt": "民用暮光終是日沒後太陽中心降到地平線以下六度的時刻；日沒時刻是觀測者所見太陽圓盤上緣與地平線相交的時刻。",
+      "tags": ["R1_OVER_CIVIL_DUSK", "rule_1_FAIL", "R1_DUSK_UNAVAILABLE", "rule_1_UNKNOWN"],
+      "road_names": []
+    },
+    {
+      "doc_id": "KB-CWA-LIGHT",
+      "title": "民用暮光終之後的戶外活動需要照明",
+      "locator": "產品說明文件「日出日沒時刻」2.4 補充說明",
+      "source": {
+        "publisher": "交通部中央氣象署",
+        "url": "https://www.cwa.gov.tw/Data/data_catalog/8-1-1.pdf",
+        "retrieved": "2026-12-04"
+      },
+      "excerpt": "民用曙暮光期間在良好天氣下地面物體可明確區分；在民用暮光終之後進行普通的戶外活動，通常需要人工照明。",
+      "tags": ["R1_OVER_CIVIL_DUSK", "rule_1_FAIL"],
+      "road_names": []
+    },
+    {
+      "doc_id": "KB-CWA-SUNTIME",
+      "title": "日出日沒時刻資料的性質",
+      "locator": "產品說明文件「日出日沒時刻」2.2 科學基礎、2.4 補充說明",
+      "source": {
+        "publisher": "交通部中央氣象署",
+        "url": "https://www.cwa.gov.tw/Data/data_catalog/8-1-1.pdf",
+        "retrieved": "2026-12-04"
+      },
+      "excerpt": "氣象署的日出日沒時刻資料以天文軟體計算，指大氣條件為平均狀況時的時刻，精準度只提供到分。",
+      "tags": ["R1_WITHIN_LIMIT", "rule_1_PASS", "R1_DUSK_UNAVAILABLE"],
+      "road_names": []
+    },
+    {
+      "doc_id": "KB-CPC-STATION",
+      "title": "加油站的營業時間資料",
+      "locator": "資料集 6065「台灣中油公司加油站服務資訊」的說明、資源描述與欄位（營業中、營業時間）",
+      "source": {
+        "publisher": "政府資料開放平臺（資料提供：台灣中油股份有限公司）",
+        "url": "https://data.gov.tw/api/v2/rest/dataset/6065",
+        "retrieved": "2026-12-04"
+      },
+      "excerpt": "台灣中油的加油站服務資訊資料集，列出各加油站的營業時間、是否營業中與銷售的油品，方便就近取得加油站的服務資訊。",
+      "tags": ["R2_STATION_CLOSED", "R2_STATION_HOURS_UNKNOWN", "rule_2_FAIL", "rule_2_UNKNOWN"],
+      "road_names": []
+    }
+  ]
+}

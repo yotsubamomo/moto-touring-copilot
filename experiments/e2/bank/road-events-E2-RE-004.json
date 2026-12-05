@@ -1,0 +1,13 @@
+{
+  "scenario_id": "RE-004",
+  "events": [
+    {
+      "event_id": "RE-004-01",
+      "kind": "control",
+      "route_id": "RS-c91d69bf9d",
+      "date": "2026-12-01",
+      "source": "simulated",
+      "citation": null
+    }
+  ]
+}

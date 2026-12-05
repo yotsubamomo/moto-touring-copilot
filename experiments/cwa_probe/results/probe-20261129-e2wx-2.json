@@ -1,0 +1,381 @@
+{
+  "title": "氣象署開放資料的結構探測（SRC-2，技術檢查）",
+  "statement": "本摘要只記錄氣象署開放資料回應的結構：鍵與型別、地點的數目與名稱代號、元素名稱、時段長度的分布與涵蓋期間、日出日沒資料的欄位名稱與日期範圍。它是結構的技術檢查，不是天氣預報，不含任何預報數值，不是官方警特報，也不是對產品或資料的驗證，不是 E1 Lite 或 E2 的結果；降雨機率 ≥70% 的規則不是官方警特報。",
+  "requests_planned": 4,
+  "requests_sent": 4,
+  "stopped": null,
+  "replies": [
+    {
+      "request": {
+        "index": 1,
+        "dataset_id": "F-D0047-029",
+        "LocationName": [],
+        "ElementName": [
+          "3小時降雨機率"
+        ]
+      },
+      "status": "ok",
+      "size_bytes": 80292,
+      "sha256": "b2ee135d8bf75c69245b2a4daccdf93891ddcf3bd3bcc4cb2ad768c47326cf33",
+      "key_tree": {
+        "success": "string",
+        "result": {
+          "resource_id": "string",
+          "fields": [
+            {
+              "id": "string",
+              "type": "string"
+            }
+          ]
+        },
+        "records": {
+          "Locations": [
+            {
+              "DatasetDescription": "string",
+              "LocationsName": "string",
+              "Dataid": "string",
+              "Location": [
+                {
+                  "LocationName": "string",
+                  "Geocode": "string",
+                  "Latitude": "string",
+                  "Longitude": "string",
+                  "WeatherElement": [
+                    {
+                      "ElementName": "string",
+                      "Time": [
+                        {
+                          "StartTime": "string",
+                          "EndTime": "string",
+                          "ElementValue": [
+                            {
+                              "ProbabilityOfPrecipitation": "string"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "locations": {
+        "count": 18,
+        "first": [
+          {
+            "name": "太保市",
+            "code": "10010010"
+          },
+          {
+            "name": "朴子市",
+            "code": "10010020"
+          },
+          {
+            "name": "布袋鎮",
+            "code": "10010030"
+          },
+          {
+            "name": "大林鎮",
+            "code": "10010040"
+          },
+          {
+            "name": "民雄鄉",
+            "code": "10010050"
+          }
+        ]
+      },
+      "elements": [
+        {
+          "name": "3小時降雨機率",
+          "periods": [
+            {
+              "seconds": 10800,
+              "count": 576
+            }
+          ],
+          "earliest_start": "2026-11-29T00:00:00+08:00",
+          "latest_end": "2026-12-03T00:00:00+08:00"
+        }
+      ],
+      "sun": null
+    },
+    {
+      "request": {
+        "index": 2,
+        "dataset_id": "F-D0047-031",
+        "LocationName": [],
+        "ElementName": [
+          "12小時降雨機率"
+        ]
+      },
+      "status": "ok",
+      "size_bytes": 40091,
+      "sha256": "dfb01e9c4af00cc76407deccb70e276193be558bd99ee2d9055801b9122142f8",
+      "key_tree": {
+        "success": "string",
+        "result": {
+          "resource_id": "string",
+          "fields": [
+            {
+              "id": "string",
+              "type": "string"
+            }
+          ]
+        },
+        "records": {
+          "Locations": [
+            {
+              "DatasetDescription": "string",
+              "LocationsName": "string",
+              "Dataid": "string",
+              "Location": [
+                {
+                  "LocationName": "string",
+                  "Geocode": "string",
+                  "Latitude": "string",
+                  "Longitude": "string",
+                  "WeatherElement": [
+                    {
+                      "ElementName": "string",
+                      "Time": [
+                        {
+                          "StartTime": "string",
+                          "EndTime": "string",
+                          "ElementValue": [
+                            {
+                              "ProbabilityOfPrecipitation": "string"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "locations": {
+        "count": 18,
+        "first": [
+          {
+            "name": "太保市",
+            "code": "10010010"
+          },
+          {
+            "name": "朴子市",
+            "code": "10010020"
+          },
+          {
+            "name": "布袋鎮",
+            "code": "10010030"
+          },
+          {
+            "name": "大林鎮",
+            "code": "10010040"
+          },
+          {
+            "name": "民雄鄉",
+            "code": "10010050"
+          }
+        ]
+      },
+      "elements": [
+        {
+          "name": "12小時降雨機率",
+          "periods": [
+            {
+              "seconds": 21600,
+              "count": 18
+            },
+            {
+              "seconds": 43200,
+              "count": 252
+            }
+          ],
+          "earliest_start": "2026-11-29T00:00:00+08:00",
+          "latest_end": "2026-12-06T06:00:00+08:00"
+        }
+      ],
+      "sun": null
+    },
+    {
+      "request": {
+        "index": 3,
+        "dataset_id": "F-D0047-057",
+        "LocationName": [],
+        "ElementName": [
+          "3小時降雨機率"
+        ]
+      },
+      "status": "ok",
+      "size_bytes": 9937,
+      "sha256": "38439ac5b5b5a01e20a7df78d3510b93d4b0f992fef09b9a38d19051ddbfc7e8",
+      "key_tree": {
+        "success": "string",
+        "result": {
+          "resource_id": "string",
+          "fields": [
+            {
+              "id": "string",
+              "type": "string"
+            }
+          ]
+        },
+        "records": {
+          "Locations": [
+            {
+              "DatasetDescription": "string",
+              "LocationsName": "string",
+              "Dataid": "string",
+              "Location": [
+                {
+                  "LocationName": "string",
+                  "Geocode": "string",
+                  "Latitude": "string",
+                  "Longitude": "string",
+                  "WeatherElement": [
+                    {
+                      "ElementName": "string",
+                      "Time": [
+                        {
+                          "StartTime": "string",
+                          "EndTime": "string",
+                          "ElementValue": [
+                            {
+                              "ProbabilityOfPrecipitation": "string"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "locations": {
+        "count": 2,
+        "first": [
+          {
+            "name": "東區",
+            "code": "10020010"
+          },
+          {
+            "name": "西區",
+            "code": "10020020"
+          }
+        ]
+      },
+      "elements": [
+        {
+          "name": "3小時降雨機率",
+          "periods": [
+            {
+              "seconds": 10800,
+              "count": 64
+            }
+          ],
+          "earliest_start": "2026-11-29T00:00:00+08:00",
+          "latest_end": "2026-12-03T00:00:00+08:00"
+        }
+      ],
+      "sun": null
+    },
+    {
+      "request": {
+        "index": 4,
+        "dataset_id": "F-D0047-059",
+        "LocationName": [],
+        "ElementName": [
+          "12小時降雨機率"
+        ]
+      },
+      "status": "ok",
+      "size_bytes": 5720,
+      "sha256": "2ecc0ec137383fc6d81dbb1dfe76f265078a7a3041b808189bd03dea93ddeab8",
+      "key_tree": {
+        "success": "string",
+        "result": {
+          "resource_id": "string",
+          "fields": [
+            {
+              "id": "string",
+              "type": "string"
+            }
+          ]
+        },
+        "records": {
+          "Locations": [
+            {
+              "DatasetDescription": "string",
+              "LocationsName": "string",
+              "Dataid": "string",
+              "Location": [
+                {
+                  "LocationName": "string",
+                  "Geocode": "string",
+                  "Latitude": "string",
+                  "Longitude": "string",
+                  "WeatherElement": [
+                    {
+                      "ElementName": "string",
+                      "Time": [
+                        {
+                          "StartTime": "string",
+                          "EndTime": "string",
+                          "ElementValue": [
+                            {
+                              "ProbabilityOfPrecipitation": "string"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "locations": {
+        "count": 2,
+        "first": [
+          {
+            "name": "東區",
+            "code": "10020010"
+          },
+          {
+            "name": "西區",
+            "code": "10020020"
+          }
+        ]
+      },
+      "elements": [
+        {
+          "name": "12小時降雨機率",
+          "periods": [
+            {
+              "seconds": 21600,
+              "count": 2
+            },
+            {
+              "seconds": 43200,
+              "count": 28
+            }
+          ],
+          "earliest_start": "2026-11-29T00:00:00+08:00",
+          "latest_end": "2026-12-06T06:00:00+08:00"
+        }
+      ],
+      "sun": null
+    }
+  ]
+}
