@@ -10,6 +10,39 @@
 
 MVP 的架構（①～⑧）、Flowchart 與 Algorithm 1 見 [DESIGN.md](DESIGN.md) 的 §3、§3.1 與 §8。
 
+## 快速示範（本機）
+
+本專題目前不提供公開的 demo site；示範入口在自己的電腦上執行。示範入口只用合成資料與預先寫好的 Planner 腳本，不需要任何 API 金鑰，不呼叫任何 API，也不讀取騎乘資料；畫面上的結果不是實際執行，也不是實驗結果。需要 Python 3.11 與網路（第一次安裝套件時連到 PyPI）。
+
+1. 取得原始碼並進入資料夾：
+
+   ```bash
+   git clone https://github.com/yotsubamomo/moto-touring-copilot.git
+   cd moto-touring-copilot
+   ```
+
+2. 建立虛擬環境、安裝套件、啟動示範入口。Git Bash：
+
+   ```bash
+   python -m venv .venv
+   .venv/Scripts/python.exe -m pip install "jsonschema>=4.18" "pytest>=8" "streamlit==1.67.0"
+   PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/demo.py
+   ```
+
+   Windows PowerShell（啟動指令 2026-12-06 在本專題的開發環境執行過；安裝的兩行與 Git Bash 相同，以 PowerShell 執行 NOT VERIFIED）：
+
+   ```powershell
+   python -m venv .venv
+   .venv\Scripts\python.exe -m pip install "jsonschema>=4.18" "pytest>=8" "streamlit==1.67.0"
+   $env:PYTHONPATH = "src"; .venv\Scripts\python.exe -m streamlit run app/demo.py
+   ```
+
+3. 以瀏覽器開啟 `http://localhost:8501`（伺服器只聽本機，不會自動開啟瀏覽器）。
+4. 在「示範情境（模擬）」選一個情境，按「載入情境」，再按「規劃」；需要追問的情境，回答後按「回覆並繼續規劃」。結果在「Trip Result」與「Validation & Replanning」兩個分頁。
+5. 在終端機按 Ctrl+C 停止。
+
+macOS 與 Linux 沒有執行過（NOT VERIFIED）；路徑改為 `.venv/bin/python`。安裝與執行的細節、正式入口與其他指令見下面的「安裝」與「執行」。
+
 ## 目前狀態：現況（2026-12-05，程式基線 `058b19e`）
 
 程式基線 `058b19e` 是 B4：它與之前的 B3（`9fefbb7`）只差知識庫的附加規則（`src/moto_copilot/planner/llm/explain_kb.py`，SPEC-KB v1.1 的 DD-KB-7 v1.1）與它的測試。
