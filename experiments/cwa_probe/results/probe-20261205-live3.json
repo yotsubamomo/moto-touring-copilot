@@ -1,0 +1,294 @@
+{
+  "title": "氣象署開放資料的結構探測（SRC-2，技術檢查）",
+  "statement": "本摘要只記錄氣象署開放資料回應的結構：鍵與型別、地點的數目與名稱代號、元素名稱、時段長度的分布與涵蓋期間、日出日沒資料的欄位名稱與日期範圍。它是結構的技術檢查，不是天氣預報，不含任何預報數值，不是官方警特報，也不是對產品或資料的驗證，不是 E1 Lite 或 E2 的結果；降雨機率 ≥70% 的規則不是官方警特報。",
+  "requests_planned": 3,
+  "requests_sent": 3,
+  "stopped": null,
+  "replies": [
+    {
+      "request": {
+        "index": 1,
+        "dataset_id": "F-D0047-021",
+        "LocationName": [],
+        "ElementName": [
+          "3小時降雨機率"
+        ]
+      },
+      "status": "ok",
+      "size_bytes": 58350,
+      "sha256": "1b5865103f9af24372892d574748d98934aab262d54a431930dfce28bfb56405",
+      "key_tree": {
+        "success": "string",
+        "result": {
+          "resource_id": "string",
+          "fields": [
+            {
+              "id": "string",
+              "type": "string"
+            }
+          ]
+        },
+        "records": {
+          "Locations": [
+            {
+              "DatasetDescription": "string",
+              "LocationsName": "string",
+              "Dataid": "string",
+              "Location": [
+                {
+                  "LocationName": "string",
+                  "Geocode": "string",
+                  "Latitude": "string",
+                  "Longitude": "string",
+                  "WeatherElement": [
+                    {
+                      "ElementName": "string",
+                      "Time": [
+                        {
+                          "StartTime": "string",
+                          "EndTime": "string",
+                          "ElementValue": [
+                            {
+                              "ProbabilityOfPrecipitation": "string"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "locations": {
+        "count": 13,
+        "first": [
+          {
+            "name": "南投市",
+            "code": "10008010"
+          },
+          {
+            "name": "埔里鎮",
+            "code": "10008020"
+          },
+          {
+            "name": "草屯鎮",
+            "code": "10008030"
+          },
+          {
+            "name": "竹山鎮",
+            "code": "10008040"
+          },
+          {
+            "name": "集集鎮",
+            "code": "10008050"
+          }
+        ]
+      },
+      "elements": [
+        {
+          "name": "3小時降雨機率",
+          "periods": [
+            {
+              "seconds": 10800,
+              "count": 416
+            }
+          ],
+          "earliest_start": "2026-12-05T06:00:00+08:00",
+          "latest_end": "2026-12-09T06:00:00+08:00"
+        }
+      ],
+      "sun": null
+    },
+    {
+      "request": {
+        "index": 2,
+        "dataset_id": "F-D0047-023",
+        "LocationName": [],
+        "ElementName": [
+          "12小時降雨機率"
+        ]
+      },
+      "status": "ok",
+      "size_bytes": 27650,
+      "sha256": "39c9eeb03b1d2030d1a362e9fd190fed0e13954805e2c68887813daf7d18a02d",
+      "key_tree": {
+        "success": "string",
+        "result": {
+          "resource_id": "string",
+          "fields": [
+            {
+              "id": "string",
+              "type": "string"
+            }
+          ]
+        },
+        "records": {
+          "Locations": [
+            {
+              "DatasetDescription": "string",
+              "LocationsName": "string",
+              "Dataid": "string",
+              "Location": [
+                {
+                  "LocationName": "string",
+                  "Geocode": "string",
+                  "Latitude": "string",
+                  "Longitude": "string",
+                  "WeatherElement": [
+                    {
+                      "ElementName": "string",
+                      "Time": [
+                        {
+                          "StartTime": "string",
+                          "EndTime": "string",
+                          "ElementValue": [
+                            {
+                              "ProbabilityOfPrecipitation": "string"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "locations": {
+        "count": 13,
+        "first": [
+          {
+            "name": "南投市",
+            "code": "10008010"
+          },
+          {
+            "name": "埔里鎮",
+            "code": "10008020"
+          },
+          {
+            "name": "草屯鎮",
+            "code": "10008030"
+          },
+          {
+            "name": "竹山鎮",
+            "code": "10008040"
+          },
+          {
+            "name": "集集鎮",
+            "code": "10008050"
+          }
+        ]
+      },
+      "elements": [
+        {
+          "name": "12小時降雨機率",
+          "periods": [
+            {
+              "seconds": 43200,
+              "count": 182
+            }
+          ],
+          "earliest_start": "2026-12-05T06:00:00+08:00",
+          "latest_end": "2026-12-12T06:00:00+08:00"
+        }
+      ],
+      "sun": null
+    },
+    {
+      "request": {
+        "index": 3,
+        "dataset_id": "A-B0062-001",
+        "LocationName": [],
+        "ElementName": [],
+        "Date": [
+          "2026-12-06"
+        ]
+      },
+      "status": "ok",
+      "size_bytes": 6086,
+      "sha256": "daaa2e1e6758814dc6dd404faad03e459996c62764e0411e032f4b64b769830d",
+      "key_tree": {
+        "success": "string",
+        "result": {
+          "resource_id": "string",
+          "fields": [
+            {
+              "id": "string",
+              "type": "string"
+            }
+          ]
+        },
+        "records": {
+          "dataid": "string",
+          "note": "string",
+          "locations": {
+            "location": [
+              {
+                "time": [
+                  {
+                    "Date": "string",
+                    "BeginCivilTwilightTime": "string",
+                    "SunRiseTime": "string",
+                    "SunRiseAZ": "string",
+                    "SunTransitTime": "string",
+                    "SunTransitAlt": "string",
+                    "SunSetTime": "string",
+                    "SunSetAZ": "string",
+                    "EndCivilTwilightTime": "string"
+                  }
+                ],
+                "CountyName": "string"
+              }
+            ]
+          }
+        }
+      },
+      "locations": {
+        "count": 22,
+        "first": [
+          {
+            "name": "嘉義縣",
+            "code": null
+          },
+          {
+            "name": "新北市",
+            "code": null
+          },
+          {
+            "name": "嘉義市",
+            "code": null
+          },
+          {
+            "name": "新竹縣",
+            "code": null
+          },
+          {
+            "name": "新竹市",
+            "code": null
+          }
+        ]
+      },
+      "elements": null,
+      "sun": {
+        "fields": [
+          "Date",
+          "BeginCivilTwilightTime",
+          "SunRiseTime",
+          "SunRiseAZ",
+          "SunTransitTime",
+          "SunTransitAlt",
+          "SunSetTime",
+          "SunSetAZ",
+          "EndCivilTwilightTime"
+        ],
+        "date_first": "2026-12-06",
+        "date_last": "2026-12-06"
+      }
+    }
+  ]
+}
