@@ -1,0 +1,32 @@
+期末報告繳交 12/26 (六)
+类型
+分组作业
+分组梯次
+期末報告 proposal
+开放缴交
+2026-11-18 00:00
+缴交期限
+2026-12-26
+已缴交
+0人
+允许迟交
+否
+成绩比重
+15%
+评分方式
+直接打分数
+说明
+基本繳交
+==========
+1. github with demo site
+2. conference style draft (把報告轉換成專業論文格式)
+3. video 10 min
+4. ppt 20 pages
+5. report : 專案解析 (DIC3)+ Infograph (資訊圖表)
+6. 對話開發 log 匯出
+====================
+
+ICEIB 2027,
+IEEE ICCE-TW 2027,
+2027 International Conference on Intelligent Engineering, Quantum Computing & Innovation Management
+============
