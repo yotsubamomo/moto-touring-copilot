@@ -165,3 +165,11 @@
 **回復集合**（G-RB；derivation 第 5.3 節）：`058b19eebb58a0e421e9f1a0d14817353377b313`（只含 `src/moto_copilot/planner/llm/explain_kb.py` 與 `tests/test_planner_kb.py`）。本 worklog 不在回復集合內。
 
 本 Ticket 不使 AB-9 記為 PASS；真實模型在新規則下的行為只能由 W-LIVE-4 的真實執行回答，不在本 Ticket 的範圍內。
+
+## 9. P8：R1 結果與結案狀態（Orchestrator 續派，2026-12-05）
+
+- **R1（兼 SPEC-KB v1.1 的 Spec Integration Audit）**：agy，record `docs/governance/records/audit/issue-96-c1-r1.md`（commit `0ff3580`，run record 事件 450）。Record 的結論：`Verdict: PASS`；Blocking findings 0 項，Non-blocking findings 0 項；開頭明寫「本 record 同時是 Spec Integration Audit」。這是 Reviewer 自己的 record，本 Executor 只引用、沒有改寫。
+- **Targeted correction**：沒有 finding，所以沒有要修正的項目，也沒有新的程式 commit。
+- **派工者的完整套件 `fs96`**（Orchestrator 提供的結果，本 Executor 沒有重跑）：在 `058b19e` 上、全新 worktree、全新 venv（Python 3.11.2），`17382 passed`，exit 0；與第 5 節 Executor 在主 checkout 的通過數相同。
+- **最終 audit subject（程式）**：`058b19eebb58a0e421e9f1a0d14817353377b313`。之後的 commit（`25e1af7`、`2d142b0`、`f9cccc1`、`0ff3580` 與本 worklog commit）只改 record-only paths（Bindings 第 7 節）；`git diff --quiet 058b19e HEAD -- src app tests pyproject.toml .streamlit` 在本節寫入前 exit 0。回復集合不變（第 8 節）。
+- **狀態**：本 work item 的實作與 self-verification 已完成，R1 closure 為 PASS；**結案待 Orchestrator 的 §8.1 區塊**。SPEC-KB v1.1 phase acceptance、B4 的確認、W-LIVE-4 與 G-RB 不屬本 work item。
