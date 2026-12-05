@@ -1,5 +1,5 @@
-"""The EXPLAIN step with knowledge base excerpts (SPEC-KB v1 DD-KB-6 (3), DD-KB-7; Algorithm 1
-line 23).
+"""The EXPLAIN step with knowledge base excerpts (SPEC-KB v1 DD-KB-6 (3); SPEC-KB v1.1 DD-KB-7;
+Algorithm 1 line 23).
 
 `planner.llm.steps` uses these three constants only when the EXPLAIN input has at least one
 knowledge base excerpt; with none it uses `planner.llm.prompts` unchanged, so what is sent without
@@ -18,9 +18,9 @@ changed (E2's frozen prompts, R-S1).
   by `steps` (DD-KB-6 (4)), not by the schema.
 
 The excerpts are summaries of public sources, not facts this project verified (DD-KB-9). Whether a
-real model follows this prompt was not tested with the real API (W-LIVE-2, NOT RUN); results with
-a scripted transport show what the program does with those replies only. In memory only: no file,
-no log, no environment variable (DD-PLN-4).
+real model follows this prompt is shown only by runs with the real API, which are recorded in the
+governance records and not in this module; results with a scripted transport show what the program
+does with those replies only. In memory only: no file, no log, no environment variable (DD-PLN-4).
 """
 from __future__ import annotations
 
@@ -41,8 +41,9 @@ _KB_RULES = (
     "- 只能使用與 plan_status 和規則結果一致的摘要，不得因摘要改寫或質疑主程式的狀態。",
     "- 不得寫出 kb_excerpts 以外的知識或出處。",
     "- text 中不寫 doc_id。",
+    "- 說明 unknown_rules 中的規則時，若 kb_excerpts 中有與該規則相關的摘要（摘要說明的是該規則的資料或原因），要在說明中使用相關摘要的內容（可以改寫，但不加入摘要以外的內容），並把用到的摘要的 doc_id 放進 cited_doc_ids；沒有相關的摘要時不必使用。",
 )
-"""DD-KB-7's added rules, sentence by sentence, each as a 「- 」 rule."""
+"""DD-KB-7's added rules (SPEC-KB v1.1), sentence by sentence, each as a 「- 」 rule; the last one is the rule added in v1.1."""
 
 EXPLAIN_KB_INPUT_SCHEMA = copy.deepcopy(prompts.EXPLAIN_INPUT_SCHEMA)
 EXPLAIN_KB_INPUT_SCHEMA["properties"]["kb_excerpts"] = {

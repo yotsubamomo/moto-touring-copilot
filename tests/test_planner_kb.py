@@ -589,8 +589,28 @@ def test_ac5_a_candidate_that_does_not_fit_is_refused_with_a_fixed_message(args,
 
 DD_KB_7_TEXT = ("kb_excerpts 是知識庫的摘要，每筆有 doc_id。說明中使用某筆摘要的內容時，把它的 doc_id 放進 "
                 "cited_doc_ids；沒有使用就不放。只能使用與 plan_status 和規則結果一致的摘要，不得因摘要改寫或質疑主程式的"
-                "狀態。不得寫出 kb_excerpts 以外的知識或出處。text 中不寫 doc_id。")
-"""DD-KB-7's added rules, word for word from SPEC-KB v1 section 5."""
+                "狀態。不得寫出 kb_excerpts 以外的知識或出處。text 中不寫 doc_id。說明 unknown_rules 中的規則時，若 "
+                "kb_excerpts 中有與該規則相關的摘要（摘要說明的是該規則的資料或原因），要在說明中使用相關摘要的內容（可以改寫，"
+                "但不加入摘要以外的內容），並把用到的摘要的 doc_id 放進 cited_doc_ids；沒有相關的摘要時不必使用。")
+"""DD-KB-7's added rules, word for word from SPEC-KB v1.1 section 5.1: the five sentences of v1 (SPEC-KB v1
+section 5), then the rule v1.1 adds."""
+
+DD_KB_7_V1_TEXT = ("kb_excerpts 是知識庫的摘要，每筆有 doc_id。說明中使用某筆摘要的內容時，把它的 doc_id 放進 "
+                   "cited_doc_ids；沒有使用就不放。只能使用與 plan_status 和規則結果一致的摘要，不得因摘要改寫或質疑主程式的"
+                   "狀態。不得寫出 kb_excerpts 以外的知識或出處。text 中不寫 doc_id。")
+"""DD-KB-7 v1's five added rules, word for word from SPEC-KB v1 section 5."""
+
+DD_KB_7_V11_RULE = ("說明 unknown_rules 中的規則時，若 kb_excerpts 中有與該規則相關的摘要（摘要說明的是該規則的資料或原因），"
+                    "要在說明中使用相關摘要的內容（可以改寫，但不加入摘要以外的內容），並把用到的摘要的 doc_id 放進 "
+                    "cited_doc_ids；沒有相關的摘要時不必使用。")
+"""The rule DD-KB-7 v1.1 adds, without its leading 「- 」, word for word from SPEC-KB v1.1 section 5.1."""
+
+EXPLAIN_KB_SYSTEM_V1_SHA256 = "649f29c95a9bde0114827e04210ad2cac20232f69a07cff25e4f907736b60e33"
+"""SHA-256 of the UTF-8 bytes of `EXPLAIN_KB_SYSTEM` (SPEC-KB v1) measured at the BASE of TI-RB-KB7
+(worklog docs/governance/records/worklog/issue-96.md, KB7-AC3)."""
+
+EXPLAIN_KB_SYSTEM_V11_SHA256 = "454df82b016c8a2f27b94385fe0f24131d39b13d07ac6c6887a81f534ab4c012"
+"""SHA-256 of the UTF-8 bytes of `EXPLAIN_KB_SYSTEM` with the DD-KB-7 rules of SPEC-KB v1.1 (KB7-AC3)."""
 
 
 def _kb_lines() -> list[str]:
@@ -651,6 +671,51 @@ def test_ac6_the_prompt_is_traditional_chinese_passes_lm6_and_keeps_the_wording_
     assert con1._wording_violations("X = " + repr(prompt), allowed) == []
     lines = prompt.split("\n")
     assert all(any(line.startswith(rule) for line in lines) for rule in pln5.EXPLAIN_NEGATIVE_RULES)
+
+
+def test_ac6_v11_the_unknown_rule_is_the_last_added_rule_word_for_word():
+    """KB7-AC2, KB7-AC3: the rule of SPEC-KB v1.1 section 5.1 is the last added rule, once, right after
+    「- text 中不寫 doc_id。」 and right before the output schema."""
+    rule = "- " + DD_KB_7_V11_RULE
+    assert _kb_lines()[-1] == rule
+    assert XK._KB_RULES[-1] == rule and len(XK._KB_RULES) == 6
+    assert XK.EXPLAIN_KB_SYSTEM.count(DD_KB_7_V11_RULE) == 1
+    assert "\n- text 中不寫 doc_id。\n" + rule + "\n\n輸出的 JSON Schema：\n" in XK.EXPLAIN_KB_SYSTEM
+    assert DD_KB_7_V11_RULE.count("。") == 1 and DD_KB_7_V11_RULE.endswith("。")
+    assert not any(c.isascii() and c.isdigit() for c in rule)
+    assert "/" not in rule and "\\" not in rule and "\n" not in rule
+
+
+def test_ac6_v11_the_v1_rules_are_unchanged_and_first():
+    """KB7-AC2: the five rules of v1 come first, word for word and in their order; there are six."""
+    v1_lines = ["- " + s + "。" for s in DD_KB_7_V1_TEXT.split("。") if s]
+    assert len(v1_lines) == 5
+    assert _kb_lines()[:5] == v1_lines
+    assert len(_kb_lines()) == 6
+    assert list(XK._KB_RULES[:5]) == v1_lines
+    assert DD_KB_7_TEXT == DD_KB_7_V1_TEXT + DD_KB_7_V11_RULE
+
+
+def test_ac6_v11_only_one_line_is_added_to_the_v1_prompt():
+    """KB7-AC3: without 「\\n」 and the new rule, the prompt is the SPEC-KB v1 prompt of the BASE."""
+    assert h(XK.EXPLAIN_KB_SYSTEM.replace("\n- " + DD_KB_7_V11_RULE, "", 1)) == EXPLAIN_KB_SYSTEM_V1_SHA256
+
+
+def test_ac6_v11_the_prompt_bytes_are_pinned():
+    """KB7-AC3: the SPEC-KB v1.1 prompt."""
+    assert h(XK.EXPLAIN_KB_SYSTEM) == EXPLAIN_KB_SYSTEM_V11_SHA256
+
+
+def test_ac6_v11_the_rule_names_only_fields_that_exist():
+    """KB7-AC2, KB7-AC4: the names in the rule are fields of the DD-KB-6 (3) schemas; the rule is not
+    in the prompt sent without a knowledge base."""
+    for name in ("unknown_rules", "kb_excerpts", "doc_id", "cited_doc_ids"):
+        assert name in DD_KB_7_V11_RULE, name
+    inputs = XK.EXPLAIN_KB_INPUT_SCHEMA["properties"]
+    assert "unknown_rules" in inputs and "kb_excerpts" in inputs
+    assert "doc_id" in inputs["kb_excerpts"]["items"]["required"]
+    assert "cited_doc_ids" in XK.EXPLAIN_KB_OUTPUT_SCHEMA["properties"]
+    assert DD_KB_7_V11_RULE not in PR.EXPLAIN_SYSTEM
 
 
 def _file_sha256(path) -> str:
