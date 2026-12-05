@@ -462,3 +462,22 @@ E-9 在 commit 之後也要在 subject 上重做一次。結果記在回報中�
 ## 13. 回報摘要
 
 DOC-14 cycle 1：DONE_WITH_CONCERNS。兩份文件以 B4 `058b19e` 的單一現況標記同步，B3 的事實都標明為 B3 上的紀錄。W-LIVE-3、W-LIVE-4、W-AB12-B4、SPEC-KB v1.1 與 V-1～V-5 都放在 §5.2 指定的位置。程式凍結（E-9 exit 0），保留區塊位元相同，指令字串逐字相同。私有檔計數 0。pytest 是 `17382 passed`。Independent audit 是必要的，尚未進行。
+
+## 14. P8：R1 結果與後續（closure update，orch-default §7）
+
+本節是 subject `f64c741` 之後補寫的結案紀錄。只修改本 worklog，沒有修改 `DESIGN.md`、`README.md` 或其他檔，也沒有重跑 pytest。下列事實都已在 HEAD `327b57f`（branch `oc1-run7-e2`）上核對過，核對方式是讀取或計算 SHA-256；每一列都附上對應的 record 與位置。
+
+| 項目 | 結果 | 依據（已核對） |
+| --- | --- | --- |
+| R1（agy），同時是 SPEC-DOC v3.1 的 SIA | **Verdict: PASS**。blocking 0、non-blocking 0。本 worklog 的 C-1～C-4 都判定為**非 finding**；C-5 與 commit 操作（先 `git add` 新的 worklog，再 `git commit --only`）也是非 finding | `docs/governance/records/audit/issue-97-c1-r1.md`：SHA-256 `ae82b884b3b22b6a05fee19cf35fcc1fc0b04087f5e9c5b4044b1a7c20d213ec`（重算相同）；§4（C-1～C-5 與 commit 操作）、§6（Findings）、最後一行 `Verdict: PASS`；run record 事件 467 |
+| 派工者的完整套件 `fs97` | 在 `f64c741` 的全新 worktree、全新的 Python 3.11.2 venv 上執行：`17382 passed in 1359.06s`，exit 0。worktree 已移除 | run record 事件 466 |
+| Phase acceptance | **ACCEPT with conditions**。它的條件 C-1（R1 的存取核對）由 Orchestrator 在事件 468 補記，存取掃描命中 0，條件已滿足。保留區塊數的差異（agy 記 13，本 worklog 第 9.1 節記 12）判定為區塊分界的計數口徑不同：§5.2 要求的十個區塊兩邊都比對過，而且都位元相同，所以不影響接受 | `docs/governance/records/decisions/decision-20261205-spec-doc-v3.1-phase-acceptance.md`：SHA-256 `e336c397783004d1dc08d8517b7f839f50ff2493d338264d63a9fcc0311c9bb5`；第 1 節第 7 項、第 3 節；run record 事件 468 |
+
+**後續：**
+
+- 不需要 correction。DOC-14 已依 orch-default §7 結案（事件 467）。
+- GitHub Issue #97 的關閉屬於 RB-1，保留給 acceptor。本 Executor 沒有操作 Issue。
+- AB 與 OC-1 的再判定屬於 W-OC1-JUDGE。本 worklog 與 DOC-14 都不判定任何 AB 或 OC-1。
+- Phase acceptance 新增了 TI-97-CLOSE-BLOCK：在 run record §8.1 補上 #97 的 P1～P9 結案區塊。它由 Orchestrator 負責，不屬於本 Executor。
+
+**本次補寫的操作：** 只修改本 worklog，以 `git commit --only -F <UTF-8 訊息檔> -- docs/governance/records/worklog/issue-97.md` 提交。沒有讀取、列出或搜尋 `data/` 或 `.env`；沒有列出 repo root；沒有讀 repo 外的路徑；沒有呼叫 LLM，也沒有發出網路請求；沒有 push。
