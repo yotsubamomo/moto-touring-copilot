@@ -88,6 +88,10 @@ A1、A2 的這兩個指標依計畫自己宣告的出發與抵達時間判定，
 | [Proposal（PDF）](docs/proposal/proposal.pdf) | 完整提案：Abstract、Introduction、Related Work、Deep Research、Proposed Scheme |
 | [Proposal 簡報（PPTX）](docs/proposal/proposal-slides.pptx) | 16 頁，逐字稿在備忘稿 |
 | [Proposal 簡報影片（YouTube）](https://youtu.be/9ZBrHomaZoI) | 9 分 59 秒，AI 語音旁白，字幕內嵌 |
+| [期末簡報（PPTX）](docs/final/final-slides.pptx) | 27 頁，講稿在 [final-slides-script.md](docs/final/final-slides-script.md) 與備忘稿 |
+| [會議論文初稿](docs/final/paper/) | IEEEtran 格式的 LaTeX 原始檔；編譯方式見該資料夾的 README |
+| [專案解析與資訊圖表（DIC3）](docs/final/dic3/) | 專案解析（Markdown、Word、PDF）與 A4 資訊圖表 |
+| [對話開發 log](docs/final/devlog/) | 去識別化的匯出腳本與掃描報告；匯出的對話只交給老師，不放在 repo |
 
 Proposal 描述的是 Scope Reduction 之前的設計；MVP 以 DESIGN.md 為準，差異記錄在 DESIGN.md 的 §13.1 與 §13.5。
 

@@ -13,7 +13,7 @@
   - ③ Planner & Reasoning：**單一 Planner LLM**（`claude-sonnet-5-5`）負責 UNDERSTAND、REPLAN、EXPLAIN 三個步驟，缺條件時追問一次；**獨立的 Validator** 是不含 LLM 的 Python 程式，決定計畫狀態。Proposal 的五個 Agent 已依 Scope Reduction 改為這個設計。
   - ④ 資料取得：騎士的 GPX、路線快照（公開 Valhalla、OpenStreetMap 圖資）、氣象署鄉鎮預報與日出日沒、中油加油站快照、路況情境檔。
   - ⑤ Analytics Engine：路線、配速與 ETA、天氣、日照、油量、路況，全部是確定性的 Python 工具。
-  - ⑥ Domain Knowledge：知識庫 KB-v1（10 筆氣象署與政府開放資料的公開說明），以關鍵字完全比對檢索；公路與地標詞彙表 VOCAB-v1（8 條公路）。
+  - ⑥ Domain Knowledge：知識庫 KB-v1（10 筆氣象署與政府開放資料的公開說明），以關鍵字完全比對檢索；公路與地標詞彙表 VOCAB-v1（8 條公路、11 個地標，其中 6 個地標有路線錨點）。
   - ⑦ 決策與建議：計畫狀態（FEASIBLE／CONDITIONAL／INFEASIBLE）、出發時間、典型與保守抵達時間、UNKNOWN 項目。
   - ⑧ 輸出與互動：Streamlit 的 Trip Result 與 Validation & Replanning 畫面，逐條規則的狀態與資料來源各自成一個區塊。
 - **三種技術表示。** System Architecture（DESIGN.md §3）、Flowchart（§3.1，含追問、重新規劃與例外出口）、行號 Pseudocode（§8 的 Algorithm 1，01–26 行）都已提供，並在 Final PPT 與論文初稿中重畫。
@@ -23,7 +23,7 @@
   - DESIGN.md：規範列的項目都有，Results 與 Limitations 已依正式實驗寫入。
   - Experiments：E1 Lite 與 E2 各正式執行一次，有資料集、指標、結果與比較。
   - Conclusion：Contributions、Limitations、Future Work（DESIGN.md §12）。
-  - Final PPT（27 頁）與會議論文初稿已完成；Final Video、demo site 與對話開發 log 匯出尚在進行。
+  - Final PPT（27 頁）、會議論文初稿（Overleaf 編譯 6 頁）與對話開發 log 的去識別化匯出已完成；Demo 是 README 的本機示範，公開的 demo site 沒有架設；Final Video 尚在進行。
 - **能力等級（Level）。** L2（知識庫、多步推理、驗證與重新規劃）是承諾的範圍；其中「由 Planner 規劃工具呼叫」（Algorithm 1 第 08 行）依專題負責人 2026-12-05 的決定（D-61）提前放掉，沒有實作，工具由主程式以固定順序呼叫。L3（騎乘中即時串流與語音）不做。
 - **誠信規範。** 沒有執行的項目寫 NOT RUN 或 NOT VERIFIED；技術檢查與 Pilot 不寫成實驗結果；API 支出都標示為估計，不是帳單。
 
@@ -74,7 +74,7 @@
 
 ## 三、綜合分析結論
 
-1. **規範遵從度。** DESIGN.md 的 13 節與 ①–⑧ 模組、三種技術表示、Final Handover 的必繳項目都已對應；未完成的項目（影片、demo site、log 匯出）與放掉的項目（D-61）都明確標示。
+1. **規範遵從度。** DESIGN.md 的 13 節與 ①–⑧ 模組、三種技術表示、Final Handover 的必繳項目都已對應；未完成的項目（影片、公開的 demo site）與放掉的項目（D-61）都明確標示。
 2. **從設計到驗證。** Proposal 的 A–F 是預期；期末版的 A–F 以實際結果改寫，包含不支持的假設（H2）。結果與限定語逐字取自 DESIGN.md §11。
 3. **領域整合。** 「抵達該路段的時間」把配速、日照、降雨機率與加油站營業時間串在一起；規則 1–4 的 UNKNOWN 讓資料缺口可以被看見，而不是被補值。
 4. **誠實的邊界。** `ETA_safe` 不是百分位數；≥70% 的規則是「高降雨機率提醒」，不是氣象署的警特報；W-LIVE 不是實驗結果；隱私上，原始 GPX 不進版控、不送第三方，送給語言模型的內容不含座標，但本專題不宣稱所有資料都留在使用者的電腦上。

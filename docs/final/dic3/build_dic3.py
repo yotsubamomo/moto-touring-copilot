@@ -333,7 +333,7 @@ def build_infographic():
                       L("LLM", "claude-sonnet-5-5；只負責語言", TEAL)])
     # 11 knowledge
     x, y, w, h = zone(xs3[3], r3, w4, h3, 11, "領域知識", "Domain Knowledge")
-    text(x, y, w, h, [L("KB-v1", "10 筆氣象署與政府開放資料的公開說明"), L("VOCAB-v1", "8 條公路與地標的詞彙表"),
+    text(x, y, w, h, [L("KB-v1", "10 筆氣象署與政府開放資料的公開說明"), L("VOCAB-v1", "8 條公路、11 個地標的詞彙表"),
                       L("檢索", "關鍵字完全比對，最多 3 筆；不用向量"), L("出處", "引用不在檢索結果中 → 說明不合格"),
                       L("缺口", "公路管制、休息、續航知識未取得（G-1～G-3）"),
                       [("只有 EXPLAIN 使用知識庫", {"color": MUTED})]])
@@ -374,7 +374,7 @@ def build_infographic():
     x, y, w, h = zone(11.54 - 2.55, r4, 2.55, h4, 15, "限制與交付現況", "Limits & Handover")
     text(x, y, w, h, [B("n=1、21 趟、E2 15 題；結果是描述性的"), B("沒有即時路況：真實日期最多 CONDITIONAL"),
                       B("門檻（70%、20%）是自訂啟發式"), B("測試 17,382 passed（合成資料）"),
-                      B("PPT 27 頁、論文初稿完成；影片、demo site、log 匯出進行中")], size=6.6, spacing=1)
+                      B("PPT 27 頁、論文初稿、log 匯出完成；本機示範；影片進行中")], size=6.6, spacing=1)
 
     out = HERE / "infographic-a4.pptx"
     prs.save(out)
