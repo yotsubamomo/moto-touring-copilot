@@ -1,0 +1,8 @@
+% Source: DESIGN.md sections 1, 6 and 11 (baseline 058b19e). IEEE style: no citations here.
+\begin{abstract}
+Large language models (LLMs) can parse a rider's trip request, but they are unreliable when a plan must satisfy several time and resource constraints at once. This paper presents Moto Touring Copilot, a planner for heavy-motorcycle day tours in Taiwan that keeps every number out of the LLM. A single LLM planner interprets the request, proposes rest and refuelling changes, and writes an explanation; deterministic Python tools compute the route, the arrival times, the weather, daylight and fuel checks; and an independent rule-based validator, outside the LLM, decides whether each candidate departure is FEASIBLE, CONDITIONAL, or INFEASIBLE. Arrival times come from a pace table built from the rider's own GPX tracks, stratified by road curvature, with a conservative estimate that adds a fixed safety margin; this estimate is not a percentile. In a leave-one-trip-out evaluation on 16 trips of one rider, the pace table reached a moving-time MAPE of 9.97\% on medium- and high-curvature segments, against 14.56\% for a single median speed; these are development figures, not a prospective test. In a 15-question ablation scored by an independent oracle, adding tools raised the valid-plan yield on 13 real-forecast questions from 0/8 (LLM only) to 8/8, but the full system with the validator also reached 8/8, so the pre-registered hypothesis that the validator improves on tools alone was not supported.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Large language models, trip planning, constraint verification, travel time estimation, GPS trajectories, motorcycles, intelligent transportation systems.
+\end{IEEEkeywords}

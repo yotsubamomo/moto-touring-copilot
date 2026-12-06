@@ -1314,8 +1314,10 @@ Should 項目不在合計內，全部做約再加 5–7 人日（多元迴歸 0.
 | DESIGN.md | Architecture 至 Limitations 各章 | 本文件 |
 | Experiments | Dataset、Evaluation Metrics、Results、Comparison | §6.2、§6.3、§11 |
 | Conclusion | Contributions、Limitations、Future Work | §12 與其後的小節「Conclusion：Contributions 與 Future Work」（現況（2026-12-05，程式基線 `058b19e`）：已寫入） |
-| Final PPT | 超過 20 頁 | M5 |
-| Final Video | YouTube 專題簡報與 Demo，超過 10 分鐘 | M5 |
+| Final PPT | 超過 20 頁 | `docs/final/final-slides.pptx`（27 頁，2026-12-06 起；講稿 `docs/final/final-slides-script.md`） |
+| Final Video | YouTube 專題簡報與 Demo，超過 10 分鐘 | 尚未錄製（由專題負責人進行） |
+
+期末公告（`docs/requirement/announcement-20261205-final-submission.txt`）另外要求的交付：會議格式論文初稿 `docs/final/paper/`（IEEEtran，Overleaf 編譯 6 頁，作者欄待定）；專案解析（DIC3）與資訊圖表 `docs/final/dic3/`；對話開發 log 的去識別化匯出 `docs/final/devlog/`（匯出結果只交給老師，不進 repo）。Demo 是 README 的本機示範入口，公開的 demo site 沒有架設。
 
 ### 9.6 開發流程與 UI/UX Prototype Gate
 
@@ -1824,7 +1826,7 @@ W-LIVE-4 是產品在 B4 上的實際執行，不是 E1 Lite 或 E2 的結果，
 | 只有一位騎士（n = 1） | 配速不能推廣到其他人 | 方法對任何匯入自己 GPX 的騎士適用，配速表各自建立 |
 | 路線的名稱限於公路與地標詞彙表（5–8 條），任意地名不自動解析 | 詞彙表以外的地點不能用文字描述來規劃 | 詞彙表可擴充；可改用目標 GPX；任意地名的解析列入 Future Work。現況（2026-12-05，程式基線 `058b19e`）：公路與地標詞彙表（VOCAB-v1）與知識庫（KB-v1）已實作（以合成資料測試，SPEC-KB）；正式入口的路線解析已實作（`src/moto_copilot/product/resolver.py` 的 `ProductResolver`，SPEC-CONF），只解析詞彙表中的名稱與目標 GPX；只有 D-23 的六個地標有錨點，其餘的道路與地標以 `routing_unavailable` 結束（下方 TI-KB-ANCHOR 的列；§9.7） |
 | 保守估計是安全餘裕，不是校正過的分位數 | 沒有覆蓋率保證 | 文件與介面明確標示；只報告描述性數字 |
-| 行程只有 21 趟（配速 16 趟、保留 4 趟）、E2 只有 12–15 題 | 結果是描述性的，不能做統計推論 | 以題數與趟數呈現，不宣稱顯著性。現況：正式 E2 是 15 題（真實預報 13 題、模擬預報 2 題），每題三組各執行一次；模擬預報題表的指標分母少於 5 題，都標「證據有限」（§11；`experiments/e2/results/report-E2FM-20261129-01.md`） |
+| 行程只有 21 趟（配速 16 趟、保留 4 趟、排除 1 趟）、E2 只有 12–15 題 | 結果是描述性的，不能做統計推論 | 以題數與趟數呈現，不宣稱顯著性。現況：正式 E2 是 15 題（真實預報 13 題、模擬預報 2 題），每題三組各執行一次；模擬預報題表的指標分母少於 5 題，都標「證據有限」（§11；`experiments/e2/results/report-E2FM-20261129-01.md`） |
 | 保留行程不是完全沒被看過的資料：4 趟保留行程在 M1 Spike 中都當過配速行程 | 它們的時間曾用來取分級門檻與建立 Spike 版的配速表，也出現在 M1 Review 的方法探索中，不能當成完全獨立的測試資料 | 門檻、配速表與餘裕係數只用 16 趟配速行程重建；Spike 的數字不作為結果；凍結之後不以保留行程調整任何設定（§6.2）。現況：2026-11-20 的 E1 凍結以 16 趟配速行程重建衍生路段表與研究用配速表 `research-01`（檔案在版控外），保留行程沒有開啟（`docs/governance/records/worklog/20261120-e1-freeze.md` 第 9.2、9.6 節）。保留行程在 2026-11-28 的 E1 Lite 正式執行中由解封的步驟讀取一次，它的結果只作描述（§11；`docs/governance/records/worklog/20261128-e1-run.md` 第 3 節） |
 | 配速行程的留一趟結果不是事前預測 | 檢查 C2 已經在同一批 16 趟配速行程上、以同一種方法算過（§6.1）；之後的調整也以這 16 趟為依據，調整後的留一趟誤差會偏樂觀 | 期末報告把配速行程的留一趟結果與保留行程的結果分開列，不把前者稱為獨立驗證；只有保留行程的評估是第一次看（§6.2）。凍結前的回歸檢查 G-REG（§11）也是在同一批 16 趟配速行程上以留一趟算的，同樣不是獨立的檢查。現況：§11 依此把配速行程的留一趟與保留行程分開列；結果檔也標明配速行程的數字是開發的數字，不是事前預測（`experiments/e1_lite/results/final/e1-results.md` 的 Notes 與 H1 一節） |
 | 抵達時間偏樂觀（CR-01 檢查 C2） | 2026-11-15 的檢查 C2：當時（Spike 版）的 ETA 只算移動時間與排定的休息；把短停留算進去，整趟誤差是 −19.1%，實際抵達比估計晚約兩成。低曲率路段的預測也偏樂觀（−16.2%）。規則 1 的可信度受影響 | 停等寬放（審查處置 P-2 升為 Must）已在 2026-11-15 定義（§6.1），現已實作（以合成資料測試；SPEC-B1 的 #7、#10、#11）。回歸檢查 G-REG 已在 2026-11-20 的 E1 凍結之前以 16 趟配速行程執行一次：PASS（−3.7%，在 ±10% 之內；16 折計入）。不是 E1 Lite 的結果；±10% 的門檻訂於試算之後，不是獨立的檢查（§11；`docs/governance/records/worklog/20261120-e1-freeze.md` 第 9.2、9.3 節）。它只用配速行程。E1 Lite 已在 2026-11-28 正式執行，分開報告山路的代理與低曲率路段（§11）；保留行程只有 3 趟可比較，結果只作描述，紀錄沒有證明這項限制已不成立，仍然列出 |

@@ -1,0 +1,25 @@
+% Adapted from aiot-classwork-DIC-4, ICEIB2027-IEEE/tables/comparison.tex.
+% "--" means the cited source does not describe it. The last row describes the built system.
+\begin{table}[!t]
+\centering
+\caption{Comparison of Representative Approaches}
+\label{tab:comparison}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}X c c c@{}}
+\toprule
+Approach & \makecell{Personal\\time} & \makecell{Time-aligned\\checks} & \makecell{External\\verification} \\
+\midrule
+Google Maps ETA~\cite{google2018scooter,derrow2021eta} & -- & -- & -- \\
+Motorcycle apps~\cite{henges2025apps,rever2026pro} & -- & partial$^{a}$ & -- \\
+LLM agent with tools~\cite{xie2024travelplanner} & -- & -- & -- \\
+LLM-Modulo~\cite{gundawar2024llmmodulo} & -- & -- & critics \\
+SMT-based planning~\cite{hao2025smt} & -- & -- & solver \\
+\textbf{This work} & $\checkmark$ & $\checkmark$ & rules \\
+\bottomrule
+\end{tabularx}
+\vspace{2pt}
+
+\parbox{\columnwidth}{\scriptsize $\checkmark$: supported; --: not described in the cited source. $^{a}$REVER's paid plan provides weather alerts. Time-aligned checks: weather and daylight are checked for the time the rider is expected on each part of the route.}
+\end{table}
