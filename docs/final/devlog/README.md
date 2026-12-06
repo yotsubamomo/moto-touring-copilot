@@ -2,7 +2,7 @@
 
 期末公告第 6 項「對話開發 log 匯出」的交付。內容是本專題開發時，使用者與 Claude Code 的對話紀錄，已去識別化，格式為 Markdown。
 
-> **狀態：等 acceptor 審閱（交接文件 P9）。** `sessions/` 在 `.gitignore` 內，審閱前不進 git，也不公開。審閱完成後，由 acceptor 決定要放進 repo，或只交給老師。
+> **狀態：只交給老師，不放進公開 repo（2026-12-06，交接文件 P9）。** `sessions/` 在 `.gitignore` 內。若之後要公開，需要先逐檔人工審閱。
 
 ## 範圍
 

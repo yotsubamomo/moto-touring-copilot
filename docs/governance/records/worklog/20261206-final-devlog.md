@@ -65,7 +65,12 @@
 
 ## 7. Remaining work
 
-- P9：acceptor 審閱 `docs/final/devlog/sessions/`，決定要進 repo（移除 `.gitignore` 規則後 commit），或只交給老師。
+- ~~P9：acceptor 審閱 `docs/final/devlog/sessions/`，決定要進 repo（移除 `.gitignore` 規則後 commit），或只交給老師。~~
+- **P9 結論（2026-12-06）**：acceptor 表示不逐檔審閱，請主 session 下結論。主 session 先以腳本補做一次地址層級的掃描，只輸出數量：
+  - 門牌（數字＋號／巷／弄）13、路名樣式 64、村里鄉鎮樣式 43、公路編號 11；和「住家」等關鍵字同一行的：各 0。
+  - 這些規則有大量誤判（例如 Issue 編號、一般詞彙），但只看數量無法證明其中沒有真實地點；要證明就得有人逐行讀。
+  - 結論：**只交給老師，不進公開 repo**。`sessions/` 保留在 `.gitignore`。理由是 repo 公開、push 後無法收回，而自動規則抓不到地名；交給老師時受眾有限，不需要逐檔審閱也能接受。
+  - 繳交前重新執行 `build_devlog.py`（C-2），再由 acceptor 交出（RB-2）。若之後改變主意要公開，需要先逐檔人工審閱。
 
 ## 8. 存取
 
