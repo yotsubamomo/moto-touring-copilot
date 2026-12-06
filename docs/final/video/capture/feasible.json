@@ -1,0 +1,8 @@
+{"scenario": "示範：可行的計畫（附上 Planner 的補充說明）",
+ "steps": [
+  {"op": "shot", "name": "a0_loaded", "scroll_text": "Trip Planner", "offset": -20},
+  {"op": "click_text", "text": "規劃", "after": 4},
+  {"op": "dump", "name": "a_dump"},
+  {"op": "shot", "name": "a1_route", "scroll_text": "規劃結束", "offset": -20},
+  {"op": "shot", "name": "a2_result", "scroll_text": "FEASIBLE", "offset": -60}
+ ]}

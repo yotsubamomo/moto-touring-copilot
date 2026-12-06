@@ -1,0 +1,9 @@
+{"scenario": "示範：可行的計畫（附上 Planner 的補充說明）",
+ "steps": [
+  {"op": "shot", "name": "a0_top", "scroll_text": "Moto Touring Copilot", "offset": -40},
+  {"op": "click_text", "text": "規劃", "after": 4},
+  {"op": "shot", "name": "a3_evidence", "scroll_text": "來源證據", "nth": 0, "offset": -20},
+  {"op": "click_text", "text": "Validation & Replanning", "role": "tab", "after": 2},
+  {"op": "dump", "name": "a_val_dump"},
+  {"op": "shot", "name": "a4_validation", "scroll_text": "Validation & Replanning", "offset": -20}
+ ]}
