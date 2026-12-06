@@ -89,7 +89,7 @@ A1、A2 的這兩個指標依計畫自己宣告的出發與抵達時間判定，
 | [Proposal 簡報（PPTX）](docs/proposal/proposal-slides.pptx) | 16 頁，逐字稿在備忘稿 |
 | [Proposal 簡報影片（YouTube）](https://youtu.be/9ZBrHomaZoI) | 9 分 59 秒，AI 語音旁白，字幕內嵌 |
 | [期末簡報（PPTX）](docs/final/final-slides.pptx) | 27 頁，講稿在 [final-slides-script.md](docs/final/final-slides-script.md) 與備忘稿 |
-| [期末影片](docs/final/video/) | 簡報加示範入口畫面的 AI 旁白影片（10 分 20 秒）：旁白稿、字幕與產生腳本；MP4 不放在 repo |
+| [期末影片（YouTube）](https://youtu.be/kAsRXyvdqr4) | 簡報加示範入口畫面的 AI 旁白影片（10 分 20 秒）；旁白稿、字幕與產生腳本在 [docs/final/video/](docs/final/video/)，MP4 不放在 repo |
 | [會議論文初稿](docs/final/paper/) | IEEEtran 格式的 LaTeX 原始檔；編譯方式見該資料夾的 README |
 | [專案解析與資訊圖表（DIC3）](docs/final/dic3/) | 專案解析（Markdown、Word、PDF）與 A4 資訊圖表 |
 | [對話開發 log](docs/final/devlog/) | 去識別化的匯出腳本與掃描報告；匯出的對話只交給老師，不放在 repo |

@@ -56,9 +56,14 @@
 | C-2 | 有網址後，更新 DIC3、資訊圖表、README 與 DESIGN.md §9.5 的交付現況，再連同本分支 push／PR（RB-1） | Executor／acceptor |
 | C-3 | 示範頁的標示文字使用 PowerPoint 的預設字型（襯線體），與簡報其他頁不同；不影響內容 | Executor（若要重新產生時順便修正） |
 
-## 7. 存取
+## 7. 上傳之後的更新（同日）
+
+- acceptor 上傳 YouTube，網址 https://youtu.be/kAsRXyvdqr4（標題、說明、章節與字幕依主 session 的建議）。以 YouTube oEmbed 讀取得到 HTTP 200 與正確的標題，表示不登入即可讀取。C-1 結案。
+- C-2：DIC3 `project-analysis.md`（交付現況、規範遵從度）與 `build_dic3.py` 的資訊圖表一行改成影片已上傳；重新執行 `py -3 docs/final/dic3/build_dic3.py`（報告 4 頁、資訊圖表），資訊圖表看過，第 15 區的文字在框內。README 文件表與 DESIGN.md §9.5 的 Final Video 一列改為 YouTube 網址。交接文件第 2 節第 3 項與 P10 標為完成。push／PR 仍待 acceptor（RB-1）。
+
+## 8. 存取
 
 - 沒有讀取、列出或搜尋 `data/`（含 `data/private/`）或 `.env`。示範入口只用合成資料。
-- 外部服務：PyPI（安裝 `edge-tts`）；Microsoft Edge 線上朗讀服務（送出 `narration.md` 的文字，不含私有資料）。沒有呼叫 Anthropic API，沒有支出。
+- 外部服務：PyPI（安裝 `edge-tts`）；Microsoft Edge 線上朗讀服務（送出 `narration.md` 的文字，不含私有資料）；YouTube oEmbed（只讀取影片標題）。沒有呼叫 Anthropic API，沒有支出。
 
 **Status**：完成且依 policy 未要求 independent audit。

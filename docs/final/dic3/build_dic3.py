@@ -374,7 +374,7 @@ def build_infographic():
     x, y, w, h = zone(11.54 - 2.55, r4, 2.55, h4, 15, "限制與交付現況", "Limits & Handover")
     text(x, y, w, h, [B("n=1、21 趟、E2 15 題；結果是描述性的"), B("沒有即時路況：真實日期最多 CONDITIONAL"),
                       B("門檻（70%、20%）是自訂啟發式"), B("測試 17,382 passed（合成資料）"),
-                      B("PPT 27 頁、論文初稿、log 匯出完成；本機示範；影片進行中")], size=6.6, spacing=1)
+                      B("PPT 27 頁、論文初稿、log 匯出、影片（YouTube）完成；本機示範")], size=6.6, spacing=1)
 
     out = HERE / "infographic-a4.pptx"
     prs.save(out)
