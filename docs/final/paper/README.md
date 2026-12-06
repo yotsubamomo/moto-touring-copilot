@@ -4,7 +4,7 @@
 
 ## 編譯
 
-本機沒有 LaTeX，**這份稿子還沒有編譯過**。請在 Overleaf 編譯：
+本機沒有 LaTeX，在 Overleaf 編譯。2026-12-06 已在 Overleaf 以 pdfLaTeX 編譯成功：共 6 頁，0 個錯誤、0 個警告，沒有 Overfull／Underfull box，引用與參考文獻都有解析（W-FINAL-PAPER-COMPILE）。步驟：
 
 1. 把本資料夾（`main.tex`、`sections/`、`figures/`、`references.bib`）壓成 zip，`main.tex` 要在 zip 的最上層。
 2. Overleaf → New Project → Upload Project，選這個 zip。
