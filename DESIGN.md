@@ -1315,7 +1315,7 @@ Should 項目不在合計內，全部做約再加 5–7 人日（多元迴歸 0.
 | Experiments | Dataset、Evaluation Metrics、Results、Comparison | §6.2、§6.3、§11 |
 | Conclusion | Contributions、Limitations、Future Work | §12 與其後的小節「Conclusion：Contributions 與 Future Work」（現況（2026-12-05，程式基線 `058b19e`）：已寫入） |
 | Final PPT | 超過 20 頁 | `docs/final/final-slides.pptx`（27 頁，2026-12-06 起；講稿 `docs/final/final-slides-script.md`） |
-| Final Video | YouTube 專題簡報與 Demo，超過 10 分鐘 | 尚未錄製（由專題負責人進行） |
+| Final Video | YouTube 專題簡報與 Demo，超過 10 分鐘 | `docs/final/video/`（2026-12-06 起）：簡報加示範入口畫面，AI 旁白與字幕，10 分 20 秒；MP4 由 `build_video.py` 產生、不進 repo；上傳 YouTube 由專題負責人進行，尚未上傳 |
 
 期末公告（`docs/requirement/announcement-20261205-final-submission.txt`）另外要求的交付：會議格式論文初稿 `docs/final/paper/`（IEEEtran，Overleaf 編譯 6 頁，作者欄待定）；專案解析（DIC3）與資訊圖表 `docs/final/dic3/`；對話開發 log 的去識別化匯出 `docs/final/devlog/`（匯出結果只交給老師，不進 repo）。Demo 是 README 的本機示範入口，公開的 demo site 沒有架設。
 

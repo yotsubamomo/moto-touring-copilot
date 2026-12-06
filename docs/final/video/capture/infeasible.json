@@ -1,0 +1,8 @@
+{"scenario": "示範：重新規劃兩次之後仍然不可行",
+ "steps": [
+  {"op": "click_text", "text": "規劃", "after": 4},
+  {"op": "click_text", "text": "Validation & Replanning", "role": "tab", "after": 2},
+  {"op": "shot", "name": "b3_reason", "scroll_text": "原因摘要", "offset": -40},
+  {"op": "shot", "name": "b4_failcand", "scroll_text": "代表性失敗候選", "offset": -20},
+  {"op": "shot", "name": "b5_replan", "scroll_text": "重新規劃紀錄", "offset": -20}
+ ]}
