@@ -66,11 +66,29 @@ pytest 與契約檢查在本機 checkout 執行：HEAD 的 tree 與 `a433e78` �
 | --- | --- | --- |
 | C-1 | 報告用的筆電沒有演練；第一次啟動與頁面載入可能比開發用的電腦慢 | acceptor（P15） |
 | C-2 | 現場報告的日期與形式只有 acceptor 的口頭確認，repo 沒有老師的公告 | acceptor |
-| C-3 | 本紀錄與操作稿只 commit 在本機，沒有 push | acceptor（RB-1） |
+| C-3 | ~~本紀錄與操作稿只 commit 在本機，沒有 push~~ 已關閉：見第 9 節（PR #100 已合併） | acceptor（RB-1） |
 
 ## 8. 存取
 
 - 沒有讀取、列出或搜尋 `data/`（含 `data/private/`）或 `.env`。沒有啟動正式入口 `app/main.py`。
-- 外部服務：無（示範入口不呼叫任何 API；演練只連 `localhost`）。沒有支出。
+- 外部服務：GitHub（push、PR、合併，見第 9 節，都依 acceptor 的指示）。示範入口不呼叫任何 API，演練只連 `localhost`。沒有支出。
+
+## 9. push、PR #100 合併與 release gate（2026-12-09）
+
+- acceptor 2026-12-09 指示「push 並開 PR」。push 前檢查（`13b23e1`）：領先 `origin/main` 1 個 commit、落後 0；改 4 個檔案；diff 裡沒有私有檔、`docs/final/devlog/sessions/`、`docs/final/video/build/`、`docs/review/ui-delta-review-20261120.zip` 或 `.claude/launch.json`；程式與 B4 `058b19e` 相比 0 個檔案不同；commit 訊息沒有 Claude 標記；新增的內容沒有本機使用者路徑或電子郵件。
+- `git push -u origin final-live-demo-script`，遠端 tip 為 `13b23e1`。開 PR #100「Live demo script for the in-class presentation and the PR #99 merge record」，base `main`，說明沒有 Claude 標記；GitHub 回報 `MERGEABLE`／`CLEAN`，本 repo 沒有 CI 檢查。
+- acceptor 指示「合併並跑 gate」：`gh pr merge 100 --merge --match-head-commit 13b23e1…`，2026-12-09T00:03:08Z 合併，合併 commit `c5c34a2`（父 commit `a433e78`、`13b23e1`），`gh pr view 100` 讀回 `MERGED`。本機 `main` 更新到 `c5c34a2`。
+
+| 檢查（合併 commit `c5c34a2`） | 結果 |
+| --- | --- |
+| 合併 commit 的 tree 與 `13b23e1` 相同 | 是 |
+| 追蹤中的私有檔（`data/`、`.env`、`*.gpx`、`*.fit`） | 0 |
+| 追蹤中的 `docs/final/devlog/sessions/` 與 `docs/final/video/build/` | 0 |
+| 程式與 B4 `058b19e` 的差異（`src`、`app`、`tests`、`pyproject.toml`、`.streamlit`） | 0 個檔案 |
+| 金鑰樣式（`sk-ant-`、`ghp_`、`github_pat_`、`AKIA`） | 6 行，全部帶有合成測試值的標記；沒有標記的 0 行 |
+| `.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider` | **17382 passed**（645.32 秒） |
+| `moto_copilot.contracts`（`tests/fixtures/contract_v02/mock_dataset.json`） | `pace_table: OK`、`eta_output: OK` |
+
+pytest 與契約檢查在本機 checkout 執行：HEAD 的 tree 與 `c5c34a2` 相同，追蹤中的檔案在執行前後都沒有修改。本節的紀錄在本機分支 `record-pr100-merge`（從 `c5c34a2` 開出），只 commit 在本機，沒有 push（RB-1）。
 
 **Status**：完成且依 policy 未要求 independent audit。
