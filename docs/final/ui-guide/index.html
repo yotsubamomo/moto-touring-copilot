@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moto Touring Copilot 介面操作說明（示範入口）</title>
+<style>
+  :root { --ink:#1f2933; --muted:#5f6b7a; --line:#d9dee5; --bg:#f6f7f9; --accent:#1d4ed8; --warn:#9a3412; --warnbg:#fff7ed; --ok:#166534; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif; color:var(--ink); background:#fff; line-height:1.7; }
+  .layout { display:grid; grid-template-columns: 240px minmax(0,1fr); max-width:1280px; margin:0 auto; }
+  nav { position:sticky; top:0; align-self:start; height:100vh; overflow:auto; padding:24px 16px; border-right:1px solid var(--line); background:var(--bg); font-size:14px; }
+  nav a { display:block; color:var(--ink); text-decoration:none; padding:3px 6px; border-radius:4px; }
+  nav a:hover { background:#e6ebf2; }
+  nav .sub { padding-left:18px; color:var(--muted); }
+  main { padding:32px 40px 80px; max-width:1000px; }
+  h1 { font-size:28px; margin:0 0 8px; }
+  h2 { font-size:22px; margin:48px 0 12px; padding-top:12px; border-top:2px solid var(--line); }
+  h3 { font-size:18px; margin:32px 0 8px; }
+  p, li { font-size:15.5px; }
+  .banner { background:var(--warnbg); border:1px solid #fed7aa; color:var(--warn); padding:12px 16px; border-radius:8px; margin:16px 0; }
+  .meta { color:var(--muted); font-size:14px; }
+  table { border-collapse:collapse; width:100%; font-size:14.5px; margin:12px 0; }
+  th, td { border:1px solid var(--line); padding:6px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--bg); }
+  figure { margin:16px 0 28px; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#fff; }
+  figure img { display:block; width:100%; height:auto; max-width:784px; margin:0 auto; }
+  figure .scroll { max-height:720px; overflow:auto; border-bottom:1px solid var(--line); }
+  figcaption { padding:10px 14px; background:var(--bg); font-size:14.5px; }
+  .id { display:inline-block; font-weight:700; color:#fff; background:var(--accent); border-radius:4px; padding:0 7px; margin-right:6px; font-size:13px; }
+  .look { color:var(--muted); }
+  .look b { color:var(--ink); }
+  details { border:1px solid var(--line); border-radius:8px; margin:10px 0; background:#fff; }
+  details > summary { cursor:pointer; padding:10px 14px; font-weight:600; background:var(--bg); border-radius:8px; }
+  details[open] > summary { border-bottom:1px solid var(--line); border-radius:8px 8px 0 0; }
+  details .inner { padding:6px 14px 4px; }
+  .status { display:inline-block; font-size:12.5px; padding:0 6px; border-radius:4px; border:1px solid var(--line); }
+  .s-feasible { color:var(--ok); background:#ecfdf3; border-color:#bbf7d0; }
+  .s-conditional { color:#854d0e; background:#fefce8; border-color:#fde68a; }
+  .s-infeasible { color:#991b1b; background:#fef2f2; border-color:#fecaca; }
+  .s-none { color:var(--muted); background:var(--bg); }
+  .obs li { margin-bottom:8px; }
+  code { background:var(--bg); padding:0 4px; border-radius:3px; font-size:13.5px; }
+  .flow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:12px 0; }
+  .flow span { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:4px 10px; font-size:14px; }
+  .flow i { color:var(--muted); font-style:normal; }
+  @media (max-width: 900px) { .layout { grid-template-columns:1fr; } nav { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); } main { padding:20px; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <a href="#top"><b>介面操作說明</b></a>
+  <a href="#how">0. 怎麼看、怎麼回饋</a>
+  <a href="#flow">1. 操作流程</a>
+  <a href="#screens">2. 畫面與功能</a>
+  <a class="sub" href="#sec-head">頁首與情境</a>
+  <a class="sub" href="#sec-profile">騎士 Profile</a>
+  <a class="sub" href="#sec-form">Trip Planner 表單</a>
+  <a class="sub" href="#sec-progress">規劃進度與路線</a>
+  <a class="sub" href="#sec-result">Trip Result</a>
+  <a class="sub" href="#sec-valid">Validation &amp; Replanning</a>
+  <a class="sub" href="#sec-ask">追問</a>
+  <a class="sub" href="#sec-msg">錯誤與提示訊息</a>
+  <a href="#scenarios">3. 17 個示範情境</a>
+  <a href="#observations">4. 擷圖時看到、可以討論的地方</a>
+  <a href="#feedback">5. 回饋表</a>
+  <a href="#about">6. 這份文件怎麼產生</a>
+</nav>
+<main>
+<h1 id="top">Moto Touring Copilot 介面操作說明（示範入口）</h1>
+<p class="meta">給組員審閱介面用 ・ 擷圖日期 2026-12-10 ・ 程式基線 B4 <code>058b19e</code> ・ Streamlit 1.67.0 ・ 瀏覽器寬 1100 px（圖片放大 1.5 倍）</p>
+<div class="banner"><b>全部是模擬。</b>這些畫面都來自示範入口 <code>app/demo.py</code>：資料是合成的，Planner 的回覆是預先寫好的腳本，不呼叫任何 API。畫面上的數字只用來展示介面與流程，不是真實行程的建議，也不是 E1 Lite 或 E2 的實驗結果。正式入口 <code>app/main.py</code> 會讀私有資料，沒有放進這份文件。</div>
+
+<h2 id="how">0. 怎麼看、怎麼回饋</h2>
+<ul>
+  <li>每張圖都有編號（例如 <span class="id">F-03</span>、<span class="id">R-05</span>、<span class="id">S-12</span>）。回饋時請寫「編號＋看到的問題＋建議」，可以直接填第 5 節的回饋表。</li>
+  <li>點圖片會在新分頁開原尺寸。比較長的圖放在可捲動的框裡。</li>
+  <li>每張圖下方的「可以看的地方」只是提示，不限於這些。</li>
+  <li>程式目前凍結在 B4。要不要改、什麼時候改，由專題負責人決定；離 12/26 繳交的時間不多，請在建議裡註明你覺得的優先程度（必改／建議／小地方）。</li>
+</ul>
+
+<h2 id="flow">1. 操作流程</h2>
+<div class="flow">
+  <span>① 選示範情境</span><i>→</i><span>② 按「載入情境」</span><i>→</i><span>③（可改）Trip Planner 表單</span><i>→</i><span>④ 按「規劃」</span><i>→</i><span>⑤ 有追問時回答，按「回覆並繼續規劃」</span><i>→</i><span>⑥ 看 Trip Result 與 Validation &amp; Replanning 兩個分頁</span>
+</div>
+<p>頁面是單欄、由上往下。情境選擇在最上方，「規劃」按鈕在表單最下方，結果在按鈕下方，所以操作時要上下捲動。下圖是剛開啟、還沒載入情境的整頁。</p>
+<figure id="F-00">
+  <div class="scroll"><a href="img/f00-initial.png" target="_blank"><img src="img/f00-initial.png" alt="剛開啟時的整頁" loading="lazy"></a></div>
+  <figcaption><span class="id">F-00</span>剛開啟時的整頁（還沒載入情境）。<br><span class="look"><b>可以看的地方：</b>整體的順序、留白、字的大小；一頁的長度。</span></figcaption>
+</figure>
+
+<h2 id="screens">2. 畫面與功能</h2>
+<p>以下用「示範：可行的計畫」（S-01）為主，其他情境的畫面用來補足沒有出現的功能。</p>
+
+<h3 id="sec-head">2.1 頁首與示範情境</h3>
+<figure id="F-01">
+  <a href="img/f01-header.png" target="_blank"><img src="img/f01-header.png" alt="頁首" loading="lazy"></a>
+  <figcaption><span class="id">F-01</span>頁首：標題、「資料快照」「模擬」兩個標籤、示範模式的說明框。<br><span class="look"><b>可以看的地方：</b>使用者能不能一眼看懂這是模擬；標籤的意思清不清楚。</span></figcaption>
+</figure>
+<figure id="F-02">
+  <a href="img/f02-scenario.png" target="_blank"><img src="img/f02-scenario.png" alt="示範情境選擇" loading="lazy"></a>
+  <figcaption><span class="id">F-02</span>示範情境的下拉選單與「載入情境」按鈕。共 17 個情境，選單一次只顯示幾個，要捲動或打字篩選。<br><span class="look"><b>可以看的地方：</b>情境名稱好不好懂；選了之後還要再按「載入情境」這一步是否直覺。</span></figcaption>
+</figure>
+
+<h3 id="sec-profile">2.2 騎士 Profile 與歷史 GPX</h3>
+<figure id="F-03">
+  <a href="img/f03-profile.png" target="_blank"><img src="img/f03-profile.png" alt="騎士 Profile 與歷史 GPX" loading="lazy"></a>
+  <figcaption><span class="id">F-03</span>展開後的「騎士 Profile 與歷史 GPX」：可用的行程數、路段數、累計公里，以及三種曲率類別的資料量。示範模式不提供上傳。<br><span class="look"><b>可以看的地方：</b>「資料夠不夠」的表達方式；預設收合是否合適；隱私說明的位置。</span></figcaption>
+</figure>
+
+<h3 id="sec-form">2.3 Trip Planner 表單</h3>
+<figure id="F-05">
+  <div class="scroll"><a href="img/f05-form.png" target="_blank"><img src="img/f05-form.png" alt="Trip Planner 表單" loading="lazy"></a></div>
+  <figcaption><span class="id">F-05</span>Trip Planner 表單（還沒載入情境）：行程描述與隱私提示、可用的公路與地標、日期（示範固定）、最早可出發時間、期限、出發油量、行程型態、目標路線 GPX 的路徑（示範不可改）、Snapshot Mode（示範固定開啟）、「規劃」按鈕。<br><span class="look"><b>可以看的地方：</b>欄位順序；各欄的說明文字是否太長；灰掉的欄位是否看得出為什麼不能改；「期限」下方對單向／來回的解釋。</span></figcaption>
+</figure>
+<figure id="F-06">
+  <div class="scroll"><a href="img/s01-a-input.png" target="_blank"><img src="img/s01-a-input.png" alt="載入情境後的表單" loading="lazy"></a></div>
+  <figcaption><span class="id">F-06</span>載入「示範：可行的計畫」之後的表單：行程描述已填入，「行程型態」的兩個選項都沒有勾。<br><span class="look"><b>可以看的地方：</b>載入後哪些欄位變了是否看得出來；行程型態沒有勾會不會讓人以為還沒填完。</span></figcaption>
+</figure>
+<figure id="F-04">
+  <a href="img/f04-vocab.png" target="_blank"><img src="img/f04-vocab.png" alt="可用的公路與地標" loading="lazy"></a>
+  <figcaption><span class="id">F-04</span>展開後的「可用的公路與地標」：行程描述只能使用清單內的名稱（示範情境有三個地標）。<br><span class="look"><b>可以看的地方：</b>使用者寫描述時，會不會想到先打開這個清單。</span></figcaption>
+</figure>
+
+<h3 id="sec-progress">2.4 規劃進度與路線摘要</h3>
+<figure id="R-00">
+  <a href="img/s01-r0-status-open.png" target="_blank"><img src="img/s01-r0-status-open.png" alt="規劃進度框" loading="lazy"></a>
+  <figcaption><span class="id">R-00</span>按「規劃」後出現的進度框，完成後顯示「規劃結束」並收合；展開後只有一句流程說明（這張是展開的樣子）。<br><span class="look"><b>可以看的地方：</b>這個框需不需要、預設收合是否合適。</span></figcaption>
+</figure>
+<figure id="R-01">
+  <div class="scroll"><a href="img/s01-r1-route.png" target="_blank"><img src="img/s01-r1-route.png" alt="路線摘要" loading="lazy"></a></div>
+  <figcaption><span class="id">R-01</span>路線摘要：行程型態與路線、里程、主要道路名稱、路線來源與快照時間、去程回程里程差、國道檢查與路權提醒、地圖資料的授權說明。<br><span class="look"><b>可以看的地方：</b>主要道路名稱重複列出（去程＋回程）是否需要合併；授權與提醒文字的份量。</span></figcaption>
+</figure>
+<figure id="R-08">
+  <a href="img/s15-r1-route.png" target="_blank"><img src="img/s15-r1-route.png" alt="目標路線 GPX 的路線摘要" loading="lazy"></a>
+  <figcaption><span class="id">R-08</span>路線來自目標路線 GPX 時（S-15）：沒有道路名稱，提醒系統沒有檢查國道與機車通行限制。</figcaption>
+</figure>
+
+<h3 id="sec-result">2.5 Trip Result 分頁</h3>
+<figure id="R-02">
+  <a href="img/s01-r2-status.png" target="_blank"><img src="img/s01-r2-status.png" alt="計畫狀態與時間" loading="lazy"></a>
+  <figcaption><span class="id">R-02</span>計畫狀態（FEASIBLE／CONDITIONAL／INFEASIBLE）、最晚的可行出發時間、典型抵達、保守抵達、時間餘裕，以及配速資料的涵蓋比例。<br><span class="look"><b>可以看的地方：</b>四個數字的排列與標籤；「典型抵達」和「保守抵達」的差別是否需要說明；涵蓋比例那段說明的長度。</span></figcaption>
+</figure>
+<figure id="R-03">
+  <a href="img/s01-r3-explain.png" target="_blank"><img src="img/s01-r3-explain.png" alt="說明" loading="lazy"></a>
+  <figcaption><span class="id">R-03</span>「說明」：系統依結果組成的一段文字；下面一行是 Planner 的補充說明（示範是腳本），灰色的「Planner 的補充說明」標籤在那段文字的<b>下方</b>。<br><span class="look"><b>可以看的地方：</b>兩段文字都以「計畫狀態：FEASIBLE。」開頭，看起來像重複；標籤放在內容下方是否容易誤會。</span></figcaption>
+</figure>
+<figure id="R-04">
+  <a href="img/s01-r4-conditions.png" target="_blank"><img src="img/s01-r4-conditions.png" alt="採用的條件" loading="lazy"></a>
+  <figcaption><span class="id">R-04</span>「採用的條件」：這次規劃實際使用的條件（日期、時間、油量、行程型態、起訖與途經點、休息與補給、資料模式）。<br><span class="look"><b>可以看的地方：</b>放在結果中間是否合適；和表單的欄位對不對得起來。</span></figcaption>
+</figure>
+<figure id="R-05">
+  <a href="img/s01-r5-fuel.png" target="_blank"><img src="img/s01-r5-fuel.png" alt="加油安排" loading="lazy"></a>
+  <figcaption><span class="id">R-05</span>「加油安排」：每個檢查點的抵達時段、剩餘油量、補油安排與站點營業狀態。</figcaption>
+</figure>
+<figure id="R-06">
+  <a href="img/s01-r6-weather.png" target="_blank"><img src="img/s01-r6-weather.png" alt="天氣" loading="lazy"></a>
+  <figcaption><span class="id">R-06</span>「天氣」：示範情境沒有逐段的天氣資料，只顯示一句說明（正式入口有預報快照時會顯示逐段的降雨機率表，這份文件沒有那張圖）。</figcaption>
+</figure>
+<figure id="R-07">
+  <div class="scroll"><a href="img/s01-r7-evidence.png" target="_blank"><img src="img/s01-r7-evidence.png" alt="來源證據" loading="lazy"></a></div>
+  <figcaption><span class="id">R-07</span>「來源證據」：每個數字的資料來源代號（EV-ETA、EV-ROUTE 等）、來源類型、時間、版本與涵蓋範圍。示範模式每一列都標「模擬」。<br><span class="look"><b>可以看的地方：</b>一般騎士看不看得懂這張表；欄位是否太多。</span></figcaption>
+</figure>
+
+<h3 id="sec-valid">2.6 Validation &amp; Replanning 分頁</h3>
+<figure id="V-01">
+  <div class="scroll"><a href="img/s01-v1-rules.png" target="_blank"><img src="img/s01-v1-rules.png" alt="逐條規則結果" loading="lazy"></a></div>
+  <figcaption><span class="id">V-01</span>推薦候選的逐條規則結果：規則 1 日照與期限、規則 2 油量、規則 3 天氣、規則 4 路況，以及「最終輸出的驗證」的規則 5 可追溯。<br><span class="look"><b>可以看的地方：</b>PASS／FAIL／UNKNOWN 的顏色與文字；每條規則的理由寫法。</span></figcaption>
+</figure>
+<figure id="V-02">
+  <div class="scroll"><a href="img/s01-v2-candidates.png" target="_blank"><img src="img/s01-v2-candidates.png" alt="全部候選" loading="lazy"></a></div>
+  <figcaption><span class="id">V-02</span>展開後的「全部候選」：每個出發時間的各規則結果。<br><span class="look"><b>可以看的地方：</b>表格的可讀性；預設收合是否合適。</span></figcaption>
+</figure>
+<figure id="V-03">
+  <a href="img/s01-v3-replan.png" target="_blank"><img src="img/s01-v3-replan.png" alt="重新規劃紀錄" loading="lazy"></a>
+  <figcaption><span class="id">V-03</span>「重新規劃紀錄」：初次評估加上最多 2 次重新規劃，每一輪的變更、評估的候選數與最佳狀態。S-01 第 0 輪就可行，所以只有一列。</figcaption>
+</figure>
+<figure id="V-04">
+  <a href="img/s02-v1-rule5.png" target="_blank"><img src="img/s02-v1-rule5.png" alt="最終輸出的驗證" loading="lazy"></a>
+  <figcaption><span class="id">V-04</span>S-02 的「最終輸出的驗證」：Planner 的補充說明沒有通過規則 5，所以畫面不顯示那段補充說明；最終輸出的規則 5 仍是 PASS。</figcaption>
+</figure>
+<figure id="V-05">
+  <a href="img/s06-v1-reason.png" target="_blank"><img src="img/s06-v1-reason.png" alt="不可行的原因摘要" loading="lazy"></a>
+  <figcaption><span class="id">V-05</span>不可行時（S-06）：原因摘要與各規則的 FAIL 統計（44 個候選都不可行）。</figcaption>
+</figure>
+<figure id="V-06">
+  <div class="scroll"><a href="img/s06-v2-failcand.png" target="_blank"><img src="img/s06-v2-failcand.png" alt="代表性失敗候選" loading="lazy"></a></div>
+  <figcaption><span class="id">V-06</span>代表性失敗候選（16:30 出發，標明「這不是有效的建議」）、替代方案（標明未經驗證）、這個候選的逐條規則，以及規則 4 UNKNOWN 時的人工確認指引。<br><span class="look"><b>可以看的地方：</b>「代表性失敗候選」這個詞好不好懂；替代方案的位置。</span></figcaption>
+</figure>
+<figure id="V-07">
+  <a href="img/s06-v3-replan.png" target="_blank"><img src="img/s06-v3-replan.png" alt="重新規劃兩次的紀錄" loading="lazy"></a>
+  <figcaption><span class="id">V-07</span>重新規劃兩次之後仍然不可行的紀錄：第 1 輪加 5 分鐘休息、第 2 輪改成 10 分鐘，之後停止。</figcaption>
+</figure>
+
+<h3 id="sec-ask">2.7 追問</h3>
+<figure id="Q-01">
+  <a href="img/s04-b-questions.png" target="_blank"><img src="img/s04-b-questions.png" alt="同一輪追問四個問題" loading="lazy"></a>
+  <figcaption><span class="id">Q-01</span>行程描述缺資訊時，Planner 在同一輪一次問完（S-04）：起點、單向或來回、休息地點、休息排在去程或回程。回答後按「回覆並繼續規劃」，只有這一輪。<br><span class="look"><b>可以看的地方：</b>四個問題一起出現是否太多；最後一題「選擇途經點而且是來回行程時才需要回答」的條件寫法。</span></figcaption>
+</figure>
+<figure id="Q-02">
+  <a href="img/s03-b-questions.png" target="_blank"><img src="img/s03-b-questions.png" alt="休息方向的追問" loading="lazy"></a>
+  <figcaption><span class="id">Q-02</span>休息地點在去程與回程都會經過時，問要排在哪一程（S-03；S-13 的問題相同，但不回答）。</figcaption>
+</figure>
+
+<h3 id="sec-msg">2.8 錯誤與提示訊息</h3>
+<p>下面四種情況沒有產生計畫。訊息顯示在<b>行程描述的下方</b>，而結果區只寫「這次沒有產生計畫，原因見上方的訊息」。</p>
+<figure id="M-01">
+  <a href="img/s11-c0-message.png" target="_blank"><img src="img/s11-c0-message.png" alt="Planner 拒絕回覆" loading="lazy"></a>
+  <figcaption><span class="id">M-01</span>Planner 拒絕回覆（S-11）：「系統目前無法處理這段行程描述」。</figcaption>
+</figure>
+<figure id="M-02">
+  <a href="img/s12-c0-message.png" target="_blank"><img src="img/s12-c0-message.png" alt="指定加油地點" loading="lazy"></a>
+  <figcaption><span class="id">M-02</span>行程描述指定了加油的地點（S-12）：目前不支援，請刪除這段描述。</figcaption>
+</figure>
+<figure id="M-03">
+  <a href="img/s13-c0-message.png" target="_blank"><img src="img/s13-c0-message.png" alt="休息無法排入" loading="lazy"></a>
+  <figcaption><span class="id">M-03</span>休息無法排入（S-13，方向題沒有回答）。</figcaption>
+</figure>
+<figure id="M-04">
+  <a href="img/s14-c0-message.png" target="_blank"><img src="img/s14-c0-message.png" alt="門牌寫法被擋下" loading="lazy"></a>
+  <figcaption><span class="id">M-04</span>行程描述含門牌的寫法（S-14）：系統沒有送出這段文字。同一則訊息出現兩次（表單上方與行程描述下方）。</figcaption>
+</figure>
+
+<h2 id="scenarios">3. 17 個示範情境</h2>
+<p>每個情境依「載入情境 → 規劃 →（有追問時回答）」操作一次。追問的回答：S-03 選「去程」；S-04 選「示範出發點、來回、示範山莊、去程」；S-13 依情境不回答方向題。點每一列展開該情境的畫面。</p>
+<table>
+  <tr><th>編號</th><th>情境</th><th>結果</th></tr>
+  <tr><td>S-01</td><td>可行的計畫（附上 Planner 的補充說明）</td><td><span class="status s-feasible">FEASIBLE</span> 16:45 出發，保守抵達 16:51，餘裕 8 分；規則 1–5 都 PASS</td></tr>
+  <tr><td>S-02</td><td>有條件可行（補充說明沒有通過規則 5）</td><td><span class="status s-conditional">CONDITIONAL</span> 單向；規則 4 UNKNOWN；不顯示 Planner 的補充說明</td></tr>
+  <tr><td>S-03</td><td>來回行程的休息需要選擇方向</td><td>追問 1 題 → <span class="status s-conditional">CONDITIONAL</span> 16:00 出發，餘裕 13 分</td></tr>
+  <tr><td>S-04</td><td>同一輪追問起點、行程型態與休息地點</td><td>追問 4 題 → <span class="status s-conditional">CONDITIONAL</span> 16:30 出發，餘裕 8 分</td></tr>
+  <tr><td>S-05</td><td>重新規劃後找到可行的出發時間</td><td>第 0 輪不可行，第 1 輪加油後 <span class="status s-conditional">CONDITIONAL</span></td></tr>
+  <tr><td>S-06</td><td>重新規劃兩次之後仍然不可行</td><td><span class="status s-infeasible">INFEASIBLE</span> 44 個候選都不可行（規則 2 油量）</td></tr>
+  <tr><td>S-07</td><td>行程描述中的地點不在清單內</td><td><span class="status s-none">沒有路線</span>「示範小鎮」不在清單內</td></tr>
+  <tr><td>S-08</td><td>沒有對應的路線快照</td><td><span class="status s-none">沒有路線</span> Snapshot Mode 沒有這個行程的快照</td></tr>
+  <tr><td>S-09</td><td>評估在中途失敗</td><td><span class="status s-none">沒有建議</span> 候選的評估沒有完成</td></tr>
+  <tr><td>S-10</td><td>路線目錄無法建立</td><td><span class="status s-none">沒有建議</span> 訊息與 S-09 相同</td></tr>
+  <tr><td>S-11</td><td>Planner 拒絕回覆</td><td><span class="status s-none">沒有計畫</span> 系統目前無法處理這段行程描述</td></tr>
+  <tr><td>S-12</td><td>行程描述指定了加油的地點</td><td><span class="status s-none">沒有計畫</span> 目前不支援指定加油地點</td></tr>
+  <tr><td>S-13</td><td>休息無法排入（方向題不回答）</td><td>追問 1 題（不回答）→ <span class="status s-none">沒有計畫</span></td></tr>
+  <tr><td>S-14</td><td>行程描述含門牌的寫法</td><td><span class="status s-none">沒有送出</span> 門牌或座標的寫法被擋下</td></tr>
+  <tr><td>S-15</td><td>目標路線 GPX 的來回行程</td><td><span class="status s-conditional">CONDITIONAL</span> 路線取自 GPX，16:45 出發，餘裕 6 分</td></tr>
+  <tr><td>S-16</td><td>配速資料沒有涵蓋這條路線</td><td><span class="status s-conditional">CONDITIONAL</span> 涵蓋比例 0% 的提示</td></tr>
+  <tr><td>S-17</td><td>配速表使用預設的安全餘裕</td><td><span class="status s-conditional">CONDITIONAL</span> 預設餘裕係數 0.20 的提示</td></tr>
+</table>
+
+<!-- SCENARIO DETAILS -->
+<details id="S-01"><summary>S-01　可行的計畫（附上 Planner 的補充說明）</summary><div class="inner">
+<p><b>行程描述：</b>從示範出發點出發，經示範山莊到示範山頂來回，整趟不休息。</p>
+<figure><div class="scroll"><a href="img/s01-c-result.png" target="_blank"><img src="img/s01-c-result.png" alt="S-01 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-01a</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s01-d-validation.png" target="_blank"><img src="img/s01-d-validation.png" alt="S-01 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-01b</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-02"><summary>S-02　有條件可行（補充說明沒有通過規則 5）</summary><div class="inner">
+<p><b>行程描述：</b>從示範車站出發，經示範山莊到示範山頂，單程，整趟不休息。</p>
+<figure><div class="scroll"><a href="img/s02-c-result.png" target="_blank"><img src="img/s02-c-result.png" alt="S-02 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-02a</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s02-d-validation.png" target="_blank"><img src="img/s02-d-validation.png" alt="S-02 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-02b</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-03"><summary>S-03　來回行程的休息需要選擇方向（同一座加油站在去程與回程）</summary><div class="inner">
+<p><b>行程描述：</b>從示範車站出發，經示範山莊到示範山頂來回，在示範山莊休息 20 分鐘。</p>
+<figure><div class="scroll"><a href="img/s03-b-questions.png" target="_blank"><img src="img/s03-b-questions.png" alt="S-03 追問" loading="lazy"></a></div><figcaption><span class="id">S-03a</span>追問</figcaption></figure>
+<figure><div class="scroll"><a href="img/s03-c-result.png" target="_blank"><img src="img/s03-c-result.png" alt="S-03 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-03b</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s03-d-validation.png" target="_blank"><img src="img/s03-d-validation.png" alt="S-03 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-03c</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-04"><summary>S-04　同一輪追問起點、行程型態與休息地點</summary><div class="inner">
+<p><b>行程描述：</b>經示範山莊到示範山頂，在示範湖畔休息 15 分鐘。</p>
+<figure><div class="scroll"><a href="img/s04-b-questions.png" target="_blank"><img src="img/s04-b-questions.png" alt="S-04 追問" loading="lazy"></a></div><figcaption><span class="id">S-04a</span>追問</figcaption></figure>
+<figure><div class="scroll"><a href="img/s04-c-result.png" target="_blank"><img src="img/s04-c-result.png" alt="S-04 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-04b</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s04-d-validation.png" target="_blank"><img src="img/s04-d-validation.png" alt="S-04 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-04c</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-05"><summary>S-05　重新規劃後找到可行的出發時間</summary><div class="inner">
+<p><b>行程描述：</b>從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。</p>
+<figure><div class="scroll"><a href="img/s05-c-result.png" target="_blank"><img src="img/s05-c-result.png" alt="S-05 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-05a</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s05-d-validation.png" target="_blank"><img src="img/s05-d-validation.png" alt="S-05 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-05b</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-06"><summary>S-06　重新規劃兩次之後仍然不可行</summary><div class="inner">
+<p><b>行程描述：</b>從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。</p>
+<figure><div class="scroll"><a href="img/s06-c-result.png" target="_blank"><img src="img/s06-c-result.png" alt="S-06 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-06a</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s06-d-validation.png" target="_blank"><img src="img/s06-d-validation.png" alt="S-06 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-06b</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-07"><summary>S-07　行程描述中的地點不在清單內</summary><div class="inner">
+<p><b>行程描述：</b>從示範車站出發，經示範小鎮到示範山頂來回。</p>
+<figure><div class="scroll"><a href="img/s07-c-result.png" target="_blank"><img src="img/s07-c-result.png" alt="S-07 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-07a</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s07-d-validation.png" target="_blank"><img src="img/s07-d-validation.png" alt="S-07 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-07b</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-08"><summary>S-08　沒有對應的路線快照</summary><div class="inner">
+<p><b>行程描述：</b>從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。</p>
+<figure><div class="scroll"><a href="img/s08-c-result.png" target="_blank"><img src="img/s08-c-result.png" alt="S-08 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-08a</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s08-d-validation.png" target="_blank"><img src="img/s08-d-validation.png" alt="S-08 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-08b</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-09"><summary>S-09　評估在中途失敗</summary><div class="inner">
+<p><b>行程描述：</b>從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。</p>
+<figure><div class="scroll"><a href="img/s09-c-result.png" target="_blank"><img src="img/s09-c-result.png" alt="S-09 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-09a</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s09-d-validation.png" target="_blank"><img src="img/s09-d-validation.png" alt="S-09 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-09b</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-10"><summary>S-10　路線目錄無法建立</summary><div class="inner">
+<p><b>行程描述：</b>從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。</p>
+<figure><div class="scroll"><a href="img/s10-c-result.png" target="_blank"><img src="img/s10-c-result.png" alt="S-10 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-10a</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s10-d-validation.png" target="_blank"><img src="img/s10-d-validation.png" alt="S-10 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-10b</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-11"><summary>S-11　Planner 拒絕回覆</summary><div class="inner">
+<p><b>行程描述：</b>從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。</p>
+<figure><div class="scroll"><a href="img/s11-c0-message.png" target="_blank"><img src="img/s11-c0-message.png" alt="S-11 行程描述下方的訊息" loading="lazy"></a></div><figcaption><span class="id">S-11a</span>行程描述下方的訊息</figcaption></figure>
+<figure><div class="scroll"><a href="img/s11-c-result.png" target="_blank"><img src="img/s11-c-result.png" alt="S-11 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-11b</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s11-d-validation.png" target="_blank"><img src="img/s11-d-validation.png" alt="S-11 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-11c</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-12"><summary>S-12　行程描述指定了加油的地點</summary><div class="inner">
+<p><b>行程描述：</b>從示範車站出發，經示範山莊到示範山頂來回，在示範加油站乙加油。</p>
+<figure><div class="scroll"><a href="img/s12-c0-message.png" target="_blank"><img src="img/s12-c0-message.png" alt="S-12 行程描述下方的訊息" loading="lazy"></a></div><figcaption><span class="id">S-12a</span>行程描述下方的訊息</figcaption></figure>
+<figure><div class="scroll"><a href="img/s12-c-result.png" target="_blank"><img src="img/s12-c-result.png" alt="S-12 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-12b</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s12-d-validation.png" target="_blank"><img src="img/s12-d-validation.png" alt="S-12 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-12c</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-13"><summary>S-13　休息無法排入（方向題不回答）</summary><div class="inner">
+<p><b>行程描述：</b>從示範車站出發，經示範山莊到示範山頂來回，在示範山莊休息 20 分鐘。</p>
+<figure><div class="scroll"><a href="img/s13-b-questions.png" target="_blank"><img src="img/s13-b-questions.png" alt="S-13 追問" loading="lazy"></a></div><figcaption><span class="id">S-13a</span>追問</figcaption></figure>
+<figure><div class="scroll"><a href="img/s13-c0-message.png" target="_blank"><img src="img/s13-c0-message.png" alt="S-13 行程描述下方的訊息" loading="lazy"></a></div><figcaption><span class="id">S-13b</span>行程描述下方的訊息</figcaption></figure>
+<figure><div class="scroll"><a href="img/s13-c-result.png" target="_blank"><img src="img/s13-c-result.png" alt="S-13 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-13c</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s13-d-validation.png" target="_blank"><img src="img/s13-d-validation.png" alt="S-13 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-13d</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-14"><summary>S-14　行程描述含門牌的寫法</summary><div class="inner">
+<p><b>行程描述：</b>從示範路 12 號出發，經示範山莊到示範山頂來回。</p>
+<figure><div class="scroll"><a href="img/s14-c0-message.png" target="_blank"><img src="img/s14-c0-message.png" alt="S-14 行程描述下方的訊息" loading="lazy"></a></div><figcaption><span class="id">S-14a</span>行程描述下方的訊息</figcaption></figure>
+<figure><div class="scroll"><a href="img/s14-c-result.png" target="_blank"><img src="img/s14-c-result.png" alt="S-14 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-14b</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s14-d-validation.png" target="_blank"><img src="img/s14-d-validation.png" alt="S-14 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-14c</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-15"><summary>S-15　目標路線 GPX 的來回行程</summary><div class="inner">
+<p><b>行程描述：</b>（空白；路線取自情境提供的合成 GPX）</p>
+<figure><div class="scroll"><a href="img/s15-c-result.png" target="_blank"><img src="img/s15-c-result.png" alt="S-15 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-15a</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s15-d-validation.png" target="_blank"><img src="img/s15-d-validation.png" alt="S-15 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-15b</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-16"><summary>S-16　配速資料沒有涵蓋這條路線</summary><div class="inner">
+<p><b>行程描述：</b>從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。</p>
+<figure><div class="scroll"><a href="img/s16-c-result.png" target="_blank"><img src="img/s16-c-result.png" alt="S-16 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-16a</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s16-d-validation.png" target="_blank"><img src="img/s16-d-validation.png" alt="S-16 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-16b</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<details id="S-17"><summary>S-17　配速表使用預設的安全餘裕</summary><div class="inner">
+<p><b>行程描述：</b>從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。</p>
+<figure><div class="scroll"><a href="img/s17-c-result.png" target="_blank"><img src="img/s17-c-result.png" alt="S-17 按「規劃」之後：進度、路線與 Trip Result 分頁" loading="lazy"></a></div><figcaption><span class="id">S-17a</span>按「規劃」之後：進度、路線與 Trip Result 分頁</figcaption></figure>
+<figure><div class="scroll"><a href="img/s17-d-validation.png" target="_blank"><img src="img/s17-d-validation.png" alt="S-17 Validation &amp; Replanning 分頁" loading="lazy"></a></div><figcaption><span class="id">S-17b</span>Validation &amp; Replanning 分頁</figcaption></figure>
+</div></details>
+<!-- /SCENARIO DETAILS -->
+
+<h2 id="observations">4. 擷圖時看到、可以討論的地方</h2>
+<p>以下是擷圖與演練時看到的現象，列出來方便討論；它們不一定是問題，要不要改由大家判斷。</p>
+<ol class="obs">
+  <li><b>錯誤訊息在畫面外</b>（M-01～M-04）：沒有產生計畫時，訊息顯示在行程描述的下方，而使用者剛按的「規劃」按鈕在下面很遠的地方（約 850 px），結果區只寫「原因見上方的訊息」。</li>
+  <li><b>同一則訊息出現兩次</b>（M-04）：門牌寫法被擋下時，表單上方與行程描述下方各顯示一次。</li>
+  <li><b>「說明」看起來重複</b>（R-03）：系統的說明與 Planner 的補充說明都以「計畫狀態：FEASIBLE。」開頭；「Planner 的補充說明」的標籤在內容下方。</li>
+  <li><b>S-09 與 S-10 的訊息相同</b>：「路線目錄無法建立」與「評估在中途失敗」都顯示「候選的評估沒有完成」，S-10 也沒有「採用的條件」。</li>
+  <li><b>行程型態沒有勾選</b>（F-06）：載入情境後「單向／來回」兩個選項都沒有勾，但規劃後「採用的條件」顯示來回（示範的 Planner 從行程描述讀出）。</li>
+  <li><b>分頁停在上一次的位置</b>：換情境再規劃時，如果上一次停在 Validation &amp; Replanning，結果會直接出現在那個分頁。</li>
+  <li><b>頁面很長</b>（F-00）：情境選擇在最上方，「規劃」按鈕在表單最下方，結果在更下方；示範時要上下捲動好幾次。</li>
+  <li><b>第一次開頁面較慢</b>：新開的瀏覽器頁面第一次載入約 11 秒（2026-12-09 在開發用的電腦量測）。</li>
+  <li><b>路線摘要的道路名稱重複</b>（R-01）：來回行程把去程與回程的道路各列一次。</li>
+  <li><b>規劃進度框</b>（R-00）：完成後收合為「規劃結束」，展開只有一句流程說明。</li>
+</ol>
+
+<h2 id="feedback">5. 回饋表</h2>
+<p>可以複製這張表到訊息或文件裡填寫。</p>
+<table>
+  <tr><th style="width:80px">編號</th><th>看到的問題</th><th>建議</th><th style="width:90px">優先程度</th><th style="width:80px">填寫人</th></tr>
+  <tr><td>例：R-02</td><td>「典型抵達」和「保守抵達」一樣時看不出差別</td><td>兩者相同時只顯示一個，或加一句說明</td><td>建議</td><td></td></tr>
+  <tr><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>
+</table>
+
+<h2 id="about">6. 這份文件怎麼產生</h2>
+<ul>
+  <li>擷圖：先啟動示範入口（<code>PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/demo.py</code>），再執行 <code>py -3 docs/final/ui-guide/capture_ui_guide.py &lt;輸出資料夾&gt;</code>。腳本以 headless Chrome 操作頁面，寬 1100 px，圖片放大 1.5 倍。</li>
+  <li>整理圖片：<code>py -3 docs/final/ui-guide/prepare_images.py &lt;輸出資料夾&gt;</code>，去掉圖片下方的空白、轉成 256 色，寫入 <code>img/</code>。</li>
+  <li>情境展開區（第 3 節）由 <code>build_ui_guide.py</code> 依 <code>img/</code> 的檔案產生。</li>
+  <li>只操作示範入口與合成資料；沒有啟動正式入口，沒有讀取騎乘資料，也沒有呼叫任何 API。</li>
+</ul>
+</main>
+</div>
+</body>
+</html>
