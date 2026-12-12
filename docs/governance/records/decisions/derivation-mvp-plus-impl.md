@@ -226,3 +226,137 @@ Work item 的完成不等於 release 的授權（治理 §5.2）。Push、PR 與
 - **修改的檔案**：本檔（新增）；`derivation-spec-app.md`（檔尾新增第 14 節，上文不改）；`docs/ui/UI_CR01_DELTA.md`（檔尾新增第 15 節，第 1～14 節不改）。沒有修改程式、測試、Bindings、`CLAUDE.md`、`AGENTS.md`、`docs/requirement/`、`prototype/`；沒有 stage 或 commit；沒有派工 subagent；沒有網路、API 或支出。本檔不含私有資料、座標、本機路徑或金鑰。
 
 Decision: W-MVP-IMPL 是 Lightweight（語義已由 acceptor 在 D-70～D-73 接受，一個 execution unit）；B4 Freeze 的限定例外只涵蓋第 2.2 節的程式與測試檔（`visual.py`、`texts.py`、`results.py`、`page.py`、根目錄 `.streamlit/config.toml` 的 `[theme]`，以及列出的測試修改），`src/`、`pyproject.toml`、`experiments/` 不變；OC-1 與 B4 上的 AB 證據不重開、不移轉，正式入口在 MVP+ 基線上的實際規劃 NOT RUN；SPEC-APP v1.1 寫在 `derivation-spec-app.md` 第 14 節，UI 差異寫在 UI_CR01_DELTA 第 15 節；依 A／B／C 三個 commit 執行，Centered 是 commit B 的中間基線與 rollback 落點，C 集合須有撤回演練，合併用 merge commit；independent audit 必要（acceptor 要求，H-3、H-4 涉及），R1 範圍見第 6.2 節；release gate G-1～G-8，期限 2026-12-20（D-72）；TI-MVP-HANDOVER 在繳交前完成；不改變 accepted 語義；在 boundary 內；沒有 acceptor 問題；沒有 escalation。
+
+## 12. Amendment 1（2026-12-12）：commit B 的測試裁決
+
+| 欄位 | 內容 |
+| --- | --- |
+| 決定者 | Design Authority（`design_authority`，以 `gov-design-authority` 派工，fresh context；binding 由派工者核對並記錄） |
+| 觸發 | Executor 依第 8 節第 2 項 route（worklog `20261212-mvp-impl.md` 第 6、10 節，狀態 BLOCKED，required authority = DA）：commit B 的完整 pytest 8 failed，全部是第 2.2 節清單以外的既有斷言（F-1：1 個；F-2：6 個 parametrize；F-3：1 個） |
+| 依據的 subject | branch `cr02-mvp-plus-impl` 的 commit A `3d1af2b`；B 的未提交變更以 scratchpad 的 `stage-B-final/` 副本閱讀（`results.py` 的 `infeasible` 路徑與 RS-4 接線）；`app/mtc_app/visual.py` 第 394～519 行；`tests/test_app_results.py` 第 197～250、586～592、857～908 行；`tests/test_conf_integration.py` 第 92～94、524～569、663～665 行；`tests/test_app_visual.py` 第 335～369 行 |
+| 效力 | **修訂第 2.2 節的允許清單**（第 12.3 節）。與第 2.2 節衝突時以本節為準；第 2.2 節的其他列、第 5、6、7、8 節照舊 |
+
+### 12.1 F-1：`test_ac5_rs7_infeasible_trip_result` 第 591 行（RS-7 的順序）
+
+**事實。** 既有斷言是「`items[1]` 是原因摘要，`items[2]` 緊接著是 TX-APP-INF-POINTER」。SPEC-APP v1.1 §14.4 第 3 點（＝acceptor 接受的 CR §4.4 第 3 點）規定 `infeasible` 的 Trip Result 是「原因摘要之後加上 `render_departure_clock` 與 `render_daylight_window`，再接 TX-APP-INF-POINTER」。B 的 `results.py` 照此實作。兩者直接矛盾：依 accepted Spec 實作，這個斷言就必然失敗。這不是實作錯誤，也不是 D12 的後果；第 2.2 節漏列了這個 accepted 位置變更的機械後果。
+
+**裁決：採用 Executor 的提議（更嚴的順序斷言），條件如下。** 第 591 行改為一組斷言，逐一成立：
+
+1. `items[1] == ("Error", report["summary"])`（不變）。
+2. `items[2]` 的 kind 是 `"Html"`，本體等於 `visual.STYLE + visual.departure_clock(result)`（以 `leaves` 相同的 `plain` 正規化比較）。
+3. `items[3]` 的 kind 是 `"Html"`，本體等於 `visual.STYLE + visual.daylight_window(result)`（同上）。
+4. `visual.departure_clock(result)` 與 `visual.daylight_window(result)` 都不是空字串（`replan-infeasible` 有代表候選，CL-MVP-3 的「不畫」不適用）。
+5. `items[4] == ("Caption", T.TX_APP_INF_POINTER)`。
+
+第 590 行（badge）與第 592 行（Subheader 清單）不改。
+
+**為什麼不弱化 RS-7 的順序意圖。**
+- 原斷言固定的三件事都保留：badge 在第一、原因摘要在第二、TX-APP-INF-POINTER 在原因摘要之後且只隔著規格指定的元素。
+- 新斷言把 `items[0]`～`items[4]` 全部固定，任何規格外的元素插入其間都會失敗。原斷言只固定 `items[0]`～`items[2]`，所以新斷言固定的範圍更大。
+- 中間兩個元素以完整本體比對，證明它們恰好是 Departure Clock 與 Daylight Window，而且順序正確。
+- 本體的「內容正確」不由此測試證明：預期值取自 `visual` 本身，所以這兩項只證明身分與位置。內容正確由 `tests/test_app_visual.py` 的 AC-1～AC-4、AC-13 證明（commit A）。
+- AC-11（「原有的……文字與順序不變」）指原生元素之間的相對順序，仍成立；CR AC-11 不改。
+
+### 12.2 F-2、F-3：每一個 `HH:MM` 都要追到 PlanResult 的欄位（NFR1；SPEC-APP APP-3 AC(11)）
+
+**事實。** TX-VIS-DAY「DAYLIGHT WINDOW・放大 {from}–{to}」（SPEC-APP v1.1 §14.6＝CR §4.6，accepted）的兩個界線，依 CR AC-4（accepted）由資料計算：15 分鐘格、前後各留 15 分鐘，並涵蓋圖中畫出的每個時間。
+
+- 界線不一定等於某個欄位的值（例如 S-01 的 `17:15`）。
+- 它們出現在外層 HTML 的標題 `<p class="rg-k">` 中（`visual.py` 第 517～518 行）。AppTest 的 `Html` 本體會進入 `area_strings`，所以這兩個既有測試會掃到這兩個時間。
+- 圖片內 SVG 的文字是 base64，不在這個掃描內。SVG 的資料標籤由 AC-1（`data-src`）另外證明。
+- 外層 HTML 中其他的 `HH:MM` 都等於欄位，所以 Executor 回報的失敗只有這兩個界線：
+  - Departure Clock 的說明與 `alt` 是第一個與最後一個候選、推薦或代表候選、時間限制；
+  - Daylight Window 的 `alt` 是出發、典型抵達、保守抵達、時間限制；
+  - Mission Validation 的標題是出發時間。
+
+**選項評估。**
+- **(b) 不採用。** 把 TX-VIS-DAY 改成不顯示界線，等於改寫 acceptor 接受的 CR §4.6 文字，而且讓 AC-4 要求的「放大區間由資料計算」在畫面上無法辨認。這是 contract change（治理 §5.3 第 1 類），超出 DA 的權限，必須由 acceptor 決定。本裁決不需要它，所以不 route。
+- **(c)** 把界線加進全域的允許集合：會讓任何位置出現的同一個時間都通過，是真正的放寬，不採用。
+- **(a) 採用，並限縮如下。**
+
+**裁決（CL-MVP-7，寫入 SPEC-APP v1.1 §14.11）。** NFR1／APP-3 AC(11) 的「畫面上每一個時間都可以追到 PlanResult 的欄位」，對 Daylight Window 標題中的兩個放大界線，以「依 AC-4 的規則由欄位決定性地計算」作為追溯。測試要逐值重算這兩個界線，而且只對該標題的確切字串適用。其他任何位置的 `HH:MM` 照舊必須等於欄位的格式化值。這是在兩個都已接受的條文（NFR1 與 TX-VIS-DAY／AC-4）之間寫定讀法（治理 §5.3 第 2 類），不改變 accepted 語義。
+
+**兩個測試的修改（確切規則）。**
+
+1. **新的 helper**：在 `tests/test_app_results.py` 的 `allowed()` 附近新增一個模組層級函式（名稱由 Executor 取，例如 `expected_daylight_title(result) -> tuple[str, int]`），回傳預期的標題字串與預期出現次數 `n`。規則如下：
+   - **顯示的候選**：`recommended_plan_id` 不是 `None` 時是推薦候選；否則是 `infeasibility_report.representative` 對應的候選；兩者都沒有時，`n = 0`。
+   - **畫出的候選**：顯示的候選，加上最後一輪中排在前面的至多 3 個其他候選。它們要有 `eta_safe_end`，而且規則 1 的結果是 FAIL。
+   - **起點 `z0`**：畫出的候選中最早的 `departure_time`，向下取到 15 分鐘格，再減 15 分鐘。
+   - **終點 `z1`**：下列時間中最晚的一個，向上取到 15 分鐘格，再加 15 分鐘：畫出的候選的 `eta_typ_end`、`eta_safe_end`（非空者），顯示的候選的 `time_limit`，以及 `adopted_conditions.latest_arrival`（非空者）。這些都沒有時，改用出發時間。
+   - **標題**：`T.TX_VIS_DAY.format(**{"from": fmt_time(z0), "to": fmt_time(z1)})`。有顯示的候選時 `n = 1`。
+   - **獨立性**：這個 helper 不得匯入或呼叫 `mtc_app.visual` 的任何名稱，也不得匯入 `tests/test_app_visual.py`。它要在本檔自行實作，規則與 commit A 的 `test_app_visual.expected_lens` 相同。
+2. **`tests/test_app_results.py::test_ac11_nfr1_every_time_distance_and_percentage_traces_to_a_field`**：在 `strings = area_strings(at)` 之後、`HH:MM` 的迴圈之前，加入下列步驟：
+   - `prefix` 是 TX-VIS-DAY 在 `{from}` 之前的固定部分，從 `T.TX_VIS_DAY` 取得，不另外抄寫。
+   - 斷言 `strings.count(prefix) == strings.count(title) == n`。這保證畫面上沒有其他界線的 Daylight Window 標題；在 `evaluation-failed`、`not-in-gazetteer` 也證明沒有 Daylight Window（CL-MVP-4）。
+   - `n == 1` 時，以 `strings = strings.replace(title, "")` 只移除該確切字串。
+   - 其後的所有迴圈與斷言一字不改。8 個 parametrize 不增不減。
+3. **`tests/test_conf_integration.py::check_ac6_every_number_traces_to_the_result`**：在 `FIXED_TOKEN_CONSTANTS` 迴圈（第 557～559 行）之後、`found = 0` 之前，以 `TAR.<helper>(result)` 加入與第 2 點相同的三個步驟（計數斷言、移除確切字串）。
+   - 此情境有推薦候選（第 570 行），所以 `n` 必須是 1。
+   - `FIXED_TOKEN_CONSTANTS` 維持空的，不把標題放進去，因為它是由 PlanResult 格式化的，不符合該表的定義。
+   - 本檔其他任何地方不改。
+
+**為什麼不弱化 NFR1 的回歸意圖。**
+- 唯一新增可接受的時間只有兩個：accepted 規格（TX-VIS-DAY、AC-4）要求顯示的兩個界線。它們只在一個確切字串中、只出現預期的次數，而且測試由欄位獨立重算出完全相同的值。
+- 寫死或算錯的界線會失敗：例如 CR F-4 的 `16:30–17:30`、不在 15 分鐘格的值、未涵蓋畫出時間的區間。
+- 任何其他位置的非欄位時間照舊失敗，包括同一個 Html 本體中的 `alt` 與說明。
+- 新增的計數斷言是原測試沒有的檢查：沒有顯示候選的畫面不得出現 Daylight Window。
+- 百分比、公里、卡片、候選表的檢查一字不改。
+
+### 12.3 第 2.2 節允許清單的修訂
+
+**測試**（在第 2.2 節「測試」表追加；其他列不變）：
+
+| 檔案 | Commit | 允許的修改 |
+| --- | --- | --- |
+| `tests/test_app_results.py` | B（追加） | (i) `test_ac5_rs7_infeasible_trip_result`：只改第 591 行，改為第 12.1 節的五項斷言。需要時在檔首匯入 `mtc_app.visual`，寫成 `import mtc_app.visual as V`，與既有的 `import mtc_app.results as R` 同一形式。(ii) 第 12.2 節第 1 點的 helper。(iii) `test_ac11_nfr1_every_time_distance_and_percentage_traces_to_a_field`：只加第 12.2 節第 2 點的步驟。第 2.2 節原列的 B、C 部分不變 |
+| `tests/test_conf_integration.py` | B（新增列） | 只在 `check_ac6_every_number_traces_to_the_result` 加入第 12.2 節第 3 點的步驟。本檔其他任何地方不改，包括 `FIXED_TOKEN_CONSTANTS`、其他 check 函式、fixture 與 parametrize |
+
+**SPEC-APP**：`derivation-spec-app.md` 檔尾新增 §14.11（CL-MVP-7），內容同第 12.2 節的裁決；§14.1～§14.10 不改。`docs/ui/UI_CR01_DELTA.md` 第 15 節不需要修改：界面差異沒有變，文字也沒有變。
+
+**照舊適用。**
+- V-6：在 worklog 第 5.2 節寫出每一處修改的前後，並寫出「等價或更嚴」的理由。內容是本節的理由，或 Executor 自己的核對。
+- 不刪除、不跳過、不放寬其他任何斷言。
+- B 的完整 pytest 必須 0 failed、0 error；passed 不少於 commit A 的 17501。
+- 套用本裁決後若還有清單外的失敗，包括 C 之後的 Wide 版本，照第 8 節再 route，不自行擴大本節。
+
+### 12.4 對其他部分的影響
+
+- **R1 範圍**（第 6.2 節追加第 10 項）：Reviewer 要逐項核對第 12.1、12.2 節的修改，確認它們與本節的規則一致：
+  - helper 沒有匯入 `mtc_app.visual`；
+  - 計數斷言存在；
+  - 只移除確切字串；
+  - 其他斷言沒有改動。
+- **Release gate G-5**：允許的檔案集合依第 12.3 節，增加 `tests/test_conf_integration.py`。
+- **CR、AC**：AC-1～AC-13 不改。CR §4.4、§4.6 的位置與文字不改。
+- **時程（第 4.2 節）**：仍然成立。本裁決在 2026-12-12 作成，B 的上限是 12/15，剩下的工作只是套用 stash 或 scratchpad 的 B 檔案，再加上第 12.3 節的兩個測試修改與一次完整 pytest。C ≤ 12/16、R1 ≤ 12/18、gate ≤ 12/19 與 D-72 的 12/20 都不變。
+- **Accepted 語義**：不改變。F-1 依 accepted 的 §14.4 調整測試；F-2、F-3 是兩個 accepted 條文之間的讀法（第 2 類）。
+- **Boundary**：在 Outcome Contract 內。D-73 授權「對應的 tests/」，CR §7 第 3 步是「依第 5 節調整既有測試」。修改只是 accepted 介面變更的機械後果，而且符合 D-73「不得弱化既有 AC 與回歸測試」（第 12.1、12.2 節的理由）。
+- **Escalation**：E-DA/D1 不成立。選項 (a)、(b) 的後果不同，但 accepted 的 CR 文字、AC-4 與治理 §5.3 足以裁決：(b) 屬 acceptor，(a) 在 boundary 內。E-DA/D2 不成立。
+- **給 acceptor 的問題**：沒有。
+
+### 12.5 執行紀錄
+
+- **讀過**：
+  - Bindings 第 1～3.6 節；
+  - 本 record 全文；
+  - `derivation-spec-app.md` §14 全文；
+  - CR 第 4、5、6 節；
+  - `UI_CR01_DELTA.md` 第 15 節中與 Daylight Window 相關的行（Grep）；
+  - W-MVP-IMPL worklog 全文；
+  - 「依據的 subject」欄列出的程式與測試行；
+  - `DESIGN.md` 的 NFR1 列（Grep）；
+  - `derivation-spec-app.md` 中 APP-3 AC(11) 的文字（Grep）。
+- **沒有執行任何程式**：Bash 工具被 harness 拒絕（set-up 超過 Windows 命令列長度）。所以沒有執行 pytest，也沒有核對 stash；失敗的原因以閱讀程式碼核對 Executor 的回報，兩者一致。
+- **沒有存取的位置**：沒有讀取、列出或搜尋 `data/`，沒有讀 `.env`；每次搜尋都指定明確路徑。
+- **修改的檔案**：
+  - 本檔（追加本節）；
+  - `derivation-spec-app.md`（檔尾追加 §14.11）。
+
+  沒有修改程式、測試或其他檔案，沒有 stage 或 commit，沒有派工 subagent。
+
+Decision（Amendment 1）：
+- **F-1**：`test_ac5_rs7_infeasible_trip_result` 第 591 行改為固定 `items[1]`～`items[4]` 的更嚴順序斷言：摘要、Departure Clock、Daylight Window、TX-APP-INF-POINTER。
+- **F-2、F-3**：採用 (a)，並限縮如下。只有 Daylight Window 標題的確切字串可以含兩個由欄位依 AC-4 獨立重算的界線，而且要以計數斷言固定出現次數；其他 `HH:MM` 照舊必須是欄位。修改的位置是 `test_app_results.py` 的 helper 與 NFR1 測試，以及 `test_conf_integration.py::check_ac6_…`。
+- **(b) 不採用**：會改寫 accepted 文字，屬 acceptor。
+- **第 2.2 節**依第 12.3 節修訂；SPEC-APP 新增 CL-MVP-7（§14.11）。
+- 不改變 accepted 語義；在 boundary 內；第 4.2 節的時程成立；沒有 acceptor 問題；沒有 escalation。

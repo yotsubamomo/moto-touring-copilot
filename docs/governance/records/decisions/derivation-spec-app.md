@@ -663,3 +663,11 @@ TX-APP-STALE 的「下方仍是上次規劃的結果」在 Wide 仍然正確（�
 
 - **驗收**：`docs/cr/CR-02-mvp-plus.md` 第 6 節的 AC-1～AC-13（逐字有效），加上 `derivation-mvp-plus-impl.md` 第 5.1 節的 V-1～V-7 與第 5.2 節的高風險類別判定。
 - **已知不涵蓋、不得記為已涵蓋**：實際投影的可讀性（AC-9 只作近似評估；交件前的確認事項，D7、D11）；窄螢幕超出 V-7 基本 smoke test 的部分；正式入口以真實設定在 MVP+ 基線上的實際規劃（NOT RUN，`derivation-mvp-plus-impl.md` 第 2.3 節）；側欄變體（不採用）；Wide 按下「規劃」之後要往上捲才看得到結果（CR F-10，已接受的限制）。
+
+### 14.11 Amendment 1（2026-12-12）：CL-MVP-7
+
+Design Authority 依 W-MVP-IMPL 的 routing（commit B）追加，裁決與理由在 `derivation-mvp-plus-impl.md` 第 12 節。治理 §5.3 第 2 類，不改變 accepted 語義；§14.1～§14.10 不改。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-MVP-7 | NFR1；APP-3 AC(11)；§14.6 TX-VIS-DAY；CR AC-4 | APP-3 AC(11) 要求「畫面上每一個時間都可以追到 PlanResult 的欄位」。Daylight Window 標題（TX-VIS-DAY）中的兩個放大界線 `{from}`、`{to}` 以「依 CR AC-4 的規則由欄位決定性地計算」作為追溯：15 分鐘格、前後各留 15 分鐘，涵蓋圖中畫出的每個時間。驗證時測試要由欄位獨立重算兩個界線，不呼叫 `visual`，並只對該標題的確切字串適用；也要斷言該標題只在有推薦或代表候選時出現一次。畫面上任何其他位置的時間，包括同一元件的 `alt` 與說明，照舊必須等於欄位的格式化值。TX-VIS-DAY 的文字不改 |
