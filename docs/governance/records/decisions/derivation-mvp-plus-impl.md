@@ -505,3 +505,52 @@ Decision（Amendment 2）：
 - **第三原因的排查**：以靜態分析判定沒有其他原因（NOT VERIFIED by execution）。Executor 要先 collect-all，再完整執行兩個測試檔。
 - **docstring 修正**：允許，作為只動該 docstring 的獨立 A-fix commit，建議放在 B 之前。
 - 不改變 accepted 語義；在 boundary 內；時程成立；沒有 acceptor 問題；沒有 escalation。
+
+## 14. Amendment 3（2026-12-13）：S 的定義（第 6、7 節）
+
+| 欄位 | 內容 |
+| --- | --- |
+| 決定者 | Design Authority（`design_authority`，以 `gov-design-authority` 派工；binding 由派工者核對並記錄） |
+| 觸發 | R2 record `20261212-mvp-impl-c1-r2.md` 的 routing signal「G-6 的 S 與 `ac9eaed`」，由派工者轉來；另有同一 record 的 F-6（Low，non-blocking） |
+| 事實 | 程式的最後一個 commit 是 C `d211fa2`。`ac9eaed`（目前的 HEAD）只新增 `docs/cr/CR-02-mvp-plus-impl/` 的證據與 worklog（R2 證據 `20`）。R1、R2 審查的都是 `ac9eaed` 的樹，R1 第 9 項就是這個證據資料夾 |
+
+### 14.1 裁決
+
+第 6、7 節的 **S** 指**受審 subject**：讓本 work item 的 audit 以 PASS closure 的那一輪（含 Alternate）實際審查的 commit。依目前的紀錄，那是 `ac9eaed`。如果之後因修正而產生新的 commit，並由新的一輪審查，S 就改為那一輪審查的 commit。
+
+我另外把程式的最後一個 commit 稱為 **S_code**，目前是 `d211fa2`。它只在需要指名「C 集合的最後一個 commit」時使用（第 4.1 節的撤回演練、第 6.1 節的 rollback 落點）。
+
+**理由**：G-6 的意圖是「audit 之後只允許 record-only 的變更」。證據資料夾是 audit 的審查對象，不是 audit 之後才出現的變更。把 S 定成 `d211fa2`，會讓 G-6 把已受審的證據誤判為未受審的變更；這不符合 G-6 的意圖，也沒有任何好處。
+
+**為了不放寬，附加一個條件 G-6a**：在 M 上執行 `git diff --name-only S_code S`，結果必須 ⊆ `docs/cr/CR-02-mvp-plus-impl/` ∪ `docs/governance/records/`。這保證 S 與 S_code 的程式相同。R2 的證據 `20` 已顯示 `d211fa2..ac9eaed` 符合這個條件；gate 時仍要對最終的 S 重新執行一次。
+
+### 14.2 各處的讀法
+
+| 位置 | 讀法 |
+| --- | --- |
+| §6.1「Subject：最終 subject S（含 C 集合的最後一個 commit）」 | S＝受審 subject，它包含 S_code |
+| §6.2 第 1、3 項 | 用 S。依 G-6a，用 S_code 得到的程式結果相同；R1、R2 以 `d211fa2` 取得的 diff 證據仍然有效 |
+| §7 M 的定義、G-2、G-5、G-6 | M＝S 加上只改 `docs/governance/records/` 的 commits。G-6 是 `git diff --name-only S M` ⊆ `docs/governance/records/`，S 是受審 subject。G-2、G-5 照原文在 M 上執行 |
+| §4.1、G-7 的 C 集合 | 不變。C 集合是 commit C 與全部 C-fix，其中最後一個就是 S_code |
+
+### 14.3 F-6
+
+- `experiments/` 的比對基準照 G-5 原文：在 M 上執行 `git diff --quiet 3bccc55 M -- experiments`。
+- 派工者已有 `git diff --quiet 3bccc55 ac9eaed -- experiments` 的結果，exit 0。只要 G-6 成立，M 相對 `ac9eaed` 就只多了 records，所以 `experiments/` 的結果相同。
+- 不需要其他動作。G-5 照常在最終的 M 上執行一次，記入 worklog。
+
+### 14.4 影響與其他
+
+- 不改變 accepted 語義；不改任何 AC、驗證項目或 gate 條件的嚴格度；G-6a 是新增的條件。
+- 在 boundary 內；沒有 acceptor 問題；沒有 escalation。
+- 第 4.2 節的時程不受影響。
+- 本裁決不評論 Alternate Review。我沒有讀它，它仍在進行。
+- **讀過**：R2 record 第 1～60、150～184 行（含 Grep）；worklog 第 18 節；本 record 第 4.1、6、7、12、13 節。
+- **沒有存取的位置**：沒有執行任何指令。沒有讀取 `data/`、`.env` 或 Alternate Review。
+- **修改的檔案**：只有本檔（追加本節），沒有 commit。
+
+Decision（Amendment 3）：
+- **S 的定義**：第 6、7 節的 S 是受審 subject，也就是以 PASS closure 的那一輪 audit 實際審查的 commit，目前是 `ac9eaed`。S_code（目前是 `d211fa2`）只用來指名 C 集合的最後一個 commit。
+- **G-6**：以 S＝受審 subject 判定，並新增 G-6a：`git diff --name-only S_code S` ⊆ `docs/cr/CR-02-mvp-plus-impl/` ∪ `docs/governance/records/`。
+- **F-6**：照 G-5 原文在 M 上執行，不需要其他動作。
+- 不改變 accepted 語義；沒有 acceptor 問題；沒有 escalation。
