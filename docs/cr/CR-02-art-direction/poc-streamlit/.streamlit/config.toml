@@ -1,0 +1,33 @@
+# CR-02 art direction, concept A (Ridgeline): the theme of the feasibility proof only.
+# Not the product theme; the product keeps the root .streamlit/config.toml until a change is accepted.
+
+[browser]
+gatherUsageStats = false
+
+[client]
+showErrorDetails = "none"
+toolbarMode = "minimal"
+
+[server]
+headless = true
+fileWatcherType = "none"
+
+[theme]
+base = "dark"
+# White button text on this orange is 5.02:1; the bright signal orange (#FFB547) is used only in the
+# st.html components, as text and marks on the dark background (10.58:1).
+primaryColor = "#B4530F"
+backgroundColor = "#0D1417"
+secondaryBackgroundColor = "#141E22"
+textColor = "#ECF1F2"
+borderColor = "#2B3B41"
+linkColor = "#FFB547"
+font = "Microsoft JhengHei UI, Microsoft JhengHei, PingFang TC, Noto Sans TC, sans-serif"
+headingFont = "Bahnschrift, Microsoft JhengHei UI, Microsoft JhengHei, sans-serif"
+codeFont = "Consolas, monospace"
+baseFontSize = 16
+baseRadius = "0.15rem"
+showWidgetBorder = true
+greenColor = "#5ED39B"
+redColor = "#FF7F70"
+grayColor = "#C7D1D4"

@@ -1,0 +1,1411 @@
+{
+ "S-01": {
+  "id": "S-01",
+  "case_id": "feasible-attached",
+  "result_kind": "plan",
+  "date": "2026-11-22",
+  "earliest": "06:00",
+  "deadline": "17:00",
+  "fuel_start": "80",
+  "trip_type": "來回",
+  "stops": [
+   "示範出發點",
+   "示範山莊",
+   "示範山頂"
+  ],
+  "km": "6.1",
+  "roads": [
+   "示範公路一號",
+   "示範公路二號"
+  ],
+  "leg_diff_pct": 2.5,
+  "coverage_pct": 50,
+  "freeway_check": "pass",
+  "snapshot_at": "2026-11-20 09:00",
+  "dusk": "17:20",
+  "breaks": [],
+  "step_min": 15,
+  "n_candidates": 44,
+  "grid": [
+   {
+    "dep": "06:00",
+    "safe": "06:06",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "653 分"
+   },
+   {
+    "dep": "06:15",
+    "safe": "06:21",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "638 分"
+   },
+   {
+    "dep": "06:30",
+    "safe": "06:36",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "623 分"
+   },
+   {
+    "dep": "06:45",
+    "safe": "06:51",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "608 分"
+   },
+   {
+    "dep": "07:00",
+    "safe": "07:06",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "593 分"
+   },
+   {
+    "dep": "07:15",
+    "safe": "07:21",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "578 分"
+   },
+   {
+    "dep": "07:30",
+    "safe": "07:36",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "563 分"
+   },
+   {
+    "dep": "07:45",
+    "safe": "07:51",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "548 分"
+   },
+   {
+    "dep": "08:00",
+    "safe": "08:06",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "533 分"
+   },
+   {
+    "dep": "08:15",
+    "safe": "08:21",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "518 分"
+   },
+   {
+    "dep": "08:30",
+    "safe": "08:36",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "503 分"
+   },
+   {
+    "dep": "08:45",
+    "safe": "08:51",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "488 分"
+   },
+   {
+    "dep": "09:00",
+    "safe": "09:06",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "473 分"
+   },
+   {
+    "dep": "09:15",
+    "safe": "09:21",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "458 分"
+   },
+   {
+    "dep": "09:30",
+    "safe": "09:36",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "443 分"
+   },
+   {
+    "dep": "09:45",
+    "safe": "09:51",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "428 分"
+   },
+   {
+    "dep": "10:00",
+    "safe": "10:06",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "413 分"
+   },
+   {
+    "dep": "10:15",
+    "safe": "10:21",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "398 分"
+   },
+   {
+    "dep": "10:30",
+    "safe": "10:36",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "383 分"
+   },
+   {
+    "dep": "10:45",
+    "safe": "10:51",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "368 分"
+   },
+   {
+    "dep": "11:00",
+    "safe": "11:06",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "353 分"
+   },
+   {
+    "dep": "11:15",
+    "safe": "11:21",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "338 分"
+   },
+   {
+    "dep": "11:30",
+    "safe": "11:36",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "323 分"
+   },
+   {
+    "dep": "11:45",
+    "safe": "11:51",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "308 分"
+   },
+   {
+    "dep": "12:00",
+    "safe": "12:06",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "293 分"
+   },
+   {
+    "dep": "12:15",
+    "safe": "12:21",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "278 分"
+   },
+   {
+    "dep": "12:30",
+    "safe": "12:36",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "263 分"
+   },
+   {
+    "dep": "12:45",
+    "safe": "12:51",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "248 分"
+   },
+   {
+    "dep": "13:00",
+    "safe": "13:06",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "233 分"
+   },
+   {
+    "dep": "13:15",
+    "safe": "13:21",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "218 分"
+   },
+   {
+    "dep": "13:30",
+    "safe": "13:36",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "203 分"
+   },
+   {
+    "dep": "13:45",
+    "safe": "13:51",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "188 分"
+   },
+   {
+    "dep": "14:00",
+    "safe": "14:06",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "173 分"
+   },
+   {
+    "dep": "14:15",
+    "safe": "14:21",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "158 分"
+   },
+   {
+    "dep": "14:30",
+    "safe": "14:36",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "143 分"
+   },
+   {
+    "dep": "14:45",
+    "safe": "14:51",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "128 分"
+   },
+   {
+    "dep": "15:00",
+    "safe": "15:06",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "113 分"
+   },
+   {
+    "dep": "15:15",
+    "safe": "15:21",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "98 分"
+   },
+   {
+    "dep": "15:30",
+    "safe": "15:36",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "83 分"
+   },
+   {
+    "dep": "15:45",
+    "safe": "15:51",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "68 分"
+   },
+   {
+    "dep": "16:00",
+    "safe": "16:06",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "53 分"
+   },
+   {
+    "dep": "16:15",
+    "safe": "16:21",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "38 分"
+   },
+   {
+    "dep": "16:30",
+    "safe": "16:36",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "23 分"
+   },
+   {
+    "dep": "16:45",
+    "safe": "16:51",
+    "status": "FEASIBLE",
+    "rules": [
+     "PASS",
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "margin": "8 分"
+   }
+  ],
+  "rounds": [
+   {
+    "round": 0,
+    "change": "—",
+    "evaluated": 44,
+    "best": "FEASIBLE"
+   }
+  ],
+  "evidence": [
+   {
+    "id": "EV-ETA",
+    "source": "個人配速表與路線目錄",
+    "type": "本地衍生資料",
+    "version": "user-91"
+   },
+   {
+    "id": "EV-PROFILE",
+    "source": "Rider Profile",
+    "type": "本地設定檔",
+    "version": "demo-profile-1"
+   },
+   {
+    "id": "EV-ROUTE",
+    "source": "路線引擎 demo-synthetic-engine（地圖資料 © OpenStreetMap 貢獻者，ODbL）",
+    "type": "資料快照",
+    "version": "demo-1；圖資日期 未回報"
+   },
+   {
+    "id": "EV-DUSK",
+    "source": "示範用的合成資料",
+    "type": "模擬",
+    "version": "demo-1"
+   },
+   {
+    "id": "EV-STATION",
+    "source": "示範用的合成資料",
+    "type": "模擬",
+    "version": "demo-1"
+   },
+   {
+    "id": "EV-ROAD",
+    "source": "示範用的合成資料",
+    "type": "模擬",
+    "version": "demo-1"
+   },
+   {
+    "id": "EV-FORECAST",
+    "source": "示範用的合成資料",
+    "type": "模擬",
+    "version": "demo-1"
+   }
+  ],
+  "status": "FEASIBLE",
+  "depart": "16:45",
+  "typ": "16:51",
+  "safe": "16:51",
+  "limit": "17:00",
+  "margin": "8 分",
+  "rules": [
+   {
+    "id": 1,
+    "name": "日照與期限",
+    "result": "PASS",
+    "reason": "保守抵達時間 16:51 不晚於時間限制 17:00。",
+    "evidence": [
+     "EV-ETA",
+     "EV-DUSK"
+    ],
+    "guidance": null
+   },
+   {
+    "id": 2,
+    "name": "油量",
+    "result": "PASS",
+    "reason": "每個檢查點的剩餘油量都不低於安全保留油量 2.4 公升。",
+    "evidence": [
+     "EV-ETA",
+     "EV-PROFILE"
+    ],
+    "guidance": null
+   },
+   {
+    "id": 3,
+    "name": "天氣",
+    "result": "PASS",
+    "reason": "示範用的合成規則 3 結果：沒有高降雨機率的時段。",
+    "evidence": [
+     "EV-FORECAST"
+    ],
+    "guidance": null
+   },
+   {
+    "id": 4,
+    "name": "路況",
+    "result": "PASS",
+    "reason": "事件來源中沒有這條路線在 2026-11-22 的封閉或管制事件。",
+    "evidence": [
+     "EV-ROAD"
+    ],
+    "guidance": null
+   }
+  ],
+  "fuel": [
+   {
+    "name": "起點",
+    "leg": "去程",
+    "window": "—",
+    "pct": "80",
+    "l": "9.6",
+    "pct_value": 80.0,
+    "refuel": false
+   },
+   {
+    "name": "折返點",
+    "leg": "去程",
+    "window": "16:48–16:48",
+    "pct": "79",
+    "l": "9.5",
+    "pct_value": 79.1,
+    "refuel": false
+   },
+   {
+    "name": "終點",
+    "leg": "回程",
+    "window": "16:51–16:51",
+    "pct": "78",
+    "l": "9.4",
+    "pct_value": 78.2,
+    "refuel": false
+   }
+  ],
+  "reserve_l": "2.4",
+  "reserve_pct": 20,
+  "rule5": {
+   "result": "PASS"
+  },
+  "explanation": "計畫狀態：FEASIBLE。建議出發時間 16:45，典型抵達 16:51，保守抵達 16:51；時間限制 17:00，餘裕 8 分鐘。路線約 6.1 公里，主要道路：示範公路一號、示範公路二號。"
+ },
+ "S-06": {
+  "id": "S-06",
+  "case_id": "replan-infeasible",
+  "result_kind": "infeasible",
+  "date": "2026-11-22",
+  "earliest": "06:00",
+  "deadline": "17:00",
+  "fuel_start": "21",
+  "trip_type": "來回",
+  "stops": [
+   "示範車站",
+   "示範山莊",
+   "示範山頂"
+  ],
+  "km": "6.1",
+  "roads": [
+   "示範公路一號",
+   "示範公路二號"
+  ],
+  "leg_diff_pct": 2.5,
+  "coverage_pct": 50,
+  "freeway_check": "pass",
+  "snapshot_at": "2026-11-20 09:00",
+  "dusk": "17:20",
+  "breaks": [
+   {
+    "after": "RS-0d274224ac-CP03",
+    "min": 10,
+    "origin": "replan"
+   }
+  ],
+  "step_min": 15,
+  "n_candidates": 44,
+  "grid": [
+   {
+    "dep": "06:00",
+    "safe": "06:16",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "643 分"
+   },
+   {
+    "dep": "06:15",
+    "safe": "06:31",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "628 分"
+   },
+   {
+    "dep": "06:30",
+    "safe": "06:46",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "613 分"
+   },
+   {
+    "dep": "06:45",
+    "safe": "07:01",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "598 分"
+   },
+   {
+    "dep": "07:00",
+    "safe": "07:16",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "583 分"
+   },
+   {
+    "dep": "07:15",
+    "safe": "07:31",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "568 分"
+   },
+   {
+    "dep": "07:30",
+    "safe": "07:46",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "553 分"
+   },
+   {
+    "dep": "07:45",
+    "safe": "08:01",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "538 分"
+   },
+   {
+    "dep": "08:00",
+    "safe": "08:16",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "523 分"
+   },
+   {
+    "dep": "08:15",
+    "safe": "08:31",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "508 分"
+   },
+   {
+    "dep": "08:30",
+    "safe": "08:46",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "493 分"
+   },
+   {
+    "dep": "08:45",
+    "safe": "09:01",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "478 分"
+   },
+   {
+    "dep": "09:00",
+    "safe": "09:16",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "463 分"
+   },
+   {
+    "dep": "09:15",
+    "safe": "09:31",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "448 分"
+   },
+   {
+    "dep": "09:30",
+    "safe": "09:46",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "433 分"
+   },
+   {
+    "dep": "09:45",
+    "safe": "10:01",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "418 分"
+   },
+   {
+    "dep": "10:00",
+    "safe": "10:16",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "403 分"
+   },
+   {
+    "dep": "10:15",
+    "safe": "10:31",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "388 分"
+   },
+   {
+    "dep": "10:30",
+    "safe": "10:46",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "373 分"
+   },
+   {
+    "dep": "10:45",
+    "safe": "11:01",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "358 分"
+   },
+   {
+    "dep": "11:00",
+    "safe": "11:16",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "343 分"
+   },
+   {
+    "dep": "11:15",
+    "safe": "11:31",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "328 分"
+   },
+   {
+    "dep": "11:30",
+    "safe": "11:46",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "313 分"
+   },
+   {
+    "dep": "11:45",
+    "safe": "12:01",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "298 分"
+   },
+   {
+    "dep": "12:00",
+    "safe": "12:16",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "283 分"
+   },
+   {
+    "dep": "12:15",
+    "safe": "12:31",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "268 分"
+   },
+   {
+    "dep": "12:30",
+    "safe": "12:46",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "253 分"
+   },
+   {
+    "dep": "12:45",
+    "safe": "13:01",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "238 分"
+   },
+   {
+    "dep": "13:00",
+    "safe": "13:16",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "223 分"
+   },
+   {
+    "dep": "13:15",
+    "safe": "13:31",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "208 分"
+   },
+   {
+    "dep": "13:30",
+    "safe": "13:46",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "193 分"
+   },
+   {
+    "dep": "13:45",
+    "safe": "14:01",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "178 分"
+   },
+   {
+    "dep": "14:00",
+    "safe": "14:16",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "163 分"
+   },
+   {
+    "dep": "14:15",
+    "safe": "14:31",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "148 分"
+   },
+   {
+    "dep": "14:30",
+    "safe": "14:46",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "133 分"
+   },
+   {
+    "dep": "14:45",
+    "safe": "15:01",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "118 分"
+   },
+   {
+    "dep": "15:00",
+    "safe": "15:16",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "103 分"
+   },
+   {
+    "dep": "15:15",
+    "safe": "15:31",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "88 分"
+   },
+   {
+    "dep": "15:30",
+    "safe": "15:46",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "73 分"
+   },
+   {
+    "dep": "15:45",
+    "safe": "16:01",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "58 分"
+   },
+   {
+    "dep": "16:00",
+    "safe": "16:16",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "43 分"
+   },
+   {
+    "dep": "16:15",
+    "safe": "16:31",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "28 分"
+   },
+   {
+    "dep": "16:30",
+    "safe": "16:46",
+    "status": "INFEASIBLE",
+    "rules": [
+     "PASS",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "13 分"
+   },
+   {
+    "dep": "16:45",
+    "safe": "17:01",
+    "status": "INFEASIBLE",
+    "rules": [
+     "FAIL",
+     "FAIL",
+     "PASS",
+     "UNKNOWN"
+    ],
+    "margin": "-2 分"
+   }
+  ],
+  "rounds": [
+   {
+    "round": 0,
+    "change": "—",
+    "evaluated": 44,
+    "best": "INFEASIBLE"
+   },
+   {
+    "round": 1,
+    "change": "在示範山莊休息 5 分鐘。",
+    "evaluated": 44,
+    "best": "INFEASIBLE"
+   },
+   {
+    "round": 2,
+    "change": "示範山莊的休息由 5 分鐘改為 10 分鐘。",
+    "evaluated": 44,
+    "best": "INFEASIBLE"
+   }
+  ],
+  "evidence": [
+   {
+    "id": "EV-ETA",
+    "source": "個人配速表與路線目錄",
+    "type": "本地衍生資料",
+    "version": "user-91"
+   },
+   {
+    "id": "EV-PROFILE",
+    "source": "Rider Profile",
+    "type": "本地設定檔",
+    "version": "demo-profile-1"
+   },
+   {
+    "id": "EV-ROUTE",
+    "source": "路線引擎 demo-synthetic-engine（地圖資料 © OpenStreetMap 貢獻者，ODbL）",
+    "type": "資料快照",
+    "version": "demo-1；圖資日期 未回報"
+   },
+   {
+    "id": "EV-DUSK",
+    "source": "示範用的合成資料",
+    "type": "模擬",
+    "version": "demo-1"
+   },
+   {
+    "id": "EV-STATION",
+    "source": "示範用的合成資料",
+    "type": "模擬",
+    "version": "demo-1"
+   },
+   {
+    "id": "EV-FORECAST",
+    "source": "示範用的合成資料",
+    "type": "模擬",
+    "version": "demo-1"
+   }
+  ],
+  "status": "INFEASIBLE",
+  "depart": null,
+  "typ": null,
+  "safe": null,
+  "margin": null,
+  "limit": "17:00",
+  "rep_depart": "16:30",
+  "rep_safe": "16:46",
+  "rules": [
+   {
+    "id": 1,
+    "name": "日照與期限",
+    "result": "PASS",
+    "reason": "保守抵達時間 16:46 不晚於時間限制 17:00。",
+    "evidence": [
+     "EV-ETA",
+     "EV-DUSK"
+    ],
+    "guidance": null
+   },
+   {
+    "id": 2,
+    "name": "油量",
+    "result": "FAIL",
+    "reason": "抵達終點時的剩餘油量 2.3 公升，低於安全保留油量 2.4 公升。",
+    "evidence": [
+     "EV-ETA",
+     "EV-PROFILE"
+    ],
+    "guidance": null
+   },
+   {
+    "id": 3,
+    "name": "天氣",
+    "result": "PASS",
+    "reason": "示範用的合成規則 3 結果：沒有高降雨機率的時段。",
+    "evidence": [
+     "EV-FORECAST"
+    ],
+    "guidance": null
+   },
+   {
+    "id": 4,
+    "name": "路況",
+    "result": "UNKNOWN",
+    "reason": "沒有可用的路況事件來源。",
+    "evidence": [],
+    "guidance": "出發前到公路主管機關的路況資訊，確認沿線有沒有封閉或管制。"
+   }
+  ],
+  "fuel": null,
+  "reserve_l": "2.4",
+  "reserve_pct": 20,
+  "summary": "最後一輪評估的 44 個出發時間都不可行。規則 1 不通過的有 1 個。規則 2 不通過的有 44 個。",
+  "fail_counts": {
+   "rule_1": 1,
+   "rule_2": 44,
+   "rule_3": 0,
+   "rule_4": 0
+  },
+  "alternatives": [
+   "提高出發油量後重新規劃，或改走沿線有加油站的路線。"
+  ],
+  "rule5": null,
+  "explanation": null
+ },
+ "profile": {
+  "pace_version": "user-91",
+  "n_trips": 9,
+  "n_segments": 54,
+  "total_km": 54.0,
+  "min_segments": 2,
+  "categories": [
+   {
+    "category": "C1",
+    "n_segments": 18,
+    "n_trips": 9,
+    "sufficient": true
+   },
+   {
+    "category": "C2",
+    "n_segments": 18,
+    "n_trips": 9,
+    "sufficient": true
+   },
+   {
+    "category": "C3",
+    "n_segments": 18,
+    "n_trips": 9,
+    "sufficient": true
+   }
+  ]
+ }
+}
