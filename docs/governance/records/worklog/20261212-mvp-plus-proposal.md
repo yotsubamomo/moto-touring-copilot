@@ -5,7 +5,7 @@
 | Work item | W-MVP-PLUS |
 | Lane | Lightweight（Bindings 第 4 節）；產出是提案文件、獨立 PoC 與截圖，不是實作 |
 | 高風險類別 | 無（文件與獨立 PoC；不改產品程式；只執行示範後端與合成資料） |
-| 狀態 | **提案完成，等待 Project Owner 審查（含 D9–D12）** |
+| 狀態 | **第二輪完成：Project Owner 已給 Conditional Acceptance；等待選定版面（D13）與 D14、D15**（第 8 節） |
 | 起點（基線） | 本機分支 `record-pr101-merge` 的 `1753857`（沒有 push） |
 | 日期 | 2026-12-12（`+08:00`） |
 
@@ -106,3 +106,61 @@
 
 - 沒有讀取、列出或搜尋 `data/`（含 `data/private/`）或 `.env`。沒有啟動正式入口 `app/main.py`；只執行示範後端與合成資料。
 - 外部服務：沒有呼叫任何 API，沒有支出。比較頁更新到既有的 claude.ai 私人頁面（只有 Project Owner 本人能開啟），上傳前通過第 5 節的檢查；頁面連結不記在 repo 裡。
+
+## 8. 第二輪：Project Owner 的 Conditional Acceptance 之後（2026-12-12）
+
+**輸入**：Project Owner Review（Conditional Acceptance）。
+- D4–D8 維持；D9 接受，但 `time_limit` 等於 `latest_arrival` 時不得宣稱唯一來源；D10、D12 接受；D11 接受，低對比模擬不等於實際投影驗收。
+- D13：在獨立 PoC 比較 Centered 與 Wide，優先最小改動；不做前端重構、不改後端與操作流程。
+- 補強 AC-5、AC-6、AC-9、AC-12，新增 AC-13；Implementation Plan 補 Rollback Procedure；直接更新 Markdown 正本與既有 HTML。
+
+**工作**：
+- `ridgeline.py`：
+  - 時間限制改為三種標示（相等／較早／較晚或缺值）。
+  - 抵達時間、餘裕、時間限制與規則 5 的缺值處理；沒有候選時不畫。
+  - 規則結果缺漏時 fail closed。
+  - 矩陣每格帶候選、出發、規則、結果與欄位置。
+  - Wide 的 logo、分隔帶與空白儀表圖。
+- `app_mvp.py`：
+  - 加上 `render_wide`，是 `page.render` 的複本，只改版面。
+  - `app_wide.py` 與 `app_wide_sidebar.py` 是兩個入口。
+- `check_ridgeline.py`：
+  - 逐格矩陣檢查。
+  - 外層 HTML、解碼 SVG 與 CSS 的完整安全檢查，加上 11 個反例的自我測試。
+  - 13 個邊界變體。
+- `capture_layouts.py`：Centered／Wide／側欄在 1920×1080 與 1366×768 的完整截圖與量測（`layouts.json`）。
+  - 20 張 Centered／Wide 截圖量化後放在 `screens/layout/`。
+  - 側欄的截圖不納入（見 D-10）。
+- 更新 `CR-02-mvp-plus.md`（第二版）、`mvp-plus.html`（內嵌 29 張圖，約 4.6 MB），以及 `index.html` 的 MVP+ 節（第二輪說明；「維持 centered」一句以刪除線標示）。
+
+| # | 決定 | 理由 |
+| --- | --- | --- |
+| D-8 | 推薦 Wide（兩區），Centered 是折衷與 rollback 的落點 | 決策資訊在兩種視窗的首屏內；Centered 要捲動 1,751–2,125 px |
+| D-9 | 路線確認區塊放在 Wide 的左區 | 放在右區分頁之上，核心結果會下移約 700 px（第一次量測） |
+| D-10 | 側欄變體不推薦，截圖不納入 | 約 300 px 寬；調寬要用 CSS 選取 Streamlit 元素，D5 不允許；無頭截圖時側欄半收合，無法可靠重現 |
+| D-11 | PoC 不改 TX-APP-IDLE／TX-APP-NO-PLAN，改由 D14 提出 | 固定文字是 UI 規格；PoC 只替換版面 |
+| D-12 | 依 D-19，D13–D15 寫出建議，但不代為裁決 | 版面與 rollback 界線是 Project Owner 的決定 |
+
+**Verification**：
+- `check_ridgeline.py` 0 failure：
+  - S-01、S-06 各 176 格逐格一致。
+  - C6 的 11 個反例全部被擋下。
+  - 13 個 AC-13 變體全部 PASS。
+- `layouts.json`：10 個 Centered／Wide 狀態都沒有水平捲動。
+- `mvp-plus.html` 在 localhost 開啟：
+  - 13 個 h2，10 組版面比較。
+  - 切換正常，沒有原始 Markdown 字元，沒有水平捲動。
+- 禁用詞：Markdown、HTML（去掉 data URI）與 `checks.txt` 都是 0。
+- `scan-cr02.py`：key-shaped／private 命中 0；key-name 命中只有「design token」類文字。
+- 20 張 PNG 都沒有額外的 metadata chunk。
+- pytest 沒有執行：產品程式沒有變動。
+
+**Concerns**：
+
+| # | Concern | Owner |
+| --- | --- | --- |
+| C-5 | D13（版面）、D14（兩個文字）、D15（rollback 界線）待決定 | Project Owner |
+| C-6 | Wide 的 PG-1 順序測試與 `.table` 計數 NOT VERIFIED；`test_app_page.py` 第 1291 行必改 | Executor（實作時） |
+| C-7 | 窄螢幕與側欄的實際畫面 NOT VERIFIED | Executor（實作時，AC-12 之外可選） |
+| C-8 | 實際投影的可讀性仍是交件前的確認事項（D11） | Project Owner |
+| C-9 | 本機 commit 沒有 push；比較頁沒有重新發布到私人頁面 | Project Owner（RB-1） |

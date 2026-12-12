@@ -145,15 +145,95 @@ R.render_validation_plan = render_validation_plan
 R.render_infeasible = render_infeasible
 
 
-def main() -> None:                                                    # = app/demo.py
+# ------------------------------------------------------------------ 3. Wide MVP+ (D13, app_wide.py)
+def render_wide(backend, demo=None, mission: str = "column") -> None:
+    """Copy of `page.render` (PG-1) with the wide composition; the changes are marked `# WIDE`.
+    The calls, their order inside each zone and every text are the frozen ones; only where they are
+    drawn changes: a header row, then Mission Input beside Trip Result. `mission` is where the input
+    zone goes: "column" (the left column of the page) or "sidebar" (the native sidebar, which scrolls
+    on its own, so the result stays at the top of the page after 規劃)."""
+    from mtc_app import form as F, session as S
+
+    st.set_page_config(page_title=T.TX_APP_TITLE, layout="wide",              # WIDE
+                       initial_sidebar_state="expanded" if mission == "sidebar" else "auto")
+    demo_date = None
+    if demo is not None:
+        demo_date = demo.current(st.session_state.get(S.DEMO_CASE)).preset.plan_date
+    F.init_defaults(backend, demo, demo_date)
+    notes = S.RunNotes()
+    S.cancel_if_changed(F.current_values(), notes)
+
+    mark, name, tags = st.columns([1, 18, 5], vertical_alignment="center")   # WIDE: header row
+    with mark:
+        html(RG.brand_logo())
+    with name:
+        st._rg_native_title(T.TX_APP_TITLE)                                  # (1), same text
+    with tags:
+        labels = st.container(horizontal=True)
+    html(RG.brand_strip())
+    if mission == "sidebar":                                                  # WIDE: two zones
+        mission_col, result_col = st.sidebar, st.container()
+    else:
+        mission_col, result_col = st.columns([5, 7], gap="large")
+    with mission_col:
+        with st.container(border=mission != "sidebar"):                      # WIDE: Mission Input
+            if demo is not None:
+                page.render_demo_panel(demo)
+            pace_version = page.render_profile(backend)                       # (2)
+            st.header(T.LABEL_PLANNER)                                        # (3)
+            slots = F.render_fields(backend, demo)
+            values = F.current_values()
+            progress = st.container()                                         # (4)
+            page._checked(progress, S.cancel_if_profile_changed, pace_version, notes)
+            if slots.plan_clicked:
+                S.plan(backend, values, progress, notes, pace_version)
+            clarify_area = st.empty()                                         # (5)
+            S.render_clarification(clarify_area, progress, notes)
+            route_area = st.empty()                                           # (6) WIDE: confirms the input
+    with result_col:                                                          # WIDE: Trip Result
+        stale_area = st.empty()                                               # (7)
+        trip_tab, validation_tab = st.tabs(list(T.TAB_NAMES))                # (8)
+        if S.stored(S.OUTCOME) is None:                                       # WIDE: idle art, no text
+            with trip_tab:
+                html(RG.idle_art())
+        trip_slot, validation_slot = trip_tab.empty(), validation_tab.empty()
+
+    reason = page._checked(progress, S.stale_reason, values, pace_version)
+    outcome = S.stored(S.OUTCOME)
+    page.render_outcome(outcome, backend, route_area, trip_slot, validation_slot, progress, demo)
+    outcome = S.stored(S.OUTCOME)
+    if reason is not None and S.stored(S.SUBMITTED) is not None:
+        stale_area.warning(reason)
+
+    F.show_errors(slots, tuple(notes.field_errors))
+    with slots.by_field["free_text"]:
+        for text in S.form_messages(outcome):
+            st.error(text)
+    result = page._result_of(outcome)
+    if result is not None:
+        origin = result["adopted_conditions"]["route_request"]["origin"]
+        if isinstance(origin, dict) and origin.get("kind") == "start_anchor":
+            slots.deadline_note.caption(T.TX_U9)
+    with labels:
+        page.badge(page.data_mode_label(result, values.snapshot))
+        if backend.mode == "demo":
+            page.badge(T.LABEL_SIMULATED)
+
+
+def main(layout: str = "centered") -> None:                            # = app/demo.py
     failed = False
     try:
         backend = DemoBackend(st.session_state.get(session.DEMO_CASE))
-        page.render(backend, demo=page.DemoPanel.of(DemoBackend.cases()))
+        demo = page.DemoPanel.of(DemoBackend.cases())
+        if layout in ("wide", "wide-sidebar"):
+            render_wide(backend, demo=demo, mission="sidebar" if layout == "wide-sidebar" else "column")
+        else:
+            page.render(backend, demo=demo)
     except Exception:  # noqa: BLE001 - as app/demo.py
         failed = True
     if failed:
         st.error(T.TX_APP_INTERNAL)
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -1,8 +1,8 @@
 """Build `mvp-plus.html`: a standalone local HTML version of `docs/cr/CR-02-mvp-plus.md`.
 
 usage: .venv/Scripts/python.exe -X utf8 docs/cr/CR-02-art-direction/build_mvp_plus.py
-The page needs no other file: the MVP+ screenshots (`screens/mvp-*.png`) and the check output
-(`checks.txt`) are embedded. Only the Markdown that the CR uses is converted (headings, paragraphs,
+The page needs no other file: the screenshots (`screens/layout/*.png` for the D13 comparison,
+`screens/mvp-*.png` for the first version) and the check output (`checks.txt`) are embedded. Only the Markdown that the CR uses is converted (headings, paragraphs,
 quotes, tables, nested lists, code, bold, links, strike-through); no third-party package.
 """
 from __future__ import annotations
@@ -95,7 +95,9 @@ def convert(md: str) -> tuple[str, str, list[tuple[str, str]]]:
                 if level == 2:
                     toc.append((hid, text))
                 html.append(f'<h{level} id="{hid}">{inline(text)}</h{level}>')
-                if level == 2 and text.startswith("2."):
+                if level == 3 and text.startswith("2.3"):
+                    html.append("__LAYOUTS__")
+                if level == 2 and text.startswith("6."):
                     html.append("__SHOTS__")
             i += 1
         elif ln.startswith(">"):
@@ -139,9 +141,38 @@ def shots() -> str:
                    f'src="data:image/png;base64,{base64.b64encode(q.read_bytes()).decode()}">')
         figs.append(f'<figure class="shot" data-low="{1 if low else 0}"><figcaption>{E(cap)}</figcaption>'
                     f'<div class="pair"><div class="std">{imgs}</div>{f"<div class=low>{low}</div>" if low else ""}</div></figure>')
-    return ('<div class="gallery"><div class="gbar"><b>完整頁面的 PoC 截圖</b>（實際示範頁，寬 1100 px）'
+    return ('<div class="gallery"><div class="gbar"><b>第一版的完整頁面截圖</b>（Centered，寬 1100 px；AC-9 的低對比模擬）'
             '<label><input type="checkbox" id="lowtoggle"> 並排顯示低對比模擬（D7）</label></div>'
             + "".join(figs) + "</div>")
+
+
+PAGES = (("initial", "Initial Page"), ("s01-trip", "S-01・Trip Result"), ("s01-validation", "S-01・Validation"),
+         ("s06-trip", "S-06・Trip Result"), ("s06-validation", "S-06・Validation"))
+WINDOWS = ((1920, 1080), (1366, 768))
+
+
+def layouts() -> str:
+    """D13: Centered and Wide side by side, per window and page (screens/layout/*.png)."""
+    figs = []
+    for w, h in WINDOWS:
+        for key, cap in PAGES:
+            cols = []
+            for layout, name in (("centered", "Centered MVP+"), ("wide", "Wide MVP+")):
+                p = HERE / "screens" / "layout" / f"{layout}-{w}-{key}.png"
+                if not p.exists():
+                    continue
+                cols.append(f'<div class="lcol"><div class="lname">{name}</div><div class="lframe">'
+                            f'<img loading="lazy" alt="{name} {w}×{h} {E(cap)}" '
+                            f'src="data:image/png;base64,{base64.b64encode(p.read_bytes()).decode()}"></div></div>')
+            figs.append(f'<figure class="lshot" data-w="{w}" data-p="{key}"><figcaption>{E(cap)}・{w}×{h}</figcaption>'
+                        f'<div class="lpair">{"".join(cols)}</div></figure>')
+    wbtn = "".join(f'<button type="button" data-w="{w}"{" class=on" if i == 1 else ""}>{w}×{h}</button>'
+                   for i, (w, h) in enumerate(WINDOWS))
+    pbtn = "".join(f'<button type="button" data-p="{k}"{" class=on" if i == 0 else ""}>{E(c)}</button>'
+                   for i, (k, c) in enumerate(PAGES))
+    return ('<div class="layouts"><div class="lbar"><span><b>視窗</b> ' + wbtn + '</span><span><b>畫面</b> ' + pbtn +
+            '</span></div><p class="lhint">完整頁面截圖；橘色虛線是該視窗的首屏底部。每張圖可以在框內捲動。'
+            '截圖仍是現行的 TX-APP-IDLE 文字（F-9）。</p>' + "".join(figs) + "</div>")
 
 
 CSS = """
@@ -178,15 +209,34 @@ ul,ol{padding-left:24px}li{margin:3px 0}
 .pair img{display:block;max-width:100%;height:auto;border:1px solid var(--line)}
 .std{max-width:620px}.low{display:none;max-width:520px}
 body.showlow .low{display:block}body.showlow .std{max-width:520px}
+.layouts{margin:14px 0 22px}
+.lbar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;position:sticky;top:44px;z-index:2;background:#F4F2EEf2;padding:6px 0}
+.lbar button{font:13px "Microsoft JhengHei",sans-serif;border:1px solid var(--line);background:#fff;padding:3px 10px;margin:2px;border-radius:4px;cursor:pointer}
+.lbar button.on{background:var(--dark);color:#fff;border-color:var(--dark)}
+.lhint{font-size:13.5px;color:var(--mut);margin:4px 0 8px}
+.lshot{display:none;margin:0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px}
+.lshot.show{display:block}
+.lshot figcaption{font-weight:700;font-size:14.5px;margin-bottom:8px}
+.lpair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.lname{font:700 13px/1.4 Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.06em;margin-bottom:4px}
+.lframe{max-height:900px;overflow:auto;border:1px solid var(--line);background:var(--dark)}
+.lframe img{display:block;width:100%;height:auto}
+@media (max-width:760px){.lpair{grid-template-columns:1fr}}
 pre.checks{white-space:pre-wrap;font:12.5px/1.5 Consolas,monospace;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;max-height:460px;overflow:auto}
 footer{font-size:13px;color:var(--mut);border-top:1px solid var(--line);padding:18px 0 40px}
 @media print{nav,.gbar label{display:none}body{background:#fff}.shot{break-inside:avoid}}
 """
 
 
+JS = """document.getElementById('lowtoggle')?.addEventListener('change',e=>document.body.classList.toggle('showlow',e.target.checked));
+(()=>{const st={w:'1366',p:'initial'};const show=()=>{document.querySelectorAll('.lshot').forEach(f=>f.classList.toggle('show',f.dataset.w===st.w&&f.dataset.p===st.p));
+document.querySelectorAll('.lbar button').forEach(b=>b.classList.toggle('on',(b.dataset.w&&b.dataset.w===st.w)||(b.dataset.p&&b.dataset.p===st.p)));};
+document.querySelectorAll('.lbar button').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.w)st.w=b.dataset.w;if(b.dataset.p)st.p=b.dataset.p;show();}));show();})();"""
+
+
 def build() -> str:
     title, body, toc = convert(SRC.read_text(encoding="utf-8"))
-    body = body.replace("__SHOTS__", shots(), 1)
+    body = body.replace("__SHOTS__", shots(), 1).replace("__LAYOUTS__", layouts(), 1)
     checks = HERE / "checks.txt"
     if checks.exists():
         body += ('<h2 id="checks">附錄：一致性與限制的檢查 <small>（check_ridgeline.py 的輸出）</small></h2>'
@@ -198,13 +248,13 @@ def build() -> str:
 <title>{E(title)}</title><style>{CSS}</style></head><body>
 <header><div class="wrap"><div class="eyebrow">CR-02 / MVP+ / PROPOSAL FOR PROJECT OWNER REVIEW</div>
 <h1>{inline(title)}</h1>
-<div class="badges"><span class="warn">提案：等待 Project Owner 審查</span><span>不修改 src/、app/、tests/</span><span>資料全部是示範的合成資料</span><span>2026-12-12</span></div></div></header>
+<div class="badges"><span class="warn">第二版：Conditional Acceptance；待選定版面（D13）</span><span>B4 Freeze 有效；不修改 src/、app/、tests/</span><span>資料全部是示範的合成資料</span><span>2026-12-12</span></div></div></header>
 <nav><div class="wrap">{nav}</div></nav>
 <main><div class="wrap">
 {body}
 </div></main>
 <footer><div class="wrap">由 docs/cr/CR-02-mvp-plus.md 產生（build_mvp_plus.py）；Markdown 是正本。本頁不需要其他檔案即可開啟，圖片以內嵌方式提供。</div></footer>
-<script>document.getElementById('lowtoggle')?.addEventListener('change',e=>document.body.classList.toggle('showlow',e.target.checked));</script>
+<script>{JS}</script>
 </body></html>"""
 
 

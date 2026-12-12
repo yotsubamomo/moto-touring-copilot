@@ -50,6 +50,11 @@ STYLE = f"""<style>
 .rg-band{{position:relative;height:64px;border-bottom:1px solid {C['line']};overflow:hidden}}
 .rg-band .rg-topo{{position:absolute;inset:0;width:100%;height:100%}}
 .rg-band .rg-logo{{position:absolute;left:0;top:10px;width:44px;height:44px}}
+.rg-mark img{{width:56px;height:56px}}
+.rg-stripbox{{height:46px;overflow:hidden;margin:-4px 0 4px}}
+.rg-stripbox img.rg-strip{{width:100%;max-width:none;height:46px;object-fit:cover;object-position:left center}}
+.rg-idle img.rg-idleart{{width:100%;max-width:560px;margin:8px auto 0}}
+.rg img.rg-day{{width:100%}}
 .rg-lights{{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}}
 .rg-light{{background:{C['panel2']};border:1px solid {C['line']};padding:10px 8px;text-align:center}}
 .rg-light.ng{{border-color:{C['ng']}}}.rg-light.unk{{border-style:dashed}}
@@ -121,13 +126,22 @@ def shown_candidate(result: dict):
 
 
 def limit_source(result: dict, cand: dict) -> str:
-    """Which bound `time_limit` is (SPEC-VAL R1-2: min(civil dusk, latest arrival)). Only two fields
-    are compared; the dusk time itself is not in the result."""
-    latest = _dt(result["adopted_conditions"]["latest_arrival"])
-    return "dusk" if _dt(cand["time_limit"]) < latest else "latest"
+    """What the two fields say about `time_limit` (SPEC-VAL R1-2: min(civil dusk, latest arrival)).
+    The dusk time itself is not in the result, so:
+    - earlier than the latest arrival: only the civil dusk bound can make it earlier ("dusk");
+    - equal: the latest arrival is reached, but the dusk may be the same time; no single source is
+      claimed ("equal");
+    - later, or a field missing: outside R1-2; the limit is shown with no source ("plain")."""
+    latest = result["adopted_conditions"].get("latest_arrival")
+    if not latest or not cand.get("time_limit"):
+        return "plain"
+    lim, latest = _dt(cand["time_limit"]), _dt(latest)
+    return "dusk" if lim < latest else "equal" if lim == latest else "plain"
 
 
-LIMIT_TEXT = {"latest": "時間限制 {t}（最晚抵達時間）", "dusk": "時間限制 {t}（民用暮光終，EV-DUSK）"}
+LIMIT_TEXT = {"equal": "時間限制 {t}（等於最晚抵達時間）",
+              "dusk": "時間限制 {t}（早於最晚抵達時間：民用暮光終，EV-DUSK）",
+              "plain": "時間限制 {t}"}
 
 
 def day_axis(result: dict, cand: dict) -> tuple[datetime, datetime]:
@@ -135,8 +149,10 @@ def day_axis(result: dict, cand: dict) -> tuple[datetime, datetime]:
     last candidate, the time limit and the latest arrival."""
     rows = last_round(result)
     first = min(_dt(c["departure_time"]) for c in rows)
-    ends = [_dt(c["departure_time"]) for c in rows] + [_dt(result["adopted_conditions"]["latest_arrival"])]
-    if cand is not None:
+    ends = [_dt(c["departure_time"]) for c in rows]
+    if result["adopted_conditions"].get("latest_arrival"):
+        ends.append(_dt(result["adopted_conditions"]["latest_arrival"]))
+    if cand is not None and cand.get("time_limit"):
         ends.append(_dt(cand["time_limit"]))
     return _floor(first, 60), _ceil(max(ends) + timedelta(minutes=1), 30)
 
@@ -150,7 +166,7 @@ def clock_facts(result: dict) -> dict:
     return {"rows": rows, "cand": cand, "role": role, "first": fmt_time(rows[0]["departure_time"]),
             "last": fmt_time(rows[-1]["departure_time"]), "n": len(rows),
             "step": result["evaluation"]["step_min"], "counts": counts,
-            "limit": None if cand is None else fmt_time(cand["time_limit"])}
+            "limit": None if cand is None or not cand.get("time_limit") else fmt_time(cand["time_limit"])}
 
 
 # ------------------------------------------------------------------ Brand Header / Topographic Identity
@@ -166,8 +182,53 @@ def brand_band() -> str:
     return f'<div class="rg rg-band" aria-hidden="true">{topo}{logo}</div>'
 
 
+# Wide layout (D13): the same identity, spread over a wider page. All decorative, no text.
+def _logo(size: int, cls: str) -> str:
+    return _img(f'<path d="M3 3h32l6 6v32H3z" fill="none" stroke="{C["text"]}" stroke-width="2"/>'
+                f'<path d="M8 31l8-13 6 8 5-7 9 12" fill="none" stroke="{C["signal"]}" stroke-width="3" '
+                f'stroke-linejoin="round"/><path d="M8 37h28" stroke="{C["text"]}" stroke-width="2" '
+                f'stroke-dasharray="4 3"/>', 44, 44, "", cls).replace('width="44" height="44"',
+                                                                      f'width="{size}" height="{size}"', 1)
+
+
+def brand_logo() -> str:
+    """The logo beside the native title in the wide header row."""
+    return f'<div class="rg rg-mark" aria-hidden="true">{_logo(56, "rg-logo")}</div>'
+
+
+def brand_strip() -> str:
+    """Full-width contour strip under the wide header row (a divider; the ridge line in signal colour)."""
+    w, h = 1600, 46
+    lines = "".join(f'<path d="M-20 {14+i*7}C300 {-2+i*7} 520 {34+i*7} 820 {12+i*7}S1300 {-4+i*7} 1620 {18+i*7}"/>'
+                    for i in range(5))
+    ridge = (f'<path d="M0 40L180 30 260 36 420 14 520 26 640 8 760 28 900 18 1040 32 1200 12 1340 30 1480 22 1600 34" '
+             f'fill="none" stroke="{C["signal"]}" stroke-width="2" stroke-linejoin="round"/>')
+    svg = _img(f'<g fill="none" stroke="{C["contour"]}" stroke-width="1.2">{lines}</g>{ridge}', w, h, "", "rg-strip")
+    return f'<div class="rg rg-stripbox" aria-hidden="true">{svg}</div>'
+
+
+def idle_art() -> str:
+    """Trip Result before any plan: an empty dial over contour lines (decorative; the native idle text
+    TX-APP-IDLE stays the only words)."""
+    w, h, cx, cy, r = 640, 220, 320, 200, 150
+    lines = "".join(f'<path d="M-20 {40+i*24}C160 {10+i*24} 300 {70+i*24} 460 {30+i*24}S600 {0+i*24} 660 {36+i*24}"/>'
+                    for i in range(8))
+    ticks = "".join(
+        f'<line x1="{cx+(r-10)*math.cos(math.pi*(1-k/44)):.1f}" y1="{cy-(r-10)*math.sin(math.pi*(1-k/44)):.1f}" '
+        f'x2="{cx+(r+6)*math.cos(math.pi*(1-k/44)):.1f}" y2="{cy-(r+6)*math.sin(math.pi*(1-k/44)):.1f}"/>'
+        for k in range(45))
+    body = (f'<g fill="none" stroke="{C["contour"]}" stroke-width="1.2">{lines}</g>'
+            f'<path d="M{cx-r} {cy}A{r} {r} 0 0 1 {cx+r} {cy}" fill="none" stroke="{C["line"]}" stroke-width="2"/>'
+            f'<g stroke="{C["line"]}" stroke-width="2">{ticks}</g>'
+            f'<line x1="{cx}" y1="{cy}" x2="{cx}" y2="{cy-r+40}" stroke="{C["signal"]}" stroke-width="3" '
+            f'stroke-dasharray="6 5"/><circle cx="{cx}" cy="{cy}" r="7" fill="{C["bg"]}" stroke="{C["text"]}" stroke-width="2"/>')
+    return f'<div class="rg rg-idle" aria-hidden="true">{_img(body, w, h, "", "rg-idleart")}</div>'
+
+
 # ------------------------------------------------------------------ Departure Clock
 def departure_clock(result: dict) -> str:
+    if not last_round(result):                      # AC-13: no candidate, nothing to draw
+        return ""
     f = clock_facts(result)
     cand, role = f["cand"], f["role"]
     t0, t1 = day_axis(result, cand)
@@ -195,10 +256,11 @@ def departure_clock(result: dict) -> str:
             o.append(_txt(p[0], p[1] + 4, f"{hour.hour:02d}", "ax", anchor="middle"))
         hour += timedelta(minutes=30)
     if cand is not None:
-        p, q = pt(cand["time_limit"], r - 20), pt(cand["time_limit"], r + 14)
-        o.append(f'<line x1="{p[0]:.1f}" y1="{p[1]:.1f}" x2="{q[0]:.1f}" y2="{q[1]:.1f}" stroke="{C["signal"]}" '
-                 f'stroke-width="2.5" stroke-dasharray="4 3" data-src="cand.time_limit"/>')
-        o.append(_txt(w - 2, cy + 16, f'限制 {f["limit"]}', "lab sig", "cand.time_limit", "end"))
+        if f["limit"] is not None:
+            p, q = pt(cand["time_limit"], r - 20), pt(cand["time_limit"], r + 14)
+            o.append(f'<line x1="{p[0]:.1f}" y1="{p[1]:.1f}" x2="{q[0]:.1f}" y2="{q[1]:.1f}" stroke="{C["signal"]}" '
+                     f'stroke-width="2.5" stroke-dasharray="4 3" data-src="cand.time_limit"/>')
+            o.append(_txt(w - 2, cy + 16, f'限制 {f["limit"]}', "lab sig", "cand.time_limit", "end"))
         n = pt(cand["departure_time"], r - 36)
         dash = ' stroke-dasharray="6 5"' if role == "representative" else ""
         col = C["signal"] if role == "recommended" else C["ng"]
@@ -209,7 +271,9 @@ def departure_clock(result: dict) -> str:
     alt = (f'出發時鐘：候選出發時間 {f["first"]} 到 {f["last"]}，每 {f["step"]} 分鐘，共 {f["n"]} 個；{parts}')
     if cand is not None:
         who = T.TX_TAG_RECOMMENDED if role == "recommended" else T.TX_REPRESENTATIVE
-        alt += f'；{who} {fmt_time(cand["departure_time"])}；時間限制 {f["limit"]}'
+        alt += f'；{who} {fmt_time(cand["departure_time"])}'
+        if f["limit"] is not None:
+            alt += f'；時間限制 {f["limit"]}'
     img = _img("".join(o), w, h, alt + "。", "rg-clock", (t0, t1, 0, span))
     cap = f'候選 {f["first"]}–{f["last"]}・每 {f["step"]} 分鐘・共 {f["n"]} 個（{parts}）'
     return (f'<div class="rg rg-panel"><p class="rg-k">DEPARTURE CLOCK</p>{img}'
@@ -221,9 +285,15 @@ def lens_range(result: dict, cand: dict, extra: list[dict]) -> tuple[datetime, d
     """Data-driven zoom: 15 minutes before the earliest departure drawn, to 15 minutes after the latest
     of the arrivals drawn, the time limit and the latest arrival, on the 15-minute grid."""
     starts = [_dt(c["departure_time"]) for c in [cand] + extra]
-    ends = [_dt(c["eta_safe_end"]) for c in [cand] + extra if c["eta_safe_end"]]
-    ends += [_dt(cand["time_limit"]), _dt(result["adopted_conditions"]["latest_arrival"])]
+    ends = [_dt(c[k]) for c in [cand] + extra for k in ("eta_typ_end", "eta_safe_end") if c.get(k)]
+    ends += [_dt(v) for v in (cand.get("time_limit"), result["adopted_conditions"].get("latest_arrival")) if v]
+    ends = ends or starts
     return _floor(min(starts), 15) - timedelta(minutes=15), _ceil(max(ends), 15) + timedelta(minutes=15)
+
+
+def _tn(value) -> str:
+    """The product's time text, or 「—」 (LABEL_NONE) for a missing optional value."""
+    return T.LABEL_NONE if value is None else fmt_time(value)
 
 
 def daylight_window(result: dict) -> str:
@@ -231,9 +301,10 @@ def daylight_window(result: dict) -> str:
     if cand is None:
         return ""
     rows = sorted(last_round(result), key=lambda c: c["departure_time"])
-    # The other candidates drawn: rule-1 failures (the reason the limit matters), never more than 3.
-    extra = [c for c in rows if c is not cand and any(r["rule_id"] == 1 and r["result"] == "FAIL"
-                                                      for r in c["rule_results"])][:3]
+    # The other candidates drawn: rule-1 failures (the reason the limit matters), never more than 3,
+    # and only those with a conservative arrival to draw.
+    extra = [c for c in rows if c is not cand and c.get("eta_safe_end") and any(
+        r["rule_id"] == 1 and r["result"] == "FAIL" for r in c["rule_results"])][:3]
     d0, d1 = day_axis(result, cand)
     z0, z1 = lens_range(result, cand, extra)
     L, R = 24, W - 24
@@ -264,36 +335,45 @@ def daylight_window(result: dict) -> str:
         o.append(f'<line x1="{x:.1f}" y1="{top}" x2="{x:.1f}" y2="{bot}" stroke="{C["line"]}"/>'
                  + _txt(x, bot + 16, fmt_time(t), "ax", anchor="middle"))
         t += timedelta(minutes=15)
-    xl = zx(cand["time_limit"])
-    src = limit_source(result, cand)
-    lim_label = LIMIT_TEXT[src].format(t=fmt_time(cand["time_limit"]))
-    o.append(f'<line x1="{xl:.1f}" y1="{top}" x2="{xl:.1f}" y2="{bot}" stroke="{C["signal"]}" stroke-width="2.5" '
-             f'stroke-dasharray="5 4" data-src="cand.time_limit"/>')
-    o.append(_txt(xl - 6 if xl > W * .6 else xl + 6, top + 18, lim_label, "lab sig", "cand.time_limit",
-                  "end" if xl > W * .6 else "start"))
+    has_limit = bool(cand.get("time_limit"))
+    xl = zx(cand["time_limit"]) if has_limit else None
+    lim_label = (LIMIT_TEXT[limit_source(result, cand)].format(t=fmt_time(cand["time_limit"]))
+                 if has_limit else f"時間限制 {T.LABEL_NONE}")
+    if has_limit:
+        o.append(f'<line x1="{xl:.1f}" y1="{top}" x2="{xl:.1f}" y2="{bot}" stroke="{C["signal"]}" stroke-width="2.5" '
+                 f'stroke-dasharray="5 4" data-src="cand.time_limit"/>')
+        o.append(_txt(xl - 6 if xl > W * .6 else xl + 6, top + 18, lim_label, "lab sig", "cand.time_limit",
+                      "end" if xl > W * .6 else "start"))
 
     def ride(c, y, kind):
-        xa, xs = zx(c["departure_time"]), zx(c["eta_safe_end"])
-        xt = zx(c["eta_typ_end"])
+        xa = zx(c["departure_time"])
         col = C["signal"] if kind == "rec" else C["ng"]
         dash = "" if kind == "rec" else ' stroke-dasharray="5 3"'
-        return (f'<rect x="{xa:.1f}" y="{y}" width="{xt-xa:.1f}" height="12" fill="{col}" fill-opacity=".9" '
-                f'data-src="cand.eta_typ_end"/>'
-                f'<rect x="{xa:.1f}" y="{y}" width="{xs-xa:.1f}" height="12" fill="none" stroke="{col}" '
-                f'stroke-width="1.5"{dash} data-src="cand.eta_safe_end"/>')
+        src = "cand" if c is cand else f'candidates[{c["plan_id"]}]'
+        out = ""
+        if c.get("eta_typ_end"):
+            out += (f'<rect x="{xa:.1f}" y="{y}" width="{zx(c["eta_typ_end"])-xa:.1f}" height="12" fill="{col}" '
+                    f'fill-opacity=".9" data-src="{src}.eta_typ_end"/>')
+        if c.get("eta_safe_end"):
+            out += (f'<rect x="{xa:.1f}" y="{y}" width="{zx(c["eta_safe_end"])-xa:.1f}" height="12" fill="none" '
+                    f'stroke="{col}" stroke-width="1.5"{dash} data-src="{src}.eta_safe_end"/>')
+        if not out:                                  # AC-13: no arrival to draw, mark the departure only
+            out = f'<rect x="{xa-2:.1f}" y="{y-2}" width="4" height="16" fill="{col}" data-src="{src}.departure_time"/>'
+        return out
 
     y = ybar
-    dep, typ, safe = (fmt_time(cand[k]) for k in ("departure_time", "eta_typ_end", "eta_safe_end"))
+    dep, typ, safe = fmt_time(cand["departure_time"]), _tn(cand.get("eta_typ_end")), _tn(cand.get("eta_safe_end"))
     xa = zx(cand["departure_time"])
     if role == "recommended":
         o.append(ride(cand, y, "rec"))
         o.append(_txt(xa, y - 7, f"出發 {dep}", "lab", "cand.departure_time"))
         o.append(_txt(xa, y + 30, f"典型 {typ}・保守 {safe}", "lab mut", "cand.eta_safe_end"))
-        xs = zx(cand["eta_safe_end"])
-        mtxt = margin_text(cand["time_margin_s"])
-        o.append(f'<path d="M{xs:.1f} {y+6}H{xl:.1f}M{xs:.1f} {y+1}v10M{xl:.1f} {y+1}v10" stroke="{C["signal"]}" '
-                 f'fill="none" data-src="cand.time_margin_s"/>')
-        o.append(_txt(max((xs + xl) / 2, xa + 92), y - 7, f"餘裕 {mtxt}", "lab sig", "cand.time_margin_s", "middle"))
+        mtxt = margin_text(cand.get("time_margin_s"))
+        if has_limit and cand.get("eta_safe_end") and cand.get("time_margin_s") is not None:
+            xs = zx(cand["eta_safe_end"])
+            o.append(f'<path d="M{xs:.1f} {y+6}H{xl:.1f}M{xs:.1f} {y+1}v10M{xl:.1f} {y+1}v10" stroke="{C["signal"]}" '
+                     f'fill="none" data-src="cand.time_margin_s"/>')
+            o.append(_txt(max((xs + xl) / 2, xa + 92), y - 7, f"餘裕 {mtxt}", "lab sig", "cand.time_margin_s", "middle"))
     else:
         o.append(ride(cand, y, "rep"))
         o.append(_txt(xa, y - 7, f"{T.TX_REPRESENTATIVE} {dep}（不是建議）・保守 {safe}",
@@ -305,7 +385,7 @@ def daylight_window(result: dict) -> str:
         o.append(_txt(zx(c["departure_time"]), yy - 7, txt, "lab ngt", f'candidates[{c["plan_id"]}].eta_safe_end'))
     h = bot + 26
     alt = f'日照窗：{lim_label}；'
-    alt += (f'出發 {dep}，典型抵達 {typ}，保守抵達 {safe}，餘裕 {margin_text(cand["time_margin_s"])}'
+    alt += (f'出發 {dep}，典型抵達 {typ}，保守抵達 {safe}，餘裕 {margin_text(cand.get("time_margin_s"))}'
             if role == "recommended" else f'{T.TX_REPRESENTATIVE} {dep}，保守抵達 {safe}')
     alt += "".join(f'；{fmt_time(c["departure_time"])} 出發保守抵達 {fmt_time(c["eta_safe_end"])}，'
                    f'{T.RULE_NAMES[1]} FAIL' for c in extra)
@@ -341,8 +421,9 @@ def mission_validation(result: dict) -> str:
     if cand is None:
         return ""
     rules = [(r["rule_id"], r["result"]) for r in sorted(cand["rule_results"], key=lambda r: r["rule_id"])]
-    if role == "recommended":
-        rules.append((5, result["explanation"]["rule5"]["result"]))
+    rule5 = ((result.get("explanation") or {}).get("rule5") or {}).get("result")
+    if role == "recommended" and rule5 is not None:       # AC-13: no rule-5 result, no rule-5 light
+        rules.append((5, rule5))
     cells = []
     for rid, res in rules:
         num, name = T.RULE_NAMES[rid].split(" ", 2)[1], T.RULE_NAMES[rid].split(" ", 2)[2]
@@ -358,14 +439,24 @@ def mission_validation(result: dict) -> str:
 def matrix_counts(result: dict) -> dict:
     out = {rid: {"PASS": 0, "FAIL": 0, "UNKNOWN": 0} for rid in (1, 2, 3, 4)}
     for c in last_round(result):
-        for r in c["rule_results"]:
-            out[r["rule_id"]][r["result"]] += 1
+        for rid in (1, 2, 3, 4):
+            out[rid][rule_result(c, rid)] += 1
     return out
+
+
+def rule_result(cand: dict, rule_id: int) -> str:
+    """The candidate's result of one rule; a missing or repeated rule fails closed (no guessed cell)."""
+    found = [r["result"] for r in cand["rule_results"] if r["rule_id"] == rule_id]
+    if len(found) != 1 or found[0] not in RES_ICON:
+        raise ValueError("a candidate does not have exactly one known result for a rule")
+    return found[0]
 
 
 def validation_matrix(result: dict) -> str:
     rows = sorted(last_round(result), key=lambda c: c["departure_time"])
     n = len(rows)
+    if n == 0:                                       # AC-13: no candidate, no matrix
+        return ""
     cand, _ = shown_candidate(result)
     sel = None if cand is None else cand["plan_id"]
     grid = f"grid-template-columns:repeat({n},minmax(0,1fr))"
@@ -373,9 +464,13 @@ def validation_matrix(result: dict) -> str:
     body = []
     for rid in (1, 2, 3, 4):
         cells = []
-        for c in rows:
-            res = next(r["result"] for r in c["rule_results"] if r["rule_id"] == rid)
+        for col, c in enumerate(rows):
+            res = rule_result(c, rid)
+            # AC-5: every cell names its candidate, departure, rule, result and column, so the check
+            # can compare each cell with the PlanResult (not only the row totals).
             cells.append(f'<i class="c {STATUS_CLS[res]}{" sel" if c["plan_id"] == sel else ""}" '
+                         f'data-plan="{E(str(c["plan_id"]))}" data-dep="{fmt_time(c["departure_time"])}" '
+                         f'data-rule="{rid}" data-res="{res}" data-col="{col}" '
                          f'title="{fmt_time(c["departure_time"])} {res}"></i>')
         k = counts[rid]
         tot = f'FAIL {k["FAIL"]}' + (f'・UNKNOWN {k["UNKNOWN"]}' if k["UNKNOWN"] else "")

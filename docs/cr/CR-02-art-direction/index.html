@@ -299,9 +299,10 @@ body.solo{background:#000;overflow-x:hidden}body.solo>*:not(#solo){display:none!
 <div class="badges"><span class="warn">Design Exploration：不是 Production Implementation</span><span>不解除 B4 Freeze</span><span>沒有修改 src/、app/、tests/</span><span>資料全部是示範的合成資料</span><span>2026-12-12</span></div></div></header>
 <nav class="toc"><div class="wrap"><a href="#mvp">★ MVP+ 提案</a><a href="#s0">0 結論</a><a href="#s1">1 參考附件的讀法</a><a href="#s2">2 三個方向</a><a href="#s3">3 差異對照</a><a href="#s4">4 設計理由</a><a href="#s5">5 Design Tokens</a><a href="#s6">6 招牌元件規格</a><a href="#s7">7 Streamlit 可行性</a><a href="#s8">8 成本與影響</a><a href="#s9">9 推薦範圍</a><a href="#s10">10 限制</a></div></nav>
 <main>
-<section class="doc" id="mvp"><div class="wrap"><h2>★　MVP+ 提案 <small>2026-12-12，Project Owner 裁決 D4–D8 之後；等待審查</small></h2>
+<section class="doc" id="mvp"><div class="wrap"><h2>★　MVP+ 提案 <small>2026-12-12，Project Owner 裁決 D4–D8 之後；第二輪：Conditional Acceptance</small></h2>
+<div class="card rec"><p><b>第二輪（同日）</b>：Project Owner 接受 Ridgeline、招牌元件與 Presentation Module 的隔離（Conditional Acceptance）。D9 改為：時間限制等於最晚抵達時間時，不宣稱唯一來源。D13 允許探索版面；Centered 與 Wide 在 1920×1080、1366×768 的完整截圖與量測、Wide 的最小 Spec Delta、補強後的 AC（含新的 AC-13）與 Rollback Procedure，都在 <code>mvp-plus.html</code>（本資料夾）與 <code>docs/cr/CR-02-mvp-plus.md</code>。推薦 Wide：決策資訊在兩種視窗的首屏內；Centered 要捲動 1,700 px 以上。下方是第一版的內容，「維持 centered 版面」一句已由 D13 取代。</p></div>
 <div class="card rec"><p><b>裁決</b>：D4 採用 A Ridgeline，整合 C 的 Validation Matrix；B 保留為未來行程報告的參考。D5 只有指定的 Presentation Module 可用 <code>st.html</code> 與 SVG data URI（不執行 JavaScript、不載入外部資源、不依賴 Streamlit 內部 selector）。D6 顯示的值直接取自 PlanResult 與 Evidence。D7 確認低對比環境的可讀性。D8 先調整範圍，接受後才實作。</p>
-<p><b>MVP+ 範圍</b>：Ridgeline Theme、Brand Header 與 Topographic Identity、Departure Clock、Daylight Window、Mission Validation、Validation Matrix；Rider Intelligence、Route Brief 等原生元件只由 theme 帶入同一套設計語言。維持 centered 版面，不做寬版重構。完整的 Spec Delta、Impact Analysis、Acceptance Criteria 與 Implementation Plan 在 <code>docs/cr/CR-02-mvp-plus.md</code>。</p></div>
+<p><b>MVP+ 範圍</b>：Ridgeline Theme、Brand Header 與 Topographic Identity、Departure Clock、Daylight Window、Mission Validation、Validation Matrix；Rider Intelligence、Route Brief 等原生元件只由 theme 帶入同一套設計語言。<s>維持 centered 版面，不做寬版重構。</s>（由 D13 取代）完整的 Spec Delta、Impact Analysis、Acceptance Criteria 與 Implementation Plan 在 <code>docs/cr/CR-02-mvp-plus.md</code>。</p></div>
 <h3>這次發現並更正的事</h3>
 <table class="t"><tr><th>#</th><th>發現</th><th>處理</th></tr>
 <tr><td>F-1</td><td><b>民用暮光的時間不在 PlanResult 裡。</b>EV-DUSK 只有來源、版本與涵蓋範圍；結果只帶 <code>time_limit</code>＝min(民用暮光, 最晚抵達)。本頁第 0、6、10 節原本寫「暮光已在計畫結果裡」是錯的：探索稿的 17:20 取自示範 fixture，不是 PlanResult</td><td>不顯示暮光時間；以 <code>time_limit</code> 和 <code>latest_arrival</code> 的比較標示限制來自哪一個界線（待 D9）</td></tr>
@@ -317,14 +318,16 @@ PASS  S-01: C3 clock ticks 44 = candidates 44; alt names 06:00, 16:45, 每 15 �
 PASS  S-01: C3 clock axis 06:00–17:30 holds every candidate
 PASS  S-01: C4 zoom 16:30–17:15 holds departure, arrivals and limit
 PASS  S-01: C5 matrix FAIL totals [0, 0, 0, 0] over 44 candidates
-PASS  S-01: C6 no script, event attribute or external URL
+PASS  S-01: C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  S-01: C6 outer HTML, 7 decoded SVG and their CSS: no script, event attribute, external or other resource reference
 PASS  S-01: C7 forbidden wording none
 PASS  conditional-rejected: C1 5 data labels match the result; C2 1 limit marks on their time
 PASS  conditional-rejected: C3 clock ticks 44 = candidates 44; alt names 06:00, 16:45, 每 15 分鐘, 共 44 個
 PASS  conditional-rejected: C3 clock axis 06:00–17:30 holds every candidate
 PASS  conditional-rejected: C4 zoom 16:30–17:15 holds departure, arrivals and limit
 PASS  conditional-rejected: C5 matrix FAIL totals [0, 0, 0, 0] over 44 candidates
-PASS  conditional-rejected: C6 no script, event attribute or external URL
+PASS  conditional-rejected: C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  conditional-rejected: C6 outer HTML, 7 decoded SVG and their CSS: no script, event attribute, external or other resource reference
 PASS  conditional-rejected: C7 forbidden wording none
 SKIP  round-trip-break-direction: needs an answer
 SKIP  one-round-several-questions: needs an answer
@@ -333,14 +336,16 @@ PASS  replan-found: C3 clock ticks 44 = candidates 44; alt names 06:00, 16:45, �
 PASS  replan-found: C3 clock axis 06:00–17:30 holds every candidate
 PASS  replan-found: C4 zoom 16:15–17:30 holds departure, arrivals and limit
 PASS  replan-found: C5 matrix FAIL totals [1, 0, 0, 0] over 44 candidates
-PASS  replan-found: C6 no script, event attribute or external URL
+PASS  replan-found: C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  replan-found: C6 outer HTML, 7 decoded SVG and their CSS: no script, event attribute, external or other resource reference
 PASS  replan-found: C7 forbidden wording none
 PASS  S-06: C1 4 data labels match the result; C2 1 limit marks on their time
 PASS  S-06: C3 clock ticks 44 = candidates 44; alt names 06:00, 16:45, 每 15 分鐘, 共 44 個
 PASS  S-06: C3 clock axis 06:00–17:30 holds every candidate
 PASS  S-06: C4 zoom 16:15–17:30 holds departure, arrivals and limit
 PASS  S-06: C5 matrix FAIL totals [1, 44, 0, 0] = fail_counts over 44 candidates
-PASS  S-06: C6 no script, event attribute or external URL
+PASS  S-06: C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  S-06: C6 outer HTML, 6 decoded SVG and their CSS: no script, event attribute, external or other resource reference
 PASS  S-06: C7 forbidden wording none
 SKIP  not-in-gazetteer: route_error
 SKIP  snapshot-missing: route_error
@@ -356,22 +361,87 @@ PASS  coverage-zero: C3 clock ticks 44 = candidates 44; alt names 06:00, 16:45, 
 PASS  coverage-zero: C3 clock axis 06:00–17:30 holds every candidate
 PASS  coverage-zero: C4 zoom 16:30–17:15 holds departure, arrivals and limit
 PASS  coverage-zero: C5 matrix FAIL totals [0, 0, 0, 0] over 44 candidates
-PASS  coverage-zero: C6 no script, event attribute or external URL
+PASS  coverage-zero: C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  coverage-zero: C6 outer HTML, 7 decoded SVG and their CSS: no script, event attribute, external or other resource reference
 PASS  coverage-zero: C7 forbidden wording none
 PASS  default-margin: C1 5 data labels match the result; C2 1 limit marks on their time
 PASS  default-margin: C3 clock ticks 44 = candidates 44; alt names 06:00, 16:45, 每 15 分鐘, 共 44 個
 PASS  default-margin: C3 clock axis 06:00–17:30 holds every candidate
 PASS  default-margin: C4 zoom 16:30–17:15 holds departure, arrivals and limit
 PASS  default-margin: C5 matrix FAIL totals [0, 0, 0, 0] over 44 candidates
-PASS  default-margin: C6 no script, event attribute or external URL
+PASS  default-margin: C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  default-margin: C6 outer HTML, 7 decoded SVG and their CSS: no script, event attribute, external or other resource reference
 PASS  default-margin: C7 forbidden wording none
 PASS  S-01 shifted -2 h: C4 zoom 14:30–15:15 holds departure, arrivals and limit
 PASS  S-01 shifted -2 h: C1 5 data labels match the result; C2 1 limit marks on their time
-PASS  C4 a limit earlier than the latest arrival is labelled 時間限制 16:55（民用暮光終，EV-DUSK）
 PASS  C4 zoom windows per case: {&#x27;S-01&#x27;: &#x27;放大 16:30–17:15&#x27;, &#x27;conditional-rejected&#x27;: &#x27;放大 16:30–17:15&#x27;, &#x27;replan-found&#x27;: &#x27;放大 16:15–17:30&#x27;, &#x27;S-06&#x27;: &#x27;放大 16:15–17:30&#x27;, &#x27;coverage-zero&#x27;: &#x27;放大 16:30–17:15&#x27;, &#x27;default-margin&#x27;: &#x27;放大 16:30–17:15&#x27;, &#x27;S-01 shifted -2 h&#x27;: &#x27;放大 14:30–15:15&#x27;} (3 different)
-PASS  C6 STYLE has 38 selectors, all on rg- classes
-PASS  brand band: C6 no script, event attribute or external URL
+PASS  AC-13 empty results (no candidate, no representative): all four components draw nothing; the native texts remain
+PASS  AC-13 INFEASIBLE without a representative: clock without a pointer, no Daylight Window, no Mission Validation, matrix without a selected column
+PASS  AC-13 INFEASIBLE without a representative: C1 0 data labels match the result; C2 0 limit marks on their time
+PASS  AC-13 INFEASIBLE without a representative: C6 outer HTML, 1 decoded SVG and their CSS: no script, event attribute, external or other resource reference
+PASS  AC-13 INFEASIBLE without a representative: C7 forbidden wording none
+PASS  AC-13 INFEASIBLE without a representative: C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  AC-13 missing arrivals and margin: arrivals shown as 「—」, no margin bracket, departure still drawn
+PASS  AC-13 missing arrivals and margin: C1 4 data labels match the result; C2 1 limit marks on their time
+PASS  AC-13 missing arrivals and margin: C6 outer HTML, 7 decoded SVG and their CSS: no script, event attribute, external or other resource reference
+PASS  AC-13 missing arrivals and margin: C7 forbidden wording none
+PASS  AC-13 missing arrivals and margin: C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  AC-13 missing time limit: no limit mark; the label says 時間限制 —
+PASS  AC-13 missing time limit: C1 2 data labels match the result; C2 0 limit marks on their time
+PASS  AC-13 missing time limit: C6 outer HTML, 7 decoded SVG and their CSS: no script, event attribute, external or other resource reference
+PASS  AC-13 missing time limit: C7 forbidden wording none
+PASS  AC-13 missing time limit: C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  AC-13 missing rule-5 result: four lights, no rule-5 light is invented
+PASS  AC-13 missing rule-5 result: C1 5 data labels match the result; C2 1 limit marks on their time
+PASS  AC-13 missing rule-5 result: C6 outer HTML, 6 decoded SVG and their CSS: no script, event attribute, external or other resource reference
+PASS  AC-13 missing rule-5 result: C7 forbidden wording none
+PASS  AC-13 missing rule-5 result: C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  AC-13 1 candidate(s): clock and alt say 共 1 個; the matrix has 1 columns
+PASS  AC-13 1 candidate(s): C1 5 data labels match the result; C2 1 limit marks on their time
+PASS  AC-13 1 candidate(s): C6 outer HTML, 7 decoded SVG and their CSS: no script, event attribute, external or other resource reference
+PASS  AC-13 1 candidate(s): C7 forbidden wording none
+PASS  AC-13 1 candidate(s): C5 matrix cells 4 = 4 rules × 1 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  AC-13 96 candidate(s): clock and alt say 共 96 個; the matrix has 96 columns
+PASS  AC-13 96 candidate(s): C1 5 data labels match the result; C2 1 limit marks on their time
+PASS  AC-13 96 candidate(s): C6 outer HTML, 7 decoded SVG and their CSS: no script, event attribute, external or other resource reference
+PASS  AC-13 96 candidate(s): C7 forbidden wording none
+PASS  AC-13 96 candidate(s): C5 matrix cells 384 = 4 rules × 96 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  AC-13 CONDITIONAL with an UNKNOWN rule: rule 4 light and matrix cell are UNKNOWN (dashed / hatched); the clock counts 有條件可行 1 個
+PASS  AC-13 CONDITIONAL with an UNKNOWN rule: C1 5 data labels match the result; C2 1 limit marks on their time
+PASS  AC-13 CONDITIONAL with an UNKNOWN rule: C6 outer HTML, 7 decoded SVG and their CSS: no script, event attribute, external or other resource reference
+PASS  AC-13 CONDITIONAL with an UNKNOWN rule: C7 forbidden wording none
+PASS  AC-13 CONDITIONAL with an UNKNOWN rule: C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  AC-13 time limit equal to the latest arrival: labelled 時間限制 17:00（等於最晚抵達時間）
+PASS  AC-13 time limit equal to the latest arrival: C1 5 data labels match the result; C2 1 limit marks on their time
+PASS  AC-13 time limit equal to the latest arrival: C6 outer HTML, 7 decoded SVG and their CSS: no script, event attribute, external or other resource reference
+PASS  AC-13 time limit equal to the latest arrival: C7 forbidden wording none
+PASS  AC-13 time limit equal to the latest arrival: C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  AC-13 time limit earlier than the latest arrival: labelled 時間限制 16:55（早於最晚抵達時間：民用暮光終，EV-DUSK）
+PASS  AC-13 time limit earlier than the latest arrival: C1 5 data labels match the result; C2 1 limit marks on their time
+PASS  AC-13 time limit earlier than the latest arrival: C6 outer HTML, 7 decoded SVG and their CSS: no script, event attribute, external or other resource reference
+PASS  AC-13 time limit earlier than the latest arrival: C7 forbidden wording none
+PASS  AC-13 time limit earlier than the latest arrival: C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  AC-13 time limit later than the latest arrival (outside R1-2): labelled 時間限制 17:10（no source）
+PASS  AC-13 time limit later than the latest arrival (outside R1-2): C1 5 data labels match the result; C2 1 limit marks on their time
+PASS  AC-13 time limit later than the latest arrival (outside R1-2): C6 outer HTML, 7 decoded SVG and their CSS: no script, event attribute, external or other resource reference
+PASS  AC-13 time limit later than the latest arrival (outside R1-2): C7 forbidden wording none
+PASS  AC-13 time limit later than the latest arrival (outside R1-2): C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  AC-13 latest arrival missing: labelled 時間限制 17:00 with no source
+PASS  AC-13 latest arrival missing: C1 5 data labels match the result; C2 1 limit marks on their time
+PASS  AC-13 latest arrival missing: C6 outer HTML, 7 decoded SVG and their CSS: no script, event attribute, external or other resource reference
+PASS  AC-13 latest arrival missing: C7 forbidden wording none
+PASS  AC-13 latest arrival missing: C5 matrix cells 176 = 4 rules × 44 candidates; candidate, departure, rule, result, drawn state, column order and the selected mark match the PlanResult
+PASS  AC-13 missing rule result: the matrix fails closed (ValueError; the page shows TX-APP-INTERNAL)
+PASS  C6 STYLE has 43 selectors, all on rg- classes
+PASS  brand band: C6 outer HTML, 2 decoded SVG and their CSS: no script, event attribute, external or other resource reference
 PASS  brand band: C7 forbidden wording none
+PASS  wide brand logo: C6 outer HTML, 1 decoded SVG and their CSS: no script, event attribute, external or other resource reference
+PASS  wide brand logo: C7 forbidden wording none
+PASS  wide brand strip: C6 outer HTML, 1 decoded SVG and their CSS: no script, event attribute, external or other resource reference
+PASS  wide brand strip: C7 forbidden wording none
+PASS  wide idle art: C6 outer HTML, 1 decoded SVG and their CSS: no script, event attribute, external or other resource reference
+PASS  wide idle art: C7 forbidden wording none
+PASS  C6 self-test: the check rejects all 11 bad samples
 PASS  C8 screen: text min button text/primary 5.92 (need ≥4.5); marks min 7.16 (need ≥3.0)
 PASS  C8 projector, dim room (+0.04): text min redText/redBackground 4.71 (need ≥4.5); marks min 4.75 (need ≥3.0)
 PASS  C8 projector, lit room (+0.10): text min ng/panel 3.36 (need ≥3.0); marks min 3.36 (need ≥3.0); under 4.5: [&#x27;muted/bg 4.26&#x27;, &#x27;muted/panel 4.12&#x27;, &#x27;signal/panel 4.31&#x27;, &#x27;signal/panel2 4.18&#x27;, &#x27;ok/panel 4.10&#x27;, &#x27;ng/panel 3.36&#x27;, &#x27;muted/panel2 3.99&#x27;, &#x27;greenText/greenBackground 3.76&#x27;, &#x27;redText/redBackground 3.38&#x27;, &#x27;blueText/blueBackground 4.36&#x27;, &#x27;button text/primary 4.14&#x27;]
