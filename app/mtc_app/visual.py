@@ -404,8 +404,9 @@ def lens_range(result: dict, candidate: dict, extra: list[dict]) -> tuple[dateti
 
 def daylight_window(result: dict) -> str:
     """The whole-day axis with the candidates, and the zoom of the shown candidate: departure, typical
-    and conservative arrival, the time limit and the margin; for a representative candidate, also up
-    to three other candidates that fail rule 1. Nothing without a recommended or representative
+    and conservative arrival, the time limit and the margin. Besides the shown candidate (recommended
+    or representative alike), it also draws up to three other candidates of the last round that have
+    a conservative arrival and fail rule 1. Nothing without a recommended or representative
     candidate (CL-MVP-3)."""
     check_kind(result)
     candidate, role = shown_candidate(result)
