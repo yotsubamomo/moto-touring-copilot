@@ -35,7 +35,8 @@ clears the result, so no old result stays on the page without its stale notice.
 The result area of a `run.PlanOutcome` is `mtc_app.results.render_plan_result` (APP-3), called as
 `render_plan_result` below. The page decides nothing about a plan (DD-APP-4): every value it shows
 comes from the outcome or the result. Only standard Streamlit 1.67.0 elements; no custom HTML, CSS or
-JavaScript; `st.success` is not used.
+JavaScript in this module (the drawings of SPEC-APP v1.1 come from `mtc_app.visual`, the only module
+that may draw HTML); `st.success` is not used.
 
 SPEC-CONF (CONF-5). The result area also gets the backend's `place_name` (DD-CONF-15 (7): a road's
 entry is named from the vocabulary) and whether the formal entry is in fixed Snapshot Mode
@@ -57,6 +58,7 @@ from . import backend as BE
 from . import form as F
 from . import session as S
 from . import texts as T
+from . import visual
 
 K_DEMO_SELECT = "mtc-demo-select"
 K_DEMO_LOAD = "mtc-demo-load"
@@ -375,6 +377,7 @@ def render(backend, demo: DemoPanel | None = None) -> None:
     notes = S.RunNotes()
     S.cancel_if_changed(F.current_values(), notes)                     # SS-7
 
+    visual.render_brand_band()                                          # (1) SPEC-APP v1.1 §14.9
     st.title(T.TX_APP_TITLE)                                            # (1)
     labels = st.container(horizontal=True)
     if demo is not None:

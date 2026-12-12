@@ -990,3 +990,159 @@ def test_cl_mvp_6_the_tx_vis_texts_are_word_for_word_section_14_6():
 def test_the_new_files_use_lf():
     for path in (VISUAL_PY, ROOT / "tests" / "test_app_visual.py"):
         assert_committed_lf(path)
+
+
+# ================================================================ (B) the components on the page: AppTest
+
+import mtc_app.page as P  # noqa: E402
+import mtc_app.session as S  # noqa: E402
+from app_support import app_test, page_strings, walk  # noqa: E402
+
+PAGE_VISUALS = ("render_brand_band", "render_brand_logo", "render_brand_strip", "render_idle_art")
+RESULT_VISUALS = ("render_departure_clock", "render_daylight_window", "render_mission_validation",
+                  "render_validation_matrix")
+
+
+def html_nodes(node) -> list[str]:
+    return [n.value for n in walk(node) if TR.kind(n) == "Html"]
+
+
+def component_of(body: str) -> str:
+    for name, marker in (("clock", 'class="rg-clock"'), ("day", 'class="rg-day"'),
+                         ("mission", "MISSION VALIDATION・"), ("matrix", "VALIDATION MATRIX・"),
+                         ("band", 'class="rg rg-band"'), ("logo", 'class="rg rg-mark"'),
+                         ("strip", 'class="rg rg-stripbox"'), ("idle", 'class="rg rg-idle"')):
+        if marker in body:
+            return name
+    return "?"
+
+
+def test_ac11_rs4_plan_trip_result_has_the_clock_the_four_cards_and_the_daylight_window_in_order():
+    at, result, _ = TR.show_case("feasible-attached")
+    items = TR.leaves(TR.tab(at, 0))
+    kinds = [(k, component_of(v) if k == "Html" else v) for k, v in items]
+    clock = kinds.index(("Html", "clock"))
+    metrics = [i for i, (k, _) in enumerate(items) if k == "Metric"]
+    assert [v[0] for k, v in items if k == "Metric"] == [T.TX_APP_CARD_DEPART, T.LABEL_CARD_TYP, T.LABEL_CARD_SAFE,
+                                                          T.LABEL_CARD_MARGIN]
+    day = kinds.index(("Html", "day"))
+    eta = items.index(("Caption", R.TX_ETA_NOTE))
+    summary = items.index(("Markdown", R.route_summary(result)))
+    assert clock < metrics[0] and metrics[-1] < eta < day < summary
+    assert [component_of(v) for v in html_nodes(TR.tab(at, 0))] == ["clock", "day"]
+    assert V.STYLE + V.departure_clock(result) in html_nodes(TR.tab(at, 0))
+
+
+def test_ac11_rs15_plan_validation_has_the_lights_and_the_matrix_before_the_rules():
+    at, result, _ = TR.show_case("feasible-attached")
+    items = TR.leaves(TR.tab(at, 1))
+    names = [component_of(v) if k == "Html" else v for k, v in items]
+    heading = T.TX_RULES_HEADING.format(which=T.TX_RECOMMENDED_CANDIDATE,
+                                        time=fmt_time(shown(result)["departure_time"]))
+    assert names.index("mission") == 0 and names.index("matrix") == 1 and names.index(heading) == 2
+    assert html_nodes(TR.tab(at, 1)) == [V.STYLE + V.mission_validation(result), V.STYLE + V.validation_matrix(result)]
+
+
+def test_ac11_rs7_infeasible_places_the_clock_and_window_after_the_summary_and_the_matrix_and_lights():
+    at, result, _ = TR.show_case("replan-infeasible")
+    report = result["infeasibility_report"]
+    trip = [component_of(v) if k == "Html" else (k, v) for k, v in TR.leaves(TR.tab(at, 0))]
+    assert trip[1:5] == [("Error", report["summary"]), "clock", "day", ("Caption", T.TX_APP_INF_POINTER)]
+    validation = [component_of(v) if k == "Html" else v for k, v in TR.leaves(TR.tab(at, 1))]
+    assert validation[1] == "matrix"
+    rules_heading = T.TX_RULES_HEADING.format(which=T.TX_REPRESENTATIVE,
+                                              time=fmt_time(shown(result)["departure_time"]))
+    assert validation[validation.index(rules_heading) - 1] == "mission"
+    assert validation.index(T.TX_APP_ALT_NOTE) < validation.index("mission")
+    # D12: no FAIL counts' caption and no two-column table any more
+    strings = TR.area_strings(at)
+    assert T.LABEL_FAIL_COUNT not in [c for f in TR.tables_in(at, 1) for c in TR.table_columns(f)]
+    assert not [v for k, v in TR.leaves(TR.tab(at, 1)) if k == "Caption" and v.startswith("各規則的 FAIL 統計")]
+    assert "VALIDATION MATRIX・" in strings
+
+
+def test_cl_mvp_3_infeasible_without_a_representative_shows_only_the_ticks():
+    result, meta = TR.demo_result("replan-infeasible")
+    result["infeasibility_report"]["representative"] = None
+    at = TR.show(result, meta)
+    assert [component_of(v) for v in html_nodes(TR.tab(at, 0))] == ["clock"]
+    assert html_nodes(TR.tab(at, 1)) == []
+
+
+@pytest.mark.parametrize("case_id", ["not-in-gazetteer", "evaluation-failed"])
+def test_v4_cl_mvp_4_no_visual_component_without_a_plan_or_infeasible(case_id):
+    at, result, _ = TR.show_case(case_id)
+    assert result["result_kind"] in ("route_error", "evaluation_failed")
+    assert html_nodes(at._tree) == []
+
+
+def test_v4_cl_mvp_4_no_visual_component_for_an_output_validation_error():
+    at = TR.show(TR.output_validation_error_result())
+    assert html_nodes(at._tree) == []
+
+
+@pytest.mark.parametrize("case_id", PLAN_CASES)
+def test_v4_the_page_draws_what_visual_draws_for_each_plan_and_infeasible(case_id):
+    at, result, _ = TR.show_case(case_id)
+    want = [V.STYLE + h for h in components(result).values() if h]
+    assert sorted(html_nodes(at._tree)) == sorted(want)
+
+
+@pytest.mark.parametrize("name", RESULT_VISUALS)
+def test_v3_a_er1_an_exception_in_a_result_visual_clears_the_result(monkeypatch, name):
+    def boom(*args, **kwargs):
+        raise KeyError(TR.SECRET)
+
+    monkeypatch.setattr(V, name, boom)
+    at = TR.demo_plan("feasible-attached")
+    assert [TR.plain(e.value) for e in at.error] == [T.TX_APP_INTERNAL]
+    strings = TR.everything(at)
+    assert "ZQX-APP3-SECRET" not in strings and "Traceback" not in strings and "KeyError" not in strings
+    for key in S.RESULT_KEYS:
+        assert TR.stored(at, key) is None
+    assert TR.in_tabs(at) == [T.TX_APP_IDLE, T.TX_APP_IDLE]
+    TR.assert_no_plan_display(TR.area_strings(at), at)
+    assert not [b for b in html_nodes(at._tree) if component_of(b) in ("clock", "day", "mission", "matrix")]
+    assert not [b for b in html_nodes(at._tree) if component_of(b) == "idle"]       # CL-MVP-1
+
+
+def test_v3_b_pg5_an_exception_in_a_page_level_visual_shows_only_the_internal_text(monkeypatch):
+    def boom(*args, **kwargs):
+        raise KeyError(TR.SECRET)
+
+    for name in PAGE_VISUALS:
+        monkeypatch.setattr(V, name, boom)
+    at = app_test("demo.py").run()
+    assert not at.exception
+    assert [TR.plain(e.value) for e in at.error] == [T.TX_APP_INTERNAL]
+    strings = page_strings(at)
+    assert "ZQX-APP3-SECRET" not in strings and "Traceback" not in strings and "KeyError" not in strings
+
+
+def test_v3_c_cl_mvp_2_a_missing_rule_result_fails_closed_through_er1(monkeypatch):
+    original = P.render_plan_result
+
+    def without_rule_2(result, *args, **kwargs):
+        rec = R.recommended(result)
+        rec["rule_results"] = [r for r in rec["rule_results"] if r["rule_id"] != 2]
+        return original(result, *args, **kwargs)
+
+    monkeypatch.setattr(P, "render_plan_result", without_rule_2)
+    at = TR.demo_plan("feasible-attached")
+    assert [TR.plain(e.value) for e in at.error] == [T.TX_APP_INTERNAL]
+    for key in S.RESULT_KEYS:
+        assert TR.stored(at, key) is None
+    assert TR.in_tabs(at) == [T.TX_APP_IDLE, T.TX_APP_IDLE]
+    assert not [b for b in html_nodes(at._tree) if component_of(b) in ("clock", "day", "mission", "matrix")]
+
+
+def test_h2_the_drawings_have_no_coordinate_and_no_place_text():
+    for case_id in PLAN_CASES:
+        at, result, _ = TR.show_case(case_id)
+        for body in html_nodes(at._tree):
+            text = decoded(body)
+            for line in text.splitlines():
+                assert not TR.plan.has_coordinate_pair(line), line[:60]
+                assert not TR.plan.has_gpx_name(line), line[:60]
+            assert result["adopted_conditions"].get("free_text") in (None, "") or \
+                result["adopted_conditions"]["free_text"] not in text

@@ -557,6 +557,14 @@ def check_ac6_every_number_traces_to_the_result(at, result: dict, weather_frames
     for name, (text, count) in FIXED_TOKEN_CONSTANTS.items():
         assert strings.count(text) == count, name
         strings = strings.replace(text, "")
+    title, n = TAR.expected_daylight_title(result)                    # Amendment 1 (§12.2, CL-MVP-7)
+    prefix = T.TX_VIS_DAY.split("{from}")[0]
+    assert n == 1 and strings.count(prefix) == strings.count(title) == n
+    strings = strings.replace(title, "")
+    bodies = [node.value for node in inside if kind(node) == "Html"]   # Amendment 2 (§13.2, CL-MVP-8)
+    assert all(body.startswith(TAR.V.STYLE) and body.count("<style") == 1 for body in bodies)
+    assert strings.count(TAR.V.STYLE) == len(bodies)
+    strings = strings.replace(TAR.V.STYLE, "")
     found = 0
     for token in re.findall(r"(?<!\d)(\d{2}:\d{2})(?!\d)", strings):
         assert token in ok["time"], token

@@ -74,6 +74,7 @@ from moto_copilot.plan.texts import (
 )
 
 from . import texts as T
+from . import visual
 
 NONE = T.LABEL_NONE
 PLAN_STATUSES = ("FEASIBLE", "CONDITIONAL")
@@ -346,7 +347,12 @@ def render_trip_plan(result: dict, result_meta, mode: str, entry_name=None) -> N
                   for i, r in enumerate(unknown, start=1)]
         st.warning("\n".join(lines))
         st.caption(T.TX_APP_SELF_CHECK)
-    cards = st.columns(4)
+    dial, numbers = st.columns([10, 9], vertical_alignment="center")   # SPEC-APP v1.1 §14.3
+    with dial:
+        visual.render_departure_clock(result)
+    with numbers:
+        top, bottom = st.columns(2), st.columns(2)
+    cards = [top[0], top[1], bottom[0], bottom[1]]                     # the same four cards, 2×2
     cards[0].metric(T.TX_APP_CARD_DEPART, fmt_time(candidate["departure_time"]))
     cards[1].metric(T.LABEL_CARD_TYP, _time_or_none(candidate["eta_typ_end"]))
     cards[2].metric(T.LABEL_CARD_SAFE, _time_or_none(candidate["eta_safe_end"]))
@@ -357,6 +363,7 @@ def render_trip_plan(result: dict, result_meta, mode: str, entry_name=None) -> N
     st.caption(md(TX_ETA_NOTE))
     if result_meta == "default":
         st.caption(md(TX_DEFAULT_MARGIN))
+    visual.render_daylight_window(result)
     st.markdown(md(route_summary(result)))
     st.info(md(coverage_text(result["route"])))
     render_explanation(result)
@@ -671,6 +678,8 @@ def render_replan(result: dict) -> None:
 
 
 def render_validation_plan(result: dict) -> None:
+    visual.render_mission_validation(result)                           # SPEC-APP v1.1 §14.4
+    visual.render_validation_matrix(result)
     render_rules(result, recommended(result), T.TX_RECOMMENDED_CANDIDATE)
     render_final_check(result)
     render_candidates(result)
@@ -687,6 +696,8 @@ def render_infeasible(result: dict, mode: str, trip_tab, validation_tab, entry_n
     with trip_tab:
         _badge(T.STATUS_LABELS["INFEASIBLE"])
         st.error(md(report["summary"]))
+        visual.render_departure_clock(result)                          # SPEC-APP v1.1 §14.4
+        visual.render_daylight_window(result)
         st.caption(T.TX_APP_INF_POINTER)
         render_conditions(result, entry_name)
         render_sources(result, mode)
@@ -694,10 +705,9 @@ def render_infeasible(result: dict, mode: str, trip_tab, validation_tab, entry_n
         st.error(T.TX_INF_SUMMARY_LABEL + md(report["summary"]))
         representative = report["representative"]
         if representative is not None:
-            counts = report["fail_counts"]
-            st.caption(T.TX_FAIL_COUNTS_CAPTION.format(n=len(last_round(result))))
-            st.table([{T.LABEL_FAIL_RULE: T.RULE_NAMES[n], T.LABEL_FAIL_COUNT: str(counts[f"rule_{n}"])}
-                      for n in RULE_IDS], hide_index=True)
+            # D12: the Validation Matrix replaces the FAIL counts' caption and table; each row's FAIL
+            # count is `fail_counts` (it is drawn from the rule results; the test compares the two).
+            visual.render_validation_matrix(result)
             candidate = _candidate(result, representative["plan_id"])
             st.subheader(md(T.TX_REPRESENTATIVE_HEADING.format(label=T.TX_REPRESENTATIVE,
                                                                 time=fmt_time(candidate["departure_time"]))))
@@ -709,6 +719,7 @@ def render_infeasible(result: dict, mode: str, trip_tab, validation_tab, entry_n
             st.markdown("\n".join(f"- {md(a['text'])}" for a in report["alternatives"]))
         st.caption(T.TX_APP_ALT_NOTE)
         if representative is not None:
+            visual.render_mission_validation(result)
             render_rules(result, candidate, T.TX_REPRESENTATIVE)
         render_candidates(result)
         render_replan(result)
