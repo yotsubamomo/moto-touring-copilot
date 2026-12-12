@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CR-02 介面改版提案（Moto Touring Copilot）</title>
+<meta name="claude:search" content="重機旅遊規劃顧問 Streamlit 介面的改版提案：參考的產品、色彩與字型系統、只換 theme 的方案 A 與版面重整的方案 B 的前後對照擷圖、成本與風險，以及要專題負責人決定的事。暖白底、石油藍綠主色、左側目錄、前後對照並排。">
+<style>
+  :root { --ink:#1C2430; --muted:#4B5563; --line:#E4DED4; --bg:#FBFAF7; --sand:#F2EEE7; --teal:#0F766E; --orange:#C2410C; --ok:#166534; --okbg:#ECF7F0; --warn:#854D0E; --warnbg:#FDF6E3; --bad:#991B1B; --badbg:#FCEEEE; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif; color:var(--ink); background:var(--bg); line-height:1.75; }
+  .layout { display:grid; grid-template-columns:240px minmax(0,1fr); max-width:1360px; margin:0 auto; }
+  nav { position:sticky; top:0; align-self:start; height:100vh; overflow:auto; padding:28px 16px; border-right:1px solid var(--line); background:var(--sand); font-size:14px; }
+  nav a { display:block; color:var(--ink); text-decoration:none; padding:4px 8px; border-radius:6px; }
+  nav a:hover { background:#E8E2D8; }
+  nav .sub { padding-left:20px; color:var(--muted); }
+  main { padding:36px 44px 96px; max-width:1100px; }
+  h1 { font-size:30px; margin:0 0 6px; letter-spacing:.01em; }
+  h2 { font-size:23px; margin:56px 0 14px; padding-top:14px; border-top:2px solid var(--line); }
+  h3 { font-size:18.5px; margin:32px 0 10px; }
+  p, li { font-size:16px; }
+  a { color:var(--orange); }
+  .meta { color:var(--muted); font-size:14px; }
+  .banner { background:var(--warnbg); border:1px solid #F1D9A6; color:var(--warn); padding:12px 16px; border-radius:10px; margin:18px 0; }
+  .tldr { background:#fff; border:1px solid var(--line); border-left:6px solid var(--teal); border-radius:12px; padding:16px 20px; margin:20px 0; }
+  .tldr ol { margin:6px 0 0; padding-left:22px; }
+  table { border-collapse:collapse; width:100%; font-size:15px; margin:12px 0; background:#fff; }
+  th, td { border:1px solid var(--line); padding:7px 11px; text-align:left; vertical-align:top; }
+  th { background:var(--sand); }
+  code { background:var(--sand); padding:0 5px; border-radius:4px; font-size:14px; }
+  pre { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; overflow:auto; font-size:13.5px; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:14px 0 30px; }
+  .pair figure, .single { margin:0; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .single { margin:14px 0 30px; }
+  .pair .scroll { max-height:640px; overflow:auto; }
+  figure img { display:block; width:100%; height:auto; }
+  figcaption { padding:9px 14px; background:var(--sand); font-size:14.5px; border-top:1px solid var(--line); }
+  .tag { display:inline-block; font-size:12.5px; font-weight:700; padding:0 8px; border-radius:6px; margin-right:6px; }
+  .t-now { background:#E5E7EB; color:#374151; }
+  .t-a { background:#CCEBE7; color:#0B4F49; }
+  .t-b { background:#FBE3D3; color:#8A2E08; }
+  .swatches { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin:12px 0; }
+  .sw { border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff; font-size:13.5px; }
+  .sw .chip { height:52px; display:flex; align-items:center; padding:0 12px; font-weight:700; }
+  .sw .txt { padding:6px 12px 8px; }
+  .opt { border:1px solid var(--line); border-radius:12px; background:#fff; padding:14px 18px; margin:12px 0; }
+  .opt.rec { border:2px solid var(--teal); }
+  .opt h4 { margin:0 0 6px; font-size:17px; }
+  .pill { display:inline-block; font-size:12.5px; padding:0 8px; border-radius:999px; border:1px solid var(--line); margin-left:6px; }
+  .p-ok { color:var(--ok); background:var(--okbg); border-color:#BFE3CC; }
+  .p-warn { color:var(--warn); background:var(--warnbg); border-color:#F1D9A6; }
+  .p-bad { color:var(--bad); background:var(--badbg); border-color:#F2C4C4; }
+  main { min-width:0; }
+  .tablewrap { overflow-x:auto; }
+  @media (max-width:960px) { .layout { grid-template-columns:minmax(0,1fr); } nav { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); } main { padding:22px; } .pair { grid-template-columns:minmax(0,1fr); } table { display:block; overflow-x:auto; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <a href="#top"><b>CR-02 介面改版提案</b></a>
+  <a href="#decide">0. 結論與要決定的事</a>
+  <a href="#now">1. 現在哪裡不好看</a>
+  <a href="#refs">2. 參考了誰、借什麼</a>
+  <a href="#system">3. 設計系統</a>
+  <a href="#a">4. 方案 A：只換 theme</a>
+  <a href="#b">5. 方案 B：版面重整</a>
+  <a class="sub" href="#b-shots">樣稿擷圖</a>
+  <a class="sub" href="#b-obs">對應 10 項觀察</a>
+  <a href="#c">6. 不建議：自訂 CSS</a>
+  <a href="#cost">7. 成本、風險與時程</a>
+  <a href="#try">8. 自己試</a>
+  <a href="#limits">9. 這份提案的限制</a>
+</nav>
+<main>
+<h1 id="top">CR-02 介面改版提案</h1>
+<p class="meta">2026-12-12 ・ 狀態：<b>提案，尚未裁決</b> ・ 對象：示範入口 <code>app/demo.py</code> 與正式入口共用的介面（<code>app/mtc_app/</code>） ・ 程式基線 B4 <code>058b19e</code>（程式凍結中，這份提案沒有改任何程式） ・ Streamlit 1.67.0</p>
+<div class="banner"><b>畫面上的資料全部是合成的。</b>方案 A 的擷圖來自示範入口，只換了 theme 設定；方案 B 的擷圖來自一支獨立的樣稿程式（不接後端，按鈕不會規劃），裡面的數字照抄示範情境 S-01 與 S-06 的畫面。兩者都不是真實行程的建議，也不是 E1 Lite 或 E2 的實驗結果。</div>
+
+<h2 id="decide">0. 結論與要決定的事</h2>
+<div class="tldr">
+<b>建議：方案 A 全做，加上方案 B 的三個低風險項目（下面稱 B-lite）；完整的方案 B 等交件後再說。</b>
+<ol>
+  <li><b>方案 A（只換 theme）</b>：改 <code>.streamlit/config.toml</code> 的 theme：Noto Sans TC 字型、石油藍綠主色、暖白底、圓角、粗體數字、柔和的狀態色。<b>不改任何 Python</b>。估計半天，含測試與 UI delta。</li>
+  <li><b>B-lite（三項）</b>：①結果頂端改成一張狀態卡片（狀態、一句話結論、四個有外框的時間）；②規則清單先列 FAIL／UNKNOWN，PASS 收合；③錯誤訊息改放在「規劃」按鈕正下方（觀察 1、2）。估計 1.5–2 天。</li>
+  <li><b>完整方案 B</b>（寬版、左側欄、左右兩欄、時間軸圖）：最好看，但動到 UI 設計的「Trip Planner 固定在上方」與 Profile 的位置，要改 UI delta、重做大部分介面測試與演練。估計 3–5 天，離 12/24 交件太近，<b>不建議現在做</b>。</li>
+</ol>
+</div>
+<p>要專題負責人決定的事：</p>
+<table>
+<tr><th>#</th><th>決定</th><th>為什麼要你決定</th></tr>
+<tr><td>D1</td><td>要不要為介面改版開<b>程式凍結的例外</b>，範圍到哪裡（A、A＋B-lite、A＋完整 B，或都不做）</td><td>程式凍結在 B4；任何介面改動都要例外。</td></tr>
+<tr><td>D2</td><td>接受 UI delta 的變更：主色由 <code>#1E40AF</code> 改為 <code>#0F766E</code>，並新增字型與色彩設定（<code>tests/test_streamlit_theme.py</code> 目前檢查 theme 只有 primaryColor）</td><td>UI delta 與測試寫定了現在的值。</td></tr>
+<tr><td>D3</td><td>字型來源：Google Fonts（要連網，離線時退回微軟正黑體）或把 Noto Sans TC 字型檔放進 repo（離線也一樣，但檔案數 MB）</td><td>現場報告在你的筆電上；網路狀況只有你知道。</td></tr>
+</table>
+
+<h2 id="now">1. 現在哪裡不好看</h2>
+<p>介面本身的資訊是完整的，問題在「看起來像 Streamlit 的預設範本」：</p>
+<ul>
+  <li><b>字型</b>：預設的 Source Sans 沒有中文字，中文退回系統字型，中英文粗細不一致；大數字（16:45）是細體，不像儀表板的主數字。</li>
+  <li><b>顏色</b>：只設了主色 <code>#1E40AF</code>，其餘全是預設；白底、藍色、灰色，沒有和「重機、路線、戶外」有關的個性。</li>
+  <li><b>層次</b>：狀態、時間、說明、條件、加油、天氣、來源全是同一層，平鋪在單欄裡；最重要的「能不能去、幾點出發」沒有被框出來。</li>
+  <li><b>頁面很長</b>（UI 說明第 4 節觀察 7）：情境在最上方、「規劃」按鈕在表單底部、結果在更下面，示範時要上下捲好幾次。</li>
+  <li><b>訊息位置</b>（觀察 1、2）：錯誤訊息出現在行程描述下方，離剛按的「規劃」按鈕約 850 px；同一則訊息還會出現兩次。</li>
+</ul>
+<div class="pair">
+  <figure><div class="scroll"><img src="img/now-f00-initial.png" alt="現在的初始畫面：白底、預設字型、單欄"></div><figcaption><span class="tag t-now">現在</span>初始畫面</figcaption></figure>
+  <figure><div class="scroll"><img src="img/a-f00-initial.png" alt="方案 A 的初始畫面：暖白底、Noto Sans TC、圓角"></div><figcaption><span class="tag t-a">方案 A</span>同一個畫面，只換 theme</figcaption></figure>
+</div>
+
+<h2 id="refs">2. 參考了誰、借什麼</h2>
+<p>只借<b>版面與資訊排列的做法</b>，不複製任何網站的圖、圖示、商標或 CSS。產品的行為依廠商頁面、說明文件與 App Store 介紹整理，沒有實際操作這些 App。</p>
+<table>
+<tr><th>參考</th><th>它怎麼做</th><th>我們借什麼</th></tr>
+<tr><td><a href="https://docs.kurviger.com/app/manual/route">Kurviger</a></td><td>途經點清單上方、下面一行路線摘要（距離、時間、警告），再下面是沿距離的高度圖</td><td>路線卡片：起點 → 途經點 → 目的地的標籤列＋一行摘要（方案 B）</td></tr>
+<tr><td><a href="https://support.calimoto.com/hc/en-us/articles/11594076091932-What-Exactly-is-calimoto">Calimoto</a></td><td>路線風格用幾個按鈕切換；加油點標在路線上</td><td>「單向／來回」改成 <code>st.segmented_control</code>（方案 B）</td></tr>
+<tr><td><a href="https://support.roadtrippers.com/hc/en-us/articles/200632079-Planning-a-Trip-on-Our-Website">Roadtrippers</a></td><td>行程統計（站數、時間、距離）放在可收合的行程面板旁</td><td>4 個有外框的數字卡片；輸入放側欄（方案 B）</td></tr>
+<tr><td><a href="https://support.google.com/waze/answer/7502125">Waze Planned Drives</a></td><td>給定抵達時間，反推「幾點要出發」</td><td>把「最晚出發」當主角，放在第一張卡片（方案 B、B-lite）</td></tr>
+<tr><td><a href="https://developer.apple.com/news/?id=970ncww4">Flighty</a>（Apple Behind the Design）</td><td>重要時間放在卡片頂端，細節分組放在下面；機場看板式的清楚排版</td><td>狀態卡片：狀態標籤、一句話結論、四個時間；時間軸標出出發、保守抵達、期限（方案 B、B-lite）</td></tr>
+<tr><td><a href="https://docs.github.com/en/pull-requests/reference/status-checks">GitHub status checks</a></td><td>每個檢查一列：狀態、結論、可展開的細節；上方一行總數</td><td>規則清單：上方「4 條規則：2 通過・1 未通過・1 無法判定」，每條一張卡片（方案 B、B-lite）</td></tr>
+<tr><td><a href="https://developer.chrome.com/docs/lighthouse/overview">Lighthouse</a></td><td>沒通過的項目在前，「Passed audits」收合在後</td><td>FAIL／UNKNOWN 先列，PASS 收進「通過的規則（n）」（方案 B、B-lite）</td></tr>
+<tr><td><a href="https://docs.streamlit.io/develop/api-reference/configuration/config.toml">Streamlit config.toml</a></td><td>1.44 起可設定字型、顏色與圓角；1.50 起有具名色盤與網址字型</td><td>方案 A 的全部做法；已在本機的 Streamlit 1.67.0 確認這些設定存在</td></tr>
+</table>
+<p class="meta">另外用 ui-ux-pro-max 的設計系統搜尋（「motorcycle trip planner」「road trip planner」「data-dense dashboard」）。它建議的「冒險橘＋地圖藍綠」被採用為方向，但橘色不當主色（理由見第 3 節）；它建議的 Fira 字型沒有中文字，改用 Noto Sans TC；它建議的 Aurora 風格與捲動敘事是行銷頁用的，不適合工具，不採用。</p>
+
+<h2 id="system">3. 設計系統</h2>
+<h3>色彩</h3>
+<p>方向是「柏油路＋石油藍綠＋夕陽橘」：深藍灰的字像柏油，暖白與沙色的底像紙本地圖，主色用藍綠，強調用橘。<b>狀態色的意義不變</b>（綠＝可行／通過、黃＝有條件、紅＝不可行／未通過、灰＝無法判定），只把底色調柔和。下表的對比度是依 WCAG 公式計算的，全部達到 AA（4.5:1）。</p>
+<div class="swatches">
+  <div class="sw"><div class="chip" style="background:#1C2430;color:#fff">#1C2430</div><div class="txt">文字（柏油）<br>對底色 14.97:1</div></div>
+  <div class="sw"><div class="chip" style="background:#FBFAF7;color:#1C2430">#FBFAF7</div><div class="txt">頁面底色（暖白）</div></div>
+  <div class="sw"><div class="chip" style="background:#F2EEE7;color:#1C2430">#F2EEE7</div><div class="txt">次要底色（沙色）：輸入框、側欄<br>文字 13.51:1</div></div>
+  <div class="sw"><div class="chip" style="background:#0F766E;color:#fff">#0F766E</div><div class="txt">主色（石油藍綠）：按鈕、分頁、選取<br>白字 5.47:1</div></div>
+  <div class="sw"><div class="chip" style="background:#C2410C;color:#fff">#C2410C</div><div class="txt">連結與強調（夕陽橘）<br>對底色 4.96:1</div></div>
+  <div class="sw"><div class="chip" style="background:#E4DED4;color:#1C2430">#E4DED4</div><div class="txt">邊框</div></div>
+  <div class="sw"><div class="chip" style="background:#ECF7F0;color:#166534">FEASIBLE 可行</div><div class="txt">綠：6.50:1</div></div>
+  <div class="sw"><div class="chip" style="background:#FDF6E3;color:#854D0E">CONDITIONAL</div><div class="txt">黃：6.35:1</div></div>
+  <div class="sw"><div class="chip" style="background:#FCEEEE;color:#991B1B">INFEASIBLE 不可行</div><div class="txt">紅：7.36:1</div></div>
+  <div class="sw"><div class="chip" style="background:#F2EEE7;color:#4B5563">UNKNOWN</div><div class="txt">灰：6.54:1</div></div>
+</div>
+<p><b>為什麼主色不用橘色：</b>ui-ux-pro-max 建議的 <code>#EA580C</code> 配白字只有 3.56:1，達不到 AA；而且橘色太接近「有條件可行」的黃與警示，會讓按鈕看起來像警告。橘色只用在連結與少量強調。</p>
+<h3>字型與尺寸</h3>
+<ul>
+  <li><b>Noto Sans TC</b>（400／500／700），標題與內文同一套；退回順序：微軟正黑體 → 蘋方 → 系統字型。</li>
+  <li>內文 16 px；標題 2.1／1.55／1.25 rem，粗體 700；<code>st.metric</code> 的數字 2 rem、粗體 700。</li>
+  <li>圓角 0.75 rem（按鈕 0.6 rem）；輸入元件有細邊框（<code>showWidgetBorder</code>）。</li>
+</ul>
+<h3>規則</h3>
+<ul>
+  <li>只用 Streamlit 1.67.0 的標準元件，<b>不加自訂 HTML、CSS 或 JavaScript</b>（<code>app/mtc_app/page.py</code> 的規定）。</li>
+  <li>狀態不只用顏色表達：每個標籤都有文字（FEASIBLE 可行、FAIL 未通過）。</li>
+  <li>不用表情符號當圖示。</li>
+</ul>
+
+<h2 id="a">4. 方案 A：只換 theme</h2>
+<p>只改 <code>.streamlit/config.toml</code> 的 <code>[theme]</code>，約 35 行（完整內容在 <a href="poc-theme-a/.streamlit/config.toml"><code>poc-theme-a/.streamlit/config.toml</code></a>）。擷圖是把示範入口放在那個資料夾啟動、用 UI 說明的擷圖程式重拍的；repo 根目錄的設定檔沒有改。</p>
+<p>效果是「同樣的版面，比較有質感」：中文字型一致、數字變粗、底色變暖、卡片圓角。<b>它不會讓頁面變短，也不會改變資訊的排列。</b></p>
+<h3>Trip Planner 表單</h3>
+<div class="pair">
+  <figure><div class="scroll"><img src="img/now-f05-form.png" alt="現在的表單"></div><figcaption><span class="tag t-now">現在</span>F-05 表單</figcaption></figure>
+  <figure><div class="scroll"><img src="img/a-f05-form.png" alt="方案 A 的表單"></div><figcaption><span class="tag t-a">方案 A</span>輸入框是沙色底、細邊框；主按鈕是藍綠色</figcaption></figure>
+</div>
+<h3>狀態與時間（S-01）</h3>
+<div class="pair">
+  <figure><img src="img/now-s01-r2-status.png" alt="現在的狀態與時間"><figcaption><span class="tag t-now">現在</span>R-02 數字是細體</figcaption></figure>
+  <figure><img src="img/a-s01-r2-status.png" alt="方案 A 的狀態與時間"><figcaption><span class="tag t-a">方案 A</span>數字粗體、標籤色柔和</figcaption></figure>
+</div>
+<h3>逐條規則（S-01）</h3>
+<div class="pair">
+  <figure><div class="scroll"><img src="img/now-s01-v1-rules.png" alt="現在的規則清單"></div><figcaption><span class="tag t-now">現在</span>V-01</figcaption></figure>
+  <figure><div class="scroll"><img src="img/a-s01-v1-rules.png" alt="方案 A 的規則清單"></div><figcaption><span class="tag t-a">方案 A</span>卡片圓角、粗體規則名稱</figcaption></figure>
+</div>
+<h3>代表性失敗候選（S-06）</h3>
+<div class="pair">
+  <figure><div class="scroll"><img src="img/now-s06-v2-failcand.png" alt="現在的失敗候選"></div><figcaption><span class="tag t-now">現在</span>V-03</figcaption></figure>
+  <figure><div class="scroll"><img src="img/a-s06-v2-failcand.png" alt="方案 A 的失敗候選"></div><figcaption><span class="tag t-a">方案 A</span>紅、灰標籤的底色較柔和，文字對比仍達 AA</figcaption></figure>
+</div>
+
+<h2 id="b">5. 方案 B：版面重整</h2>
+<p>在方案 A 的 theme 上重新排版，仍然只用標準元件（<code>layout="wide"</code>、<code>st.sidebar</code>、<code>st.columns</code>、<code>st.container(border=True)</code>、<code>st.metric(border=True)</code>、<code>st.badge</code>、<code>st.pills</code>、<code>st.segmented_control</code>、<code>st.altair_chart</code>）。擷圖來自 <a href="poc-layout-b/mockup_b.py"><code>poc-layout-b/mockup_b.py</code></a>：一支約 170 行的獨立樣稿，不匯入產品程式，畫面寬 1440 px。</p>
+<ul>
+  <li><b>左側欄</b>：示範情境與騎士 Profile（目前在頁首與表單之間）。</li>
+  <li><b>左欄</b>：行程條件。進階欄位（目標路線 GPX、資料模式）收進一個展開區；「規劃」按鈕下方就是訊息的位置。</li>
+  <li><b>右欄頂端是狀態卡片</b>：狀態標籤、路線一行摘要、一句話結論、四個有外框的時間，下面是時間軸（出發、保守抵達、期限，灰色是餘裕）。</li>
+  <li><b>路線卡片</b>：起點 → 途經點 → 目的地 → 回到起點；配速資料的涵蓋比例改成進度條。</li>
+  <li><b>Validation</b>：上方一行總數；FAIL 與 UNKNOWN 各一張卡片；PASS 收進「通過的規則（n）」。</li>
+</ul>
+<h3 id="b-shots">樣稿擷圖</h3>
+<figure class="single"><img src="img/b-s01-trip.png" alt="方案 B 樣稿：S-01 可行的計畫，Trip Result 分頁"><figcaption><span class="tag t-b">方案 B</span>S-01 可行：一個畫面內看到條件、結論、四個時間、時間軸與路線，不用捲動</figcaption></figure>
+<figure class="single"><img src="img/b-s06-validation.png" alt="方案 B 樣稿：S-06 不可行，Validation 分頁"><figcaption><span class="tag t-b">方案 B</span>S-06 不可行：規則 2 FAIL 與規則 4 UNKNOWN 先列；通過的 2 條收合；下方是重新規劃紀錄</figcaption></figure>
+<div class="pair">
+  <figure><div class="scroll"><img src="img/b-s01-validation.png" alt="方案 B 樣稿：S-01 Validation"></div><figcaption><span class="tag t-b">方案 B</span>S-01 全部通過時，通過的規則直接展開</figcaption></figure>
+  <figure><div class="scroll"><img src="img/b-s06-trip.png" alt="方案 B 樣稿：S-06 Trip Result"></div><figcaption><span class="tag t-b">方案 B</span>S-06 的 Trip Result：替代方案放在最上方（未經驗證，不會自動執行）</figcaption></figure>
+</div>
+<h3 id="b-obs">對應 UI 說明第 4 節的 10 項觀察</h3>
+<table>
+<tr><th>#</th><th>觀察</th><th>方案 A</th><th>B-lite</th><th>完整 B</th></tr>
+<tr><td>1</td><td>錯誤訊息在畫面外</td><td>—</td><td>解決（訊息移到按鈕下）</td><td>解決</td></tr>
+<tr><td>2</td><td>同一則訊息出現兩次</td><td>—</td><td>解決（只留一處）</td><td>解決</td></tr>
+<tr><td>3</td><td>「說明」看起來重複</td><td>—</td><td>—</td><td>部分（一句話結論在卡片，說明在分頁）</td></tr>
+<tr><td>4</td><td>S-09 與 S-10 訊息相同</td><td>—</td><td>—</td><td>—（是文字與邏輯，不是版面）</td></tr>
+<tr><td>5</td><td>行程型態沒有勾選</td><td>—</td><td>—</td><td>—（是表單狀態，不是版面）</td></tr>
+<tr><td>6</td><td>分頁停在上一次的位置</td><td>—</td><td>—</td><td>—（Streamlit 分頁的行為）</td></tr>
+<tr><td>7</td><td>頁面很長</td><td>—</td><td>改善（結論先看到）</td><td>解決（兩欄＋側欄）</td></tr>
+<tr><td>8</td><td>第一次開頁面較慢</td><td>可能略慢（多下載字型）</td><td>—</td><td>—</td></tr>
+<tr><td>9</td><td>道路名稱重複</td><td>—</td><td>—</td><td>—（可另外處理）</td></tr>
+<tr><td>10</td><td>規劃進度框內容少</td><td>—</td><td>—</td><td>—</td></tr>
+</table>
+
+<h2 id="c">6. 不建議：自訂 CSS</h2>
+<p>用 <code>st.html</code> 注入 <code>&lt;style&gt;</code>、或照抄別人網站的 CSS，可以做出更自由的樣子（漸層、陰影、自訂卡片），但 <code>app/mtc_app/page.py</code> 寫定「只用 Streamlit 1.67.0 的標準元件，不用自訂 HTML、CSS 或 JavaScript」，要改的是規格本身；而且 Streamlit 改版時，靠內部 class 名稱的 CSS 很容易失效。<b>不建議。</b></p>
+
+<h2 id="cost">7. 成本、風險與時程</h2>
+<p>時程上限：12/24 交件（P13）、12/26 截止；現場報告在你的筆電上。以下工時是估計，不是量測。</p>
+<table>
+<tr><th>範圍</th><th>要改的檔案</th><th>估計</th><th>風險</th></tr>
+<tr><td>方案 A <span class="pill p-ok">建議</span></td><td><code>.streamlit/config.toml</code>、<code>tests/test_streamlit_theme.py</code>、<code>docs/ui/UI_CR01_DELTA.md</code></td><td>約半天（含完整測試 ~12 分鐘、重拍 UI 說明 ~12 分鐘）</td><td>低。沒有 Python 改動；狀態標籤的顏色由 theme 決定，現有測試只檢查標籤文字與顏色名稱</td></tr>
+<tr><td>B-lite <span class="pill p-ok">建議</span></td><td><code>app/mtc_app/results.py</code>、<code>page.py</code>、<code>form.py</code>，與其 AppTest 測試</td><td>1.5–2 天</td><td>中。<code>tests/test_app_page.py</code> 有檢查元件順序的測試（例如 <code>test_ac1_main_page_order_pg1</code>）；訊息移位要改順序測試</td></tr>
+<tr><td>完整方案 B <span class="pill p-bad">不建議現在做</span></td><td>上面全部，加上 UI delta 的版面章節</td><td>3–5 天</td><td>高。改變 UI 設計的「Trip Planner 固定在上方」與 Profile 的位置；11 個測試檔共 61 處用到 AppTest；操作稿、演練（P15）與 UI 說明全部要重做</td></tr>
+</table>
+<p>任何一個範圍都會連帶：</p>
+<ul>
+  <li>重拍 UI 說明的 64 張圖（擷圖程式已經有，約 12 分鐘）；如果示範影片已經錄了，要重錄。</li>
+  <li>重新演練現場報告（P15）。</li>
+  <li>完整測試與 release gate 重跑。</li>
+  <li>介面改動要依 Bindings 決定 lane 與審查；這份提案不決定 lane。</li>
+</ul>
+
+<h2 id="try">8. 自己試</h2>
+<p>在 repo 根目錄、PowerShell 下。兩者都只用合成資料，不讀 <code>data/</code>，不呼叫任何 API。</p>
+<p>方案 A（示範入口套用提案的 theme，開在 8502 埠）：</p>
+<pre>$r = (Get-Location).Path; $env:PYTHONPATH = "$r\src"
+Set-Location docs\cr\CR-02-appendix\poc-theme-a
+&amp; "$r\.venv\Scripts\python.exe" -m streamlit run "$r\app\demo.py" --server.port 8502</pre>
+<p>方案 B 樣稿（開在 8503 埠；也要在 <code>poc-theme-a</code> 資料夾裡啟動，才會套用同一套 theme）：</p>
+<pre>$r = (Get-Location).Path
+Set-Location docs\cr\CR-02-appendix\poc-theme-a
+&amp; "$r\.venv\Scripts\python.exe" -m streamlit run "$r\docs\cr\CR-02-appendix\poc-layout-b\mockup_b.py" --server.port 8503</pre>
+
+<h2 id="limits">9. 這份提案的限制</h2>
+<ul>
+  <li>方案 B 是靜態樣稿：狀態、時間、規則文字照抄 S-01、S-06 在示範入口的畫面；表單的行程描述是示意文字；S-06 畫面沒有的數字（典型抵達、餘裕）顯示為「—」。</li>
+  <li>工時是估計。B-lite 與完整 B 實際要改哪些測試，要等開始做才會確定。</li>
+  <li>字型從 Google Fonts 載入時，瀏覽器會向 Google 要字型檔（只送出一般的網頁請求，不送任何行程資料）；離線時會退回微軟正黑體，畫面仍可用但字型不同。</li>
+  <li>只在 Windows 的 Chrome、寬 1100 px（方案 A）與 1440 px（方案 B）擷圖；沒有測手機寬度與深色模式。</li>
+  <li>參考產品的行為依公開說明整理，沒有實際操作；部分產品（Scenic、Ventusky）找不到可用的說明，沒有列入。</li>
+</ul>
+</main>
+</div>
+</body>
+</html>

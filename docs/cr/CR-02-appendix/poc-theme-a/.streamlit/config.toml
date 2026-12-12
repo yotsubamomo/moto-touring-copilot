@@ -1,0 +1,50 @@
+# CR-02 方案 A（換膚）的提案 theme。只用 Streamlit 1.67 的 theme 設定，不改程式、不加 CSS。
+# 試用：在這個資料夾裡啟動 app/demo.py（見 CR-02 第 6 節）；repo 根目錄的 .streamlit/config.toml 不變。
+# 調色：瀝青深藍灰（文字）、石油藍綠（主色：按鈕、分頁、選取）、沙色（次要底色）、日落橘（連結與強調）。
+# 狀態色的意義不變：綠＝可行／通過、黃＝有條件、紅＝不可行／未通過、灰＝無法判定。
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"
+
+[server]
+headless = true
+address = "localhost"
+
+[theme]
+base = "light"
+primaryColor = "#0F766E"
+backgroundColor = "#FBFAF7"
+secondaryBackgroundColor = "#F2EEE7"
+textColor = "#1C2430"
+borderColor = "#E4DED4"
+showWidgetBorder = true
+baseRadius = "0.75rem"
+buttonRadius = "0.6rem"
+linkColor = "#C2410C"
+font = "Noto Sans TC:https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap, Microsoft JhengHei, PingFang TC, sans-serif"
+headingFont = "Noto Sans TC:https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap, Microsoft JhengHei, PingFang TC, sans-serif"
+headingFontSizes = ["2.1rem", "1.55rem", "1.25rem", "1.1rem", "1rem", "0.9rem"]
+headingFontWeights = [700, 700, 700, 600, 600, 600]
+baseFontSize = 16
+metricValueFontSize = "2rem"
+metricValueFontWeight = 700
+paddingTop = "2.5rem"
+greenColor = "#15803D"
+greenTextColor = "#166534"
+greenBackgroundColor = "#ECF7F0"
+yellowColor = "#CA8A04"
+yellowTextColor = "#854D0E"
+yellowBackgroundColor = "#FDF6E3"
+redColor = "#B91C1C"
+redTextColor = "#991B1B"
+redBackgroundColor = "#FCEEEE"
+blueColor = "#1E5A8A"
+blueTextColor = "#1E3A5F"
+blueBackgroundColor = "#EEF3F7"
+orangeColor = "#C2410C"
+violetColor = "#6D28D9"
+grayTextColor = "#4B5563"
+dataframeHeaderBackgroundColor = "#F2EEE7"
