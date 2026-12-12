@@ -248,7 +248,7 @@ def build() -> str:
 <title>{E(title)}</title><style>{CSS}</style></head><body>
 <header><div class="wrap"><div class="eyebrow">CR-02 / MVP+ / PROPOSAL FOR PROJECT OWNER REVIEW</div>
 <h1>{inline(title)}</h1>
-<div class="badges"><span class="warn">第二版：Conditional Acceptance；待選定版面（D13）</span><span>B4 Freeze 有效；不修改 src/、app/、tests/</span><span>資料全部是示範的合成資料</span><span>2026-12-12</span></div></div></header>
+<div class="badges"><span class="warn">ACCEPTED：Wide MVP+（D13）；已批准 Production Implementation</span><span>B4 Freeze 有效；不修改 src/、app/、tests/</span><span>資料全部是示範的合成資料</span><span>2026-12-12</span></div></div></header>
 <nav><div class="wrap">{nav}</div></nav>
 <main><div class="wrap">
 {body}

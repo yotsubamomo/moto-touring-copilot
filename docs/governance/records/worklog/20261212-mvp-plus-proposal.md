@@ -5,7 +5,7 @@
 | Work item | W-MVP-PLUS |
 | Lane | Lightweight（Bindings 第 4 節）；產出是提案文件、獨立 PoC 與截圖，不是實作 |
 | 高風險類別 | 無（文件與獨立 PoC；不改產品程式；只執行示範後端與合成資料） |
-| 狀態 | **第二輪完成：Project Owner 已給 Conditional Acceptance；等待選定版面（D13）與 D14、D15**（第 8 節） |
+| 狀態 | **完成：Project Owner Final Approval（ACCEPTED）；Production Implementation 已批准，另開 work item**（第 10 節） |
 | 起點（基線） | 本機分支 `record-pr101-merge` 的 `1753857`（沒有 push） |
 | 日期 | 2026-12-12（`+08:00`） |
 
@@ -164,3 +164,32 @@
 | C-7 | 窄螢幕與側欄的實際畫面 NOT VERIFIED | Executor（實作時，AC-12 之外可選） |
 | C-8 | 實際投影的可讀性仍是交件前的確認事項（D11） | Project Owner |
 | C-9 | 本機 commit 沒有 push；比較頁沒有重新發布到私人頁面 | Project Owner（RB-1） |
+
+## 9. 版面的決定（2026-12-12）
+
+- **D13**：acceptor 對「Which layout should go to implementation?」的回答原文是「Wide MVP+」。記為 acceptor 授權紀錄 D-70。
+- **D14、D15**：主 session 依 D-19 委任採建議選項（D-71、D-72），acceptor 可以推翻。
+  - D14：TX-APP-IDLE、TX-APP-NO-PLAN 改為不依方向的文字。
+  - D15：以 2026-12-20 為 rollback 的界線。
+- **不是實作的批准。** 三項都只在 Production Implementation 獲准後才生效。B4 Freeze 仍然有效：這次沒有修改 `src/`、`app/`、`tests/`、`pyproject.toml`、`.streamlit/`。
+  - Project Owner 在第二輪審查明寫「尚未批准 Production Implementation」。
+  - G-RB 的程式凍結（`decision-20261205-g-rb.md` 第 0 列）寫明除非 DA 另行裁決一律不改程式。D-39 的功能截止也是 12/12。
+  - 因此實作的開始仍向 acceptor 確認，不以 D-19 代答。
+- 更新：
+  - `CR-02-mvp-plus.md`：狀態、第 2.5 節、第 7 節第 1 步、第 10 節。
+  - `mvp-plus.html`、`index.html`：狀態標示。
+
+| # | Concern | Owner |
+| --- | --- | --- |
+| C-10 | Production Implementation 的批准（B4 Freeze 例外；之後由 DA 判定 lane 並寫 SPEC-APP 修訂） | Project Owner |
+
+## 10. Final Approval（2026-12-12）
+
+acceptor 的「CR-02 MVP+ — Final Approval」，Review Result：**ACCEPTED**。要點（原文摘錄）：
+- 「已接受第二版 CR-02-mvp-plus.md 與 Layout PoC 的比較結果。」
+- D13「採用 Wide MVP+，Mission Input / Trip Result 兩區版面，不採用 Sidebar」；D14、D15 由 acceptor 親自接受（取代第 9 節的 D-19 委任，D-71、D-72）；「D4–D12 與新版 AC-1～AC-13 全部接受」。
+- 「正式結束 Design Exploration，批准依既有 Governance Workflow 進入 Production Implementation。」由 Design Authority 判定 lane（傾向 Lightweight）、建立 B4 Freeze 的限定例外紀錄、更新 SPEC-APP 與 UI_CR01_DELTA、依 §7 執行（D-73）。
+- 維持 A、B、C 三個 commit；Centered 只作中間驗收基線與 rollback 落點；PR 的合併方式要保留 commit C 可獨立撤回，不 squash，遵守 RB-1。
+- Verification 另外確認：規劃、修改條件、Stale Result、路線確認、追問、重新規劃的實際操作；PG-1 順序與 table count 的既有測試；ER-1 對 Presentation Module 異常的處理；窄螢幕的基本 smoke test。實際投影維持為交件前驗收。
+
+C-5、C-10 關閉。第 9 節「不是實作的批准」的判斷由本節取代。實作是新的 work item（W-MVP-IMPL），範圍由 DA 的紀錄界定；本 worklog 結束。

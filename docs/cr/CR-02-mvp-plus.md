@@ -1,6 +1,6 @@
 # CR-02 MVP+：Ridgeline 視覺識別的 Spec Delta、Impact Analysis、Acceptance Criteria 與 Implementation Plan
 
-> 日期：2026-12-12。狀態：**第二版。Project Owner 已給 Conditional Acceptance（第 1 節）；待 Project Owner 選定版面（D13，第 2 節）。** 這是最後一次 Layout PoC 比較，選定後依既有的 Governance Workflow 進入正式實作（第 7 節）。B4 Freeze 仍然有效：本文件沒有修改 `src/`、`app/`、`tests/`、`pyproject.toml` 或根目錄的 `.streamlit/`，程式仍凍結在 B4 `058b19e`，Production Implementation 尚未批准。
+> 日期：2026-12-12。狀態：**ACCEPTED（Project Owner Final Approval，2026-12-12）。** 接受第二版、D4–D15 與 AC-1～AC-13；採用 Wide MVP+（D13）；Design Exploration 正式結束，**批准依既有的 Governance Workflow 進入 Production Implementation**（第 7 節；acceptor 授權紀錄 D-70～D-73）。本文件本身沒有修改 src/、pp/、	ests/、pyproject.toml 或根目錄的 .streamlit/；實作由 Design Authority 的 B4 Freeze 限定例外紀錄界定範圍。
 
 PoC 與證據都在 `CR-02-art-direction/`：
 - `poc-streamlit/app_mvp.py`：在**實際的示範頁**上跑 MVP+。它呼叫產品自己的 `page.render` 與 `DemoBackend`，跟 `app/demo.py` 一樣，只在執行時替換三個結果函式；`app/` 沒有任何修改。`render_wide` 是 `page.render` 的複本，只改版面（標 `# WIDE`）。
@@ -71,7 +71,7 @@ Centered 的首屏是裝飾帶、標題、示範說明與 Profile；Trip Result 
 
 ### 2.5 推薦與折衷
 
-**推薦：Wide MVP+（兩區、側欄不用）。**
+**推薦：Wide MVP+（兩區、側欄不用）。Project Owner 已選定（D13，2026-12-12）。**
 - 它解決了 Project Owner 指出的問題：Initial Page 就有產品識別，結果出現後不必大量捲動就能看到核心決策資訊。
 - 它只動 Presentation Layer：`page.render` 改為兩區（約 40 行），加上兩個方向中立的文字（第 4.7 節）。後端、Agent、Validation、Data Model 與操作流程都不變。
 - 增加的成本估計 0.5–1 天（第 5 節）。
@@ -236,7 +236,7 @@ TX-APP-STALE 的「下方仍是上次規劃的結果」在 Wide 仍然正確（�
 
 ## 7. Implementation Plan
 
-1. **Project Owner 選定版面（D13）並接受本文件**，含第 9 節的 D14、D15。
+1. **Project Owner 選定版面（D13）並接受本文件**，含第 10 節的 D14、D15。**完成（2026-12-12，Final Approval：ACCEPTED；D-70～D-73）**：D13 Wide、D14、D15 都已接受，Production Implementation 已批准。
 2. **Design Authority**（依 Bindings）：
    - 判定 lane。建議 Lightweight：一個 execution unit，契約就是本文件，只涉及 Presentation Layer。若判為 Formal，就拆成三張票，對應第 7.2 節的三個 commit。
    - 寫 B4 Freeze 例外的範圍紀錄。
@@ -300,11 +300,11 @@ Rollback 不碰 `src/`、資料與實驗結果，因為 MVP+ 本來就不改它�
 
 | # | 決定 | 建議 |
 | --- | --- | --- |
-| D13 | 選定版面：Wide MVP+（兩區）或 Centered MVP+ | **Wide MVP+**（第 2.5 節）；Centered 是折衷與 rollback 的落點 |
-| D14 | （選 Wide 時）TX-APP-IDLE 與 TX-APP-NO-PLAN 改為不依方向的文字，並修改 `test_app_page.py` 第 1291 行的對照來源 | 接受；不改的話，Wide 的畫面會叫使用者看「上方」 |
-| D15 | Rollback 的時間界線：2026-12-20 還沒有 R1 通過且 gate PASS 的合併，就停在 B4 | 接受；交件預定 12/24，留 4 天給重拍與交件資料 |
+| D13 | 選定版面：Wide MVP+（兩區）或 Centered MVP+ | **Wide MVP+**（第 2.5 節）；Centered 是折衷與 rollback 的落點。**已決定：Wide**（acceptor 親自回答，2026-12-12；acceptor 授權紀錄 D-70） |
+| D14 | （選 Wide 時）TX-APP-IDLE 與 TX-APP-NO-PLAN 改為不依方向的文字，並修改 `test_app_page.py` 第 1291 行的對照來源 | 接受；不改的話，Wide 的畫面會叫使用者看「上方」。**已決定：接受**（acceptor 在 Final Approval 親自確認，D-71） |
+| D15 | Rollback 的時間界線：2026-12-20 還沒有 R1 通過且 gate PASS 的合併，就停在 B4 | 接受；交件預定 12/24，留 4 天給重拍與交件資料。**已決定：接受**（acceptor 在 Final Approval 親自確認，D-72） |
 
-D9–D12 已在第 1 節裁決。
+D9–D12 已在第 1 節裁決。Production Implementation 由 Final Approval 批准（D-73）。
 
 ## 11. 重複資訊的處理
 
