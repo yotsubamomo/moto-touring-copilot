@@ -1,6 +1,6 @@
 # CR-02 MVP+：Ridgeline 視覺識別的 Spec Delta、Impact Analysis、Acceptance Criteria 與 Implementation Plan
 
-> 日期：2026-12-12。狀態：**ACCEPTED（Project Owner Final Approval，2026-12-12）。** 接受第二版、D4–D15 與 AC-1～AC-13；採用 Wide MVP+（D13）；Design Exploration 正式結束，**批准依既有的 Governance Workflow 進入 Production Implementation**（第 7 節；acceptor 授權紀錄 D-70～D-73）。本文件本身沒有修改 src/、pp/、	ests/、pyproject.toml 或根目錄的 .streamlit/；實作由 Design Authority 的 B4 Freeze 限定例外紀錄界定範圍。
+> 日期：2026-12-12。狀態：**ACCEPTED（Project Owner Final Approval，2026-12-12）。** 接受第二版、D4–D15 與 AC-1～AC-13；採用 Wide MVP+（D13）；Design Exploration 正式結束，**批准依既有的 Governance Workflow 進入 Production Implementation**（第 7 節；acceptor 授權紀錄 D-70～D-73）。本文件本身沒有修改 `src/`、`app/`、`tests/`、`pyproject.toml` 或根目錄的 `.streamlit/`；實作由 Design Authority 的 B4 Freeze 限定例外紀錄（`derivation-mvp-plus-impl.md`）界定範圍。
 
 PoC 與證據都在 `CR-02-art-direction/`：
 - `poc-streamlit/app_mvp.py`：在**實際的示範頁**上跑 MVP+。它呼叫產品自己的 `page.render` 與 `DemoBackend`，跟 `app/demo.py` 一樣，只在執行時替換三個結果函式；`app/` 沒有任何修改。`render_wide` 是 `page.render` 的複本，只改版面（標 `# WIDE`）。
