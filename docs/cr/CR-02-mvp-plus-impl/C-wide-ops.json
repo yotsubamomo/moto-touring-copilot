@@ -1,0 +1,109 @@
+[
+ {
+  "check": "initial: two zones side by side (Mission Input left of Trip Result)",
+  "pass": true,
+  "detail": {
+   "mission": [
+    80,
+    240,
+    551,
+    1752
+   ],
+   "result": [
+    615,
+    240,
+    1286,
+    1752
+   ],
+   "same_column": false,
+   "textarea": [
+    97,
+    690,
+    534,
+    782
+   ],
+   "tablist": [
+    615,
+    240,
+    1286,
+    280
+   ],
+   "images": [
+    [
+     "rg-logo",
+     44
+    ],
+    [
+     "rg-strip",
+     1600
+    ],
+    [
+     "rg-idleart",
+     640
+    ]
+   ],
+   "hscroll": false,
+   "scrollWidth": 1366,
+   "clientWidth": 1366
+  }
+ },
+ {
+  "check": "initial: Trip Result shows the idle art and TX-APP-IDLE",
+  "pass": true,
+  "detail": null
+ },
+ {
+  "check": "1 plan: Departure Clock, four cards and Daylight Window",
+  "pass": true,
+  "detail": null
+ },
+ {
+  "check": "4 route block: in Mission Input, after the form",
+  "pass": true,
+  "detail": null
+ },
+ {
+  "check": "2 change a field: TX-APP-STALE above the tabs in Trip Result, names the field, result kept",
+  "pass": true,
+  "detail": [
+   "結果已過期。已修改的欄位：出發油量。下方仍是上次規劃的結果；請按「規劃」重新計算。",
+   true,
+   true
+  ]
+ },
+ {
+  "check": "3 plan again: the stale notice is gone and a result is shown",
+  "pass": true,
+  "detail": null
+ },
+ {
+  "check": "5 clarification: left unanswered gives TX-APP-CLARIFY-INCOMPLETE; the questions are in Mission Input",
+  "pass": true,
+  "detail": null
+ },
+ {
+  "check": "5 clarification: answered and replied gives a result",
+  "pass": true,
+  "detail": null
+ },
+ {
+  "check": "6 replanning s05: Validation Matrix, Mission Validation and the replanning record",
+  "pass": true,
+  "detail": null
+ },
+ {
+  "check": "6 replanning s06: Validation Matrix, Mission Validation and the replanning record",
+  "pass": true,
+  "detail": null
+ },
+ {
+  "check": "no plan (planner-unavailable): TX-APP-NO-PLAN in both tabs",
+  "pass": true,
+  "detail": null
+ },
+ {
+  "check": "route error (snapshot-missing): no Departure Clock, Daylight Window, matrix or lights",
+  "pass": true,
+  "detail": null
+ }
+]
