@@ -1288,7 +1288,7 @@ def test_e7_the_c_and_g3_texts_are_word_for_word_their_sources():
     for text, color in (T.LABEL_SIMULATED, T.LABEL_SNAPSHOT, T.LABEL_LIVE):
         assert f"| {text} |" in design and color in design
     assert all(name in design for name in T.TAB_NAMES)
-    assert T.TX_APP_IDLE in prototype and T.TX_APP_INF_POINTER in prototype
+    assert f"「{T.TX_APP_IDLE}」" in delta and T.TX_APP_INF_POINTER in prototype
     record = _read(RECORD)
     assert T.LABEL_FUEL in record and T.LABEL_GPX in record and "回覆並繼續規劃" in record
 

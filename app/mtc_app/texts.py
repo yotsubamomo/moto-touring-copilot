@@ -89,7 +89,7 @@ LABEL_LIVE = ("真實 API", "gray")
 TAB_NAMES = ("Trip Result", "Validation & Replanning")
 
 # prototype/index.html (the result area without a result; the infeasible pointer).
-TX_APP_IDLE = "尚未規劃。填好上方的條件後按「規劃」。"
+TX_APP_IDLE = "尚未規劃。填好 Trip Planner 的條件後按「規劃」。"            # SPEC-APP v1.1 §14.6 (Wide)
 TX_APP_INF_POINTER = "原因、代表候選與替代方案在「Validation & Replanning」分頁。"
 
 # UI_CR01_DELTA §3.1 and §4: the Profile block and the vocabulary block.
@@ -111,7 +111,7 @@ TX_APP_PROFILE_UPLOAD_PENDING = "歷史 GPX 的上傳與 Profile 的更新尚未
 # TX-ING-NO-STORE and TX-ING-DEMO-NO-UPLOAD (below). It stays defined as the record's text (SPEC-APP).
 TX_APP_VOCAB_NOT_SET = "公路與地標詞彙表尚未設定。"
 TX_APP_INTERNAL = "系統發生內部錯誤，這次沒有產生計畫。請再按一次「規劃」；仍然失敗時，請回報這個問題。"
-TX_APP_NO_PLAN = "這次沒有產生計畫，原因見上方的訊息。"
+TX_APP_NO_PLAN = "這次沒有產生計畫，原因見 Trip Planner 的訊息。"               # SPEC-APP v1.1 §14.6 (Wide)
 TX_APP_OUTPUT_ERROR = ("由固定模板組成的說明沒有通過規則 5（可追溯檢查），這次不顯示計畫狀態與建議的出發時間。"
                        "請回報這個問題；你可以再按一次「規劃」。")
 TX_APP_FIELD_SUMMARY = "請修正下列欄位後再按「規劃」："

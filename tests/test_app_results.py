@@ -1211,6 +1211,10 @@ AUTHORIZED_LINES = (
      '        # CL-CONF-11 (decision-20261204-issue86-qda §3): DD-CONF-1, DD-CONF-15 (1); only these two names.\n'
      '        return names is not None and names <= {"ENTRY_ENV_FILE", "load_backend"}\n'
      '    return False\n'),
+    # SPEC-APP v1.1 §14.6 (CR-02 MVP+ Wide, derivation-mvp-plus-impl §2.2): TX-APP-IDLE is now checked
+    # word for word in UI_CR01_DELTA §15; the G3 prototype keeps its own words.
+    ('    assert T.TX_APP_IDLE in prototype and T.TX_APP_INF_POINTER in prototype\n',
+     '    assert f"「{T.TX_APP_IDLE}」" in delta and T.TX_APP_INF_POINTER in prototype\n'),
 )
 
 
@@ -1225,7 +1229,7 @@ def test_r41_1_the_page_test_differs_from_app2_only_in_the_two_authorized_lines(
     assert hashlib.sha256(restored.encode("utf-8")).hexdigest() == APP2_PAGE_TEST_SHA256
     matcher = difflib.SequenceMatcher(None, restored.split("\n"), current.split("\n"), autojunk=False)
     changed = [i1 + 1 for tag, i1, _, _, _ in matcher.get_opcodes() if tag != "equal"]
-    assert changed == [321, 511, 1045, 1160, 1307, 1310, 1346, 1448, 1496, 1499]   # the starting lines in the APP-2 text
+    assert changed == [321, 511, 1045, 1160, 1291, 1307, 1310, 1346, 1448, 1496, 1499]   # the starting lines in the APP-2 text
 
 
 def test_r41_1_the_page_test_still_passes_in_full():
