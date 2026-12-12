@@ -671,3 +671,11 @@ Design Authority 依 W-MVP-IMPL 的 routing（commit B）追加，裁決與理�
 | ID | 對象 | Clarification |
 | --- | --- | --- |
 | CL-MVP-7 | NFR1；APP-3 AC(11)；§14.6 TX-VIS-DAY；CR AC-4 | APP-3 AC(11) 要求「畫面上每一個時間都可以追到 PlanResult 的欄位」。Daylight Window 標題（TX-VIS-DAY）中的兩個放大界線 `{from}`、`{to}` 以「依 CR AC-4 的規則由欄位決定性地計算」作為追溯：15 分鐘格、前後各留 15 分鐘，涵蓋圖中畫出的每個時間。驗證時測試要由欄位獨立重算兩個界線，不呼叫 `visual`，並只對該標題的確切字串適用；也要斷言該標題只在有推薦或代表候選時出現一次。畫面上任何其他位置的時間，包括同一元件的 `alt` 與說明，照舊必須等於欄位的格式化值。TX-VIS-DAY 的文字不改 |
+
+### 14.12 Amendment 2（2026-12-13）：CL-MVP-8
+
+Design Authority 依 W-MVP-IMPL 的第二次 routing（commit B）追加，裁決與理由在 `derivation-mvp-plus-impl.md` 第 13 節。治理 §5.3 第 2 類，不改變 accepted 語義；§14.1～§14.11 不改。
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-MVP-8 | NFR1；APP-3 AC(11)；§14.2 PG-2 (a)、(d) | APP-3 AC(11) 的「畫面上每一個時間、距離、百分比」，對 `st.html` 的本體而言是讀者看得到的內容：文字、`alt`、標題、說明。它不包括 `visual.STYLE` 這段固定的樣式表：樣式表不顯示、不由 PlanResult 產生，而且每個頁面都相同。STYLE 的內容由 PG-2 (c)、(d) 與 AC-6 約束。驗證時，測試要先斷言每個 `Html` 本體以 `visual.STYLE` 開頭、本體沒有第二個外層 `<style>` 區塊、STYLE 的出現次數等於 `Html` 節點數，然後才只移除這段確切的常數，不以正則移除任何樣式區塊。其餘內容照舊受全部掃描。STYLE 與 TX-VIS-\* 的內容不改 |

@@ -360,3 +360,148 @@ Decision（Amendment 1）：
 - **(b) 不採用**：會改寫 accepted 文字，屬 acceptor。
 - **第 2.2 節**依第 12.3 節修訂；SPEC-APP 新增 CL-MVP-7（§14.11）。
 - 不改變 accepted 語義；在 boundary 內；第 4.2 節的時程成立；沒有 acceptor 問題；沒有 escalation。
+
+## 13. Amendment 2（2026-12-13）：NFR1 百分比掃描與 `<style>` 區塊
+
+| 欄位 | 內容 |
+| --- | --- |
+| 決定者 | Design Authority（`design_authority`，以 `gov-design-authority` 派工；binding 由派工者核對並記錄） |
+| 觸發 | Executor 第二次 route（worklog 第 11.4、12 節，BLOCKED，required authority = DA）。套用 Amendment 1 之後還有 7 個失敗，原因只有一個。失敗的是 `test_app_results.py::test_ac11_nfr1_…` 的 6 個 parametrize，以及 `test_conf_integration.py::test_sconf_ac2_…`（第 569 行）。它們都失敗在百分比迴圈，第 12.2 節要求這個迴圈一字不改 |
+| 依據的 subject | HEAD `5c58394`（A `3d1af2b` 加上 Amendment 1）；B 以 scratchpad 的 `stage-B2/` 副本閱讀（`results.py`、`test_app_results.py`、`test_conf_integration.py`）；`pytest-B2-full.txt` 的失敗摘要（第 268～511、519～526 行）；`nfr1_all.py`；`app/mtc_app/visual.py` 全文；`app/mtc_app/texts.py` 的 TX-VIS-\*；`tests/test_conf_integration.py` 第 480～672 行；`tests/test_app_e2e.py`、`tests/test_app_product_entry.py` 的 `check_wording` |
+| 效力 | 修訂第 2.2 節（經第 12.3 節修訂）的允許清單，見第 13.4 節。第 12 節的其他內容照舊 |
+
+### 13.1 事實與本 DA 前一次的疏漏
+
+- 百分比迴圈 `(?<![\d.])(\d+(?:\.\d+)?)%` 掃的是 `area_strings`。AppTest 的每個 `Html` 本體都以 `visual.STYLE` 開頭（`_show` 輸出 `STYLE + body`），所以掃描也讀到 `visual.py` 第 80～126 行這段固定 CSS 裡的 `100%` 與 `45%`。
+- 被擋下的值依案例而不同（`100` 或 `45`），因為某些案例剛好有值為 100 的 `*_pct` 欄位。失敗摘要的 7 個 `AssertionError` 都是 `100` 或 `45`，與 STYLE 的內容相符。
+- **本 DA 的疏漏**：第 12.2 節寫「Executor 回報的失敗只有這兩個界線」。我當時讀過 STYLE，卻沒有對它套用百分比的掃描規則，所以沒有看出這個原因。第 12.2 節關於 `HH:MM` 的陳述仍然正確，但「只有這個原因」是錯的。之後的裁決都要逐一對照受影響測試中**每一個**迴圈，不只對照第一個失敗的斷言（第 13.3 節照此執行）。
+
+### 13.2 裁決：採用 (a) 的嚴格寫法（CL-MVP-8）
+
+**NFR1 與 APP-3 AC(11) 的讀法**：「畫面上」的範圍包括 `st.html` 本體中讀者看得到的文字、`alt`、標題與說明。它不包括 `visual.STYLE` 這段固定的樣式表：樣式表不顯示，不由 PlanResult 產生，在每個頁面上都相同。這是治理 §5.3 第 2 類的讀法，不改變 accepted 語義，寫入 SPEC-APP v1.1 §14.12。
+
+**兩個 NFR1 檢查的修改**（第 12.2 節第 2、3 點的步驟之後、`found = 0` 或 `HH:MM` 迴圈之前，各加入下列步驟）：
+
+1. 取出掃描範圍內的 `Html` 節點：
+   - `test_app_results.py`：`walk(at._tree)` 中 kind 為 `"Html"` 的節點；
+   - `test_conf_integration.py`：`inside` 中 kind 為 `"Html"` 的節點。
+2. 斷言每個這樣的節點：本體以 `V.STYLE` 開頭，而且本體中 `"<style"` 恰好出現一次。這表示除了 STYLE 之外沒有其他外層 `<style>` 區塊；SVG 內的樣式在 base64 內，不算在內。
+   - `test_app_results.py` 用 Amendment 1 已匯入的 `V`。
+   - `test_conf_integration.py` 用 `TAR.V.STYLE`，不新增匯入。
+3. 斷言 `strings.count(V.STYLE) == len(Html 節點)`，再以 `strings = strings.replace(V.STYLE, "")` 只移除這段確切的常數。
+4. 其後的 `HH:MM`、百分比、公里迴圈，以及卡片、候選表等斷言**一字不改**。parametrize 不變。
+
+**不採用正則移除 `<style>…</style>`**：正則會把任何外層樣式區塊都移除，包括將來可能被加進去、含資料值的區塊。確切常數的寫法只移除 STYLE，而且有計數與「沒有第二個 `<style>`」兩個斷言。
+
+**(b) 不採用**：把 CSS 改成不用百分比，是為了配合文字掃描去改 A 層的版面。這會讓 AC-12 的量測與 PoC 的版面基線失效；CR 第 3 節的 art direction 已被接受，D-73 也禁止新的版面探索。這樣做沒有任何驗收上的收益。
+
+**為什麼不弱化 NFR1 的回歸意圖**：
+- 移除的只是一段原始碼裡的固定常數。它的內容不隨 PlanResult 改變，所以不可能藏住任何由結果產生的數值。
+- STYLE 的內容另外由 AC-6／PG-2 (c)(d) 的測試約束（`test_app_visual.py`，commit A）。
+- 外層 HTML 的其他部分照舊受三個迴圈掃描：標題、說明、`alt`、矩陣的 `data-dep`、內嵌的 `style="grid-template-columns:…"`。
+- 新增的兩個斷言是原測試沒有的：每個 `Html` 本體以 STYLE 開頭，而且沒有第二個樣式區塊。
+- 百分比迴圈仍然檢查畫面上每一個百分比，例如降雨機率與保留油量。
+
+### 13.3 第三個原因的排查（回應派工者的第 1 項要求）
+
+**限制**：Bash 工具仍然被 harness 拒絕，我沒有執行任何測試。以下是靜態分析，**NOT VERIFIED by execution**；Executor 套用後的執行結果才是證據。
+
+這兩個測試在百分比迴圈就失敗了，所以下列斷言在 B 上**還沒有執行過**。我逐一對照 `visual.py` 的實際輸出結構，判定如下：
+
+| 測試 | 尚未執行的斷言 | 判定與理由 |
+| --- | --- | --- |
+| `test_ac11_nfr1_…`（8 個案例） | 公里迴圈 | 不受影響。TX-VIS-\* 沒有「公里」，STYLE 也沒有；base64 只含 ASCII，不可能出現「公里」 |
+| 同上 | Metric 迴圈（`leaves(at._tree)` 的 `Metric`） | 不受影響。卡片仍是原生 `st.metric`，值不變，只是放進 `st.columns`；`leaves` 會走進 `Column` |
+| 同上 | Dataframe 迴圈 | 不受影響。`visual` 不產生 Dataframe |
+| `check_ac6_…`（第 570 行之後） | 卡片、候選表、天氣表的計數與逐格比對 | 不受影響（同上）。第 594 行的表格計數不包含 `Html` |
+| `test_sconf_ac2_…` | `check_ac7_the_sources_on_the_screen` | 不受影響。在 `stage-B2/results.py` 中，`LABEL_CITATIONS` 的 Markdown 在 `render_explanation` 裡，下一個元素仍是 Markdown 清單（第 325～331 行）；`Html` 只插在路線摘要之前（第 366 行） |
+| 同上 | `check_ac9_wording_and_key`（`page_strings` 的每一行，用 `APE.check_wording`） | 判定不受影響，但這是唯一不能完全以結構排除的一項，見下方說明 |
+| 同上 | AC(10)：socketpair、`check_opens`、`repo_files_opened` | 不受影響。`visual` 不開檔，也不建立連線（PG-2 (f)；AC-7 的測試） |
+
+**`check_ac9_wording_and_key` 的說明**：
+- 要禁止的詞中，可能出現在 base64 裡的只有 ASCII 的 `P90`；中文詞與含空白的詞都不可能出現在 base64 中。
+- 依 base64 的位元對應，「P90」在四種對齊下解碼後分別需要下列位元組：
+  - `0x3F 0xDD`：0xDD 是 U+0740–U+077F（敘利亞文）的 UTF-8 起始位元組，不在本模組的 SVG 中；
+  - `0xFF`：在 UTF-8 中不合法；
+  - `0xFD`：在 UTF-8 中不合法；
+  - `0xF7`：在 UTF-8 中不合法。
+- 本模組的 SVG 是 ASCII 加上中文的 UTF-8，所以不可能產生這些位元組。
+- `P.FAKE_KEY` 不在 `visual` 的輸入中。
+- 「一週」是中文，不可能出現在 base64 中。
+
+**其他檔案**：Executor 回報其他測試都已通過，包括 `test_app_e2e.py` 的 `check_demo_frame` 對各示範頁面的用語與位置檢查。
+
+**我的結論**：套用本節之後，兩個 NFR1 檢查的三個迴圈應該不會再擋下任何值：
+- `HH:MM`：只剩欄位（Executor 的 `nfr1_all.py` 已逐一收集確認）；
+- 百分比：STYLE 以外的外層 HTML 沒有 `%`；
+- 公里：沒有。
+
+**給 Executor 的要求（避免第三次 BLOCKED）**：
+
+1. 先以 collect-all 的方式（例如延伸 `nfr1_all.py`）在 8 個案例收集 `HH:MM`、百分比、公里三類違規，確認都是空集合。
+2. 再完整執行 `tests/test_app_results.py` 與 `tests/test_conf_integration.py` 兩個檔，使 `check_ac6` 之後的 `check_ac7`、`check_ac9` 與 AC(10) 都在 B 上實際執行。
+3. 最後執行完整 pytest。
+4. 結果與本表不符時，照第 8 節 route，不自行擴大修改。
+
+### 13.4 第 2.2 節允許清單的修訂（接第 12.3 節）
+
+| 檔案 | Commit | 允許的修改 |
+| --- | --- | --- |
+| `tests/test_app_results.py` | B（追加） | 只在 `test_ac11_nfr1_every_time_distance_and_percentage_traces_to_a_field` 中，緊接第 12.2 節第 2 點的步驟之後，加入第 13.2 節的步驟 1～3。不新增匯入 |
+| `tests/test_conf_integration.py` | B（追加） | 只在 `check_ac6_every_number_traces_to_the_result` 中，緊接第 12.2 節第 3 點的步驟之後，加入第 13.2 節的步驟 1～3。用 `TAR.V.STYLE`；匯入與本檔其他地方不改 |
+| `app/mtc_app/visual.py` | **A-fix**（獨立的 commit，回應派工者的第 2 項要求） | 只改 `daylight_window` 的 docstring，使它與程式行為一致：除了推薦或代表候選之外，也畫出最後一輪中至多 3 個有保守抵達、而且規則 1 FAIL 的其他候選，不論推薦或代表候選都一樣。不改任何程式碼、常數或其他 docstring |
+
+**docstring 修正的規則**：
+- **單獨成為一個 commit**，標為 A-fix（第 4.1 節：每個 commit 只含它那一層的變更；`visual.py` 屬 A 層）。它不混入 B。
+- 建議放在 B **之前**，直接疊在 `5c58394` 上，讓 B 的完整 pytest 同時涵蓋這次修改。它不影響 C 集合的撤回演練，因為 C 不動 `visual.py`。
+- 新 docstring 用英文，不得含任何 FORBIDDEN_WORDING。既有的模組字串掃描會讀 docstring。
+- 以 LF 提交，`assert_committed_lf` 會檢查。
+- 該 commit 的 diff 只能有這段 docstring 的行。Reviewer 在 R1 核對這一點（第 6.2 節第 7 項的分層核對）。
+- 目前畫出其他 FAIL 候選的行為就是 CR 與 PoC 的行為，本裁決不改變它。這個行為是否符合 H-4（不誤導），照常屬 R1 的範圍（第 6.2 節第 6 項）。
+
+照舊適用：
+- V-6：worklog 寫出每一處修改的前後與理由。
+- B 的完整 pytest 必須 0 failed、0 error，passed 不少於 17501。
+- 第 8 節的 routing。
+
+### 13.5 影響
+
+- **R1 範圍**（第 6.2 節第 10 項追加）：核對第 13.2 節的步驟是否照寫，包括只移除 `V.STYLE`、計數斷言、「沒有第二個 `<style>`」斷言。也核對 A-fix commit 只動 docstring。
+- **G-5**：檔案集合不變，因為 `visual.py`、兩個測試檔都已在清單內。
+- **CR、AC**：AC-1～AC-13 與 CR 文字不改；TX-VIS-\* 與 STYLE 都不改。
+- **時程（第 4.2 節）**：仍然成立。B 的上限是 12/15，剩下的是兩處三行左右的測試修改、一個 docstring commit 與驗證；C、R1、gate 與 D-72 的 12/20 不變。
+- **Accepted 語義**：不改變（CL-MVP-8 是第 2 類的讀法）。
+- **Boundary**：在 Outcome Contract 內，理由同第 12.4 節。
+- **Escalation**：沒有。
+  - E-DA/D1 不成立：現有證據足以裁決，(b) 沒有驗收上的收益，而且違反 D-73。
+  - E-DA/D2 不成立：我先前的陳述被 Executor 的執行證據補正，但沒有被 FA ruling 或 Reviewer finding 推翻。被補正的是事實的完整性，不是第 12 節的裁決本身；第 12 節的裁決仍然有效。
+- **給 acceptor 的問題**：沒有。
+
+### 13.6 執行紀錄
+
+- **讀過**：
+  - worklog 第 11、12 節；
+  - `nfr1_all.py`、`where_pct.py`；
+  - `pytest-B2-full.txt`（以 Grep 讀失敗摘要）；
+  - `stage-B2/results.py` 第 315～374 行，以及以 Grep 讀的 `visual` 呼叫位置；
+  - `stage-B2/test_conf_integration.py` 第 555～644 行；
+  - `visual.py` 全文；
+  - `texts.py` 的 TX-VIS-\*；
+  - `tests/test_conf_integration.py` 第 46～75、480～523 行；
+  - `tests/app_support.py` 的 `page_strings`；
+  - 各測試檔的 `check_wording` 與 `FORBIDDEN_WORDING`（Grep）；
+  - 本 record 第 12 節。
+- **沒有執行任何程式**：Bash 被 harness 拒絕。沒有讀取、列出或搜尋 `data/`，沒有讀 `.env`；每次搜尋都指定明確路徑。
+- **修改的檔案**：
+  - 本檔（追加本節）；
+  - `derivation-spec-app.md`（檔尾追加 §14.12）。
+
+  沒有修改程式、測試或其他檔案；沒有 stage、commit、stash 或 checkout；沒有派工 subagent。
+
+Decision（Amendment 2）：
+- **7 個失敗的處理**：7 個失敗都是 NFR1 的百分比迴圈讀到 `visual.STYLE` 的 CSS。採用 (a) 的嚴格寫法：兩個 NFR1 檢查先斷言每個 `Html` 本體以 `V.STYLE` 開頭、沒有第二個 `<style>`、STYLE 的出現次數等於 `Html` 節點數，再只移除這段確切常數；三個迴圈與其餘斷言一字不改。
+- **(b) 不採用**：會改動已接受的版面，並使 AC-12 的量測失效。
+- **SPEC-APP**：新增 CL-MVP-8（§14.12）。
+- **第三原因的排查**：以靜態分析判定沒有其他原因（NOT VERIFIED by execution）。Executor 要先 collect-all，再完整執行兩個測試檔。
+- **docstring 修正**：允許，作為只動該 docstring 的獨立 A-fix commit，建議放在 B 之前。
+- 不改變 accepted 語義；在 boundary 內；時程成立；沒有 acceptor 問題；沒有 escalation。
