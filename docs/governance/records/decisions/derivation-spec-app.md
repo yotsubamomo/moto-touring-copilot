@@ -553,3 +553,113 @@ TI-APP-CONF-1、TI-APP-ING-1 增列 R-39-CONF-1；新 tracked：**TI-APP-FUELNAM
 | ID | 對象 | Clarification |
 | --- | --- | --- |
 | CL-APP-22 | CL-APP-14 第 (i) 點、R-41-1、PA-APP-C2；TI-APP-EOL-1 | R-41-1 釘住的是 `tests/test_app_page.py` 的內容，不是換行：讀檔後先把 CRLF 換成 LF（孤立的 CR 保留），再做既有的還原與 SHA-256 核對（`APP2_PAGE_TEST_SHA256` 不變）。CL-APP-14 第 (i) 點增加第三處授權修改：只有 `test_e8_the_new_files_use_lf` 的本體，改為以函式內的 `from app_support import assert_committed_lf` 對同一份檔案清單逐一呼叫；R-41-1 的 `AUTHORIZED_LINES` 增加這一組，並以 `difflib` 核對恰好三個改動區塊、位置是 APP-2 的第 1045、1160 行與該本體的第一行（第 1448 行）。兩個測試檔的其他行不修改 |
+
+## 14. SPEC-APP v1.1：CR-02 MVP+（Wide）的修訂（2026-12-12）
+
+由 Design Authority 依 acceptor 的 D-70～D-73（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 第 10 節）寫定。產品介面的這些變更是 **acceptor 已接受的 contract change**（治理 §5.3 第 1 類）：內容是 `docs/cr/CR-02-mvp-plus.md` 第二版第 4 節（含 §4.7 Wide 與 D14 的兩個文字），本節把它寫成 SPEC-APP 的修訂；§14.8 的 clarifications 是第 2 類，不改變 accepted 語義。Lane、B4 Freeze 的限定例外、允許修改的檔案、verification、audit 與 release gate 在 `docs/governance/records/decisions/derivation-mvp-plus-impl.md`。UI 相對於 G3 與 DELTA 的差異在 `docs/ui/UI_CR01_DELTA.md` 第 15 節。**上文沒有改動；與本節衝突時以本節為準。**
+
+本節描述的是要實作的介面；實作是否完成，以 W-MVP-IMPL 的 worklog 與 audit 為準。**有效的版本是 Wide**（§14.1）；Centered（§14.9）只是 commit B 的中間驗收基線與 rollback 的落點。
+
+### 14.1 PG-1（取代第 4.4 節的 PG-1，以及 PG-2 中的 `layout="centered"`）
+
+1. `st.set_page_config(page_title=TX-APP-TITLE, layout="wide")`。
+2. **標題列**：`st.columns([1, 18, 5], vertical_alignment="center")`，依序是 `visual.render_brand_logo()`、原生的 `st.title(TX-APP-TITLE)`、PG-3 標籤的容器（標籤的規則不變）。其下是 `visual.render_brand_strip()`。
+3. **兩區**：`st.columns([5, 7], gap="large")`。
+   - **左區 Mission Input**（`st.container(border=True)`）：PG-4 示範橫幅與示範控制（只在示範入口）、(2) Profile 區、(3) Trip Planner 的標題與欄位、(4) 規劃進度、(5) 追問區塊、**(6) 路線確認區塊**。
+   - **右區 Trip Result**：(7) 結果過期的提示、(8) 兩個分頁（Trip Result 在第一個）。沒有結果（session state 的 `outcome` 為空）時，Trip Result 分頁先畫 `visual.render_idle_art()`（裝飾，沒有文字），再接 TX-APP-IDLE（CL-MVP-1）。
+4. 每個元素的呼叫、內容、文字，以及在各自區內的順序都不變；以「先左區、再右區」的閱讀順序，PG-1 的編號 (1)～(8) 的順序也不變。PG-3、PG-4、PG-5、PF-\*、FI-\*、SS-\* 的其他規定不變。
+5. 視窗很窄時，Streamlit 原生會把兩區上下排列，順序與 Centered 相同（Streamlit 的原生行為；只要求 `derivation-mvp-plus-impl.md` 第 5.1 節 V-7 的基本 smoke test）。
+
+### 14.2 PG-2（取代）
+
+**只用 Streamlit 1.67.0 的標準元件**，元件依 UI_DESIGN §6、DELTA §12 與 DELTA 第 15 節的對照；綠色只用在 PASS 與 FEASIBLE（矩陣與燈號的綠色只表示 PASS，刻度的綠色只表示 FEASIBLE）；提示框不使用 `st.success`。**唯一的例外：`app/mtc_app/visual.py`（Presentation Module）可以呼叫 `st.html`**，條件如下：
+
+- (a) 只輸出 §14.3、§14.4 的四個元件（Departure Clock、Daylight Window、Mission Validation、Validation Matrix）、brand 元件（Wide：`render_brand_logo`、`render_brand_strip`、`render_idle_art`；Centered：`render_brand_band`）與它們的 `<style>`；外層只用 `div`、`p`、`b`、`span`、`i`、`img`、`style`。
+- (b) 不執行 JavaScript：不用 `unsafe_allow_javascript`，不寫 `<script>`、事件屬性或 `javascript:`。
+- (c) 不載入外部資源：圖形一律是 `data:image/svg+xml;base64` 的 `<img>`；解碼後的 SVG 不含 `script`、`foreignObject`、`image`、`use`、`a`，沒有指向 `#` 以外的 `href`，沒有 `url()`（`url(#id)` 除外）；CSS 沒有 `url()`、`@import`。除了 SVG 命名空間，不出現任何 URL。
+- (d) CSS 只選取本模組自己的 `rg-` class，不選取 Streamlit 的元素、`data-testid` 或內部 class。
+- (e) 不放使用者輸入的原文（行程描述、地名輸入）。所有文字先跳脫。
+- (f) 只讀傳入的 PlanResult，不呼叫後端、不寫 session state。
+- (g) UI_DESIGN §7 列出的不使用的互動照舊不使用：不得有只在滑鼠停留時出現的資訊（CL-MVP-5）。
+
+其他模組（`page.py`、`results.py`、`form.py`、`session.py`、`texts.py`、`backend.py`、兩個入口與 `mtc_demo`）仍然不得使用 `st.html`、`components`、`unsafe_allow_html` 或 `unsafe_allow_javascript`；它們只呼叫 `visual` 的函式。
+
+### 14.3 RS-4（修訂）
+
+計畫狀態標籤與 CONDITIONAL 待確認事項的部分不變。原本「四張 `st.metric` 一列」改為：
+
+1. 左欄是 `visual.render_departure_clock(result)`。
+2. 右欄是同樣的四張卡片，排成 2×2。標籤、值、順序與來回行程的 TX-APP-ROUND-ARRIVAL 都不變。
+3. `TX_ETA_NOTE`（與 `margin_basis == "default"` 時的 `TX_DEFAULT_MARGIN`）之後是 `visual.render_daylight_window(result)`，再接原本的路線摘要。
+
+RS-4 的其餘部分不變。
+
+### 14.4 Validation & Replanning（RS-7 修訂；RS-15 之前）
+
+- `plan`：Validation & Replanning 分頁在逐條規則（RS-15）之前加上 `visual.render_mission_validation(result)` 與 `visual.render_validation_matrix(result)`。
+- `infeasible`：Validation & Replanning 的原因摘要之後，**以 `visual.render_validation_matrix(result)` 取代**「各規則的 FAIL 統計」的說明與兩欄表格（D12）。矩陣每列的 FAIL 數就是 `fail_counts`。代表性失敗候選的逐條規則結果之前加上 `visual.render_mission_validation(result)`。顯示條件同 RS-7：`representative` 是 `None` 時兩者都不畫（CL-MVP-3）。
+- Trip Result（`infeasible`）：原因摘要（`st.error`）之後加上 `render_departure_clock` 與 `render_daylight_window`，再接 TX-APP-INF-POINTER。
+- 沒有候選時，四個元件都不畫（回傳空字串），原生的文字照舊。規則結果缺漏、重複或為未知的值時不猜測，丟出錯誤，由既有的 ER-1 顯示 TX-APP-INTERNAL（AC-13；CL-MVP-2）。
+- 只有 `plan` 與 `infeasible` 呼叫 `visual`（CL-MVP-4；RS-1 的顯示鏈）。
+
+### 14.5 資料來源（D6、D9）
+
+| 顯示 | 欄位 |
+| --- | --- |
+| 候選刻度、矩陣 | 最後一輪的 `candidates[].plan_id`、`departure_time`、`plan_status`、`rule_results[].result` |
+| 推薦／代表候選 | `recommended_plan_id`；`infeasibility_report.representative.plan_id` |
+| 出發、典型、保守抵達 | 該候選的 `departure_time`、`eta_typ_end`、`eta_safe_end`（`fmt_time`；缺值為「—」） |
+| 時間限制 | 該候選的 `time_limit` |
+| 時間限制的標示 | 與 `adopted_conditions.latest_arrival` 比較（SPEC-VAL R1-2：`time_limit` = min(民用暮光, 最晚抵達)）：**較早**時寫「早於最晚抵達時間：民用暮光終，EV-DUSK」；**相等**時只寫「等於最晚抵達時間」，不宣稱唯一來源；**較晚或缺值**時只寫時間，不寫來源 |
+| 餘裕 | `time_margin_s`（`margin_text`，CL-APP-16） |
+| 規則名稱、狀態字 | `T.RULE_NAMES`、`T.STATUS_LABELS` |
+| 候選間隔 | `evaluation.step_min` |
+
+**不顯示**民用暮光的時間：PlanResult 與 EV-DUSK 都沒有這個值。圖形位置用秒計算，標籤用產品的分鐘格式（TX-VIS-PRECISION）。
+
+### 14.6 文字
+
+**新增（TX-VIS-\*，放在 `app/mtc_app/texts.py`）**：
+
+| 代號 | 文字 |
+| --- | --- |
+| TX-VIS-CLOCK | 「DEPARTURE CLOCK」；說明「候選 {first}–{last}・每 {step} 分鐘・共 {n} 個（{狀態} {k} 個、…）」 |
+| TX-VIS-DAY | 「DAYLIGHT WINDOW・放大 {from}–{to}」 |
+| TX-VIS-LIMIT | 三種：「時間限制 {t}（等於最晚抵達時間）」／「時間限制 {t}（早於最晚抵達時間：民用暮光終，EV-DUSK）」／「時間限制 {t}」 |
+| TX-VIS-PRECISION | 「時間顯示到分鐘，秒數捨去；時間餘裕以秒計算後取整分鐘，所以可能和兩個顯示的時間相減差 1 分鐘。時間限制取最晚抵達時間與民用暮光終之中較早的一個。」 |
+| TX-VIS-MISSION | 「MISSION VALIDATION・{推薦的候選／代表性失敗候選}（{t} 出發）」 |
+| TX-VIS-MATRIX | 「VALIDATION MATRIX・」＋現有的 TX-FAIL-COUNTS-CAPTION；圖例「PASS（短格）」「FAIL（整格）」「UNKNOWN（斜線）」 |
+| TX-VIS-ALT-\* | 圖片的替代文字，由同一組值組成（例：「出發時鐘：候選出發時間 06:00 到 16:45，每 15 分鐘，共 44 個；可行 44 個；推薦 16:45；時間限制 17:00。」） |
+
+**修訂（D14；acceptor D-71）**：
+
+| 代號 | v1 | v1.1 |
+| --- | --- | --- |
+| TX-APP-IDLE | 「尚未規劃。填好上方的條件後按「規劃」。」（G3 原型的文字，第 4.10 節） | 「尚未規劃。填好 Trip Planner 的條件後按「規劃」。」 |
+| TX-APP-NO-PLAN | 「這次沒有產生計畫，原因見上方的訊息。」（DA，第 4.10 節） | 「這次沒有產生計畫，原因見 Trip Planner 的訊息。」 |
+
+TX-APP-STALE 的「下方仍是上次規劃的結果」在 Wide 仍然正確（過期提示在分頁之上），不改。G3 原型 `prototype/index.html` 不修改；新的 TX-APP-IDLE 的出處是 DELTA 第 15 節。其他文字一字不改；`texts.py` 的既有常數不刪除。第 4.10 節的「用語」規定同樣適用於 TX-VIS-\* 與圖片的 `alt`。
+
+### 14.7 Theme（CR §3 第 1 項）
+
+根目錄 `.streamlit/config.toml` 的 `[theme]` 表是 Ridgeline theme（深色；主色 `#A24B0E`；內容同 `docs/cr/CR-02-art-direction/poc-streamlit/.streamlit/config.toml` 的 `[theme]` 表，只因 AC-9 在實際值上未通過才可調整）。只用 Streamlit 1.67.0 的 theme 設定，不寫選取 Streamlit 元素的 CSS；不設定 `fontFaces`，不出現任何 URL（字型只用本機字型名稱）。`[browser]`、`[client]`、`[server]` 不改，所以 HT-1「伺服器只聽 `localhost`、不送使用統計」照舊成立。
+
+### 14.8 錯誤處理與 clarifications（治理 §5.3 第 2 類）
+
+| ID | 對象 | Clarification |
+| --- | --- | --- |
+| CL-MVP-1 | ER-1、ER-2、PG-5、CL-APP-20；§14.1 | 結果區中的 `visual` 呼叫都在 RS 的呈現之內，例外由 ER-1 fail closed（清除結果、TX-APP-INTERNAL、不顯示例外內容）。頁面層級的 brand 元件與 idle art 不讀任何資料（沒有參數、不讀 session state 或結果），例外屬 PG-5：只顯示 TX-APP-INTERNAL，不顯示例外內容。它們不得放在 `render_outcome` 之後（不在 CL-APP-20 的「結果區之後的輔助程式」中新增任何呼叫），也不得放在任何 `except` 區塊內（ER-2）。idle art 只在沒有 Outcome 時、TX-APP-IDLE 之前畫；ER-1 的失敗路徑照舊只顯示 TX-APP-IDLE，不畫 idle art |
+| CL-MVP-2 | AC-13、H-4；§14.4 | 每個元件各自 fail closed：Validation Matrix 與 Mission Validation 都要求所畫的每個候選的規則 1～4 各恰好一個結果，而且是 PASS、FAIL、UNKNOWN 之一，否則丟出錯誤；候選刻度遇到 FEASIBLE、CONDITIONAL、INFEASIBLE 以外的 `plan_status` 同樣丟出錯誤。抵達時間、餘裕、時間限制、規則 5 的缺值不是錯誤：顯示「—」或不畫該標記，不補出數值 |
+| CL-MVP-3 | RS-7；§14.4 | `infeasible` 而 `representative` 是 `None` 時：Validation & Replanning 不畫矩陣與 Mission Validation（繼承 RS-7「不顯示統計與代表候選」）；Trip Result 的 Departure Clock 只畫最後一輪的候選刻度，沒有指針、沒有時間限制；Daylight Window 不畫 |
+| CL-MVP-4 | RS-1、H-4 | `visual` 的函式只在 `plan` 與 `infeasible` 的路徑被呼叫；`route_error`、`evaluation_failed`、`output_validation_error` 的畫面沒有任何 visual 元件（不顯示任何計畫狀態、候選或規則結果的圖形） |
+| CL-MVP-5 | PG-2 (g)、UI_DESIGN §7 | 不使用 SVG `<title>` 或 `title` 屬性作為任何資訊的唯一載體；每張資料圖的資訊都能由它的 `alt`（TX-VIS-ALT-\*）或原生元素（卡片、規則說明、候選表）取得。裝飾圖（brand 元件、idle art）`aria-hidden`、`alt` 為空 |
+| CL-MVP-6 | §14.6；E-7 | TX-VIS-LIMIT 的三種文字、TX-VIS-PRECISION、TX-APP-IDLE 與 TX-APP-NO-PLAN 的 v1.1 文字以本節為逐字來源，測試逐字對照本檔（TX-APP-IDLE 另對照 DELTA 第 15 節）；TX-VIS-\* 中含 `{…}` 的樣板，測試對照其固定部分 |
+
+### 14.9 Centered（commit B 的中間基線與 rollback 的落點）
+
+只在 commit C（Wide）被撤回時成為有效版本：PG-1 依第 4.4 節（v1）由上到下一欄，`st.set_page_config(layout="centered")`，標題之前加上 `visual.render_brand_band()`（裝飾，沒有文字），標題與資料模式標籤的內容和順序不變；TX-APP-IDLE、TX-APP-NO-PLAN 是 v1 的文字；PG-2 (a) 的 brand 元件只有 `render_brand_band`。§14.2～§14.8 的其他內容相同。
+
+### 14.10 Spec 層級的驗收；已知不涵蓋
+
+- **驗收**：`docs/cr/CR-02-mvp-plus.md` 第 6 節的 AC-1～AC-13（逐字有效），加上 `derivation-mvp-plus-impl.md` 第 5.1 節的 V-1～V-7 與第 5.2 節的高風險類別判定。
+- **已知不涵蓋、不得記為已涵蓋**：實際投影的可讀性（AC-9 只作近似評估；交件前的確認事項，D7、D11）；窄螢幕超出 V-7 基本 smoke test 的部分；正式入口以真實設定在 MVP+ 基線上的實際規劃（NOT RUN，`derivation-mvp-plus-impl.md` 第 2.3 節）；側欄變體（不採用）；Wide 按下「規劃」之後要往上捲才看得到結果（CR F-10，已接受的限制）。
