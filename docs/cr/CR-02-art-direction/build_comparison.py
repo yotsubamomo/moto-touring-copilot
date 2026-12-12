@@ -106,6 +106,40 @@ def poc_images() -> str:
     return "".join(figs)
 
 
+MVP_SHOTS = (("mvp-initial.png", "Initial Page：品牌帶＋原生標題、示範橫幅、Profile、Trip Planner，全部由 theme 帶入同一套色彩與字型"),
+             ("mvp-s01-trip.png", "S-01 Trip Result：Departure Clock＋2×2 卡片（內容與順序不變）、Daylight Window（放大 16:30–17:15，由資料計算）"),
+             ("mvp-s01-validation.png", "S-01 Validation & Replanning：Mission Validation（規則 1–5）＋Validation Matrix，下方是原有的逐條規則"),
+             ("mvp-s06-trip.png", "S-06 Trip Result：不可行；指針虛線指向代表候選，Daylight Window 另畫規則 1 未通過的 16:45 候選"),
+             ("mvp-s06-validation.png", "S-06 Validation & Replanning：矩陣取代「各規則的 FAIL 統計」表（FAIL 1／44／0／0＝fail_counts）"))
+
+
+def mvp_images() -> str:
+    d = HERE / "screens"
+    figs, low = [], []
+    for name, cap in MVP_SHOTS:
+        p = d / name
+        if not p.exists():
+            continue
+        b64 = base64.b64encode(p.read_bytes()).decode()
+        figs.append(f'<figure class="shot"><img loading="lazy" alt="{E(cap)}" src="data:image/png;base64,{b64}">'
+                    f'<figcaption>{E(cap)}</figcaption></figure>')
+        q = d / name.replace(".png", "-low.png")
+        if q.exists():
+            b64 = base64.b64encode(q.read_bytes()).decode()
+            c2 = cap.split("：")[0] + "（低對比模擬：contrast 0.6、brightness 1.15）"
+            low.append(f'<figure class="shot"><img loading="lazy" alt="{E(c2)}" src="data:image/png;base64,{b64}">'
+                       f'<figcaption>{E(c2)}</figcaption></figure>')
+    if not figs:
+        return '<p class="muted">（尚未加入 MVP+ 的截圖。）</p>'
+    return ("".join(figs) + f'<details class="shots"><summary>低對比環境的模擬截圖（D7，{len(low)} 張）</summary>'
+            + "".join(low) + "</details>")
+
+
+def checks_text() -> str:
+    p = HERE / "checks.txt"
+    return E(p.read_text(encoding="utf-8")) if p.exists() else "（尚未執行 check_ridgeline.py）"
+
+
 # ------------------------------------------------------------------ the page
 
 S01, S06, PRO = DATA["S-01"], DATA["S-06"], DATA["profile"]
@@ -147,6 +181,8 @@ table.t td.num{text-align:right;font-family:Bahnschrift,Consolas,monospace}
 .shot{margin:14px 0;background:#fff;border:1px solid #E1DCD2;border-radius:8px;padding:10px}
 .shot img{display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid #E1DCD2}
 .shot figcaption{font-size:13.5px;color:#5E676B;margin-top:6px;text-align:center}
+#mvp .shot img{max-width:560px}
+pre.checks{white-space:pre-wrap;font:12.5px/1.5 Consolas,monospace;background:#fff;border:1px solid #E1DCD2;border-radius:8px;padding:12px;max-height:420px;overflow:auto}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .grid3 .card h3{margin-top:0}
 .tag{display:inline-block;font-size:12.5px;padding:1px 8px;border-radius:10px;background:#EFE9DD;margin-right:4px}
@@ -191,8 +227,24 @@ def build() -> str:
 <h1>不只換主題：替 Moto Touring Copilot 找一個自己的長相</h1>
 <p>三個視覺方向，用同一份 S-01（可行）與 S-06（不可行）的示範資料畫出來。每一個數字與狀態都由示範後端實際算出，再用產品自己的格式化函式輸出；版面只重新排列這些值。</p>
 <div class="badges"><span class="warn">Design Exploration：不是 Production Implementation</span><span>不解除 B4 Freeze</span><span>沒有修改 src/、app/、tests/</span><span>資料全部是示範的合成資料</span><span>2026-12-12</span></div></div></header>
-<nav class="toc"><div class="wrap"><a href="#s0">0 結論</a><a href="#s1">1 參考附件的讀法</a><a href="#s2">2 三個方向</a><a href="#s3">3 差異對照</a><a href="#s4">4 設計理由</a><a href="#s5">5 Design Tokens</a><a href="#s6">6 招牌元件規格</a><a href="#s7">7 Streamlit 可行性</a><a href="#s8">8 成本與影響</a><a href="#s9">9 推薦範圍</a><a href="#s10">10 限制</a></div></nav>
+<nav class="toc"><div class="wrap"><a href="#mvp">★ MVP+ 提案</a><a href="#s0">0 結論</a><a href="#s1">1 參考附件的讀法</a><a href="#s2">2 三個方向</a><a href="#s3">3 差異對照</a><a href="#s4">4 設計理由</a><a href="#s5">5 Design Tokens</a><a href="#s6">6 招牌元件規格</a><a href="#s7">7 Streamlit 可行性</a><a href="#s8">8 成本與影響</a><a href="#s9">9 推薦範圍</a><a href="#s10">10 限制</a></div></nav>
 <main>
+<section class="doc" id="mvp"><div class="wrap"><h2>★　MVP+ 提案 <small>2026-12-12，Project Owner 裁決 D4–D8 之後；等待審查</small></h2>
+<div class="card rec"><p><b>裁決</b>：D4 採用 A Ridgeline，整合 C 的 Validation Matrix；B 保留為未來行程報告的參考。D5 只有指定的 Presentation Module 可用 <code>st.html</code> 與 SVG data URI（不執行 JavaScript、不載入外部資源、不依賴 Streamlit 內部 selector）。D6 顯示的值直接取自 PlanResult 與 Evidence。D7 確認低對比環境的可讀性。D8 先調整範圍，接受後才實作。</p>
+<p><b>MVP+ 範圍</b>：Ridgeline Theme、Brand Header 與 Topographic Identity、Departure Clock、Daylight Window、Mission Validation、Validation Matrix；Rider Intelligence、Route Brief 等原生元件只由 theme 帶入同一套設計語言。維持 centered 版面，不做寬版重構。完整的 Spec Delta、Impact Analysis、Acceptance Criteria 與 Implementation Plan 在 <code>docs/cr/CR-02-mvp-plus.md</code>。</p></div>
+<h3>這次發現並更正的事</h3>
+<table class="t"><tr><th>#</th><th>發現</th><th>處理</th></tr>
+<tr><td>F-1</td><td><b>民用暮光的時間不在 PlanResult 裡。</b>EV-DUSK 只有來源、版本與涵蓋範圍；結果只帶 <code>time_limit</code>＝min(民用暮光, 最晚抵達)。本頁第 0、6、10 節原本寫「暮光已在計畫結果裡」是錯的：探索稿的 {S01["dusk"]} 取自示範 fixture，不是 PlanResult</td><td>不顯示暮光時間；以 <code>time_limit</code> 和 <code>latest_arrival</code> 的比較標示限制來自哪一個界線（待 D9）</td></tr>
+<tr><td>F-2</td><td><b>顯示精度</b>：時間捨去秒數，餘裕以秒計算再取整分鐘。S-01 保守抵達其實是 16:51:57、餘裕 483 秒顯示「8 分」，但 17:00−16:51 看起來是 9 分</td><td>不改後端；圖形用秒定位、標籤用產品的格式，並加一行說明（待 D10）</td></tr>
+<tr><td>F-3／F-4</td><td>探索稿的 Departure Clock 寫死 06:00–17:30、<code>aria-label</code> 與實際候選範圍不一致；Daylight Window 寫死 16:30–17:30</td><td>兩者都改由資料計算；<code>alt</code> 與說明文字來自同一組值（S-01 放大 16:30–17:15，S-06 16:15–17:30）</td></tr>
+<tr><td>F-5</td><td>原色票在亮室投影下有 11 組文字低於 4.5:1</td><td>調整紅色、次要文字與主色；暗室全部 ≥4.5:1，亮室全部 ≥3:1，狀態另有形狀與文字</td></tr></table>
+<h3>完整頁面的 PoC 截圖 <small>實際示範頁（app/demo.py 的同一流程），寬 1100 px</small></h3>
+<p><code>poc-streamlit/app_mvp.py</code> 呼叫產品自己的 <code>page.render</code> 與示範後端，只在執行時替換三個結果函式；<code>app/</code> 沒有修改。</p>
+{mvp_images()}
+<h3>一致性與限制的檢查 <small>check_ridgeline.py 的輸出</small></h3>
+<pre class="checks">{checks_text()}</pre>
+</div></section>
+
 <section class="doc" id="s0"><div class="wrap"><h2>0　結論與要決定的事</h2>
 <div class="card rec"><p><b>推薦 A「稜線 Ridgeline」作為品牌方向</b>：深石墨底、訊號橘、等高線與切角幾何，把「最晚出發時間」做成儀表。它最接近你偏好的 Adventure Mission Control，也最能和一般的 Streamlit 儀表板區分開來。另外從 C 借「規則 × 候選」矩陣，用在不可行的情境。</p>
 <p><b>最小可行實作（MVP，估計 2–3 天）</b>：深色主題（只改設定檔）＋一個新模組用 <code>st.html</code> 畫三個招牌元件：Departure Clock、Daylight Window、Mission Validation。元件只<b>加在</b>結果的最上方，現有的原生元件與文字全部保留，所以現有的文字測試大多不用改。版面維持 <code>layout="centered"</code>；可行性證明在第 7 節。</p>
@@ -200,7 +252,7 @@ def build() -> str:
 <table class="t"><tr><th>#</th><th>要 Project Owner 決定的事</th><th>建議</th></tr>
 <tr><td>D4</td><td>採用哪一個方向：A、B 或 C</td><td>A（加 C 的矩陣）</td></tr>
 <tr><td>D5</td><td>是否修改 SPEC-APP 的 PG-2，讓<b>一個</b>受限的模組可以用 <code>st.html</code>：不執行 JavaScript、不載入外部資源、不放使用者輸入的原文。現行 PG-2 禁止自訂的 HTML、CSS 與 JavaScript</td><td>同意，但限定一個模組與三個元件</td></tr>
-<tr><td>D6</td><td>是否新增兩個顯示欄位：民用暮光（EV-DUSK，示範值 {S01["dusk"]}）與 {S01["n_candidates"]} 個候選的狀態列。兩者都已經在計畫結果裡，只是目前的畫面沒有顯示</td><td>同意；寫進 UI_CR01_DELTA</td></tr>
+<tr><td>D6</td><td>是否新增兩個顯示欄位：民用暮光（EV-DUSK，示範值 {S01["dusk"]}）與 {S01["n_candidates"]} 個候選的狀態列。<s>兩者都已經在計畫結果裡</s>〔更正：候選狀態在計畫結果裡；暮光時間不在，見 ★ 節 F-1〕</td><td>同意；寫進 UI_CR01_DELTA</td></tr>
 <tr><td>D7</td><td>現場是用投影機還是筆電螢幕？深色介面在部分投影機上會發灰</td><td>先在實際的投影機上看一次 A 的截圖再定</td></tr>
 <tr><td>D8</td><td>B4 Freeze 例外的範圍：只做 MVP，或連 CR-02 的 A／B-lite 一起做</td><td>只做 MVP；它已經包含 A 主題的效果</td></tr></table>
 </div></section>
@@ -256,7 +308,7 @@ def build() -> str:
 <section class="doc" id="s6"><div class="wrap"><h2>6　招牌元件規格 <small>以 A 為準；資料欄位是計畫結果（PlanResult）的路徑</small></h2>
 <table class="t"><tr><th>元件</th><th>目的</th><th>資料來源</th><th>狀態與規則</th><th>Streamlit 做法</th></tr>
 <tr><td><b>Departure Clock</b></td><td>回答「最晚幾點出發」</td><td><code>candidates[].departure_time</code>、<code>plan_status</code>、<code>recommended_plan_id</code>、<code>evaluation.step_min</code></td><td>FEASIBLE：大字顯示推薦的出發時間，指針指向它。INFEASIBLE：大字顯示「—」，虛線指針指向代表性失敗候選，旁邊寫「這不是有效的建議」。刻度顏色＝各候選的狀態</td><td><code>st.html</code>（內嵌 SVG）</td></tr>
-<tr><td><b>Daylight Window</b></td><td>把出發、抵達、期限、暮光放在同一條時間軸</td><td><code>eta_typ_end</code>、<code>eta_safe_end</code>、<code>time_limit</code>、<code>time_margin_s</code>、<code>dusk.civil_dusk</code>（新顯示）</td><td>整日軌道＋16:30–17:30 放大鏡。餘裕用括號標出並寫數字。S-06 另外標出唯一的規則 1 失敗候選（{E(DATA["S-06"]["grid"][-1]["dep"])} 出發，保守抵達 {E(DATA["S-06"]["grid"][-1]["safe"])}）。不使用「P50／P90」</td><td><code>st.html</code>（內嵌 SVG）</td></tr>
+<tr><td><b>Daylight Window</b></td><td>把出發、抵達、期限、暮光放在同一條時間軸</td><td><code>eta_typ_end</code>、<code>eta_safe_end</code>、<code>time_limit</code>、<code>time_margin_s</code>、<s><code>dusk.civil_dusk</code>（新顯示）</s>〔更正：PlanResult 沒有這個欄位，見 ★ 節 F-1〕</td><td>整日軌道＋16:30–17:30 放大鏡。餘裕用括號標出並寫數字。S-06 另外標出唯一的規則 1 失敗候選（{E(DATA["S-06"]["grid"][-1]["dep"])} 出發，保守抵達 {E(DATA["S-06"]["grid"][-1]["safe"])}）。不使用「P50／P90」</td><td><code>st.html</code>（內嵌 SVG）</td></tr>
 <tr><td><b>Mission Validation</b></td><td>一列看完規則 1–5 的結果</td><td><code>rule_results[]</code>、<code>explanation.rule5</code>、<code>infeasibility_report.fail_counts</code></td><td>FAIL 與 UNKNOWN 排在前面；UNKNOWN 一定附人工確認指引與「自行確認不會把這條規則改為 PASS。」；不可行時加上 {S06["n_candidates"]} 個候選的 FAIL／UNKNOWN 長條</td><td>指示燈用 <code>st.html</code>；理由文字可留原生</td></tr>
 <tr><td><b>Rider Intelligence</b></td><td>讓人看到「配速來自你自己的紀錄」</td><td>Profile 摘要（行程數、路段數、公里、三個曲率類別）、<code>route.ridden_share_pct</code></td><td>涵蓋比例環形圖，旁邊一定附「不保證你實際走過同一條道路」</td><td>原生 <code>st.metric</code>＋<code>st.progress</code> 即可</td></tr>
 <tr><td><b>Route Brief</b></td><td>行程的骨架：節點、時間、油量</td><td><code>route_request</code> 的起點／途經／目的地、<code>fuel_plan.checkpoints</code>、<code>breaks</code>、<code>route.distance_m</code>、<code>road_names</code></td><td>標明「示意，不是地圖」；國道檢查附「這不是道路主管機關的驗證」</td><td><code>st.html</code> 或原生表格</td></tr>
@@ -302,7 +354,7 @@ def build() -> str:
 <li>人天是估計，沒有實作驗證。對比只算了表格中的顏色組合。</li>
 <li>字型依賴 Windows 內建字型；沒有在 macOS 或投影機上看過。</li>
 <li>沒有做使用者測試；「哪個比較好看」是設計判斷。</li>
-<li>暮光 {S01["dusk"]} 與候選格目前不在產品畫面上；顯示它們需要 D6 的決定。</li></ul>
+<li>暮光 {S01["dusk"]} 與候選格目前不在產品畫面上；顯示它們需要 D6 的決定。〔更正：{S01["dusk"]} 取自示範 fixture，PlanResult 沒有暮光時間；MVP+ 只標示時間限制的來源界線，見 ★ 節 F-1。三個方向的設計稿仍畫著這個值，只作探索用〕</li></ul>
 </div></section>
 </main>
 <footer class="end"><div class="wrap">CR-02 Art Direction Exploration・Moto Touring Copilot（NCHU AIoT 期末專題）・本頁不需要其他檔案即可開啟；圖片以內嵌方式提供。</div></footer>

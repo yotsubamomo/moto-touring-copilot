@@ -1,0 +1,65 @@
+PASS  S-01: C1 5 data labels match the result; C2 1 limit marks on their time
+PASS  S-01: C3 clock ticks 44 = candidates 44; alt names 06:00, 16:45, 每 15 分鐘, 共 44 個
+PASS  S-01: C3 clock axis 06:00–17:30 holds every candidate
+PASS  S-01: C4 zoom 16:30–17:15 holds departure, arrivals and limit
+PASS  S-01: C5 matrix FAIL totals [0, 0, 0, 0] over 44 candidates
+PASS  S-01: C6 no script, event attribute or external URL
+PASS  S-01: C7 forbidden wording none
+PASS  conditional-rejected: C1 5 data labels match the result; C2 1 limit marks on their time
+PASS  conditional-rejected: C3 clock ticks 44 = candidates 44; alt names 06:00, 16:45, 每 15 分鐘, 共 44 個
+PASS  conditional-rejected: C3 clock axis 06:00–17:30 holds every candidate
+PASS  conditional-rejected: C4 zoom 16:30–17:15 holds departure, arrivals and limit
+PASS  conditional-rejected: C5 matrix FAIL totals [0, 0, 0, 0] over 44 candidates
+PASS  conditional-rejected: C6 no script, event attribute or external URL
+PASS  conditional-rejected: C7 forbidden wording none
+SKIP  round-trip-break-direction: needs an answer
+SKIP  one-round-several-questions: needs an answer
+PASS  replan-found: C1 6 data labels match the result; C2 1 limit marks on their time
+PASS  replan-found: C3 clock ticks 44 = candidates 44; alt names 06:00, 16:45, 每 15 分鐘, 共 44 個
+PASS  replan-found: C3 clock axis 06:00–17:30 holds every candidate
+PASS  replan-found: C4 zoom 16:15–17:30 holds departure, arrivals and limit
+PASS  replan-found: C5 matrix FAIL totals [1, 0, 0, 0] over 44 candidates
+PASS  replan-found: C6 no script, event attribute or external URL
+PASS  replan-found: C7 forbidden wording none
+PASS  S-06: C1 4 data labels match the result; C2 1 limit marks on their time
+PASS  S-06: C3 clock ticks 44 = candidates 44; alt names 06:00, 16:45, 每 15 分鐘, 共 44 個
+PASS  S-06: C3 clock axis 06:00–17:30 holds every candidate
+PASS  S-06: C4 zoom 16:15–17:30 holds departure, arrivals and limit
+PASS  S-06: C5 matrix FAIL totals [1, 44, 0, 0] = fail_counts over 44 candidates
+PASS  S-06: C6 no script, event attribute or external URL
+PASS  S-06: C7 forbidden wording none
+SKIP  not-in-gazetteer: route_error
+SKIP  snapshot-missing: route_error
+SKIP  evaluation-failed: evaluation_failed
+SKIP  preparation-failed: needs an answer
+SKIP  planner-unavailable: needs an answer
+SKIP  refuel-unsupported: needs an answer
+SKIP  break-blocked: needs an answer
+SKIP  form-blocked: needs an answer
+SKIP  target-gpx: needs an answer
+PASS  coverage-zero: C1 5 data labels match the result; C2 1 limit marks on their time
+PASS  coverage-zero: C3 clock ticks 44 = candidates 44; alt names 06:00, 16:45, 每 15 分鐘, 共 44 個
+PASS  coverage-zero: C3 clock axis 06:00–17:30 holds every candidate
+PASS  coverage-zero: C4 zoom 16:30–17:15 holds departure, arrivals and limit
+PASS  coverage-zero: C5 matrix FAIL totals [0, 0, 0, 0] over 44 candidates
+PASS  coverage-zero: C6 no script, event attribute or external URL
+PASS  coverage-zero: C7 forbidden wording none
+PASS  default-margin: C1 5 data labels match the result; C2 1 limit marks on their time
+PASS  default-margin: C3 clock ticks 44 = candidates 44; alt names 06:00, 16:45, 每 15 分鐘, 共 44 個
+PASS  default-margin: C3 clock axis 06:00–17:30 holds every candidate
+PASS  default-margin: C4 zoom 16:30–17:15 holds departure, arrivals and limit
+PASS  default-margin: C5 matrix FAIL totals [0, 0, 0, 0] over 44 candidates
+PASS  default-margin: C6 no script, event attribute or external URL
+PASS  default-margin: C7 forbidden wording none
+PASS  S-01 shifted -2 h: C4 zoom 14:30–15:15 holds departure, arrivals and limit
+PASS  S-01 shifted -2 h: C1 5 data labels match the result; C2 1 limit marks on their time
+PASS  C4 a limit earlier than the latest arrival is labelled 時間限制 16:55（民用暮光終，EV-DUSK）
+PASS  C4 zoom windows per case: {'S-01': '放大 16:30–17:15', 'conditional-rejected': '放大 16:30–17:15', 'replan-found': '放大 16:15–17:30', 'S-06': '放大 16:15–17:30', 'coverage-zero': '放大 16:30–17:15', 'default-margin': '放大 16:30–17:15', 'S-01 shifted -2 h': '放大 14:30–15:15'} (3 different)
+PASS  C6 STYLE has 38 selectors, all on rg- classes
+PASS  brand band: C6 no script, event attribute or external URL
+PASS  brand band: C7 forbidden wording none
+PASS  C8 screen: text min button text/primary 5.92 (need ≥4.5); marks min 7.16 (need ≥3.0)
+PASS  C8 projector, dim room (+0.04): text min redText/redBackground 4.71 (need ≥4.5); marks min 4.75 (need ≥3.0)
+PASS  C8 projector, lit room (+0.10): text min ng/panel 3.36 (need ≥3.0); marks min 3.36 (need ≥3.0); under 4.5: ['muted/bg 4.26', 'muted/panel 4.12', 'signal/panel 4.31', 'signal/panel2 4.18', 'ok/panel 4.10', 'ng/panel 3.36', 'muted/panel2 3.99', 'greenText/greenBackground 3.76', 'redText/redBackground 3.38', 'blueText/blueBackground 4.36', 'button text/primary 4.14']
+
+0 failure(s)

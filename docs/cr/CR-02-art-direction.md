@@ -34,7 +34,7 @@
 | --- | --- |
 | SPEC-APP PG-2 | 現行規定只用標準元件、不用自訂 HTML／CSS／JavaScript。MVP 需要例外：只允許一個模組使用 `st.html`，不執行 JavaScript、不載入外部資源、不放使用者輸入的原文 |
 | 測試 | `tests/test_app_page.py` 與 `tests/test_app_results.py` 的禁用名稱包含 `html`；MVP 需要調整這兩處，並為新模組加測試（數值與資料一致、沒有禁用詞、沒有 script） |
-| UI 規格 | 新增兩個顯示欄位：民用暮光（EV-DUSK）與 44 個候選的狀態列。兩者已在計畫結果中，只是目前畫面沒有顯示；寫進 `docs/ui/UI_CR01_DELTA.md` |
+| UI 規格 | 新增兩個顯示欄位：民用暮光（EV-DUSK）與 44 個候選的狀態列。~~兩者已在計畫結果中~~，只是目前畫面沒有顯示；寫進 `docs/ui/UI_CR01_DELTA.md`。**更正（2026-12-12）**：候選狀態在計畫結果中，民用暮光的時間不在（EV-DUSK 只有來源與版本；結果只帶 `time_limit` = min(民用暮光, 最晚抵達)）。探索稿的 17:20 取自示範 fixture。處理方式見 [CR-02-mvp-plus.md](CR-02-mvp-plus.md) 第 7 節 F-1 |
 | 主題 | 深色主題取代 CR-02 方案 A 的淺色主題（D2）；`tests/test_streamlit_theme.py` 要隨之修改 |
 | 其他 | 重拍 UI 說明、重跑完整測試與 release gate、重新演練現場報告 |
 
@@ -51,6 +51,8 @@
 | D8 | B4 Freeze 例外的範圍：只做 MVP，或連 CR-02 的方案 A／B-lite 一起做 | 只做 MVP |
 
 D4 若選 A，CR-02 的 D2（淺色主色 `#0F766E`）就不再適用。
+
+**裁決（2026-12-12）**：Project Owner 已裁決 D4–D8（A Ridgeline＋C 的 Validation Matrix；受限的 `st.html` 例外；D6 只用 PlanResult 與 Evidence 既有的值；D7 確認低對比可讀性；D8 先調整範圍再實作）。後續的 MVP+ 範圍、Spec Delta、Impact Analysis、Acceptance Criteria、Implementation Plan 與待決定的 D9–D12 在 [CR-02-mvp-plus.md](CR-02-mvp-plus.md)。
 
 ## 6. 檔案
 
