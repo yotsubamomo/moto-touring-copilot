@@ -65,3 +65,4 @@
 
 - 沒有讀取、列出或搜尋 `data/`（含 `data/private/`）或 `.env`。沒有啟動正式入口 `app/main.py`。
 - 外部服務：網路調查只讀公開網頁；方案 A 的字型由瀏覽器向 Google Fonts 下載。示範入口與樣稿不呼叫任何 API。沒有支出。
+- 提案頁另外發布成 claude.ai 的私人頁面（可見範圍 owner，只有 acceptor 本人能開啟），讓 acceptor 回來時可以直接看；比照 W-UI-GUIDE 第 8 節的做法。上傳的是 `index.html`、`img/` 的 14 張圖、`mockup_b.py` 與方案 A 的 `config.toml`，共 17 個檔案，上傳前都通過第 5 節的金鑰與私人內容檢查。頁面的連結不記在 repo 裡（本 repo 是公開的）。
