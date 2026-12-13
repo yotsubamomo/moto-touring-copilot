@@ -274,3 +274,57 @@
 | 本 commit | DIC3、論文第 III 節的兩句、`video/README.md`、`handover-evidence/`、本 worklog 的第 6～8 節 |
 
 每次 commit 前確認暫存的檔不含 `.env`、GPX／FIT、`data/`、`docs/final/devlog/sessions/`、`docs/final/video/build/` 與三個不屬本工作的未追蹤檔；UI Guide 的 commit 以 `git add -A -- docs/final/ui-guide` 限定在該資料夾（為了記錄刪除的 11 張圖），其他 commit 都逐一列出路徑。
+
+## 9. 派工者紀錄：Phase 1、binding、R1（2026-12-13）
+
+**Phase 1**（D-76）：
+- PR #102 的 Merge Record、G-8 與新基線寫在 W-MVP-IMPL worklog 第 22 節；授權紀錄新增 D-74～D-77；handoff 的分支、程式與未追蹤檔三列已更新。這些在 commit `75a7d04`。
+- 合併 commit `85a5c5a` 上的 gate：完整 pytest **17538 passed**（776.71 秒），`moto_copilot.contracts` 四項都是 OK。
+- DA derivation 在 commit `5c199e2`。
+- Demo Video 的 Q-1：依 D-19 採 (A)，記為 D-77。
+
+**Binding（Bindings 第 3.6 節）**：派工者讀 subagent transcript，逐則核對 assistant message 的 (model, effort)，全部一致。
+
+| 角色 | agent type | assistant message 數 | (model, effort) |
+| --- | --- | --- | --- |
+| DA | `gov-design-authority`，fresh | 73 | 全部 (`claude-opus-5-5`, `high`) |
+| Executor | `gov-executor`，fresh | 576 | 全部 (`claude-opus-5-5`, `high`) |
+| R1 | `gov-primary-reviewer`，fresh | 128 | 全部 (`claude-opus-5-5`, `high`) |
+
+Executor 在第 2 節把 effort 記為 NOT VERIFIED，以上表為準。
+
+**R1 的 reviewer resolution**：
+- `agy --version` 是 1.5.28；`binding-verification.md` 最後一次通過 probe 的是第 24 列的 1.5.24。依 Bindings 第 3.3 節的 Qualification，agy 不合格，`primary_reviewer` 因此解析為 Claude path。這是 resolution，不是 substitution。agy 的 re-probe 依 D-74 另外處理。
+- Bash 工具在本環境被 harness 拒絕，reviewer 無法執行 git。比照 W-MVP-IMPL 第 18 節的做法，派工者先在主 checkout 原樣執行指令，把 argv、exit code 與原始輸出存在 repo 外的 scratchpad `handover\r1-pack\`，再交給 reviewer 判讀。`MANIFEST.txt` 的 SHA-256 是 `5f09946a80309ddf3d94e10351b51c8b953f85788e91bc90ac31bc2d94b1ca95`，共 20 個檔；產生腳本是 `handover\review_pack.py`。
+- 派工時，主 checkout 的 HEAD 是 `318fb4f`，工作樹只有三個不屬本工作的未追蹤檔。
+
+**R1 結果**：
+- Record：`docs/governance/records/audit/20261213-mvp-handover-c1-r1.md`，SHA-256 `5610c78f92d8d73abbd739dcf502b78f90ed71bc66499679d83b1c7755d609d9`。
+- Verdict：**CLOSURE（PASS）**，沒有 blocking finding。F-1～F-6 都是 Low、non-blocking。
+
+**R1 要求的補充指令**（派工者原樣執行；輸出在 scratchpad `handover\r1-followup.txt`，SHA-256 `66acdb6db8f8f04da07b6b920fd2de08d06f2bd22ac5679b5fce4e221518b17a`）：
+
+1. F-5：對每個 commit 執行 `git show --name-status --format=%H%n%s <c>`，exit 都是 0。各 commit 修改的檔案如下：
+
+   | Commit | 檔數 | 修改的檔案 |
+   | --- | --- | --- |
+   | `17815f5` | 1 | 本 worklog（Phase 2 checklist，**只動 records**） |
+   | `5c199e2` | 1 | `derivation-mvp-handover.md` |
+   | `5c9c50a` | 2 | `DESIGN.md`、`README.md` |
+   | `e8000e6` | 121 | `docs/final/ui-guide/` 的 `index.html`、三個腳本、`img/*` |
+   | `2ed55a3` | 3 | `build_final_slides.py`、`final-slides.pptx`、`final-slides-script.md` |
+   | `2eaae32` | 1 | `live-demo-script.md` |
+   | `318fb4f` | 33 | `docs/final/dic3/` 的 7 個檔、`docs/final/handover-evidence/*`、`paper/sections/03_system.tex`、`video/README.md`、本 worklog |
+
+2. F-2：`318fb4f:docs/final/paper/figures/architecture.png` 只有一個 tEXt chunk。keyword 是 `Software`，值長 49 bytes，以 pack 12 的 LOCAL 規則檢查**沒有命中**（不含本機路徑、使用者名稱或電子郵件）。這個檔在第 2.2 節的禁止範圍內，本工作沒有修改它。
+
+**Findings 的處理**：
+
+| Finding | 處理 |
+| --- | --- |
+| F-1 | DIC3 有兩處示範入口的標示少了「模擬」，記為 tracked item **TI-HO-1**。補上需要修改 audit 之後的交付物並再審一輪，本 work item 不做；下次修改 DIC3 時一併補上 |
+| F-2 | 已解決，見上面第 2 點 |
+| F-3 | 已更正。handoff 的程式列原本寫「`experiments/` 與 B4 相同」，那句是派工者在 Phase 1 寫的，與實際的比對基準不符。現在改為：`experiments/` 與 `3bccc55` 相同，比 B4 多一個 W-LIVE-4 摘要。handoff 是 record-only 路徑（HG-6） |
+| F-4 | 資訊，不需處理 |
+| F-5 | 已解決，見上面第 1 點 |
+| F-6 | `paper/README.md` 第 3 行的基線句，與 Executor 的 T-1 相同，維持 tracked item。R1 標為「可選，需要 DA」：要不要改屬於範圍問題，而且不阻斷，所以本 work item 不 route |
