@@ -328,3 +328,32 @@ Executor 在第 2 節把 effort 記為 NOT VERIFIED，以上表為準。
 | F-4 | 資訊，不需處理 |
 | F-5 | 已解決，見上面第 1 點 |
 | F-6 | `paper/README.md` 第 3 行的基線句，與 Executor 的 T-1 相同，維持 tracked item。R1 標為「可選，需要 DA」：要不要改屬於範圍問題，而且不阻斷，所以本 work item 不 route |
+
+## 10. Release gate（派工者執行；2026-12-13）
+
+S ＝ `318fb4f`，是 R1 以 CLOSURE 結案時審查的 commit。M ＝ `dfeea94ad7d9399222ba92efa653c850bc6052b4`：S 之上只加了 `docs/governance/records/` 與 `docs/handoff/` 的 commit。本節的 commit 同樣只改 `docs/governance/records/`，所以下表對最終的 M 照樣成立。原始輸出在 repo 外的 scratchpad `handover\hg2-pytest.txt`。
+
+| Gate | 結果 | 依據 |
+| --- | --- | --- |
+| HG-1 | **PASS** | R1（`20261213-mvp-handover-c1-r1.md`）的 verdict 是 CLOSURE，沒有 blocking finding。F-1～F-6 都是 Low：F-2、F-3、F-5 已處理，F-1 記為 TI-HO-1，F-6 與 T-1 相同（第 9 節） |
+| HG-2 | **PASS** | 在 M 上執行 `.venv/Scripts/python.exe -X utf8 -m pytest -q -p no:cacheprovider`：`17538 passed in 716.32s`，exit 0。0 failed、0 error，與 W-MVP-IMPL G-2 的數字相同 |
+| HG-3 | **PASS** | `git diff --quiet 85a5c5a M -- src app tests pyproject.toml .streamlit experiments` 的 exit 為 0 |
+| HG-4 | **PASS** | `git diff --name-only 85a5c5a M` 共 165 個檔，只分布在以下路徑，都在 derivation 第 2.1 節的清單內（Q-1 選 (A)，影片只動 `README.md`）：<br>• `DESIGN.md`、`README.md`<br>• `docs/final/` 中的 `build_final_slides.py`、`final-slides.pptx`、`final-slides-script.md`、`live-demo-script.md`、`video/README.md`、`paper/sections/03_system.tex`<br>• `docs/final/dic3/` 的 7 個檔<br>• `docs/final/ui-guide/` 的 121 個檔<br>• `docs/final/handover-evidence/` 的 23 個檔<br>• `docs/governance/records/` 的 5 個檔<br>• `docs/handoff/` 的 1 個檔 |
+| HG-5 | **PASS** | `git ls-files` 列出規定的私有檔、不進 git 的資料夾、`*.zip` 與 `.claude/launch.json`：0 個檔。<br>`git diff 85a5c5a..M` 的新增行：<br>• 金鑰樣式 0；<br>• 經緯度數字組 0；<br>• 本機路徑、使用者名稱與電子郵件 0。公開 repo 網址中的帳號名稱不算，因為它就是公開的 repo 位址。<br>另有 2 行命中 `data/private/`，都是 gate 條件文字中的路徑名稱。<br>二進位交付物（S 上擷取的 pptx、docx 文字與 `core.xml`；`docs/final/` 的 PNG chunk）見 R1 pack 的 09～12：<br>• 本機路徑與使用者名稱 0；<br>• 只有 `paper/figures/architecture.png` 有 tEXt chunk，內容是 `Software`，沒有命中，而且本工作沒有修改這個檔 |
+| HG-6 | **PASS** | `git diff --name-only 318fb4f M` 只有 `docs/governance/records/audit/20261213-mvp-handover-c1-r1.md`、本 worklog 與 `docs/handoff/HANDOFF-2026-12-06.md` |
+| HG-7 | **PASS** | `README.md`（12 個）與 `DESIGN.md`（15 個）的 fenced code block 在 `85a5c5a` 與 M 上逐字相同。修改的只有說明文字，例如加上「在 B4 上執行」的限定與 NOT RUN 的標示 |
+| HG-8 | **待 acceptor** | 必須以 merge commit 合併（`--merge`；不 squash、不 rebase）。合併由 acceptor 決定（D-76） |
+| HG-9 | **待 acceptor** | 必須在 acceptor 繳交之前合併（上限 12/24，期限 12/26） |
+
+另外：`git log --format=%B 85a5c5a..M` 中沒有 Co-Authored-By 或 Generated with 等標記。
+
+**仍需 acceptor 進行的事項**：
+
+| 事項 | 現況 |
+| --- | --- |
+| AC-9 的實際投影 | 示範稿第 2.1 節有步驟，**尚未確認** |
+| P15：報告用筆電上的演練 | NOT RUN |
+| 論文 | 在 Overleaf 重新編譯、確認頁數（NOT VERIFIED），並補上作者欄 |
+| devlog | 繳交前重新匯出 |
+| 上傳與繳交 | RB-2 |
+| TI-HO-1、T-1／F-6 | tracked item，不阻斷 |
