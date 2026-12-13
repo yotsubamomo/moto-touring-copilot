@@ -797,3 +797,34 @@ F-2 的規則編號與說法的核對：
   - YouTube 上的影片是否就是建出的 MP4：派工者也無法核對，第 16 節已寫明。交付文件沒有宣稱兩者相同。
 
 **Handoff**：`docs/handoff/HANDOFF-2026-12-06.md` 的分支列與影片列，改成重拍後的現況：新網址、10 分 39 秒、舊版是否下架由 acceptor 決定。
+
+## 19. 第二輪的 release gate（派工者執行；2026-12-13）
+
+S 與 M 的定義：
+- **S** = `c7578ae`：C3 R1 以 CLOSURE 結束時審查的 commit。
+- **M** = `957faee`：合併候選，等於 S 加上只改 records 與 handoff 的 commit。之後若再加入只改 records 的 commit（例如本節），不影響下表的結論，HG-6 仍以 `git diff --name-only S <新的 M>` 核對。
+
+各項檢查都在本機 checkout、HEAD = M 上執行，追蹤中的檔案在執行前後都沒有修改。
+
+| # | 結果 | 證據 |
+| --- | --- | --- |
+| HG-1 | **PASS** | 本輪的三次審查都是 CLOSURE，沒有 blocking finding：C2 R1（`-c2-r1.md`）、C2 R2（`-c2-r2.md`）、C3 R1（`-c3-r1.md`）。C3 R1 的 F-1 記為 TI-HO-3（第 18 節） |
+| HG-2 | **PASS** | `.venv/Scripts/python.exe -X utf8 -m pytest -q -p no:cacheprovider` 的結果是 **17538 passed**（594.70 秒），exit 0。`moto_copilot.contracts` 的 4 項都 OK，exit 0 |
+| HG-3 | **PASS** | `git diff --quiet 85a5c5a M -- src app tests pyproject.toml .streamlit experiments` 的 exit 為 0 |
+| HG-4 | **PASS** | `git diff --name-only 85a5c5a M` 的路徑都在第 2.1 節加上第 6 節 (B) 的清單內。本輪新增的路徑：`docs/final/video/` 的 `README.md`、`build_video.py`、`capture/` 的 4 個檔、`demo-frames/` 的 10 個檔名（新增 6、刪除 4）、`final-video.srt`、`narration.md`；DIC3 的 7 個檔；`README.md`、`DESIGN.md`、`live-demo-script.md`；以及 records 與 handoff |
+| HG-5 | **PASS** | `git ls-files` 列出規定的私有檔、不進 git 的資料夾、`*.zip` 與 `.claude/launch.json`，結果是 0 個檔。push 前掃描（`origin/main..M` 的新增行）：0 個命中；追蹤中的禁止檔案 0 個。MP4 與二進位交付物的掃描見第 13、15、18 節的審查包 |
+| HG-6 | **PASS** | `git diff --name-only S M` 只有 `docs/governance/records/audit/20261213-mvp-handover-c3-r1.md`、本 worklog 與 `docs/handoff/HANDOFF-2026-12-06.md` |
+| HG-7 | **PASS** | README（12 個）與 `DESIGN.md`（15 個）的 fenced code block 在 `2620bed` 與 S 上逐字相同（C3 審查包的 07） |
+| HG-8 | **待 acceptor** | 以 merge commit 合併；push、PR 與合併由 acceptor 決定（RB-1） |
+| HG-9 | **待 acceptor** | 在 acceptor 繳交之前合併（上限 12/24，期限 12/26） |
+
+另外：`git log --format=%B 2620bed..M` 中沒有 Co-Authored-By 或 Generated with 等標記。
+
+**仍屬於 acceptor 的事項**：
+
+| 事項 | 現況 |
+| --- | --- |
+| 舊影片 `kAsRXyvdqr4` 是否下架 | 尚未表示 |
+| YouTube 上的影片是否就是建出的 MP4、YouTube 顯示的長度 | NOT VERIFIED，只有 acceptor 能核對 |
+| AC-9 的實際投影、P15 演練、論文在 Overleaf 重新編譯與作者欄、devlog 重新匯出、上傳與繳交 | 與第 10 節相同，未變 |
+| Tracked items | TI-HO-1 已在本輪解決（`c7578ae`）；TI-HO-2 已處理（影片 README 的建置說明，`ec0da7c`）；TI-HO-3、T-1／F-6 不阻斷 |
