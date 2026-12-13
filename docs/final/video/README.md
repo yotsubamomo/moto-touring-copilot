@@ -10,10 +10,10 @@
 | 程式基線 | MVP+ `85a5c5a`（`src/`、`app/`、`tests/` 等與 `85a5c5a` 相同）；示範畫面在這個程式上擷取 |
 | 簡報 | PR #103 的 `final-slides.pptx`（27 頁，MVP+ 版本） |
 | 組成 | 27 頁簡報 ＋ 6 張示範畫面 ＝ 33 段旁白；示範畫面插在第 18 頁之後 |
-| 長度與大小 | 10 分 22 秒（MP4 的 `mvhd` 是 621.92 秒；建置紀錄的旁白合計 621.3 秒）、1080p、30 fps、約 99.4 MB（99,362,959 bytes）；字幕 175 行 |
-| YouTube | 新的網址待 acceptor 上傳後更新（V2）。舊網址 https://youtu.be/kAsRXyvdqr4 是 2026-12-06 的 B4 版本（程式基線 `058b19e`，B4 的介面與當時的簡報） |
+| 長度與大小 | 10 分 39 秒（MP4 的 `mvhd` 是 638.80 秒；建置紀錄的旁白合計 638.2 秒）、1080p、30 fps、約 102.6 MB（102,567,440 bytes）；字幕 180 行 |
+| YouTube | https://youtu.be/HSCrkiSuj-M（已由 acceptor 上傳）。舊網址 https://youtu.be/kAsRXyvdqr4 是 B4 版本（2026-12-06；程式基線 `058b19e`，B4 的介面與當時的簡報） |
 
-舊影片在 YouTube 上是否下架由 acceptor 決定。README、`DESIGN.md` §9.5、DIC3 與資訊圖表中的影片網址與說明，在新網址上傳之後一併更新（V2）。
+舊影片在 YouTube 上是否下架由 acceptor 決定。README、`DESIGN.md` §9.5、DIC3 與資訊圖表、現場示範操作稿中的影片網址與說明已改為新網址（W-MVP-HANDOVER 第二輪的 V2）。
 
 | 檔案 | 內容 |
 | --- | --- |

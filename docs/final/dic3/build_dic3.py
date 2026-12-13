@@ -11,7 +11,8 @@ Every figure comes from DESIGN.md (baseline 058b19e) section 11 and the records 
 docs/governance/records/worklog/20261206-final-dic3.md. The status line, the architecture box
 of module 8 and the test count were brought to the MVP+ baseline 85a5c5a (src/ equal to
 058b19e) by W-MVP-HANDOVER (docs/governance/records/worklog/20261213-mvp-handover.md);
-the experiment numbers are unchanged.
+the experiment numbers are unchanged. In its second round (D-78) the video line of the report and
+of zone 15 was changed to the video re-shot on 85a5c5a.
 """
 import re
 from pathlib import Path
@@ -379,7 +380,7 @@ def build_infographic():
     x, y, w, h = zone(11.54 - 2.55, r4, 2.55, h4, 15, "限制與交付現況", "Limits & Handover")
     text(x, y, w, h, [B("n=1、21 趟、E2 15 題；結果是描述性的"), B("沒有即時路況：真實日期最多 CONDITIONAL"),
                       B("門檻（70%、20%）是自訂啟發式"), B("測試 17,538 passed（MVP+ gate；B4 全新 checkout 17,382）"),
-                      B("PPT 27 頁、論文初稿、log 匯出、影片（YouTube，B4 畫面）完成；本機示範；投影 AC-9 尚未確認")], size=6.6, spacing=1)
+                      B("PPT 27 頁、論文初稿、log 匯出完成；影片 https://youtu.be/HSCrkiSuj-M（MVP+ 重拍）已上傳；本機示範；投影 AC-9 尚未確認")], size=6.6, spacing=1)
 
     out = HERE / "infographic-a4.pptx"
     prs.core_properties.author = prs.core_properties.last_modified_by = ""  # replace the template's names

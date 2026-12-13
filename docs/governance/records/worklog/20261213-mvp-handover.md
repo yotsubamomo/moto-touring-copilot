@@ -660,3 +660,81 @@ F-2 的規則編號與說法的核對：
   - F-4：影片 README 的長度、大小與字幕行數。
   - `docs/final/handover-evidence/scan-baseline-raw.txt` 是當時的掃描證據，不改。
   - `docs/handoff/` 的影片列由派工者更新。
+
+## 17. 第二輪 V2：新影片的網址與現況寫進交付文件（D-78；Executor；2026-12-13）
+
+### 17.1 依據、角色與起點
+
+- **依據**：D-78（授權紀錄最後一列）的 V2；derivation 第 2.1 節（各檔可改的範圍）、第 4 節（A-3 (c)、A-5 (b)、A-6）、第 5 節（不得宣稱）、第 6 節 (B)（新網址需要更新的檔案）、第 9 節（routing）；C2 R1／R2 的 F-3、F-4（`20261213-mvp-handover-c2-r1.md`、`-c2-r2.md`）；本 worklog 第 14～16 節的影片事實。
+- **新影片的事實**（核對來源）：
+  - 網址 `https://youtu.be/HSCrkiSuj-M`，acceptor 親自上傳（第 16 節）。影片內容是否就是建出的 MP4，派工者無法核對（NOT VERIFIED），所以交付文件只寫「已上傳 YouTube」與網址。
+  - 2026-12-13 在 MVP+（`85a5c5a`）上重拍；`mvhd` 638.80 秒（10 分 38.8 秒，寫成 10 分 39 秒）、102,567,440 bytes（約 102.6 MB）、建置紀錄的旁白合計 638.2 秒（第 14.3、14.4 節）；1080p、30 fps（`build_video.py` 第 177 行 `CreateVideo(MP4, True, 5, 1080, 30, 90)`）。
+  - 字幕 180 行：本次以 `final-video.srt` 中 `-->` 的行數自行核對為 180，最後一行 `00:10:33,862 --> 00:10:37,350`；`git diff --quiet 7c68a57 HEAD -- docs/final/video` exit 0（R2 審過的影片來源之後沒有變動）。
+  - 27 頁簡報＋6 張示範畫面，示範在第 18 頁之後（第 14.4 節；`capture/feasible.json`、`infeasible.json` 的情境是「示範：可行的計畫（附上 Planner 的補充說明）」與「示範：重新規劃兩次之後仍然不可行」）。
+  - 舊影片 `https://youtu.be/kAsRXyvdqr4` 是否下架，acceptor 尚未表示；交付文件沒有寫「已下架」。
+- **角色**：`executor`，以 `gov-executor` subagent 執行（fresh dispatch）。
+- **Binding**（Bindings 第 3.6 節）：本 context 的系統資訊寫的模型是 `claude-opus-5-5`；effort 在本 context 內觀測不到（NOT VERIFIED）；agentId 本 context 看不到。由派工者依 transcript 記錄。
+- **Bounded assignment**：沒有派 `gov-investigator` 或 `gov-bounded-worker`。
+- **起點**：主 checkout，分支 `video-reshoot`，HEAD `3711529`（`git rev-parse --abbrev-ref HEAD`、`git rev-parse --short HEAD`）；工作樹只有三個不屬本工作的未追蹤檔。沒有切換分支、沒有開 worktree。
+
+### 17.2 V2 checklist
+
+| ID | 檔案 | 現況（`3711529`） | 修改 | 依據 | 證據 |
+| --- | --- | --- | --- | --- | --- |
+| V2-1 | `README.md` 第 95 行（文件表的期末影片列） | 連結 `kAsRXyvdqr4`、10 分 20 秒、D-77 (A) 的 B4 註明 | 連結改為新網址、10 分 39 秒；B4 的註明改為現況：2026-12-13 在 MVP+（`85a5c5a`）上重拍（D-78），27 頁簡報、第 18 頁之後 6 張示範畫面，示範畫面是 MVP+ 介面、示範入口（模擬，合成資料與腳本化的 Planner，不是實際執行）；前一版（B4）指向 `docs/final/video/README.md`。其他行沒有改 | derivation 第 2.1 節 README 列（期末影片列的說明）；第 6 節 (B)；A-3 (c) | 第 17.4 節 [2]、[3]、[7] |
+| V2-2 | `DESIGN.md` §9.5 Final Video 列（第 1327 行） | 「2026-12-06 起」、10 分 20 秒、舊網址、B4 的註明、「影片不重拍、不重新上傳（D-77）」 | 改為現況（2026-12-13，程式基線 `85a5c5a`）：10 分 39 秒、新網址、D-78 重拍、簡報與上一列（Final PPT）相同的版本、示範入口的標示；前一版指向 `docs/final/video/README.md` | 第 2.1 節 DESIGN 列第 2 點（§9.5）；第 6 節 (B) | 同上；「與上一列相同的版本」：`git diff --quiet 2620bed -- docs/final/final-slides.pptx …` exit 0，`video/README.md` 寫明影片用 PR #103 的 pptx |
+| V2-3 | `DESIGN.md` 其他講到影片、D-77、「不重拍」的地方 | 檔首現況區塊、§9.7 沒有講影片；第 1248 行（M5 時程）、第 1304 行（工時估計）是計畫表；第 2004 行是 DOC-4 的 Change Log（Proposal 影片連結）；§13 第 2014 行（W-MVP-HANDOVER 的列）沒有提到影片或 D-77；§9.5 首段（第 1317 行）沒有講影片 | **不修改**。理由：計畫表與既有的 Change Log 列不是現況句，Change Log 既有的列不得修改（第 2.1 節）；第 2.1 節第 5 點只允許「一列記本工作」，該列已存在（第 2014 行），它寫的「§9.5 … 改為 `85a5c5a` 的現況」對 V2 仍然成立，所以不再新增第三列 | 第 2.1 節 DESIGN 列「不得修改」欄 | `Grep 影片|Video|video|D-77|不重拍 DESIGN.md` |
+| V2-4 | `docs/final/dic3/project-analysis.md` 第 26 行 | 舊網址、10 分 20 秒、「2026-12-06 在 B4 上製作，示範畫面是 B4 的介面」 | 新網址、10 分 39 秒、「2026-12-13 在 MVP+ 上重拍，示範畫面是 MVP+ 的介面，來自標示『模擬』、只用合成資料的示範入口」 | 第 2.1 節 DIC3 列；第 6 節 (B) | 第 17.4 節 [2]、DIC3 文字 diff |
+| V2-5 | `docs/final/dic3/build_dic3.py` | docstring 沒有第二輪；第 382 行（第 15 區）「影片（YouTube，B4 畫面）完成」，沒有網址 | 第 382 行改為「PPT 27 頁、論文初稿、log 匯出完成；影片 https://youtu.be/HSCrkiSuj-M（MVP+ 重拍）已上傳；本機示範；投影 AC-9 尚未確認」；docstring 加一句第二輪（D-78）改了報告與第 15 區的影片句。其他行沒有改（實驗數字不動） | 同上 | `git diff 3711529 -- docs/final/dic3/build_dic3.py`（5 行：+3／−2） |
+| V2-6 | DIC3 的產出：`project-analysis.docx`／`.pdf`、`infographic-a4.pptx`／`.pdf`／`.png` | 舊網址與 B4 的影片句 | 以 `py -3 docs/final/dic3/build_dic3.py` 重新產生；報告 **5 頁**（與之前相同） | 第 2.1 節 DIC3 列（二進位只能由腳本產生） | 第 17.3 節；第 17.4 節 [2]、[6] |
+| V2-7 | `docs/final/live-demo-script.md` 第 18、87、114 行（F-3） | 第 18 行「影片（2026-12-06，B4）… 是 B4 的介面畫面」；第 87 行「影片是 12/06 在 B4 上做的」；第 114 行舊網址「不當作 MVP+ 的備案」 | 第 18 行：期末影片（新網址，2026-12-13 在 MVP+ 上重拍）在同一位置插入 6 張示範畫面、同樣的兩個情境，影片與現場示範都是 MVP+ 的介面；第 87 行：期末影片 12/13 在 MVP+ 上重拍、介面和現場相同，12/06 的前一版是 B4 的舊版面，MVP+ 只改呈現層；第 114 行：影片的示範畫面也是 MVP+ 的介面，但現場的備案以上表的截圖（`docs/final/ui-guide/img/`）為準 | 第 2.1 節（全文可改）；A-5 (b)：備案指向 MVP+ 截圖，不指向 `video/demo-frames/`。影片是投影片中的靜態畫面，不能取代逐步的備案截圖，所以只提到影片也是 MVP+，備案仍是 UI Guide | 稿中的秒數與合計（第 1 節「2 分 30 秒」「7 分 30 秒」、第 3 節的表與「合計約 2 分 30 秒」）沒有改；`git diff 3711529 -- docs/final/live-demo-script.md` 只有這三行 |
+| V2-8 | `docs/final/video/README.md`（F-4） | 第 13 行 V1 的 10 分 22 秒、621.92 秒、621.3 秒、99.4 MB、99,362,959 bytes、175 行；第 14 行「新的網址待 acceptor 上傳後更新」；第 16 行「在新網址上傳之後一併更新（V2）」 | 第 13 行改為 10 分 39 秒、638.80 秒、638.2 秒、約 102.6 MB（102,567,440 bytes）、180 行；第 14 行改為新網址「已由 acceptor 上傳」，舊網址標成「B4 版本（2026-12-06；…）」；第 16 行改為各文件已改為新網址（V2） | 第 6 節 (B)；R2 F-4 | 第 17.1 節的數字來源 |
+| V2-9 | 本 worklog | 第 1～16 節 | 只新增第 17 節 | 派工 | 本節 |
+| — | 簡報與講稿（`final-slides.pptx`、`build_final_slides.py`、`final-slides-script.md`）、`docs/final/paper/`、`docs/final/ui-guide/`、`docs/final/video/` 的其他檔、`docs/handoff/` | — | **不修改**。簡報沒有影片網址；沒有遇到非改不可的地方 | 派工 | 第 17.4 節 [5] |
+| — | `docs/final/handover-evidence/scan-baseline-raw.txt` 第 60、115、139、150 行 | 第一輪的掃描輸出，含舊網址與 10 分 20 秒 | **不修改**：當時的證據 | 派工 | — |
+
+### 17.3 執行的指令與結果（repo 根目錄，PowerShell）
+
+| # | 指令 | 結果 |
+| --- | --- | --- |
+| 1 | `git rev-parse --abbrev-ref HEAD`；`git rev-parse --short HEAD`；`git status --short` | `video-reshoot`；`3711529`；只有三個未追蹤檔 |
+| 2 | `py -3 -c "import docx, pptx, win32com.client"`；`.venv\Scripts\python.exe -c "import docx"` | `py -3` 有 python-docx 1.2.0、python-pptx 1.0.2、pywin32；專案 `.venv` 沒有 python-docx（exit 1），所以 `build_dic3.py` 用 `py -3`（同第 6.1 節 HC-11） |
+| 3 | `Get-FileHash` 修改前的 DIC3 產出（前 16 碼） | docx `CF6C6A8A39D42684`、報告 pdf `870731F7E30B95FA`、pptx `F3843CF57D0AB854`、資訊圖表 pdf `6F3126436A271FDB`、png `41534A3FAF0C7992` |
+| 4 | `py -3 docs/final/dic3/build_dic3.py` | `report pages: 5`、`infographic written`，exit 0 |
+| 5 | 修改後的 SHA-256 | `project-analysis.docx` `60C36A556EC20277E4B8E608E62466B2EF817EEEBA058E6AA1F99593805D2223`；`project-analysis.pdf` `73EE8EF9950450B1F76082C1E3CD93DDF53A3F72B8CD10FDFF62FAF7BF71DFFD`；`infographic-a4.pptx` `047E34659CBCA20BCA2B6A874CF47BBA19055E5D1E79F4E8BBC39F0F20F980CB`；`infographic-a4.pdf` `734A3F53C60CDFFA29891F597E359B659FC5B418C249C61048EB03A7E6FD4094`；`infographic-a4.png` `3E9A2D116C47A970B828FB651A034BF68A1A7008D65C1F0647A4EEC49A0C9575`。python-docx／python-pptx 的輸出不是逐位元可重現的，雜湊只對應這次 commit 的檔 |
+| 6 | 開啟 `infographic-a4.png` 目視 | 第 15 區五點都在框內，新的影片句（含網址）換成三行，沒有溢出或重疊；其他區與修改前相同 |
+| 7 | scratchpad 的 `diff_dic3_text.py 3711529`（`py -3`；擷取 docx 段落與 pptx 文字框，和 `3711529` 比較） | docx 65 → 65 段，只有第 26 行那一段不同；pptx 90 → 90 個文字框，只有第 15 區的文字框不同（第 5 點）。實驗數字的文字沒有差異（A-4） |
+| 8 | scratchpad 的 `verify_v2.py`（`py -3`） | 第 17.4 節 |
+| 9 | `py -3 docs/final/handover-evidence/check_office_meta.py`（docx、pptx）；`check_pdf_png_meta.py`（兩個 pdf、png） | 見第 17.4 節 [6] |
+
+### 17.4 Self-verification
+
+| # | 項目 | 結果 |
+| --- | --- | --- |
+| [1] | 舊網址 `kAsRXyvdqr4`、「10 分 20 秒」「10 分 22 秒」、D-77、「不重拍」在 `DESIGN.md`、`README.md`、`docs/final/`（不含 `devlog/sessions/`、`video/build/`）的剩餘位置 | 6 處，逐一說明：<br>• `handover-evidence/scan-baseline-raw.txt:60、115、139、150`：第一輪的掃描證據，派工指定不改。<br>• `video/README.md:9`「D-78（推翻 D-77 的 (A)…）」：版本依據的說明，D-77 是被推翻的決定，保留是為了說明沿革。<br>• `video/README.md:14` 舊網址：標成 B4 版本（2026-12-06），派工與第 16 節指定舊網址只留在這裡。<br>其他交付文件 0 處 |
+| [2] | 新網址的出現位置 | `README.md:95`；`DESIGN.md:1327`（§9.5）；`project-analysis.md:26`；`video/README.md:14`；`live-demo-script.md:18、114`。`project-analysis.docx` 的段落文字：有；`project-analysis.pdf`（PyMuPDF 擷取，去掉空白）：有，5 頁，沒有舊網址；`infographic-a4.pdf`：有，沒有舊網址；`infographic-a4.pptx` 的文字框：有，沒有舊網址，也沒有「B4 畫面」 |
+| [3] | HG-7：fenced code block 在 `2620bed` 與工作樹 | `README.md` 12 對 12、`DESIGN.md` 15 對 15，逐字相同 |
+| [4] | `git diff --name-only 3711529`（commit 前，不含本 worklog） | 11 個檔：`DESIGN.md`、`README.md`、`docs/final/dic3/` 的 7 個檔、`docs/final/live-demo-script.md`、`docs/final/video/README.md`。都在派工允許的範圍內；加上本 worklog 共 12 個 |
+| [5] | 程式與不改的交付物 | `git diff --quiet 3711529 -- src app tests pyproject.toml .streamlit experiments` exit 0；`git diff --quiet 2620bed -- docs/final/final-slides.pptx docs/final/build_final_slides.py docs/final/final-slides-script.md docs/final/paper docs/final/ui-guide` exit 0 |
+| [6] | 新增文字與 metadata 中的金鑰、本機路徑、使用者名稱 | 新增的 12 行（`git diff -U0 3711529` 的文字檔）：金鑰樣式 0、Windows 路徑 0、e-mail 0、OS 使用者名稱 0、home 路徑 0（名稱由環境變數讀取，不輸出）。`docProps`：docx 與 pptx 的 `core.xml` creator、lastModifiedBy 都是空字串，`app.xml`、縮圖沒有命中；`check_office_meta.py` 兩檔「none」。兩個 PDF 的 Info 與 XMP 只有標題與 Office 的 Producer／CreatorTool，沒有作者、路徑或 e-mail；PNG 的 chunk 是 IHDR、gAMA、pHYs、sRGB、IDAT、IEND（沒有文字或 EXIF）。掃描出的 `a:\K`、`v:\k`（資訊圖表 PDF）與 `Y:\P`（PNG）是壓縮資料中的隨機位元組，與第 6.5 節第一輪記錄的三筆相同，不是路徑 |
+| [7] | 新增句子的用語掃描（同一批 12 行） | P90／百分位／分位數 0；警特報 0；Google Maps 0；只留在 0；折返 0；已驗證／驗證過 0；`main.py`／正式入口 0；定稿 0。AC-9／投影 2 行、P15／演練 1 行、demo site 1 行，都是修改行中原有的文字：「投影 AC-9 尚未確認」「仍待完成或確認的：…報告用筆電的演練」「公開的 demo site 沒有架設」，沒有宣稱完成。人工閱讀：示範入口每一處都標「模擬」與合成資料（README、DESIGN 另寫腳本化的 Planner 與「不是實際執行」）；沒有寫舊影片「已下架」；沒有寫影片內容與 MP4 相同 |
+| [8] | 私有檔與不進 git 的檔 | `git ls-files -- data .env *.gpx *.fit *.zip .claude/launch.json docs/final/devlog/sessions docs/final/video/build`：0 個 |
+| [9] | 示範稿的時間 | 第 1 節、第 3 節的秒數與合計沒有改（diff 只有第 18、87、114 行） |
+| — | pytest | NOT RUN（程式沒有改；release gate 由派工者執行） |
+
+沒有讀取、列出或搜尋 `data/`；沒有讀 `.env`；沒有執行 `experiments/` 的腳本或 `app/main.py`；沒有呼叫付費 API；沒有網路傳送（`build_dic3.py` 只用本機的 Word 與 PowerPoint）。
+
+### 17.5 未解事項
+
+- **TI-HO-1（第 9 節）**：記錄為「下次修改 DIC3 時一併補上」資訊圖表第 1 區與 `project-analysis.md` PI 的「模擬」。本次修改了 DIC3，但派工只列影片的句子，所以**沒有做**；要不要在這一輪補上由派工者決定（屬第 2.1 節 DIC3 的範圍，A-3 (c)）。本次新增的影片句已寫「模擬」。
+- **舊影片**：是否下架由 acceptor 決定；`video/README.md` 的舊網址標成 B4 版本。
+- **NOT VERIFIED**：YouTube 上的影片內容是否就是 `c40ce624…4594` 的 MP4（第 16 節）。
+- **NOT RUN**：pytest（release gate）；V2 的 independent audit（HG-1 之前，由派工者依 Bindings 第 3.7 節安排）。
+- **Acceptor 待辦**（不變）：AC-9 投影、P15 演練、論文作者欄與 Overleaf 重新編譯、devlog 重新匯出、push／PR／合併（RB-1）、繳交（RB-2）。
+- **Routing**：沒有。沒有遇到第 2.1 節、第 6 節 (B) 以外的檔案，也不需要改簡報。
+
+### 17.6 Commit
+
+| Commit | 內容 |
+| --- | --- |
+| 本 commit | `README.md`、`DESIGN.md`、`docs/final/dic3/` 的 7 個檔、`docs/final/live-demo-script.md`、`docs/final/video/README.md`、本 worklog 第 17 節（分支 `video-reshoot`，本機，沒有 push） |
