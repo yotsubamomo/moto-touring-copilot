@@ -48,7 +48,7 @@
 - **PF（Formulation）**：`ETA_typ(k) = 出發時間 + RIDE(k) + BREAK(k)`；`ETA_safe(k) = ETA_typ(k) + margin_coeff × RIDE(k)`。`margin_coeff` 由配速行程的留一趟決定（本次 0.20）。`ETA_safe` 是加上安全餘裕的保守估計，不是 P90，也不是任何百分位數。
 - **PG（Graph）**：①–⑧ 架構圖；Validator 在 Planner 之外，Planner 不能略過或改寫它的結果。
 - **PH（How）**：每 15 分鐘一個出發候選，全部評估；規則 1 日照、2 油量、3 天氣（專題自訂）、4 路況、5 可追溯；FEASIBLE 優先，同狀態取最晚出發；沒有可用計畫時最多重新規劃 2 次，只能調整休息與加油。
-- **PI（Implementation）**：Algorithm 1 的行號對應到程式模組（`planner/`、`validator/`、`pace/`、`sources/`、`kb/`、`product/`），Streamlit 介面分正式入口與示範入口，兩者共用寬版的兩區頁面（左側 Mission Input、右側 Trip Result）。
+- **PI（Implementation）**：Algorithm 1 的行號對應到程式模組（`planner/`、`validator/`、`pace/`、`sources/`、`kb/`、`product/`），Streamlit 介面分正式入口與示範入口（模擬，合成資料與腳本化的 Planner），兩者共用寬版的兩區頁面（左側 Mission Input、右側 Trip Result）。
 - **PJ（Example）**：W-LIVE-4 在公開地標埔里酒廠與武嶺之間規劃五次（Snapshot Mode）：五次都是 CONDITIONAL，因為沒有路況事件來源，規則 4 是 UNKNOWN。這是產品的實際使用紀錄，不是實驗結果。
 - **PK（Key points）**：確定性工具＋獨立驗證；個人 GPX 配速表與保守估計；獨立 Oracle 的消融評估；附出處的說明；可接續的歷史 GPX 保存區。
 - **PL（Later simulation）**：E1 Lite 與 E2 都先凍結分析計畫，再各執行一次。

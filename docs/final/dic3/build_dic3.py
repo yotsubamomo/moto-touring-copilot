@@ -12,7 +12,8 @@ docs/governance/records/worklog/20261206-final-dic3.md. The status line, the arc
 of module 8 and the test count were brought to the MVP+ baseline 85a5c5a (src/ equal to
 058b19e) by W-MVP-HANDOVER (docs/governance/records/worklog/20261213-mvp-handover.md);
 the experiment numbers are unchanged. In its second round (D-78) the video line of the report and
-of zone 15 was changed to the video re-shot on 85a5c5a.
+of zone 15 was changed to the video re-shot on 85a5c5a, and the demo entry in zone 1 is now
+labelled as simulated (TI-HO-1).
 """
 import re
 from pathlib import Path
@@ -251,7 +252,7 @@ def build_infographic():
     x, y, w, h = zone(xs4[0], r1, w4, h1, 1, "專題概覽", "Overview")
     text(x, y, w, h, [L("名稱", "重機旅遊規劃顧問"), L("主旨", "依騎士自己的 GPX 配速、天氣、日照與加油規劃一日行程，並說明依據"),
                       L("輸出", "計畫狀態、出發時間、典型／保守抵達時間、UNKNOWN 項目"),
-                      L("入口", "正式入口（需設定與金鑰）；示範入口（合成資料）")])
+                      L("入口", "正式入口（需設定與金鑰）；示範入口（模擬，合成資料與腳本化的 Planner）")])
     # 2 problem
     x, y, w, h = zone(xs4[1], r1, w4, h1, 2, "問題與動機", "Problem")
     text(x, y, w, h, [[("「照我的騎法，幾點出發才能在天黑前回家？中途哪裡加油？哪一段可能下雨？」", {"bold": True})],

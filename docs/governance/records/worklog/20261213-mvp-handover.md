@@ -738,3 +738,37 @@ F-2 的規則編號與說法的核對：
 | Commit | 內容 |
 | --- | --- |
 | 本 commit | `README.md`、`DESIGN.md`、`docs/final/dic3/` 的 7 個檔、`docs/final/live-demo-script.md`、`docs/final/video/README.md`、本 worklog 第 17 節（分支 `video-reshoot`，本機，沒有 push） |
+
+上表的「本 commit」是 `7201102`。
+
+### 17.7 TI-HO-1：DIC3 示範入口的「模擬」標示（派工者的決定；2026-12-13）
+
+- **依據**：派工者在 V2 進行中決定 TI-HO-1 在這一輪一併處理：第 9 節寫「下次修改 DIC3 時一併補上」，V2 修改了 DIC3；範圍在 derivation 第 2.1 節 DIC3 列內（A-3 (c)），兩處與 V2 一起審查。第 17.5 節第一點的「沒有做」由本小節取代。
+- **對象**：`20261213-mvp-handover-c1-r1.md` 的 F-1（第 242～248 行）：資訊圖表第 1 區的「入口」與 `project-analysis.md` 的 PI 只寫合成資料，沒有「模擬」與「腳本化的 Planner」。
+- **起點**：HEAD `7201102`。用字沿用 README 與 `DESIGN.md` §9.5 的寫法「（模擬，合成資料與腳本化的 Planner）」。
+
+| 位置 | 修改前 | 修改後 |
+| --- | --- | --- |
+| `build_dic3.py` 第 1 區（`L("入口", …)`） | 「正式入口（需設定與金鑰）；示範入口（合成資料）」 | 「正式入口（需設定與金鑰）；示範入口（模擬，合成資料與腳本化的 Planner）」 |
+| `project-analysis.md` PI（第 51 行） | 「…Streamlit 介面分正式入口與示範入口，兩者共用寬版的兩區頁面（左側 Mission Input、右側 Trip Result）。」 | 「…Streamlit 介面分正式入口與示範入口（模擬，合成資料與腳本化的 Planner），兩者共用寬版的兩區頁面（左側 Mission Input、右側 Trip Result）。」 |
+| `build_dic3.py` docstring | 第二輪只寫影片句 | 加上「zone 1 的示範入口標示為模擬（TI-HO-1）」 |
+
+**指令與結果**：
+
+| # | 指令 | 結果 |
+| --- | --- | --- |
+| 1 | `py -3 docs/final/dic3/build_dic3.py` | `report pages: 5`、`infographic written`，exit 0。報告仍是 **5 頁** |
+| 2 | SHA-256 | `project-analysis.docx` `2B7FEE8CE9E1D0DEA3E45B97D93699DA8A52699BC876DD8F5A2212F1D5D2B304`；`project-analysis.pdf` `9A49C19FDBC8BD422585014E78EE6E4A154BEA7A4D3FA4B8002DA284E558A534`；`infographic-a4.pptx` `B360F23316F51F465AB3C7E7A792C0A3EBD4E9D28F0E62C3322F68D47FE787C6`；`infographic-a4.pdf` `694337FB1F39EE713A5EAE768407B4E0D80C367D46F7DDBF30FBF6BA1173A2B0`；`infographic-a4.png` `E72C532BDD74E9254CD21B8BF806D2FAB5497081D3BE043A6B6C3A64AF380258`（取代第 17.3 節 #5 的雜湊） |
+| 3 | 開啟 `infographic-a4.png` 目視 | 第 1 區的「入口」換成兩行，四項都在框內，沒有溢出或重疊；第 15 區與第 17.3 節 #6 相同 |
+| 4 | scratchpad 的 `diff_dic3_text.py 7201102` | docx 65 → 65 段，只有 PI 一段不同；pptx 90 → 90 個文字框，只有第 1 區的文字框不同 |
+| 5 | `diff_dic3_text.py 3711529` | docx 只有第 26 行（影片句）與 PI 兩段不同；pptx 只有第 1 區與第 15 區兩個文字框不同。實驗數字沒有差異（A-4） |
+| 6 | `check_office_meta.py`（docx、pptx）；`check_pdf_png_meta.py`（兩個 pdf、png） | docx、pptx 的 creator、lastModifiedBy 是空字串，hits none；兩個 PDF 的 Info／XMP 只有標題與 Office 的 Producer／CreatorTool；PNG 的 chunk 是 IHDR、gAMA、pHYs、sRGB、IDAT、IEND，hits none。資訊圖表 PDF 的 `a:\K` 一筆是壓縮資料的隨機位元組（同第 17.4 節 [6]），不是路徑 |
+| 7 | `verify_v2.py` | 新網址仍在 README、DESIGN §9.5、`project-analysis.md`、docx、兩個 PDF（報告 5 頁）、pptx、影片 README、示範稿；HG-7 的 fenced block 12／15 逐字相同；`git diff --quiet 3711529 -- src app tests pyproject.toml .streamlit experiments` exit 0；簡報、論文、ui-guide 對 `2620bed` 沒有差異；追蹤中的私有檔 0 |
+| 8 | `git diff --name-only 7201102`（commit 前） | 只有 `docs/final/dic3/` 的 7 個檔（加上本 worklog） |
+| 9 | `git diff -U0 7201102` 對 `project-analysis.md`、`build_dic3.py` 的新增行（4 行）的掃描 | P90／百分位／分位數、警特報、Google Maps、只留在、折返、已驗證、本機路徑、金鑰樣式、e-mail、OS 使用者名稱：0。新增的字只有「模擬，合成資料與腳本化的 Planner」與 docstring 的英文句 |
+
+**範圍**：只動 derivation 第 2.1 節 DIC3 列的檔案與本 worklog；pytest NOT RUN（程式沒有改）。
+
+| Commit | 內容 |
+| --- | --- |
+| 本 commit | `docs/final/dic3/` 的 7 個檔（TI-HO-1）、本 worklog 第 17.7 節（分支 `video-reshoot`，本機，沒有 push；不 amend `7201102`） |
