@@ -661,31 +661,6 @@ F-2 的規則編號與說法的核對：
   - `docs/final/handover-evidence/scan-baseline-raw.txt` 是當時的掃描證據，不改。
   - `docs/handoff/` 的影片列由派工者更新。
 
-## 18. 派工者紀錄：V2 的 binding、C3 R1 與 handoff（2026-12-13）
-
-**Binding**：
-
-| 對象 | Definition | 訊息數與 (model, effort) | 判定 |
-| --- | --- | --- | --- |
-| Executor（V2 與 TI-HO-1，fresh dispatch） | `gov-executor` | 100 則，全部 (`claude-opus-5-5`, `high`) | 符合 |
-| Primary Reviewer（C3 R1，fresh context） | `gov-primary-reviewer` | 90 則，全部 (`claude-opus-5-5`, `high`) | 符合 |
-
-- Reviewer 的決定與第 13 節相同：agy 1.5.28 不合格，所以走 Claude path。
-- **TI-HO-1**：第 9 節寫的是「下次修改 DIC3 時一併補上」。V2 修改了 DIC3，所以派工者指示 Executor 在本輪處理，結果在 `c7578ae`（第 17.7 節）。
-- **C3 R1 審查包**：以 `v2_pack.py` 產生，S = `c7578ae`，基準 `3711529`、`2620bed`、`85a5c5a`，MANIFEST 的 sha256 是 `e76efb6d…d3ef`。DIC3 的文字擷取由派工者用自己的程式做，不用 Executor 的腳本。
-
-**C3 R1 結果**（`docs/governance/records/audit/20261213-mvp-handover-c3-r1.md`）：**CLOSURE**。C2 的 F-3、F-4 與 TI-HO-1 都已解決，只有一項新的 finding。
-
-| Finding | 內容 | 處理 |
-| --- | --- | --- |
-| C3 F-1（Low，不 blocking） | DIC3 `project-analysis.md` 第 26 行的影片句，示範入口只寫「模擬、合成資料」，少了「腳本化的 Planner」；同一份報告的 PI 句與 README、`DESIGN.md` 是三項齊全的寫法 | 記為 tracked item **TI-HO-3**，下次修改 DIC3 時統一。這句沒有寫錯，只是少一項；若在本輪補上，就要再重新產生 DIC3、再審一輪 |
-
-- Reviewer 列為 NOT VERIFIED 的項目：
-  - 審查包的雜湊值：派工者產生時已計算並寫在 MANIFEST。
-  - YouTube 上的影片是否就是建出的 MP4：派工者也無法核對，第 16 節已寫明。交付文件沒有宣稱兩者相同。
-
-**Handoff**：`docs/handoff/HANDOFF-2026-12-06.md` 的分支列與影片列，改成重拍後的現況：新網址、10 分 39 秒、舊版是否下架由 acceptor 決定。
-
 ## 17. 第二輪 V2：新影片的網址與現況寫進交付文件（D-78；Executor；2026-12-13）
 
 ### 17.1 依據、角色與起點
@@ -797,3 +772,28 @@ F-2 的規則編號與說法的核對：
 | Commit | 內容 |
 | --- | --- |
 | 本 commit | `docs/final/dic3/` 的 7 個檔（TI-HO-1）、本 worklog 第 17.7 節（分支 `video-reshoot`，本機，沒有 push；不 amend `7201102`） |
+
+## 18. 派工者紀錄：V2 的 binding、C3 R1 與 handoff（2026-12-13）
+
+**Binding**：
+
+| 對象 | Definition | 訊息數與 (model, effort) | 判定 |
+| --- | --- | --- | --- |
+| Executor（V2 與 TI-HO-1，fresh dispatch） | `gov-executor` | 100 則，全部 (`claude-opus-5-5`, `high`) | 符合 |
+| Primary Reviewer（C3 R1，fresh context） | `gov-primary-reviewer` | 90 則，全部 (`claude-opus-5-5`, `high`) | 符合 |
+
+- Reviewer 的決定與第 13 節相同：agy 1.5.28 不合格，所以走 Claude path。
+- **TI-HO-1**：第 9 節寫的是「下次修改 DIC3 時一併補上」。V2 修改了 DIC3，所以派工者指示 Executor 在本輪處理，結果在 `c7578ae`（第 17.7 節）。
+- **C3 R1 審查包**：以 `v2_pack.py` 產生，S = `c7578ae`，基準 `3711529`、`2620bed`、`85a5c5a`，MANIFEST 的 sha256 是 `e76efb6d…d3ef`。DIC3 的文字擷取由派工者用自己的程式做，不用 Executor 的腳本。
+
+**C3 R1 結果**（`docs/governance/records/audit/20261213-mvp-handover-c3-r1.md`）：**CLOSURE**。C2 的 F-3、F-4 與 TI-HO-1 都已解決，只有一項新的 finding。
+
+| Finding | 內容 | 處理 |
+| --- | --- | --- |
+| C3 F-1（Low，不 blocking） | DIC3 `project-analysis.md` 第 26 行的影片句，示範入口只寫「模擬、合成資料」，少了「腳本化的 Planner」；同一份報告的 PI 句與 README、`DESIGN.md` 是三項齊全的寫法 | 記為 tracked item **TI-HO-3**，下次修改 DIC3 時統一。這句沒有寫錯，只是少一項；若在本輪補上，就要再重新產生 DIC3、再審一輪 |
+
+- Reviewer 列為 NOT VERIFIED 的項目：
+  - 審查包的雜湊值：派工者產生時已計算並寫在 MANIFEST。
+  - YouTube 上的影片是否就是建出的 MP4：派工者也無法核對，第 16 節已寫明。交付文件沒有宣稱兩者相同。
+
+**Handoff**：`docs/handoff/HANDOFF-2026-12-06.md` 的分支列與影片列，改成重拍後的現況：新網址、10 分 39 秒、舊版是否下架由 acceptor 決定。
