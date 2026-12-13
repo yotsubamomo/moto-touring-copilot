@@ -444,58 +444,123 @@ text(s, 9.65, 1.9, 2.9, 3.9, [dict(t="Validator", size=22, bold=True, color=WHIT
 text(s, 0.6, 6.15, 12.1, 0.6, [dict(t="設計原則：所有數字由確定性工具計算 · 規劃與驗證分離 · 資料不足回報 UNKNOWN · 模擬與真實分開標示",
                                     size=14, color=MUTED)], margin=0)
 
-# 10 Flowchart
-s = new_slide("3 · 架構", "Flowchart：追問、重新規劃與例外", notes=(
-    "流程上，輸入行程描述與表單後，Planner 先理解需求；缺起點、來回或單向等條件時，回頭追問騎士，這是人機互動的部分。"
-    "接著路線解析不經過語言模型：路線引擎、路線快照、國道檢查，失敗就回報明確的錯誤。然後對每 15 分鐘一個的出發候選全部評估，"
-    "計算配速、天氣、日照、油量與路況，交給 Validator。如果沒有可用的計畫，就重新規劃，最多兩次，而且只能調整休息與加油；"
-    "用盡仍沒有可行解，就輸出不可行報告，說明原因與替代方案。有可用計畫時，先用固定模板說明，再附上 Planner 的補充說明，"
-    "但只有通過規則五的可追溯檢查才會附加。"))
-def fbox(x, y, w, h, t, fill=CARD, color=INK, bold=False):
-    bx = box(s, x, y, w, h, fill=fill)
-    shape_text(bx, [dict(t=t, size=13, bold=bold, color=color)])
+# 10 System Flow (Flowchart): the two Streamlit entries, the Planner (LLM) steps, the checks and the
+# output. Facts: app/demo.py, app/main.py, app/mtc_demo/scripted.py, planner/llm/budget.py (MODEL),
+# app/mtc_app/page.py, results.py, session.py, docs/final/ui-guide/index.html, DESIGN.md §3, §3.1;
+# contract D-86 in docs/governance/records/worklog/20261214-system-flow.md.
+s = new_slide("3 · 架構", "System Flow（Flowchart）：入口、LLM、判斷與輸出", notes=(
+    "這一頁是整個系統的流程。左邊是兩個 Streamlit 入口：示範入口 app/demo.py 使用合成資料，Planner 的回覆是預先寫好的腳本，"
+    "不呼叫模型，也不需要金鑰；正式入口 app/main.py 以設定檔啟動，金鑰存在時建立 Planner，經 Anthropic API 呼叫 claude-sonnet-5-5。"
+    "兩個入口後面是同一條流程。橘色框是 Planner，也就是語言模型的三個步驟。UNDERSTAND 先理解需求；缺起點、來回或單向等條件時，"
+    "在左側的 Mission Input 追問騎士，這是人機互動的部分。接著路線解析不經過語言模型：路線引擎、路線快照、國道檢查，"
+    "失敗就在左側回報明確的錯誤。然後對每 15 分鐘一個的出發候選全部評估，計算配速、天氣、日照、油量與路況，交給 Validator；"
+    "這些工具由主程式以固定順序呼叫，不由 Planner 規劃。如果沒有可用的計畫，就由 REPLAN 重新規劃，最多兩次，而且只能調整休息與加油；"
+    "用盡仍沒有可行解，就輸出不可行報告，說明原因與替代方案。有可用計畫時，先用固定模板說明，再附上 EXPLAIN 的補充說明，"
+    "但只有通過規則五的可追溯檢查才會附加。結果顯示在右側 Trip Result 區的兩個分頁：Trip Result 與 Validation & Replanning；"
+    "不可行報告也顯示在這兩個分頁。"))
+
+
+def _paras(lines, size, color):
+    """Each str or dict is one paragraph; a str with "\n" becomes several."""
+    out = []
+    for item in lines:
+        if isinstance(item, str):
+            out += [dict(t=t, size=size, color=color) for t in item.split("\n")]
+        else:
+            out.append(dict(dict(size=size, color=color), **item))
+    return out
+
+
+def fbox(x, y, w, h, lines, fill=CARD, color=INK, line=None, size=12, margin=0.06):
+    bx = box(s, x, y, w, h, fill=fill, line=line)
+    shape_text(bx, _paras(lines, size, color), margin=margin)
     return bx
+
+
 def diamond(x, y, w, h, t):
     d = box(s, x, y, w, h, fill=PALE_ORANGE, shape=MSO_SHAPE.DIAMOND)
-    shape_text(d, [dict(t=t, size=12, bold=True)], margin=0.02)
+    shape_text(d, _paras([dict(t=t, bold=True) for t in t.split("\n")], 12, INK), margin=0.02)
     return d
-T, M, B = 2.2, 3.8, 5.3   # row tops (top / middle / bottom)
-fbox(0.6, T, 1.9, 0.9, "行程描述＋表單", fill=ASPHALT, color=WHITE, bold=True)
-arrow(s, 2.5, T+0.45, 2.85, T+0.45)
-fbox(2.85, T, 1.9, 0.9, "UNDERSTAND\n（LLM）", fill=PALE_ORANGE)
-arrow(s, 4.75, T+0.45, 5.05, T+0.45)
-diamond(5.05, T-0.15, 1.7, 1.2, "缺條件？")
-arrow(s, 5.9, T-0.15, 5.9, 1.75)
-fbox(5.0, 1.3, 1.8, 0.45, "追問騎士", fill=PALE_TEAL)
-arrow(s, 6.75, T+0.45, 7.05, T+0.45)
-fbox(7.05, T, 2.0, 0.9, "路線解析\n（無 LLM）")
-arrow(s, 9.05, T+0.45, 9.35, T+0.45)
-diamond(9.35, T-0.15, 1.7, 1.2, "路線\n錯誤？")
-arrow(s, 11.05, T+0.45, 11.3, T+0.45)
-fbox(11.3, T+0.1, 1.4, 0.7, "明確錯誤", fill=PALE_TEAL)
-arrow(s, 10.2, T+1.05, 10.2, M)
-fbox(8.35, M, 3.7, 1.0, "評估全部候選（每 15 分鐘）\n配速・天氣・日照・油量・路況")
-arrow(s, 8.35, M+0.5, 7.75, M+0.5)
-fbox(5.65, M, 2.1, 1.0, "Validator\n規則 1–4", fill=ASPHALT, color=WHITE, bold=True)
-arrow(s, 5.65, M+0.5, 5.15, M+0.5)
-diamond(3.35, M-0.1, 1.8, 1.2, "有可用\n計畫？")
-arrow(s, 4.25, M+1.1, 4.25, B)
-fbox(3.05, B, 2.4, 0.95, "REPLAN（最多 2 次）\n只調休息與加油", fill=PALE_ORANGE)
-arrow(s, 5.45, B+0.47, 10.2, B+0.47, width=1.5)
-arrow(s, 10.2, B+0.47, 10.2, M+1.05, width=1.5)
-fbox(0.6, B, 2.2, 0.95, "用盡：不可行報告\n（原因與替代方案）", fill=PALE_TEAL)
-arrow(s, 3.05, B+0.47, 2.8, B+0.47, width=1.5)
-arrow(s, 3.35, M+0.5, 2.95, M+0.5)
-fbox(0.6, M, 2.35, 1.0, "說明：模板＋EXPLAIN\n規則 5 通過才附加", fill=PALE_ORANGE)
+
+
 def yn(x, y, t):
-    text(s, x, y, 0.3, 0.25, [dict(t=t, size=11, bold=True, color=ORANGE)], margin=0)
-yn(6.0, 1.8, "是")
-yn(6.78, T+0.12, "否")
-yn(11.08, T+0.12, "是")
-yn(10.28, T+1.08, "否")
-yn(3.0, M+0.18, "是")
-yn(4.33, M+1.12, "否")
-text(s, 0.6, 6.45, 12.1, 0.4, [dict(
+    text(s, x, y, 0.45, 0.25, [dict(t=t, size=11, bold=True, color=ORANGE)], margin=0)
+
+
+LLM_BOX = dict(fill=PALE_ORANGE, line=ORANGE)
+LLM_TAG = dict(t="Planner（LLM）", bold=True, color=DARK_ORANGE)
+# entries (left column)
+text(s, 0.6, 1.47, 2.3, 0.35, [dict(t="入口（Streamlit）", size=13, bold=True, color=TEAL)], margin=0)
+fbox(0.6, 1.85, 2.3, 1.1, [dict(t="示範入口（合成資料）", bold=True), dict(t="app/demo.py", mono=True),
+                           "Planner：腳本化的回覆", "不呼叫模型・不需要金鑰"],
+     fill=ASPHALT, color=WHITE)
+fbox(0.6, 3.05, 2.3, 1.1, [dict(t="正式入口", bold=True), dict(t="app/main.py --config", mono=True),
+                           "Planner：Anthropic API",
+                           dict(t="claude-sonnet-5-5", mono=True, bold=True, color=PALE_ORANGE)],
+     fill=ASPHALT, color=WHITE)
+TC = 2.65                                   # top row centre
+arrow(s, 2.9, 2.4, 3.3, 2.5)                # both entries join the same flow
+arrow(s, 2.9, 3.6, 3.3, 2.85)
+# top row: UNDERSTAND, clarification, route resolution, route error
+fbox(3.3, TC - 0.4, 1.5, 0.8, [dict(t="UNDERSTAND", bold=True), LLM_TAG], **LLM_BOX)
+arrow(s, 4.8, TC, 5.0, TC)
+diamond(5.0, TC - 0.5, 1.5, 1.0, "缺條件？")
+arrow(s, 5.75, TC - 0.5, 5.75, 1.85)
+fbox(4.45, 1.5, 2.6, 0.35, ["追問騎士（左側 Mission Input）"], fill=PALE_TEAL, margin=0.03)
+arrow(s, 6.5, TC, 6.7, TC)
+fbox(6.7, TC - 0.4, 1.45, 0.8, [dict(t="路線解析", bold=True), "（無 LLM）"])
+arrow(s, 8.15, TC, 8.35, TC)
+diamond(8.35, TC - 0.5, 1.5, 1.0, "路線\n錯誤？")
+arrow(s, 9.1, TC - 0.5, 9.1, 1.85)
+fbox(7.8, 1.5, 2.6, 0.35, ["明確錯誤（左側 Mission Input）"], fill=PALE_TEAL, margin=0.03)
+arrow(s, 9.1, TC + 0.5, 9.1, 3.32, head=False)
+arrow(s, 9.1, 3.32, 4.25, 3.32, head=False)
+MT, MH = 3.5, 1.1                           # middle row
+MC = MT + MH / 2
+arrow(s, 4.25, 3.32, 4.25, MT)
+fbox(3.3, MT, 1.9, MH, [dict(t="評估全部候選", bold=True), "每 15 分鐘一個", "配速・天氣・日照",
+                        "油量・路況（無 LLM）"])
+arrow(s, 5.2, MC, 5.45, MC)
+fbox(5.45, MT, 1.5, MH, [dict(t="Validator", bold=True), "規則 1–4", "（無 LLM）"],
+     fill=ASPHALT, color=WHITE)
+arrow(s, 6.95, MC, 7.2, MC)
+diamond(7.2, MC - 0.575, 1.4, 1.15, "有可用\n計畫？")
+arrow(s, 8.6, MC, 8.8, MC)
+fbox(8.8, MT, 1.7, MH, [dict(t="說明", bold=True), "模板＋EXPLAIN", LLM_TAG, "規則 5 通過才附加"], **LLM_BOX)
+arrow(s, 10.5, MC, 10.75, MC)
+BT, BH = 4.95, 1.1                          # bottom row
+BC = BT + BH / 2
+arrow(s, 7.9, MC + 0.575, 7.9, BT)
+fbox(7.05, BT, 1.7, BH, [dict(t="REPLAN", bold=True), LLM_TAG, "最多 2 次", "只調休息與加油"], **LLM_BOX)
+arrow(s, 7.05, BC, 4.25, BC, head=False)    # back to the evaluation of all candidates
+arrow(s, 4.25, BC, 4.25, MT + MH)
+arrow(s, 8.75, BC, 9.15, BC)
+fbox(9.15, BT, 1.35, BH, [dict(t="不可行報告", bold=True), "原因與替代方案"], fill=PALE_TEAL)
+arrow(s, 10.5, BC, 10.75, BC)
+# output (right column): the two tabs of the Trip Result zone
+box(s, 10.75, 1.5, 1.95, 4.55, fill=WHITE, line=TEAL)
+text(s, 10.88, 1.58, 1.7, 0.6, [dict(t="輸出（畫面右側）", size=12, bold=True, color=TEAL, after=0),
+                                dict(t="Trip Result 區", size=12, bold=True, color=TEAL)], margin=0)
+fbox(10.88, 2.2, 1.7, 1.75, [dict(t="Trip Result 分頁", bold=True),
+                             "計畫狀態", "Departure Clock", "典型／保守抵達", "說明、加油", "來源證據"],
+     fill=PALE_TEAL)
+fbox(10.88, 4.15, 1.7, 1.75, [dict(t="Validation & Replanning 分頁", bold=True),
+                              "Mission Validation", "Validation Matrix", "逐條規則", "重新規劃紀錄"], fill=PALE_TEAL)
+# legend (left column, under the entries)
+box(s, 0.6, 4.35, 2.3, 1.7, fill=WHITE, line=LINE)
+text(s, 0.72, 4.45, 2.1, 1.55, [
+    dict(runs=[dict(t="■ ", color=ORANGE), dict(t="Planner（LLM）", bold=True)], size=12, after=3),
+    dict(runs=[dict(t="■ ", color=GREY), dict(t="確定性程式（無 LLM）", bold=True)], size=12, after=5),
+    dict(t="主程式以固定順序呼叫工具", size=12, color=MUTED, after=0),
+    dict(t="不由 Planner 規劃（D-61）", size=12, color=MUTED)], margin=0)
+yn(5.83, 1.88, "是")
+yn(6.5, TC - 0.3, "否")
+yn(9.18, 1.88, "是")
+yn(9.18, TC + 0.47, "否")
+yn(8.6, MC - 0.3, "是")
+yn(7.98, MC + 0.6, "否")
+yn(8.79, BC - 0.3, "用盡")
+text(s, 0.6, 6.2, 12.1, 0.4, [dict(
     t="例外出口：路線錯誤 · 評估失敗（不宣稱最晚出發時間）· 不可行報告 · 最終輸出未通過規則 5（不顯示計畫狀態）。",
     size=12, color=MUTED)], margin=0)
 
