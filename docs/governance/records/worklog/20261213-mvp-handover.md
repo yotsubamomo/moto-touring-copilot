@@ -828,3 +828,82 @@ S 與 M 的定義：
 | YouTube 上的影片是否就是建出的 MP4、YouTube 顯示的長度 | NOT VERIFIED，只有 acceptor 能核對 |
 | AC-9 的實際投影、P15 演練、論文在 Overleaf 重新編譯與作者欄、devlog 重新匯出、上傳與繳交 | 與第 10 節相同，未變 |
 | Tracked items | TI-HO-1 已在本輪解決（`c7578ae`）；TI-HO-2 已處理（影片 README 的建置說明，`ec0da7c`）；TI-HO-3、T-1／F-6 不阻斷 |
+
+## 20. Push、PR #104、合併（HG-8、HG-9）與合併 commit 上的 gate（派工者；2026-12-13）
+
+**Push、PR 與合併**：
+- acceptor 指示「push 並開 PR」（RB-1）。push 前，對 `origin/main..6ad961e` 的新增行重跑掃描，結果是 0 個命中，追蹤中的禁止檔案也是 0 個。
+- 以 `git push -u origin video-reshoot` 推上遠端，遠端 tip 為 `6ad961e`。
+- 開 PR #104「Re-shoot the final video on the MVP+ baseline (D-78) and point the deliverables at the new upload」，base `main`。
+  - 讀回的 PR 說明沒有 Co-Authored-By 或 Generated with。
+  - GitHub 回報 `MERGEABLE`／`CLEAN`；本 repo 沒有 CI 檢查。
+- acceptor 指示「幫我合併」（D-79），派工者執行 `gh pr merge 104 --merge --match-head-commit 6ad961ebdf5b977ce4649b1a1763e895e728ad86`。
+  - 2026-12-13T08:08:28Z 合併，merge commit 為 `c030391e54f669349d0b0672e480a6155032b08d`，父 commit 是 `2620bed` 與 `6ad961e`。`gh pr view 104` 讀回 `MERGED`。
+  - 合併方式是 merge commit，沒有 squash 或 rebase（HG-8）；在繳交之前合併（HG-9）。
+- 本機 `main` 已 fast-forward 到 `c030391`。遠端 branch `video-reshoot`、`mvp-handover`、`cr02-mvp-plus-impl` 與兩個 stash 都保留。
+
+**合併 commit 上的 gate**（`c030391`）：
+- 在本機 checkout、HEAD = `c030391` 上執行。
+- 執行期間追蹤中的檔案只有一處修改：派工者在 `decision-20261127-acceptor-authorizations.md` 加入 D-79，這是 records，不是測試讀取的檔案。
+
+| 檢查 | 結果 |
+| --- | --- |
+| merge commit 的 tree 與 PR head `6ad961e` 相同（`git diff --quiet 6ad961e c030391`） | 是，exit 0 |
+| `git diff --quiet 85a5c5a c030391 -- src app tests pyproject.toml .streamlit experiments` | exit 0 |
+| 追蹤中的私有檔與不進 git 的檔：`.env`、`*.gpx`、`*.fit`、`data/`、`*.zip`、`.claude/launch.json`、`docs/final/devlog/sessions/`、`docs/final/video/build/` | 0 |
+| `.venv/Scripts/python.exe -X utf8 -m pytest -q -p no:cacheprovider` | **17538 passed**（589.76 秒），exit 0 |
+| `moto_copilot.contracts`（`tests/fixtures/contract_v02/mock_dataset.json`） | `derived_segments`、`route_catalog`、`pace_table`、`eta_output` 都是 OK，exit 0 |
+
+本節與 D-79 在本機分支 `record-pr104-merge`（從 `c030391` 開出），只 commit 在本機，沒有 push（RB-1）。
+
+## 21. 給組員的資料夾，新版本（派工者；2026-12-13）
+
+- acceptor 指示：「舊影片先不管，我們要給同事看的資料夾建立一份新的」。
+  - 舊影片的下架暫不處理。
+  - 新資料夾照 W-UI-GUIDE 第 9 節的做法建立：放在 repo 以外的本機資料夾，不進 git，和 2026-12-10 那份放在同一層。
+- 內容：
+  - `index.html` 與 `img/` 的 106 張圖，取自 `main` 的 `c030391` 上的 `docs/final/ui-guide/`，擷圖日期 2026-12-13，介面是 MVP+ `85a5c5a`；
+  - 一份「請先讀我.txt」，寫開啟方式、合成資料的說明、依編號回饋的格式、新影片的網址與 GitHub 位置；
+  - 另外壓成 zip，108 個檔案，4.0 MB。
+- 讀我檔與 12/10 那份的差異：
+  - 寫明 12/10 那份是 B4 的舊介面；
+  - 加上新影片的網址；
+  - 回饋一節改為「介面的版面與設計已經定案」，依 D-74 不再修改 Art Direction 或 Layout；
+  - GitHub 連結改指向 `main` 的資料夾。
+- 檢查：
+  - 除了讀我檔，107 個檔案的 SHA-256 都與 repo 中的檔案相同；
+  - `index.html` 的金鑰樣式、本機路徑、使用者名稱、email、座標與頁面連結都是 0 個命中；
+  - 讀我檔有 1 個命中，是公開 repo 網址中的帳號名稱，和 12/10 那份相同；
+  - PNG 沒有影像以外的文字或 metadata chunk；
+  - zip 通過完整性檢查，內容與資料夾逐檔相同。
+- 資料夾的本機路徑與私人頁面的連結不記在 repo 裡，因為本 repo 是公開的。
+- 12/10 發布的私人頁面（W-UI-GUIDE 第 8 節）在建立資料夾時仍是 B4 的舊版；acceptor 接著指示「也更新私人頁面」，見第 22 節。
+
+## 22. 私人頁面更新為 MVP+ 版（派工者；2026-12-13）
+
+- acceptor 指示「也更新私人頁面」。同一個私人頁面（12/10 發布的那一個）以 replace 模式重新發布，版本標籤「MVP+ 85a5c5a, 2026-12-13」。
+- 上傳的檔案：`main` 的 `c030391` 上的 `docs/final/ui-guide/index.html` 與 `img/` 的 106 張圖，共 107 個檔案，和第 21 節的資料夾內容相同。
+  - B4 版的 64 張舊圖已從頁面移除。
+  - 讀我檔、擷圖腳本、`.env` 與 `docs/final/ui-guide/` 以外的檔案都沒有上傳。
+- 上傳前的檢查沿用第 21 節：金鑰樣式、本機路徑、email 與座標都是 0 個命中，PNG 沒有文字或 metadata chunk。`index.html` 已有正確的 `claude:search` 說明標籤，內容沒有改。
+- 讀回確認：
+  - 伺服器上有 107 個檔案；
+  - `index.html` 與抽查的 3 張圖，SHA-256 都與 repo 中的檔案相同。
+- 頁面的可見範圍仍是 owner，只有 acceptor 本人能開啟。分享給組員由 acceptor 在 claude.ai 上進行；若頁面已分享出去，要由 acceptor 在分享選單把分享的版本移到這個新版本。
+- 頁面的連結不記在 repo 裡。
+
+## 23. 示範入口與正式入口給 acceptor 手動檢視（派工者；2026-12-13）
+
+- **示範入口**：
+  - acceptor 指示啟動伺服器、自己手動看。派工者以 `PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/demo.py` 在 `localhost:8501` 啟動。
+  - 以第 1 個情境試跑一次：結果 FEASIBLE，主控台沒有錯誤。之後頁面重新整理回初始狀態，交給 acceptor。
+- **正式入口**（D-80）：
+  - acceptor 問示範入口是否「純 test」。派工者說明：示範入口跑的是實際程式，但資料是合成的，Planner 是腳本。並說明正式入口的條件：私有資料、每次「規劃」的 API 支出、Snapshot Mode、預報快照是 12/05 取得的。
+  - acceptor 接著指示「開啟正式版本的」。
+  - 啟動前只確認檔案存在，沒有讀內容：
+    - repo 外的 `config-live4-b-20261205.json` 存在，SHA-256 `9a03557b…0479`，與 W-LIVE-4 的紀錄（`20261205-live4.md` 第 21 節）相同；
+    - `.env` 存在；
+    - 8772 埠沒有被占用。
+  - 以 `PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/main.py --server.port 8772 -- --config ../live2-data/config-live4-b-20261205.json` 啟動，程式等於 `85a5c5a`。伺服器只在 `127.0.0.1:8772` 監聽。
+  - 啟動之後，派工者沒有讀取頁面內容、擷圖或伺服器 log。按「規劃」與其他操作都由 acceptor 進行，支出上限是設定檔的 US$0.80。
+  - 這次是 acceptor 的檢視，不是實驗，結果不作為 evidence；派工者也沒有看到結果，所以不記錄結果。
