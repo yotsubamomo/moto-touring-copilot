@@ -1,0 +1,164 @@
+﻿B4-QUALIFIED	DESIGN.md:3	> **現況（2026-12-13，程式基線 `85a5c5a`）。** 這一段是目前的狀態，逐項的現況、依據與未完成項目見 §9.7，結果見 §11，限制見 §12。程式基線 `85a5c5a` 是 PR #102（CR-02 MVP+ Wide）的 merge commit，2026-12-13 合併（W-MVP-
+B4-QUALIFIED	DESIGN.md:7	> - **在 B4 上執行的事實照舊成立**：W-LIVE-4（正式入口的實際規劃）、W-AB12-B4（How to Run 在全新 checkout 照文字執行，pytest `17382 passed`），以及 E1 Lite、E2，都是 B4 或更早的紀錄。`src/` 沒有改，所以它們對後端的結論不變；它們
+HISTORY	DESIGN.md:8	> - **其他段落的日期標示**：本次沒有更新的段落中（例如 §3 的「新模組在架構中的位置」、§5～§7、§11 與 §12 的既有列），標「現況（2026-12-05，程式基線 `058b19e`）」的句子是那一天的紀錄。`src/` 沒有改，所以它們對後端的描述在 `85a5c5a` 仍成立；介面的現況以本段、
+HISTORY	DESIGN.md:10	> 以下是 2026-12-05（程式基線 `058b19e`）的狀態紀錄（歷史，不是現況）。
+B4-QUALIFIED	DESIGN.md:12	> **現況（2026-12-05，程式基線 `058b19e`）。** 這一段是目前的狀態，逐項的現況、依據與未完成項目見 §9.7，E1 Lite、E2 與 W-LIVE-2～4 的結果見 §11，限制見 §12。程式基線 `058b19e` 是 OC-1 Run 7 的 B4（G-RB，`docs/governa
+B4-QUALIFIED	DESIGN.md:15	> - **以真實資料或真實請求執行過的**（都是 work item 的執行，不是 E1 Lite 或 E2 的結果）：W-LIVE-3（2026-12-05，B3 上的紀錄）以產品的後端與 Streamlit 正式入口在 Snapshot Mode 下規劃四次，說明都沒有引用知識庫；W-LIVE-4（2026-12
+HISTORY	DESIGN.md:16	> - **沒有實作、NOT RUN 與 NOT VERIFIED**：同下方 2026-12-05（程式基線 `9fefbb7`）的紀錄：D-61 提前放掉的三項沒有實作，這不是完成；`live` 模式以真實錨點送出的路線請求 NOT RUN；以真實 GPX 經介面上傳與 Profile 更新 NOT RUN。Out
+HISTORY	DESIGN.md:203	現況（2026-12-05，程式基線 `058b19e`）：路線引擎的請求、路線快照、國道檢查與目標 GPX（`src/moto_copilot/routing/`，SPEC-R1），以及切段與沿線檢查點（`src/moto_copilot/routes/`，SPEC-RTE）已實作（以合成資料測試）。正式的路線解析由
+HISTORY	DESIGN.md:220	**①～⑧ 與架構圖元件的實作對照（現況（2026-12-13，程式基線 `85a5c5a`）；`src/` 的函式與類別在 `058b19e` 上以 `git grep` 核對，紀錄在 `docs/governance/records/worklog/issue-97.md`，`85a5c5a` 的 `src/` 與
+B4-QUALIFIED	DESIGN.md:227	| `PL` Planner | 三個 LLM 步驟的介面 `planner/types.py`（`PlannerSteps`：UNDERSTAND、REPLAN、EXPLAIN）；以 Claude 實作的 `planner/llm/steps.py`（`LlmPlanner`）與 `planner/llm/trans
+HISTORY	DESIGN.md:228	| `VA` Validator | `validator/rules.py`（`judge_rule1`、`judge_rule4`）、`validator/rule2.py`（`judge_rule2`）、`validator/rule3.py`（`judge_rule3`，規則 3 的範圍判定）、`validat
+HISTORY	DESIGN.md:229	| ④（`D`）資料 | 歷史 GPX：`ingest/gpx.py`（`read_gpx`）、`ingest/segments.py`；路線快照：`routing/store.py`（`SnapshotStore`）；路線目錄：`routes/checkpoints.py`（`build_catalog`）；配速表：
+HISTORY	DESIGN.md:233	| `T2` 天氣與日照 | 預報：`sources/cwa.py`（`CwaClient`：氣象署開放資料的 client）、`sources/forecast.py`（`parse_forecast`、`merge`、`pop_for`、`read_snapshot`）；暮光終：`sources/dusk.py`（
+B4-QUALIFIED	DESIGN.md:237	| ⑥（`K`）Domain Knowledge | 知識庫 `kb/store.py`（`load_kb`、`search`）與 KB-v1 `kb/content/kb-v1.json`；詞彙表 `kb/vocabulary.py`（`load_vocabulary`）與 VOCAB-v1 `kb/content/
+B4-QUALIFIED	DESIGN.md:239	| ⑧（`OUT`）輸出與互動 | `app/mtc_app/page.py`（`render`：寬版的兩區版面，左側 Mission Input、右側 Trip Result；`render_outcome`）、`app/mtc_app/results.py`（`render_plan_result`、`render
+HISTORY	DESIGN.md:240	| （不在架構圖）正式入口的設定 | `app/main.py`（`main`：`--config` 時以 `st.cache_resource` 保留 `load_backend` 的後端，沒有時是 `mtc_app/backend.py` 的 `ProductBackend`）；`product/backend.p
+HISTORY	DESIGN.md:249	- `experiments/e2/`：不是架構圖的元件，是 E2（§6.3）的實驗程式。A3 以 `planner/run.py` 的 `start_plan` 執行整個產品流程（③ 到 ⑦），輸入只取自凍結的檔案；A1、A2 是只用語言模型的對照組（`experiments/e2/groups.py` 的 `run
+HISTORY	DESIGN.md:250	- `experiments/e2_data/`：E2 凍結資料的組裝（`build_data.py`，以 ⑤ 的資料工具產生 E2 的輸入）與鄉鎮的獨立腳本（`town_oracle.py`，不匯入 `sources`、`routes`）；不在產品的流程中。已實作（以合成資料測試，Lightweight，audit 
+HISTORY	DESIGN.md:280	這張圖是設計，沒有修改。現況（2026-12-13，程式基線 `85a5c5a`；`src/` 與 B4 相同，MVP+ 只改了呈現層，流程沒有變）：各行的實作狀態見 §8 的「Algorithm 1 行號與實作的對照」。圖中的 L08（Planner 的工具呼叫）：Algorithm 1 第 08 行由 Planne
+HISTORY	DESIGN.md:335	現況（2026-12-05，程式基線 `058b19e`）：路線工具、配速與 ETA 工具、油量的計算與 Validator 已實作（以合成資料測試）。天氣工具與日照工具的資料部分已實作（以合成資料測試）：氣象署預報快照的解析與降雨機率的查詢、民用暮光終表（`src/moto_copilot/sources/forec
+HISTORY	DESIGN.md:337	**路線工具（CR-01；已實作（以合成資料測試），產品中的真實路線請求 NOT RUN，見 §9.7）。** 路線請求的 `trip_type` 是 `one_way`（單向）或 `round_trip`（來回：同一組起訖與途經點的去程與回程）。路線的來源以 `route_source` 標示：`routing`（路
+HISTORY	DESIGN.md:339	騎士設定檔（Rider Profile）是靜態檔案：車型、油箱容量、平均油耗、安全保留油量（暫定為油箱容量的 20%，可在設定檔調整）、出發錨點、預設休息、預設的期限（§4.2）。預設休息會排入計畫，騎士當次可以另外指定。騎士當次明確要求的休息排不進這條路線時，必須由確定性的程式回報，不靠語言模型自己發現；沒有把指定的
+HISTORY	DESIGN.md:343	現況（2026-12-05，程式基線 `058b19e`）：規則 1、2、4、5、計畫狀態與候選排序、規則 3 的範圍判定已實作（以合成資料測試；`src/moto_copilot/validator/`，SPEC-B1 的 #8 與 SPEC-VAL）。規則 3 的產品判定（由預報與鄉鎮對應得到各路段的降雨機率分類）
+SRC-EQUAL	DESIGN.md:408	現況（2026-12-13，程式基線 `85a5c5a`；`src/` 與 B4 相同，MVP+ 只改了 Interact 的呈現）。行號是 §8 Algorithm 1 的行號，逐行的實作見 §8 的對照表，①～⑧ 各元件見 §3 的對照表，各模組見 §9.7：
+B4-QUALIFIED	DESIGN.md:414	- Generate（⑦）：Validator 決定計畫狀態、推薦候選的選擇、固定模板與不可行報告已實作（以合成資料測試）；替代方案不自動執行。說明的出處來自知識庫的檢索（⑥，SPEC-KB，已實作（以合成資料測試））：只有語言模型在說明中引用的條目才成為 `citations`；在 B4（DD-KB-7 v1.1）上
+HISTORY	DESIGN.md:426	| 公路與地標詞彙表 | 把公路名稱與地標對到錨點 | 人工整理並附出處，先 5–8 條，以騎過的路為主 | Must | 放在知識庫（§7）；詞彙表以外的地名不自動解析。現況（2026-12-05，程式基線 `058b19e`）：VOCAB-v1 已建立（`src/moto_copilot/kb/content/vo
+HISTORY	DESIGN.md:428	| 鄉鎮界線 | 路段對應鄉鎮，用來查預報 | 內政部國土測繪中心的鄉鎮市區界線（審查處置 P-4），存成本機檔案，在本機對應，不送出座標。資料的版本與授權條款尚未查證（§13.5 SB-3）（2026-11-28 的現況註記：W-RTE-TOWN-FETCH 已自政府資料開放平臺的資料集 7441 下載 114031
+HISTORY	DESIGN.md:429	| 中央氣象署預報 | 抵達時段的天氣 | opendata.cwa.gov.tw API（需授權碼） | Must | 超出預報涵蓋期間回報 UNKNOWN。現況（2026-12-05，程式基線 `058b19e`）：client 與預報快照已實作（以合成資料測試，`src/moto_copilot/sources/
+HISTORY	DESIGN.md:430	| 中央氣象署日出日沒 | 民用暮光終 | 氣象署開放資料 | Must | 現況（2026-12-05，程式基線 `058b19e`）：暮光終表已實作（以合成資料測試，`src/moto_copilot/sources/dusk.py`，SPEC-SRC 的 SRC-5）；W-SRC-PROBE-2 以一次請求取得 
+HISTORY	DESIGN.md:431	| 中油加油站資料 | 位置、營業時間 | 政府資料開放平臺 data.gov.tw/dataset/6065，存成靜態快照 | Must | 記錄快照日期；台塑沒有開放資料，MVP 不涵蓋（§12）。現況（2026-12-05，程式基線 `058b19e`）：站點快照 `src/moto_copilot/source
+HISTORY	DESIGN.md:434	| 路況事件情境檔 | 規則 4、E2 的封路題 | 人工編寫 | Must | 每筆帶 `source`：`simulated`（模擬）或 `real`（真實公告，附出處）。現況（2026-12-05，程式基線 `058b19e`）：情境檔的格式與讀取已實作（以合成資料測試，`src/moto_copilot/sou
+HISTORY	DESIGN.md:440	現況（2026-12-05，程式基線 `058b19e`）：上表中已有程式的是歷史 GPX 的處理與保存區（`ingest`、`history`）、路線引擎的 client 與路線快照（`routing`）、目標路線 GPX、路線目錄與路段對應鄉鎮（`routes`）、氣象署預報與日出日沒、加油站快照、路況事件情境檔（
+HISTORY	DESIGN.md:452	5. 新上傳的檔案併入行程清單，以內容去重複；清單是 `trip_id` 的唯一來源，已指定的 `trip_id` 不變動，新檔接續編號；實驗腳本一律讀清單，不自行編號（CR-01；現況（2026-12-05，程式基線 `058b19e`）：新檔案的上傳、合併與以內容去重複已實作（以合成資料測試；`src/moto_c
+HISTORY	DESIGN.md:453	6. 以配速行程重建配速表，輸出涵蓋度摘要：可用的行程數、各類別的路段數、累計公里（CR-01；配速表的重建已實作（以合成資料測試，SPEC-B1 的 #10），由上傳觸發的 Profile 更新與涵蓋度摘要也已實作（以合成資料測試，SPEC-ING；現況（2026-12-05，程式基線 `058b19e`）），以真實
+HISTORY	DESIGN.md:616	| 目標 GPX 的檢查與來回條件 | SPEC-001 7.11 | 讀不到軌跡點或只有一點、總長度不到 1 km、相鄰兩點相距超過 1 km 時回報 `target_gpx_invalid`；只有路線點、沒有時間的檔案可以使用。來回行程要兩個條件都成立：騎士指定來回，而且 GPX 的終點回到起點（相距不超過 200
+HISTORY	DESIGN.md:831	現況（2026-12-05，程式基線 `058b19e`）：E1 Lite 的程式（`experiments/e1_lite/`，自 `b4ed9c6` 起沒有修改）與分析計畫已由凍結清單 `FM-20261120-01` 凍結（2026-11-20）。依專題負責人的 D-4、D-10、D-11、D-16（`docs/
+HISTORY	DESIGN.md:882	現況（2026-12-05，程式基線 `058b19e`）：`experiments/e2/` 的程式自第二階段凍結（`73a6bfc`）起沒有修改；KB-2、ING、CONF 與 DOC-10 改過 E2 凍結指紋涵蓋的 `src/` 檔，所以 HEAD（程式基線 `058b19e`）的 EF-6 指紋與凍結清單不同
+B4-QUALIFIED	DESIGN.md:1001	知識庫內容（最小集合）：氣象署預報與警特報說明、公路局行車資訊、騎乘安全資料、BMW 車系規格（油箱、油耗）。以關鍵字檢索，回答時附出處。CR-01 加入公路與地標詞彙表：公路名稱、別名與地標對到錨點，人工整理並附出處，先 5–8 條；路線工具用它把行程描述中的名稱對到座標。向量檢索等進階做法為 Should。現況（2
+B4-QUALIFIED	DESIGN.md:1016	- **DD-KB-7 v1.1**（SPEC-KB v1.1，phase-accepted 2026-12-05；在程式基線 B4 `058b19e` 中）：知識庫的附加規則（`src/moto_copilot/planner/llm/explain_kb.py` 的 `_KB_RULES`）新增第六條：說明 `un
+HISTORY	DESIGN.md:1078	現況（2026-12-05，程式基線 `058b19e`）：Algorithm 1 第 08 行由 Planner（語言模型）規劃的工具呼叫（PLANNER_ACQUIRE）、產品中預報與暮光終的即時取得、第一次規劃的加油安排（W-PLN-ACQ）：沒有實作，依專題負責人 2026-12-05 的決定（D-61）提前放
+HISTORY	DESIGN.md:1080	**Algorithm 1 行號與實作的對照（現況（2026-12-13，程式基線 `85a5c5a`）；`src/` 的函式在 `058b19e` 上以 `git grep` 核對，紀錄在 `docs/governance/records/worklog/issue-97.md`，`85a5c5a` 的 `src/`
+HISTORY	DESIGN.md:1085	| 01 | PLANNER_UNDERSTAND | `planner/run.py`（`start_plan` 呼叫 `PlanContext.planner.understand`）；以 Claude 實作的 `planner/llm/steps.py`（`LlmPlanner.understand`）；解讀與檢
+HISTORY	DESIGN.md:1096	| 18 | PLANNER_REPLAN | `planner/replan.py`（`plan_rounds` 呼叫注入的 `PlanContext.planner.replan`）；`planner/llm/steps.py`（`LlmPlanner.replan`） | 已實作（以合成資料測試，LLM 只以腳本
+B4-QUALIFIED	DESIGN.md:1101	| 23 | PLANNER_EXPLAIN | `planner/assemble.py`（`rule5_gate` 呼叫 `PlanContext.planner.explain`）；`planner/llm/steps.py`（`LlmPlanner.explain`）；檢索 `planner/kb_query.
+B4-QUALIFIED	DESIGN.md:1104	| 26 | RENDER | `planner/run.py`（`PlanOutcome`；結果先以 `plan/validate.py` 的 `validate_plan_response` 檢查）；介面 `app/mtc_app/results.py`（`render_plan_result`、`render_w
+HISTORY	DESIGN.md:1106	排序與候選搜尋的測試規格（實作時必須有的測試）。現況（2026-12-05，程式基線 `058b19e`）：排序與候選搜尋的程式（`validator/status.py`、`planner/evaluate.py`、`planner/replan.py`）自 `2141ab4` 起沒有變更，`tests/test_i
+HISTORY	DESIGN.md:1133	程式結構與它在程式基線 `85a5c5a` 的位置（現況（2026-12-13，程式基線 `85a5c5a`）；`src/`、`experiments/` 的列依 `git ls-tree -r --name-only 058b19e -- src app experiments tests` 寫成，`85a5c5a`
+HISTORY	DESIGN.md:1142	| Planner（LLM 與工具呼叫迴圈） | `src/moto_copilot/planner/`：主程式 `run.py`（`start_plan`、`continue_plan`）、`guard.py`、`form.py`、`types.py`、`profile.py`、`understand.py`、`br
+HISTORY	DESIGN.md:1149	| E2（題庫、Oracle、三組執行） | `experiments/e2/`：`bank.py`（題庫、標準答案與詞彙檔的格式）、`oracle.py`、`manifest.py` 與 `freeze_e2.py`（E2 凍結清單與凍結腳本）、`groups.py`、`prompts.py`、`tools.py`、
+B4-QUALIFIED	DESIGN.md:1154	| 氣象署的結構探測工具 | `experiments/cwa_probe/probe.py` 與摘要 `experiments/cwa_probe/results/`（SPEC-SRC 的 SRC-2；W-SRC-PROBE、W-SRC-PROBE-2 的三份摘要；現況（2026-12-05，程式基線 `058b19
+HISTORY	DESIGN.md:1162	技術選擇（現況（2026-12-05，程式基線 `058b19e`）；`pyproject.toml` 自 `9cc4773` 起沒有變更）：Python（`requires-python = ">=3.11"`；測試只在 Windows 的 Python 3.11.2 上執行過，其他版本與平台 NOT VERIFIE
+HISTORY	DESIGN.md:1201	- 依 D-1、D-2（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 第 1、2 節），專題負責人在 2026-11-27 授權整體 US$30 的額度，涵蓋 Planner 的開發與 Demo、E2 的
+HISTORY	DESIGN.md:1209	| `routing` | 公路與地標詞彙表（`kb`）；路線引擎或已凍結的路線快照；目標 GPX 的幾何讀取（`ingest`）。程式基線 `9cc4773` 匯入的是 `contracts.schemas`、`ingest.geometry`、`ingest.segments`。現況（2026-12-05，程式基線
+HISTORY	DESIGN.md:1214	| `planner` | `routing`、`pace`、`sources`、`kb`、`validator` 的結果。程式基線 `9cc4773` 另外匯入 `routes`、`plan`、`contracts.validate`；`b4ed9c6` 的 `weather.py`、`rule3_provider.
+HISTORY	DESIGN.md:1215	| `kb` | 呼叫者讀入的知識庫檔與詞彙表檔的位元組。現況（2026-12-05，程式基線 `058b19e`）：已實作（以合成資料測試，SPEC-KB） | 不開檔、不連網、不讀環境變數、不寫 log（DD-KB-1）；`doc_id` 與摘要不含數字，不成為規則 5 無法追溯的數值來源（DD-KB-2） |
+HISTORY	DESIGN.md:1216	| `history` | `ingest`、`pace`、`contracts` 的既有函式（DD-ING-1）。現況（2026-12-05，程式基線 `058b19e`）：已實作（以合成資料測試，SPEC-ING） | 不連網、不寫 log、不讀環境變數；不匯入 Planner、Validator 或語言模型的程式
+HISTORY	DESIGN.md:1217	| `product` | `plan`、`planner`（`planner.llm` 只限 `budget`、`transport`、`steps`）、`routing`、`routes`、`sources`（不含 `cwa`）、`kb`、`history`、`pace`（DD-CONF-1）。現況（2026-12
+HISTORY	DESIGN.md:1219	| `app` | `planner`；`history`、`pace`（Profile 上傳與涵蓋度摘要）；`product`（只有 `app/main.py`）；凍結後的 UI 規範與 UI 差異說明（§9.6）。現況（2026-12-13，程式基線 `85a5c5a`）：MVP+ 的 Presentation M
+HISTORY	DESIGN.md:1317	課程規範的 Final Handover Package 不因 Scope Reduction 刪減。現況（2026-12-13，程式基線 `85a5c5a`）：Final Handover Package 整體還沒有完成。W-MVP-HANDOVER（`docs/governance/records/worklog/
+B4-QUALIFIED	DESIGN.md:1327	| Final Video | YouTube 專題簡報與 Demo，超過 10 分鐘 | `docs/final/video/`（2026-12-06 起）：簡報加示範入口畫面，AI 旁白與字幕，10 分 20 秒；MP4 由 `build_video.py` 產生、不進 repo；YouTube：https://y
+HISTORY	DESIGN.md:1339	Prototype 排在 Grill 的主要需求釐清完成之後、Spec 凍結之前。Implementation 在 Spec 與 Tickets 之後；唯一的例外是 M1 的 Pre-Spec Technical Spike（§9.3）。**Prototype 與下列檔案已經建立，並在 2026-11-15 的 G3 
+B4-QUALIFIED	DESIGN.md:1389	本節是現況的唯一彙整。現況的程式基線是 `85a5c5a`（PR #102，CR-02 MVP+ Wide 的 merge commit，2026-12-13；W-MVP-IMPL，`worklog/20261212-mvp-impl.md` 第 20、22 節，G-8 與新基線的紀錄在 D-76）。它與 B4（`05
+B4-QUALIFIED	DESIGN.md:1418	| 正式入口 | `app/main.py`、`app/mtc_app/`；後端 `src/moto_copilot/product/` | 已實作（以合成資料測試）；不帶 `--config` 時不能規劃；MVP+ 上以 `--config` 實際規劃 NOT RUN（實際執行的紀錄 W-LIVE-4 在 B4 上）
+HISTORY	DESIGN.md:1423	| E2 的程式 | `experiments/e2/` | 已實作（以合成資料測試）；第一、二階段都已凍結 | SPEC-E2（E2-1～E2-10，phase-accepted 2026-11-28）；第一階段凍結的紀錄在 `decisions/decision-20261128-spec-e2-phase-acc
+B4-QUALIFIED	DESIGN.md:1431	| W-LIVE-2（正式入口的真實端到端執行；B3 上的紀錄） | 紀錄 `worklog/20261204-live2.md` 第 14、15 節；摘要 `experiments/cwa_probe/results/probe-20261204-live2.json`、`probe-20261205-live2.j
+HISTORY	DESIGN.md:1433	| W-LIVE-4（正式入口的真實端到端執行；B4） | 紀錄 `worklog/20261205-live4.md` 第 15～27 節；摘要 `experiments/cwa_probe/results/probe-20261205-live4.json`；其他證據在 repo 之外 | 已執行（2026-12-
+B4-QUALIFIED	DESIGN.md:1434	| W-AB12-B4（How to Run 在 B4 上照文字執行） | 紀錄 `worklog/20261205-ab12-b4.md` | 已執行（2026-12-05） | Lightweight work item；在全新的 checkout 與全新的 `.venv` 中照文字執行 README 的 11 個
+HISTORY	DESIGN.md:1440	| OC-1 的 acceptance boundary | — | 判定屬 W-OC1-JUDGE | Outcome Contract OC-1 的 acceptance boundary 的判定屬 W-OC1-JUDGE（`docs/governance/records/decisions/decision-20
+B4-QUALIFIED	DESIGN.md:1453	| Planner 的說明是否引用知識庫：W-LIVE-2、W-LIVE-3 在 B3（`9fefbb7`）上都沒有引用；在 B4（DD-KB-7 v1.1）上的 W-LIVE-4 中，以程式呼叫後端的三次規劃，Planner 的說明都使用並引用了知識庫的條目，正式入口的兩次規劃中一次顯示出處、一次沒有（§11；不保證
+HISTORY	DESIGN.md:1460	| OC-1 的 acceptance boundary 的判定 | 判定屬 W-OC1-JUDGE | Outcome Contract OC-1 的 acceptance boundary 的判定屬 W-OC1-JUDGE（`docs/governance/records/decisions/decision-20
+B4-QUALIFIED	DESIGN.md:1464	本節分成三部分。「已驗證的步驟」的指令都在 2026-12-05 在程式基線 `058b19e` 的全新 checkout 與全新的 `.venv` 中照文字執行過（在 B4 上執行；受測 commit `8ad5f8d`，程式等於 `058b19e`；`docs/governance/records/worklog/
+B4-QUALIFIED	DESIGN.md:1477	在 B4 上執行的紀錄（2026-12-05，程式基線 `058b19e`）：這兩行在全新的 checkout 中照文字執行，exit 0（pip 22.3.1；安裝後的套件版本記在上述 worklog）。
+B4-QUALIFIED	DESIGN.md:1485	在 B4 上執行的紀錄（2026-12-05，程式基線 `058b19e`）：`17382 passed`，exit 0（約 11 分鐘；W-AB12-B4）。
+B4-QUALIFIED	DESIGN.md:1505	在 B4 上執行的紀錄（2026-12-05，程式基線 `058b19e`）：以瀏覽器開啟後，頁面顯示尚未設定個人配速表與歷史 GPX 的保存位置（不能上傳）；按「規劃」顯示「這個環境還沒有完成規劃所需的設定，這次沒有產生計畫」，並列出尚未提供的設定（Planner 的使用授權、公路與地標詞彙表、Rider Profi
+B4-QUALIFIED	DESIGN.md:1513	三個 Streamlit 入口由 Streamlit 把 `app/` 放進匯入路徑，`PYTHONPATH=src` 提供 `moto_copilot`。啟動後以瀏覽器開啟終端機顯示的網址（預設是 `http://localhost:8501`），在終端機按 Ctrl+C 停止。`.streamlit/config.
+B4-QUALIFIED	DESIGN.md:1515	**UI 原型**（G3 凍結的靜態 HTML，不需要安裝任何套件）：用瀏覽器直接開啟 `prototype/index.html`，或啟動本機的靜態伺服器（只聽 `127.0.0.1`）後開啟 `http://127.0.0.1:8765/`（在 B4 上執行的紀錄（2026-12-05，程式基線 `058b19e`
+B4-QUALIFIED	DESIGN.md:1529	在 B4 上執行的紀錄（2026-12-05，程式基線 `058b19e`）：第一行與第三行顯示用法，exit 0；第二行缺少參數，標準錯誤顯示「參數錯誤：參數不完整或無法辨識。請以 --help 查看用法。」，exit 2。
+HISTORY	DESIGN.md:1537	這個形式已在 W-LIVE-4 實際執行（commit `12b30ad`，程式等於 `058b19e`；`docs/governance/records/worklog/20261205-live4.md` 第 21 節；Snapshot Mode；需要私有的設定與資料檔，不在上面的全新環境中執行）。`058b19e
+HISTORY	DESIGN.md:1583	| `PYTHONPATH=src .venv/Scripts/python.exe experiments/e2/run_e2.py <verify\|run\|oracle\|report> --manifest <E2 凍結清單> --manifest-sha256 <雜湊> …`（各子命令的參數見該檔的 `ar
+B4-QUALIFIED	DESIGN.md:1589	現況（2026-12-05，程式基線 `058b19e`）：E1 Lite 與 E2 各已正式執行一次，結果分別在本節的「E1 Lite 的結果」與「E2 的結果」。W-LIVE-2 以產品實際規劃了四次，紀錄在本節的「W-LIVE-2」；W-LIVE-3 規劃了四次，紀錄在「W-LIVE-3」（兩者都是 B3 上的紀
+B4-QUALIFIED	DESIGN.md:1778	以下是 B3（`9fefbb7`）上的紀錄；它作為 AB-1、AB-5 與 `--config` 的現況證據，已由 B4 上的 W-LIVE-4 取代（TI-LIVE2-SUPERSEDED）。
+HISTORY	DESIGN.md:1804	**W-LIVE-4：以產品實際規劃（2026-12-05；程式等於 B4；不是 E1 Lite 或 E2 的結果）。** 本段只取自 `docs/governance/records/worklog/20261205-live4.md`（第 15～27 節）、independent audit 的紀錄 `docs/g
+HISTORY	DESIGN.md:1806	- **執行的內容。** 2026-12-05，HEAD `12b30ad`（程式等於 `058b19e`）。路線是 D-23 的公開地標埔里酒廠與武嶺之間。五次規劃：三次以程式呼叫產品的後端（S-E1～S-E3），行程描述、行程型態與時間窗與 W-LIVE-3 的 S-C1～S-C3 逐字相同，規劃日期是 G+9、G
+B4-QUALIFIED	DESIGN.md:1811	- **知識庫與引用（S-E1～S-E3）。** 三次的 Planner 說明都是 `attached`。在 B4（DD-KB-7 v1.1）上的這次執行中，Planner 的說明使用並引用了知識庫的條目：`citations` 是 S-E1 `KB-CWA-DUSK`、`KB-CWA-TERRAIN`，S-E2 `K
+B4-QUALIFIED	DESIGN.md:1820	W-LIVE-4 是產品在 B4 上的實際執行，不是 E1 Lite 或 E2 的結果，也不是產品的驗證或 OC-1 的判定。規劃只有五次，結果不表示一般行程都會附出處；本文件不寫 DD-KB-7 v1.1 與引用之間的因果（§12）。
+HISTORY	DESIGN.md:1841	| 路線的名稱限於公路與地標詞彙表（5–8 條），任意地名不自動解析 | 詞彙表以外的地點不能用文字描述來規劃 | 詞彙表可擴充；可改用目標 GPX；任意地名的解析列入 Future Work。現況（2026-12-05，程式基線 `058b19e`）：公路與地標詞彙表（VOCAB-v1）與知識庫（KB-v1）已實作（
+HISTORY	DESIGN.md:1853	| 路權只檢查國道；路線參數是偏好 | 國道以 `use_highways: 0` 避開（審查處置 P-1），每個結果另做國道檢查。這個設定可能連快速公路也避開，平面轉場的路線較慢（檢查 C4b：台北車站到台中車站多 80 分鐘）；個別快速公路的禁行公告沒有逐一查證，路線仍可能含實際上禁行的路段 | 路線摘要列出主要道
+HISTORY	DESIGN.md:1855	| 沿線加油站的判定是 MVP 的設定 | 加油站到折線 200 m 內算沿線；這個距離與對應方式沒有以真實資料驗證。分隔島另一側或平行道路 200 m 內的站也會被算成沿線；國道服務區的判定依資料集的欄位。去程與回程各自投影，同一座站在兩個方向各有一個檢查點；同一個方向的折線兩次經過同一座站附近時只建立一個檢查點，少
+HISTORY	DESIGN.md:1859	| 目標 GPX 的折返點只在明確去回同路時自動決定；自動辨識的門檻沒有以真實資料驗證 | 環狀、8 字形或其他有歧義的軌跡不自動推定折返點；騎士要自己指定折返位置（距起點的公里數），沒有指定或無法確認時不規劃，回報 `target_gpx_not_round_trip`。去回同路的自動辨識（100 m 取樣、50 m
+HISTORY	DESIGN.md:1860	| Profile 更新後，既有路線的路段類別要重新分類 | 分級門檻在每次建立配速表時重算。路線目錄的分級版本和所用配速表不同時不計算 ETA；要先由路線的幾何依新的門檻重新分類。幾何取不到、無法重建時不產生計畫 | 不以舊的類別搭配新的配速；列為 `routes` 整合的驗收條件（RI-1 至 RI-3；SPEC-
+HISTORY	DESIGN.md:1861	| 重建流程不辨識內容重複 | 重建衍生路段表的指令（`python -m moto_copilot.ingest`）維持原狀（FM-6），不以內容去重複；它只開啟行程清單中的配速行程；同一趟行程的資料若以不同名稱的檔案在清單中有兩個角色，重建流程認不出來 | 不寫成重建流程已能辨識內容重複。既有資料的行程角色依專題負
+HISTORY	DESIGN.md:1864	| Planner 的說明可能沒通過規則 5，只顯示固定模板 | 以數字開頭或結尾的名稱，在 Planner 文字中必須以標點或括號隔開才會遮蔽；清單以「，」分隔時，只有數字的名稱不遮蔽（要用「、」）。所以 Planner 的說明可能因此沒通過規則 5 而只顯示固定模板（L6）。道路名稱中有不能安全顯示的名稱時，說明不
+HISTORY	DESIGN.md:1874	| 鄉鎮代號與氣象署鄉鎮預報的對應只在南投縣核對 | 鄉鎮界線快照的代號（`town_code`）與氣象署鄉鎮預報的 `Geocode` 相同，只以南投縣的 13 個鄉鎮直接核對過；其他 21 個縣市的鄉鎮代號沒有以鄉鎮預報核對，縣市層級的核對只是間接證據 | 不宣稱其他縣市的對應已核對（`docs/governanc
+HISTORY	DESIGN.md:1877	| 沒有即時路況來源 | 真實日期的規則 4 為 UNKNOWN，計畫最多是 CONDITIONAL | 回答中要求騎士自行確認路況；TDX 為 Should。現況（2026-12-05，程式基線 `058b19e`）：產品沒有即時的路況來源；路況事件只來自設定檔 `road_events` 指定的路況事件情境檔，設定
+HISTORY	DESIGN.md:1891	| 路線取得的請求頻率與 User-Agent（TI-CONF-UA-DOC） | E1、E2 取得路線快照時，請求的頻率曾超過公開伺服器每秒 1 個請求的使用條件；地名查詢與路線服務要求可識別應用程式的 User-Agent，當時依「送往外部服務的內容不含使用者或專案的資訊」的規則送出通用的名稱，這是已知的偏離。這兩
+HISTORY	DESIGN.md:1892	| 氣象署每個授權碼的請求上限 NOT VERIFIED（TI-CWA-LIMIT） | 使用說明所連結的文件沒有取得，每個授權碼的請求上限沒有核對。本專案對氣象署的請求只有結構探測、E2 的真實預報取得與 W-LIVE-2～4 的快照取得（W-LIVE-2、3 是 B3 上的紀錄；§11） | 現況（2026-12-
+HISTORY	DESIGN.md:1893	| OpenStreetMap 出處的逐字寫法與產品的顯示 | OSMF 的 Attribution Guidelines 頁沒有取得（請求被重新導向，依規則沒有跟隨）；文件與產品的出處依已取得的 OpenStreetMap copyright 頁與 FOSSGIS 的使用條件寫，是否完全符合該指引 NOT VERIF
+HISTORY	DESIGN.md:1894	| 加油站是靜態快照，且不含台塑 | 營業時間可能過期；油量檢查偏保守 | 記錄快照日期；缺資料時回報 UNKNOWN。現況（2026-12-05，程式基線 `058b19e`）：中油的站點快照已轉換並進 git（SPEC-SRC 的 SRC-6；資料集的更新日期是 2024-05-24，不含台塑）；正式入口以快照中的
+HISTORY	DESIGN.md:1902	| 示範入口的出發油量欄位：顯示的值可能不是規劃使用的值 | 出發油量是表單的必填欄位。瀏覽器中，前端拒絕的出發油量（超出 0～100）仍顯示在欄位中，規劃沿用上一次套用的值；兩位小數的值在欄位中顯示為一位，按「規劃」時由表單的檢查擋下。結果的「採用的條件」顯示實際使用的值。這只發生在示範入口（合成資料、腳本化的 Pl
+HISTORY	DESIGN.md:1920	| E2 的重現以凍結的 commit 為準（TI-KB-E2-VERIFY、TI-ING-E2-VERIFY、TI-CONF-E2-VERIFY） | E2 凍結之後，KB-2、ING、CONF 與 DOC-10 修改了 E2 指紋（EF-6）所涵蓋的程式檔，所以 HEAD（程式基線 `058b19e`）的 EF-6
+B4-QUALIFIED	DESIGN.md:1921	| 說明的出處只顯示標題與位置（TI-CONF-CITE-DISPLAY） | 結果頁在「出處」下顯示知識庫條目的標題與位置；出處的網址與發布者在知識庫檔中，可由 `doc_id` 對應，畫面不顯示網址或發布者。出處只在 Planner 的說明引用條目時出現；W-LIVE-2 的四次規劃與 W-LIVE-3 的四次規劃
+B4-QUALIFIED	DESIGN.md:1924	| Planner 的補充說明可能出現內部欄位名稱（W-LIVE-4 的觀察） | 由語言模型產生的「Planner 的補充說明」可能出現程式內部的欄位名稱，例如 `eta_typ`、`eta_safe`（SPEC-001 的欄位名稱）。W-LIVE-4 的實際執行中觀察到：以程式呼叫後端的三次規劃（S-E1～S-E3
+B4-QUALIFIED	DESIGN.md:1925	| Planner 的說明是否引用知識庫不保證 | 說明是否使用並引用知識庫的條目由語言模型決定。W-LIVE-2（4 次規劃）與 W-LIVE-3（4 次規劃）在 B3（`9fefbb7`）上都沒有引用。W-LIVE-4 在 B4（`058b19e`，DD-KB-7 v1.1）上，以程式呼叫後端的三次規劃都有引用；正
+B4-QUALIFIED	DESIGN.md:1943	4. **附出處的說明（SPEC-KB）。** 最小領域知識庫以完全相同的字串做關鍵字檢索，關鍵字由主程式產生；說明只在通過規則 5 而附加時帶出處，引用不在檢索結果中的條目時 fail closed（§7「知識庫與詞彙表（SPEC-KB）」）。依據：`docs/governance/records/decisions
+HISTORY	DESIGN.md:1957	產品的實際執行：W-LIVE-2～4 以產品的後端與正式入口實際規劃（都是 Snapshot Mode；推薦候選都是 CONDITIONAL，規則 4 UNKNOWN）。B3（`9fefbb7`）上兩項：W-LIVE-2 四次、W-LIVE-3 四次，說明都沒有引用知識庫；B4 上一項：W-LIVE-4 五次，以程式呼
+B4-QUALIFIED	DESIGN.md:2012	| 2026-12-05 | **DOC-14（Issue #97）：以程式基線 B4 同步**（SPEC-DOC v3.1，`docs/governance/records/decisions/derivation-ti-j-doc.md` 第 5、6 節）。現況一律標「現況（2026-12-05，程式基線 `058
+B4-QUALIFIED	DESIGN.md:2013	| 2026-12-13 | **CR-02 MVP+ Wide（PR #102，merge commit `85a5c5a`）**：介面的呈現層改為寬版的兩區版面（左側 Mission Input、右側 Trip Result）與 Ridgeline 深色主題，新增 Presentation Module `app/
+B4-QUALIFIED	DESIGN.md:2014	| 2026-12-13 | **W-MVP-HANDOVER（TI-MVP-HANDOVER）：交付物同步到 `85a5c5a`**（`docs/governance/records/decisions/derivation-mvp-handover.md`）。檔首新增「現況（2026-12-13，程式基線 `85a
+B4-QUALIFIED	README.md:48	程式基線 `85a5c5a` 是 MVP+：PR #102（CR-02 MVP+ Wide）的 merge commit，2026-12-13 合併。它和之前的 B4（`058b19e`）只差介面的呈現層：`src/` 與 `pyproject.toml` 相同（`git diff --quiet 058b19e 85
+B4-QUALIFIED	README.md:51	- **MVP+ 上的測試與檢查**：pytest `17538 passed`（W-MVP-IMPL 的 gate，以及 merge 之後在 `85a5c5a` 的本機 checkout；都不是全新 checkout）。下面「安裝」「執行」中照文字執行的紀錄與 `17382 passed` 是在 B4 上執行的（W-
+B4-QUALIFIED	README.md:57	- **執行過的實驗與實際執行**：E1 Lite（2026-11-28）與 E2（2026-12-03）各依凍結的分析計畫正式執行一次；W-LIVE-4（2026-12-05，在 B4 上執行，程式等於 `058b19e`，畫面是 B4 的介面）在正式入口以 Snapshot Mode 實際執行一次；W-LIVE-2
+B4-QUALIFIED	README.md:74	**W-LIVE-4（正式入口的實際執行，在 B4 上執行，程式基線 `058b19e`；不是 E1 Lite 或 E2 的結果）。** 2026-12-05 依專題負責人的授權執行一次（HEAD `12b30ad`，程式等於 `058b19e`），紀錄是 `docs/governance/records/worklo
+B4-QUALIFIED	README.md:80	- 說明的出處：在 B4（DD-KB-7 v1.1）上的這次執行中，以程式呼叫後端的三次規劃，Planner 的說明都使用並引用了知識庫的條目（三次都有 `KB-CWA-DUSK`，其中兩次另有 `KB-CWA-TERRAIN`）；正式入口的第二次規劃在畫面的「出處」下顯示 `KB-CWA-DUSK`，第一次規劃沒有出
+B4-QUALIFIED	README.md:84	**W-LIVE-2、W-LIVE-3（B3 上的紀錄；不是 E1 Lite 或 E2 的結果）。** 以下是 B3（`9fefbb7`）上的紀錄；作為現況的證據，已由 B4 上的 W-LIVE-4 取代。W-LIVE-2（2026-12-05，commit `2bc3ada`；紀錄 `docs/governance/
+B4-QUALIFIED	README.md:95	| [期末影片（YouTube）](https://youtu.be/kAsRXyvdqr4) | 簡報加示範入口畫面的 AI 旁白影片（10 分 20 秒）；旁白稿、字幕與產生腳本在 [docs/final/video/](docs/final/video/)，MP4 不放在 repo。影片是 2026-12-06 
+B4-QUALIFIED	README.md:115	這三項是 `pyproject.toml` 的依賴與 `dev`、`ui` 兩個 extras（Streamlit 固定為 1.67.0）。這兩行 2026-12-05 在 B4 上執行：程式基線 `058b19e` 的全新 checkout 與全新的 `.venv` 中照文字執行過（受測 commit `8ad5f8
+B4-QUALIFIED	README.md:121	以下指令都在 repo 根目錄、Git Bash 下執行，都不需要金鑰，也不讀取私有的騎乘資料；2026-12-05 在 B4 上執行：程式基線 `058b19e` 的全新 checkout 與全新的 `.venv` 中照文字執行過（受測 commit `8ad5f8d`，程式等於 `058b19e`；`docs/go
+B4-QUALIFIED	README.md:141	正式入口，不帶設定檔（按「規劃」只列出這個環境缺少的設定，不產生計畫；2026-12-05 在 B4 上的檢查中，頁面列出 Planner 的使用授權、公路與地標詞彙表、Rider Profile 設定檔、個人配速表、路線的解析、暮光終、加油站與路況的資料來源，以及規則 3 的判定）：
+B4-QUALIFIED	README.md:176	已在 W-LIVE-4 實際執行（在 B4 上執行，畫面是 B4 的介面；commit `12b30ad`，程式等於 `058b19e`；`docs/governance/records/worklog/20261205-live4.md` 第 21 節；Snapshot Mode）。`058b19e` 與 `12b3
+B4-QUALIFIED	README.md:249	- **氣象署的結構探測**（`experiments/cwa_probe/probe.py --key-env-name CWA_API_KEY`）：需要氣象署授權碼與專題負責人的授權。W-LIVE-2～4 依授權執行過（W-LIVE-2、3 是 B3 上的紀錄，W-LIVE-4 是 B4 上的紀錄），見上面的結果摘
+B4-QUALIFIED	README.md:303	- E1 Lite 進 git 的只有公開的彙總結果表（不含行程代號、座標或檔名）。E2 進 git 的結果檔只有計數與比率。E2 的路線只用公開地標之間的路線；E2 的執行使用由配速行程導出的研究用配速表（不進 git），由它算出的值進 git 的只有標準答案中每題的四個秒數（專題負責人的決定 D-30）。W-LIV
+B4-QUALIFIED	README.md:309	- 產品的 Planner 使用 Claude（PD-5 選定 `claude-sonnet-5-5`）。它的三個 LLM 步驟以真實 API 執行過一次技術檢查（示範入口的 17 個合成案例），E2 的三組也以同一個模型執行；正式入口的 Planner 在 W-LIVE-2～4 以真實 API 執行過（W-LIVE-
+REVIEW	docs/final/build_final_slides.py:7	from DESIGN.md (baseline 058b19e); the line numbers are in the worklog
+SRC-EQUAL	docs/final/build_final_slides.py:10	(src/ equal to 058b19e) by W-MVP-HANDOVER
+B4-QUALIFIED	docs/final/build_final_slides.py:665	"在全新的 checkout 與全新的虛擬環境中照著 How to Run 的文字執行，是在前一個基線 B4 上做的，當時是 17,382 個全部通過。MVP+ 只改了介面的呈現層，src 底下的程式和 B4 相同。"
+B4-QUALIFIED	docs/final/build_final_slides.py:681	dict(t="B4（058b19e）全新 checkout、全新 .venv：17,382 passed", size=11, color=MUTED),
+HISTORY	docs/final/build_final_slides.py:851	"除了兩個正式實驗，我們也用產品實際規劃過。W-LIVE-4 在程式基線 B4 上規劃了五次：三次以程式呼叫產品的後端，兩次在 Streamlit 正式入口操作。"
+B4-QUALIFIED	docs/final/build_final_slides.py:865	dict(t="程式基線 B4（058b19e），2026-12-05", size=13, bullet=True),
+REVIEW	docs/final/build_final_slides.py:967	text(s, 0.9, 5.1, 11.5, 0.5, [dict(t="示範入口不需要金鑰、不讀 GPX；正式入口需要私有的設定、資料與 API 金鑰。全新 checkout 的照文字執行只在 B4、Windows、Git Bash、Python 3.11.2 上做過。",
+HISTORY	docs/final/build_final_slides.py:979	"數字與限定語取自 `DESIGN.md`（2026-12-05 的版本，程式基線 `058b19e`）；介面頁、測試數與限制在 2026-12-13 依 "
+SRC-EQUAL	docs/final/build_final_slides.py:980	"MVP+（程式基線 `85a5c5a`，`src/` 與 `058b19e` 相同）更新，實驗頁沒有修改。現場示範在第 18 頁之後，"
+HISTORY	docs/final/final-slides-script.md:3	由 `docs/final/build_final_slides.py` 產生，與 `final-slides.pptx` 的備忘稿相同。數字與限定語取自 `DESIGN.md`（2026-12-05 的版本，程式基線 `058b19e`）；介面頁、測試數與限制在 2026-12-13 依 MVP+（程式基線 `85a
+B4-QUALIFIED	docs/final/final-slides-script.md:71	實作上，程式在 src/moto_copilot 底下分成十一個套件：GPX 匯入與歷史保存區、路線、路段、配速、資料來源、Planner、Validator、計畫結果、知識庫、正式入口的組裝，以及資料契約。技術棧是 Python 3.11、Streamlit 1.67.0、jsonschema，語言模型透過 Anth
+HISTORY	docs/final/final-slides-script.md:95	除了兩個正式實驗，我們也用產品實際規劃過。W-LIVE-4 在程式基線 B4 上規劃了五次：三次以程式呼叫產品的後端，兩次在 Streamlit 正式入口操作。路線是公開地標埔里酒廠與武嶺之間，使用 Snapshot Mode，也就是路線是資料快照，預報與暮光終是當天取得的快照，不是 live。五次都是 CONDITI
+B4-QUALIFIED	docs/final/live-demo-script.md:10	| 演練 | 報告用的筆電還沒有演練（P15，NOT RUN）；2026-12-09 在 B4 上的演練是歷史紀錄（第 8 節） |
+B4-QUALIFIED	docs/final/live-demo-script.md:18	- 影片（2026-12-06，B4）在同一個位置插入的是 B4 的介面畫面；現場示範的是 MVP+ 的介面，兩者的版面不同，結果相同。
+B4-QUALIFIED	docs/final/live-demo-script.md:86	| 這是真的跑出來的嗎？ | 示範入口是腳本化的模擬。真實資料的執行是 W-LIVE-4（12/05，B4 的正式入口，Snapshot Mode，五次都產生計畫、推薦候選都是 CONDITIONAL），不在現場重跑，因為會用到私有資料。MVP+ 只改了介面的呈現，MVP+ 上沒有以正式入口實際規劃。 | README
+B4-QUALIFIED	docs/final/live-demo-script.md:87	| 介面和影片裡的不一樣？ | 影片是 12/06 在 B4 上做的；之後的 MVP+ 只改了呈現層（寬版的兩區版面與圖），規劃、驗證與實驗結果都沒有變。 | README 的文件表；`docs/final/video/README.md` |
+B4-QUALIFIED	docs/final/live-demo-script.md:114	各圖的說明見介面操作說明 `docs/final/ui-guide/index.html`。影片 https://youtu.be/kAsRXyvdqr4 的畫面是 B4 的介面，不當作 MVP+ 的備案。
+HISTORY	docs/final/live-demo-script.md:132	## 8. 演練紀錄（2026-12-09，B4，歷史）
+B4-QUALIFIED	docs/final/live-demo-script.md:134	以下是 B4（程式等於 `058b19e`，單欄的版面）上的演練，留作紀錄；MVP+ 的版面不同，現況見第 7 節。在開發用的電腦上演練（Python 3.11.2、Streamlit 1.67.0），以內建瀏覽器操作，時間由頁面上的腳本量測：
+B4-QUALIFIED	docs/final/live-demo-script.md:145	| 1280×720 的畫面 | 數字清楚；狀態標籤偏小，建議放大到 125–150%（B4 的版面） |
+REVIEW	docs/final/dic3/build_dic3.py:10	Every figure comes from DESIGN.md (baseline 058b19e) section 11 and the records named in
+REVIEW	docs/final/dic3/build_dic3.py:13	058b19e) by W-MVP-HANDOVER (docs/governance/records/worklog/20261213-mvp-handover.md);
+SRC-EQUAL	docs/final/dic3/build_dic3.py:238	[("狀態　", {"bold": True, "color": ORANGE, "size": 7.5}), ("期末（程式基線 MVP+ 85a5c5a，2026-12-13；src 同 B4）", {"color": WHITE, "size": 7.5})],
+REVIEW	docs/final/dic3/build_dic3.py:381	B("門檻（70%、20%）是自訂啟發式"), B("測試 17,538 passed（MVP+ gate；B4 全新 checkout 17,382）"),
+REVIEW	docs/final/dic3/build_dic3.py:382	B("PPT 27 頁、論文初稿、log 匯出、影片（YouTube，B4 畫面）完成；本機示範；投影 AC-9 尚未確認")], size=6.6, spacing=1)
+B4-QUALIFIED	docs/final/dic3/project-analysis.md:3	第 12 組｜依《期末專題提案作業規範》與《A2Z outline example（2020 A–Z SOP）》解析期末的 DESIGN.md、程式與實驗結果。內容以程式基線 MVP+（`85a5c5a`，2026-12-13）與 DESIGN.md 為準；MVP+ 只改了介面的呈現層，`src/` 與之前的 B4（`
+B4-QUALIFIED	docs/final/dic3/project-analysis.md:21	- GitHub：原始碼、合成的測試資料、執行與測試方式；測試只用合成資料，不連網。MVP+（`85a5c5a`）是 17,538 passed（實作的 gate 與合併後的本機 checkout，不是全新 checkout）；B4（`058b19e`）在全新 checkout 照 How to Run 執行是 17,
+B4-QUALIFIED	docs/final/dic3/project-analysis.md:26	- Final PPT（27 頁）、會議論文初稿（Overleaf 編譯 6 頁）與對話開發 log 的去識別化匯出已完成；Demo 是 README 的本機示範，公開的 demo site 沒有架設；Final Video 已上傳 YouTube（https://youtu.be/kAsRXyvdqr4，10 分 2
+REVIEW	docs/final/paper/README.md:3	期末交付「conference style draft」的英文原始檔。格式是 IEEEtran `[conference]`，目標會議暫定 ICEIB 2027（4–8 頁），沿用 `aiot-classwork-DIC-4` 的 `ICEIB2027-IEEE/` 設定。內容依 DESIGN.md（程式基線 `058
+REVIEW	docs/final/paper/main.tex:3	% Every figure in the text comes from DESIGN.md (implementation baseline 058b19e);
+REVIEW	docs/final/paper/figures/make_architecture.py:3	Describes the system as built (DESIGN.md sections 3 and 8, baseline 058b19e). Layout helpers
+REVIEW	docs/final/paper/sections/00_abstract.tex:1	% Source: DESIGN.md sections 1, 6 and 11 (baseline 058b19e). IEEE style: no citations here.
+REVIEW	docs/final/paper/sections/01_introduction.tex:3	% Paragraphs E-F describe the system as built (DESIGN.md, baseline 058b19e), not the Proposal.
+REVIEW	docs/final/paper/sections/03_system.tex:1	% Source: DESIGN.md sections 3, 4, 5, 6.1, 7, 8, 9.1 and 9.7 (baseline 058b19e).
+REVIEW	docs/final/paper/sections/03_system.tex:100	The system is written in Python 3.11 with jsonschema and the official Anthropic Python SDK, uses the model \texttt{claude-sonnet-5-5}, and provides a Streamlit 
+SRC-EQUAL	docs/final/ui-guide/index.html:86	<li>這份文件的畫面是 MVP+（<code>85a5c5a</code>）：寬版的兩區版面與 Presentation Module。MVP+ 只改了呈現層，規劃、驗證與資料的程式和 B4 相同。要不要再改、什麼時候改，由專題負責人決定；離 12/26 繳交的時間不多，請在建議裡註明你覺得的優先程度（必改／建議／小
+B4-QUALIFIED	docs/final/ui-guide/index.html:206	<figcaption><span class="id">V-02</span>VALIDATION MATRIX：各規則的 FAIL 統計，每個候選出發時間一格（PASS 短格、FAIL 整格、UNKNOWN 斜線），框出推薦的候選，右側是各規則的 FAIL 數（規則 4 另列 UNKNOWN 數）。它取代 B4 的
+B4-QUALIFIED	docs/final/video/README.md:26	影片是 2026-12-06 在 B4（程式基線 `058b19e`）上製作的：示範畫面是 B4 的介面，簡報頁也是那時的版本。之後的 MVP+（程式基線 `85a5c5a`，CR-02）只改了呈現層（寬版的兩區版面與 Presentation Module）；Backend、Agent、Validation、Data
+REVIEW	docs/final/video/final-video.srt:399	17382 個測試全部通過；測試只用合成資料
+REVIEW	docs/final/video/narration.md:3	由 `docs/final/final-slides-script.md` 縮短而成，給 `build_video.py` 產生 AI 旁白與字幕。`S` 開頭是簡報的頁碼；`D` 開頭是插在第 18 頁之後的示範畫面（`app/demo.py`，合成資料，不是實驗結果）。數字與限定語取自 `DESIGN.md`（程式
+REVIEW	docs/final/video/narration.md:71	程式分成十一個套件，使用 Python 與 Streamlit，語言模型是 claude-sonnet-5-5。在全新的環境照著 How to Run 執行，17382 個測試全部通過；測試只用合成資料。
+# counts: {'B4-QUALIFIED': 67, 'HISTORY': 75, 'SRC-EQUAL': 5, 'REVIEW': 16}

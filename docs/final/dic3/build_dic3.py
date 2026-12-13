@@ -8,7 +8,10 @@ Outputs:
   infographic-a4.pptx / .png / .pdf   one A4 landscape page, 15 zones (PowerPoint exports)
 
 Every figure comes from DESIGN.md (baseline 058b19e) section 11 and the records named in
-docs/governance/records/worklog/20261206-final-dic3.md.
+docs/governance/records/worklog/20261206-final-dic3.md. The status line, the architecture box
+of module 8 and the test count were brought to the MVP+ baseline 85a5c5a (src/ equal to
+058b19e) by W-MVP-HANDOVER (docs/governance/records/worklog/20261213-mvp-handover.md);
+the experiment numbers are unchanged.
 """
 import re
 from pathlib import Path
@@ -96,6 +99,8 @@ def build_report():
             p = doc.add_paragraph(); _inline(p, line)
         p.paragraph_format.space_after = Pt(3)
     docx = HERE / "project-analysis.docx"
+    doc.core_properties.author = doc.core_properties.last_modified_by = ""  # no local names in the file
+    doc.core_properties.title = "Moto Touring Copilot DIC3 project analysis"
     doc.save(docx)
     word = win32com.client.DispatchEx("Word.Application")
     try:
@@ -230,7 +235,7 @@ def build_infographic():
     text(0.18, 0.5, 7.6, 0.28, [[("單一 Planner LLM ＋ 確定性工具 ＋ 獨立 Validator 的重機一日行程規劃 Agent", {"color": WHITE, "size": 9.5}),
                                  ("　｜ AIoT 期末專題 · 第 12 組", {"color": ORANGE, "size": 9.5, "bold": True})]], margin=0)
     text(8.0, 0.08, 3.55, 0.7, [
-        [("狀態　", {"bold": True, "color": ORANGE, "size": 7.5}), ("期末（程式基線 B4 058b19e，2026-12）", {"color": WHITE, "size": 7.5})],
+        [("狀態　", {"bold": True, "color": ORANGE, "size": 7.5}), ("期末（程式基線 MVP+ 85a5c5a，2026-12-13；src 同 B4）", {"color": WHITE, "size": 7.5})],
         [("依據　", {"bold": True, "color": ORANGE, "size": 7.5}), ("DESIGN.md；數字取自 §11 的彙總表", {"color": WHITE, "size": 7.5})],
         [("定位　", {"bold": True, "color": ORANGE, "size": 7.5}), ("個人化出發前決策輔助（不做事故預測）", {"color": WHITE, "size": 7.5})],
     ], spacing=1)
@@ -294,7 +299,7 @@ def build_infographic():
     arrow(x + 0.82, y + 1.13, px + 0.25, y + 0.97)
     rx = px + pw + 0.12
     mod(rx, y + 0.05, 1.3, 0.62, "⑦", "決策與建議", "狀態、出發時間\n典型／保守 ETA")
-    mod(rx, y + 0.82, 1.3, 0.62, "⑧", "輸出與互動", "Trip Result\nValidation 畫面")
+    mod(rx, y + 0.82, 1.3, 0.62, "⑧", "輸出與互動", "Trip Result 區兩分頁\n圖只呈現結果")
     arrow(px + pw, y + 0.36, rx, y + 0.36)
     arrow(rx + 0.65, y + 0.67, rx + 0.65, y + 0.82)
     for i, (n, t, b) in enumerate([("④", "資料取得", "GPX、路線快照、氣象署、加油站"), ("⑤", "Analytics", "路線、配速 ETA、天氣、日照、油量"),
@@ -373,10 +378,12 @@ def build_infographic():
     # 15 limitations
     x, y, w, h = zone(11.54 - 2.55, r4, 2.55, h4, 15, "限制與交付現況", "Limits & Handover")
     text(x, y, w, h, [B("n=1、21 趟、E2 15 題；結果是描述性的"), B("沒有即時路況：真實日期最多 CONDITIONAL"),
-                      B("門檻（70%、20%）是自訂啟發式"), B("測試 17,382 passed（合成資料）"),
-                      B("PPT 27 頁、論文初稿、log 匯出、影片（YouTube）完成；本機示範")], size=6.6, spacing=1)
+                      B("門檻（70%、20%）是自訂啟發式"), B("測試 17,538 passed（MVP+ gate；B4 全新 checkout 17,382）"),
+                      B("PPT 27 頁、論文初稿、log 匯出、影片（YouTube，B4 畫面）完成；本機示範；投影 AC-9 尚未確認")], size=6.6, spacing=1)
 
     out = HERE / "infographic-a4.pptx"
+    prs.core_properties.author = prs.core_properties.last_modified_by = ""  # replace the template's names
+    prs.core_properties.title = "Moto Touring Copilot DIC3 infographic"
     prs.save(out)
     app = win32com.client.DispatchEx("PowerPoint.Application")
     try:

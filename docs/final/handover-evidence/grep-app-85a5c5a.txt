@@ -1,0 +1,107 @@
+﻿## code identical to the B4 backend
+$ git diff --stat 058b19e 85a5c5a -- src pyproject.toml
+exit 0
+(no output)
+
+## files changed by MVP+ in the code area
+$ git diff --name-only 058b19e 85a5c5a -- src app tests pyproject.toml .streamlit
+exit 0
+.streamlit/config.toml
+app/mtc_app/page.py
+app/mtc_app/results.py
+app/mtc_app/texts.py
+app/mtc_app/visual.py
+tests/test_app_page.py
+tests/test_app_product_entry.py
+tests/test_app_results.py
+tests/test_app_visual.py
+tests/test_app_weather.py
+tests/test_app_wide.py
+tests/test_conf_integration.py
+tests/test_streamlit_theme.py
+
+## working tree code equals the baseline
+$ git diff --name-only 85a5c5a HEAD -- src app tests pyproject.toml .streamlit experiments
+exit 0
+(no output)
+
+## visual.py functions
+$ git grep -n -E ^def [a-z_]+\( 85a5c5a -- app/mtc_app/visual.py
+exit 0
+85a5c5a:app/mtc_app/visual.py:135:def _dt(value: str) -> datetime:
+85a5c5a:app/mtc_app/visual.py:139:def check_kind(result: dict) -> None:
+85a5c5a:app/mtc_app/visual.py:145:def plan_class(candidate: dict) -> str:
+85a5c5a:app/mtc_app/visual.py:153:def rule_result(candidate: dict, rule_id: int) -> str:
+85a5c5a:app/mtc_app/visual.py:162:def shown_candidate(result: dict):
+85a5c5a:app/mtc_app/visual.py:174:def limit_kind(result: dict, candidate: dict) -> str:
+85a5c5a:app/mtc_app/visual.py:189:def _time_or_none(value) -> str:
+85a5c5a:app/mtc_app/visual.py:194:def status_word(status: str) -> str:
+85a5c5a:app/mtc_app/visual.py:199:def status_counts(rows: list[dict]) -> str:
+85a5c5a:app/mtc_app/visual.py:211:def _floor(t: datetime, step: int) -> datetime:
+85a5c5a:app/mtc_app/visual.py:216:def _ceil(t: datetime, step: int) -> datetime:
+85a5c5a:app/mtc_app/visual.py:221:def _attr(value) -> str:
+85a5c5a:app/mtc_app/visual.py:225:def _img(body: str, w: int, h: int, alt: str, cls: str, axes: str = "") -> str:
+85a5c5a:app/mtc_app/visual.py:233:def _label(x: float, y: float, template: str, cls: str = "lab", anchor: str = "start", **values) -> str:
+85a5c5a:app/mtc_app/visual.py:247:def _axis_text(x: float, y: float, text: str) -> str:
+85a5c5a:app/mtc_app/visual.py:251:def _src(candidate: dict, shown, field: str) -> str:
+85a5c5a:app/mtc_app/visual.py:257:def day_axis(result: dict, candidate) -> tuple[datetime, datetime]:
+85a5c5a:app/mtc_app/visual.py:278:def _contours(paths: list[str]) -> str:
+85a5c5a:app/mtc_app/visual.py:282:def brand_band() -> str:
+85a5c5a:app/mtc_app/visual.py:291:def brand_logo() -> str:
+85a5c5a:app/mtc_app/visual.py:296:def brand_strip() -> str:
+85a5c5a:app/mtc_app/visual.py:307:def idle_art() -> str:
+85a5c5a:app/mtc_app/visual.py:333:def departure_clock(result: dict) -> str:
+85a5c5a:app/mtc_app/visual.py:394:def lens_range(result: dict, candidate: dict, extra: list[dict]) -> tuple[datetime, datetime]:
+85a5c5a:app/mtc_app/visual.py:405:def daylight_window(result: dict) -> str:
+85a5c5a:app/mtc_app/visual.py:536:def _hexagon(rule_id: int, res: str) -> str:
+85a5c5a:app/mtc_app/visual.py:546:def mission_lights(result: dict) -> list[tuple[int, str]]:
+85a5c5a:app/mtc_app/visual.py:561:def mission_validation(result: dict) -> str:
+85a5c5a:app/mtc_app/visual.py:584:def matrix_counts(result: dict) -> dict:
+85a5c5a:app/mtc_app/visual.py:593:def validation_matrix(result: dict) -> str:
+85a5c5a:app/mtc_app/visual.py:640:def _show(body: str) -> None:
+85a5c5a:app/mtc_app/visual.py:645:def render_departure_clock(result: dict) -> None:
+85a5c5a:app/mtc_app/visual.py:649:def render_daylight_window(result: dict) -> None:
+85a5c5a:app/mtc_app/visual.py:653:def render_mission_validation(result: dict) -> None:
+85a5c5a:app/mtc_app/visual.py:657:def render_validation_matrix(result: dict) -> None:
+85a5c5a:app/mtc_app/visual.py:661:def render_brand_band() -> None:
+85a5c5a:app/mtc_app/visual.py:665:def render_brand_logo() -> None:
+85a5c5a:app/mtc_app/visual.py:669:def render_brand_strip() -> None:
+85a5c5a:app/mtc_app/visual.py:673:def render_idle_art() -> None:
+
+## only visual.py calls st.html
+$ git grep -n st\.html( 85a5c5a -- app
+exit 0
+85a5c5a:app/mtc_app/visual.py:642:        st.html(STYLE + body)
+
+## no other raw HTML or script paths in app/
+$ git grep -n -E unsafe_allow_html|components\.v1|<script 85a5c5a -- app
+exit 1
+(no output)
+
+## who imports visual
+$ git grep -n -E from \. import visual|import visual 85a5c5a -- app
+exit 0
+85a5c5a:app/mtc_app/page.py:65:from . import visual
+85a5c5a:app/mtc_app/results.py:77:from . import visual
+
+## product backend imported only by the formal entry
+$ git grep -n moto_copilot\.product 85a5c5a -- app
+exit 0
+85a5c5a:app/main.py:6:`moto_copilot.product.backend.load_backend` makes from that configuration, with the key file
+85a5c5a:app/main.py:19:from moto_copilot.product.backend import ENTRY_ENV_FILE, load_backend
+85a5c5a:app/mtc_app/backend.py:23:  `moto_copilot.product.backend.ConfiguredBackend` and the demo's backend have them. v1's
+
+## no API, transport or spend names in app/
+$ git grep -n -E SpendAuthorization|AnthropicTransport|ValhallaClient|http_transport|anthropic 85a5c5a -- app
+exit 1
+(no output)
+
+## imports added by MVP+ in page/results/texts
+$ git diff -U0 058b19e 85a5c5a -- app/mtc_app/page.py app/mtc_app/results.py app/mtc_app/texts.py (only added or removed import lines shown)
+exit 0
++++ b/app/mtc_app/page.py
++from . import visual
++++ b/app/mtc_app/results.py
++from . import visual
++++ b/app/mtc_app/texts.py
+

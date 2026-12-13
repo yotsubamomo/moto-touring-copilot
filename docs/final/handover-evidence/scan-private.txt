@@ -1,0 +1,11 @@
+﻿home-folder name	README.md:20	(line withheld; every occurrence is the public GitHub account in a github.com link)
+home-folder name	README.md:313	(line withheld; every occurrence is the public GitHub account in a github.com link)
+home-folder name	docs/final/build_final_slides.py:254	(line withheld; every occurrence is the public GitHub account in a github.com link)
+home-folder name	docs/final/build_final_slides.py:970	(line withheld; every occurrence is the public GitHub account in a github.com link)
+home-folder name	docs/final/handover-evidence/slides-text-after.txt:10	(line withheld; every occurrence is the public GitHub account in a github.com link)
+home-folder name	docs/final/handover-evidence/slides-text-after.txt:699	(line withheld; every occurrence is the public GitHub account in a github.com link)
+home-folder name	docs/final/handover-evidence/slides-text-before.txt:10	(line withheld; every occurrence is the public GitHub account in a github.com link)
+home-folder name	docs/final/handover-evidence/slides-text-before.txt:707	(line withheld; every occurrence is the public GitHub account in a github.com link)
+absolute windows path	docs/final/ui-guide/capture_ui_guide.py:21	CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+absolute windows path	docs/final/video/capture/capture_demo.py:16	CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+# hits: 10

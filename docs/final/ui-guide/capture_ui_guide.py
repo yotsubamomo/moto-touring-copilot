@@ -1,18 +1,27 @@
 """Capture screenshots of the demo entry for the UI guide (docs/final/ui-guide/index.html).
 
-Start the demo entry first (`PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/demo.py`,
-port 8501). It shows synthetic data only and calls no API. Needs Chrome and aiohttp.
+The page is the MVP+ Wide layout (SPEC-APP v1.1 §14): a header row and the brand strip, then Mission
+Input on the left and Trip Result (two tabs) on the right. Screenshots are cut per zone.
 
-usage: py -3 docs/final/ui-guide/capture_ui_guide.py <outdir>
-Writes PNG files and one .txt text dump per state into <outdir>.
+Start the demo entry first, from the repository root so that it reads the root `.streamlit/config.toml`:
+`PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/demo.py --server.port 8520`.
+It shows synthetic data only and calls no API. Needs Chrome, aiohttp and Pillow.
+
+usage: py -3 docs/final/ui-guide/capture_ui_guide.py <outdir> [<chrome profile dir>]
+Writes PNG files (pixels only, no metadata chunk), one .txt text dump per state and capture-log.json
+(scenario, viewport, scale, commit; no local path) into <outdir>. The Chrome profile goes to the
+second argument, or to <outdir>/_profile.
+
+docs/cr/CR-02-mvp-plus-impl/capture_mvp_impl.py imports this module and uses Cdp, pick_scenario,
+answer_questions, CHROME, W and DSF; keep them.
 """
 import asyncio, base64, json, os, subprocess, sys, time
 import aiohttp
 
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 PORT = 9334
-W, H0, DSF = 1100, 900, 1.5
-URL = os.environ.get("UI_GUIDE_URL", "http://localhost:8501/")
+W, H0, DSF = 1366, 768, 1.5
+URL = os.environ.get("UI_GUIDE_URL", "http://localhost:8520/")
 
 SCENARIOS = [
     ("s01", "示範：可行的計畫（附上 Planner 的補充說明）"),
@@ -44,25 +53,55 @@ FIND_JS = """(t, nth) => {
     if (k-- === 0) return p; }
   return null; }"""
 
-# Per-feature crops: (file suffix, start text, end text or None for the end of the page).
+# The two zones (SPEC-APP v1.1 §14.1): the column of the trip description and the column of the tabs.
+# A zone's box is the union of its visible descendants, so the empty space of the taller column is cut.
+ZONE_JS = """((which) => {
+  const col = e => e && e.closest('[data-testid=stColumn]');
+  const c = which === 'mission' ? col(document.querySelector('textarea')) : col(document.querySelector('[role=tablist]'));
+  if (!c) return null;
+  const r = c.getBoundingClientRect(); let bottom = r.top;
+  for (const e of c.querySelectorAll('*')) { const b = e.getBoundingClientRect();
+    if (b.height > 0 && b.width > 0 && b.bottom > bottom) bottom = b.bottom; }
+  return [r.left, r.top, r.width, bottom]; })"""
+
+# A text inside one zone (exact match first, then a substring), as the top or bottom of its element.
+ZONE_FIND_JS = """((which, t, edge) => {
+  const col = e => e && e.closest('[data-testid=stColumn]');
+  const c = which === 'mission' ? col(document.querySelector('textarea')) : col(document.querySelector('[role=tablist]'));
+  if (!c) return null;
+  for (const exact of [true, false]) {
+    const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); let n;
+    while ((n = w.nextNode())) { const s = n.textContent.trim();
+      if (!s || (exact ? s !== t : !s.includes(t))) continue;
+      const p = n.parentElement; const b = p.getBoundingClientRect(); if (b.height === 0) continue;
+      return edge === 'bottom' ? b.bottom : b.top; } }
+  return null; })"""
+
+# Feature crops in a zone: (file suffix, zone, start text, end text or None for the end of the zone).
 CROPS = {
     "s01": {
-        "result": [("r1-route", "來回，示範出發點 →", "Validation & Replanning"),
-                   ("r2-status", "FEASIBLE", "說明"),
-                   ("r3-explain", "說明", "採用的條件"),
-                   ("r4-conditions", "採用的條件", "加油安排"),
-                   ("r5-fuel", "加油安排", "天氣"),
-                   ("r6-weather", "天氣", "來源證據"),
-                   ("r7-evidence", "來源證據", None)],
-        "validation": [("v1-rules", "逐條規則結果", "全部候選"),
-                       ("v3-replan", "重新規劃紀錄", None)],
-        "candidates": [("v2-candidates", "全部候選", "重新規劃紀錄")],
+        "result": [("r1-route", "mission", "來回，示範出發點 → 示範山莊 → 示範山頂", None),
+                   ("r2-clock", "result", "FEASIBLE", "DAYLIGHT WINDOW"),
+                   ("r3-daylight", "result", "DAYLIGHT WINDOW", "來回，6.1 公里"),
+                   ("r4-explain", "result", "說明", "採用的條件"),
+                   ("r5-conditions", "result", "採用的條件", "加油安排"),
+                   ("r6-fuel", "result", "加油安排", "天氣"),
+                   ("r7-weather", "result", "天氣", "來源證據"),
+                   ("r8-evidence", "result", "來源證據", None)],
+        "validation": [("v1-mission", "result", "MISSION VALIDATION", "VALIDATION MATRIX"),
+                       ("v2-matrix", "result", "VALIDATION MATRIX", "逐條規則結果"),
+                       ("v3-rules", "result", "逐條規則結果", "全部候選"),
+                       ("v5-replan", "result", "重新規劃紀錄", None)],
+        "candidates": [("v4-candidates", "result", "全部候選", "重新規劃紀錄")],
     },
-    "s02": {"validation": [("v1-rule5", "最終輸出的驗證", "全部候選")]},
-    "s06": {"validation": [("v1-reason", "原因摘要", "代表性失敗候選"),
-                           ("v2-failcand", "代表性失敗候選", "全部候選"),
-                           ("v3-replan", "重新規劃紀錄", None)]},
-    "s15": {"result": [("r1-route", "來回，目標路線 GPX", "Validation & Replanning")]},
+    "s02": {"validation": [("v1-rule5", "result", "最終輸出的驗證", "全部候選")]},
+    "s06": {"result": [("r2-clock", "result", "INFEASIBLE", "原因、代表候選與替代方案")],
+            "validation": [("v1-reason", "result", "原因摘要", "VALIDATION MATRIX"),
+                           ("v2-matrix", "result", "VALIDATION MATRIX", "代表性失敗候選：16:30 出發"),
+                           ("v3-failcand", "result", "代表性失敗候選：16:30 出發", "MISSION VALIDATION"),
+                           ("v4-mission", "result", "MISSION VALIDATION", "逐條規則結果"),
+                           ("v5-replan", "result", "重新規劃紀錄", None)]},
+    "s15": {"result": [("r1-route", "mission", "來回，目標路線 GPX", None)]},
 }
 
 
@@ -132,43 +171,77 @@ class Cdp:
         return await self.js(f"""(() => {{ const e = ({FIND_JS})({json.dumps(text)}, {nth}); if (!e) return null;
             const r = e.getBoundingClientRect(); return {'r.top' if edge == 'top' else 'r.bottom'}; }})()""")
 
-    async def shot(self, path, y0, y1, pad=14):
-        bx = await self.js("""(() => { const b = document.querySelector('[data-testid=stMainBlockContainer]').getBoundingClientRect();
-            return [b.left, b.width, b.bottom]; })()""")
-        x = max(0, bx[0] - 24)
-        w = min(W - x, bx[1] + 48)
-        y0 = max(0, y0 - pad)
-        y1 = min(bx[2], y1 + pad) if y1 is not None else bx[2]
+    async def clip(self, path, x, y0, w, y1):
         r = await self.call("Page.captureScreenshot", format="png", captureBeyondViewport=True,
                             clip={"x": x, "y": y0, "width": w, "height": max(10, y1 - y0), "scale": 1})
         with open(path, "wb") as f:
             f.write(base64.b64decode(r["data"]))
+        strip_png(path)
 
-    async def dump(self, path):
-        txt = await self.js("document.querySelector('[data-testid=stMainBlockContainer]').innerText")
+    async def shot(self, path, y0, y1, pad=14):
+        """The whole main block from y0 to y1 (None: its bottom)."""
+        bx = await self.js("""(() => { const b = document.querySelector('[data-testid=stMainBlockContainer]').getBoundingClientRect();
+            return [b.left, b.width, b.bottom]; })()""")
+        x = max(0, bx[0] - 24)
+        w = min(W - x, bx[1] + 48)
+        y1 = min(bx[2], y1 + pad) if y1 is not None else bx[2]
+        await self.clip(path, x, max(0, y0 - pad), w, y1)
+
+    async def zone(self, which):
+        return await self.js(f"({ZONE_JS})({json.dumps(which)})")
+
+    async def zone_y(self, which, text, edge="top"):
+        return await self.js(f"({ZONE_FIND_JS})({json.dumps(which)}, {json.dumps(text)}, {json.dumps(edge)})")
+
+    async def zone_shot(self, path, which, y0=None, y1=None, pad=12):
+        """One zone from y0 to y1 (None: the zone's top or the bottom of its content)."""
+        z = await self.zone(which)
+        if not z:
+            raise RuntimeError("zone not found: " + which)
+        x, top, w, bottom = z
+        y0 = top if y0 is None else y0
+        y1 = bottom if y1 is None else y1
+        await self.clip(path, max(0, x - pad), max(0, y0 - pad), min(W - max(0, x - pad), w + 2 * pad), y1 + pad)
+
+    async def dump(self, path, which=None):
+        if which:
+            txt = await self.js(f"""(() => {{ const col = e => e && e.closest('[data-testid=stColumn]');
+                const c = {json.dumps(which)} === 'mission' ? col(document.querySelector('textarea')) : col(document.querySelector('[role=tablist]'));
+                return c ? c.innerText : ''; }})()""")
+        else:
+            txt = await self.js("document.querySelector('[data-testid=stMainBlockContainer]').innerText")
         with open(path, "w", encoding="utf-8") as f:
             f.write(txt)
 
 
+def strip_png(path):
+    """Write the PNG again with pixels only (no tEXt, iTXt, zTXt or eXIf chunk)."""
+    from PIL import Image
+    im = Image.open(path).convert("RGB")
+    im.save(path, optimize=True)
+
+
 async def crops(c, sid, kind, P):
-    for suffix, t0, t1 in CROPS.get(sid, {}).get(kind, []):
-        y0 = await c.y_of_text(t0)
-        y1 = await c.y_of_text(t1) if t1 else None
+    for suffix, which, t0, t1 in CROPS.get(sid, {}).get(kind, []):
+        y0 = await c.zone_y(which, t0)
+        y1 = await c.zone_y(which, t1) if t1 else None
         if y0 is None or (t1 and y1 is None):
             raise RuntimeError(f"crop anchor not found: {sid} {suffix}")
-        await c.shot(P(f"{sid}-{suffix}.png"), y0 - 6, (y1 - 12) if y1 is not None else None)
+        await c.zone_shot(P(f"{sid}-{suffix}.png"), which, y0 - 6, (y1 - 10) if y1 is not None else None)
 
 
-async def message_above(c, sid, P):
-    """Messages shown under the trip description, above the 規劃 button (off-screen after planning)."""
+async def message_below_description(c, sid, P):
+    """Messages shown under the trip description, above the 規劃 button (both in Mission Input)."""
     msgs = await c.js("""(() => { const ta = document.querySelector('textarea'); const b = [...document.querySelectorAll('button')].find(b => b.innerText.trim() === '規劃');
         if (!ta || !b) return [];
         const t0 = ta.getBoundingClientRect().bottom, t1 = b.getBoundingClientRect().top;
-        return [...document.querySelectorAll('[data-testid=stAlert]')].filter(a => { const r = a.getBoundingClientRect(); return r.height > 0 && r.top > t0 && r.bottom < t1 && a.innerText.trim(); })
+        const col = e => e && e.closest('[data-testid=stColumn]'); const m = col(ta);
+        return [...document.querySelectorAll('[data-testid=stAlert]')].filter(a => { const r = a.getBoundingClientRect();
+            return col(a) === m && r.height > 0 && r.top > t0 && r.bottom < t1 && a.innerText.trim(); })
           .map(a => [a.innerText.trim(), a.getBoundingClientRect().top, a.getBoundingClientRect().bottom]); })()""")
     if msgs:
-        y0 = await c.y_of_text("行程描述")
-        await c.shot(P(f"{sid}-c0-message.png"), y0 - 6, max(m[2] for m in msgs) + 6)
+        y0 = await c.zone_y("mission", "行程描述")
+        await c.zone_shot(P(f"{sid}-c0-message.png"), "mission", y0 - 6, max(m[2] for m in msgs) + 6)
     return [m[0] for m in msgs]
 
 
@@ -204,12 +277,29 @@ async def answer_questions(c, sid):
     return answers
 
 
-async def main(outdir):
+def _git(*args):
+    try:
+        return subprocess.run(["git", *args], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return None
+
+
+async def page_shot(c, path):
+    """The whole page: the header row, the brand strip and both zones."""
+    m, r = await c.zone("mission"), await c.zone("result")
+    await c.clip(path, 0, 0, W, max(m[3], r[3]) + 24)
+
+
+async def main(outdir, prof):
     os.makedirs(outdir, exist_ok=True)
-    prof = os.path.join(outdir, "_profile")
     proc = subprocess.Popen([CHROME, "--headless=new", f"--remote-debugging-port={PORT}", f"--user-data-dir={prof}",
                              "--no-first-run", "--hide-scrollbars", f"--window-size={W},{H0}", "about:blank"])
-    log = {}
+    diff = subprocess.run(["git", "diff", "--quiet", "85a5c5a", "HEAD", "--", "src", "app", "tests", "pyproject.toml",
+                           ".streamlit"]).returncode
+    log = {"viewport": [W, H0], "device_scale_factor": DSF, "url_port": URL.rsplit(":", 1)[-1].strip("/"),
+           "head": _git("rev-parse", "HEAD"), "code_equals_85a5c5a_exit": diff,
+           "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "entry": "app/demo.py (synthetic data, scripted Planner)",
+           "scenarios": {}}
     try:
         async with aiohttp.ClientSession() as s:
             for _ in range(60):
@@ -230,107 +320,119 @@ async def main(outdir):
                     await asyncio.sleep(0.3)
                     if await c.js("!!document.querySelector('input[role=combobox]')"):
                         break
-                await c.idle(1.5)
-                P = lambda n: os.path.join(outdir, n)
+                await c.idle(2.0)
+                P = lambda n: os.path.join(outdir, n)  # noqa: E731
 
-                # 1. Initial page, then each expander opened.
+                # 1. The page before any scenario, then each part of Mission Input.
                 await c.fit()
                 await c.dump(P("f00-initial.txt"))
-                await c.shot(P("f00-initial.png"), 0, None)
-                y = await c.y_of_text("示範情境（模擬）")
-                await c.shot(P("f01-header.png"), 0, y - 4)
-                y2 = await c.y_of_text("Trip Planner")
-                await c.shot(P("f02-scenario.png"), y, y2 - 10)
+                await page_shot(c, P("f00-initial.png"))
+                m = await c.zone("mission")
+                await c.clip(P("f01-header.png"), 0, 0, W, m[1] - 4)
+                y = await c.zone_y("mission", "騎士 Profile 與歷史 GPX")
+                await c.zone_shot(P("f02-scenario.png"), "mission", None, y - 10)
+                await c.zone_shot(P("f06-idle.png"), "result")
                 await c.click_el("[...document.querySelectorAll('[data-testid=stExpander] summary')].find(s => s.innerText.includes('騎士 Profile'))", "profile")
                 await c.idle(1.0)
                 await c.fit()
-                await c.dump(P("f03-profile.txt"))
-                y = await c.y_of_text("騎士 Profile 與歷史 GPX")
-                y2 = await c.y_of_text("Trip Planner")
-                await c.shot(P("f03-profile.png"), y - 6, y2 - 10)
+                await c.dump(P("f03-profile.txt"), "mission")
+                y = await c.zone_y("mission", "騎士 Profile 與歷史 GPX")
+                y2 = await c.zone_y("mission", "Trip Planner")
+                await c.zone_shot(P("f03-profile.png"), "mission", y - 6, y2 - 10)
                 await c.click_el("[...document.querySelectorAll('[data-testid=stExpander] summary')].find(s => s.innerText.includes('騎士 Profile'))", "profile close")
                 await c.idle(0.8)
                 await c.click_el("[...document.querySelectorAll('[data-testid=stExpander] summary')].find(s => s.innerText.includes('可用的公路與地標'))", "vocab")
                 await c.idle(1.0)
                 await c.fit()
-                await c.dump(P("f04-vocab.txt"))
-                y = await c.y_of_text("可用的公路與地標")
-                y2 = await c.y_of_text("日期")
-                await c.shot(P("f04-vocab.png"), y - 6, y2 - 10)
+                await c.dump(P("f04-vocab.txt"), "mission")
+                y = await c.zone_y("mission", "可用的公路與地標")
+                y2 = await c.zone_y("mission", "日期")
+                await c.zone_shot(P("f04-vocab.png"), "mission", y - 6, y2 - 10)
                 await c.click_el("[...document.querySelectorAll('[data-testid=stExpander] summary')].find(s => s.innerText.includes('可用的公路與地標'))", "vocab close")
                 await c.idle(0.8)
                 await c.fit()
-                y = await c.y_of_text("Trip Planner")
-                await c.shot(P("f05-form.png"), y - 6, None)
+                y = await c.zone_y("mission", "Trip Planner")
+                await c.zone_shot(P("f05-form.png"), "mission", y - 6, None)
 
-                # 2. Every scenario: load, plan, answer questions if asked, capture both tabs.
+                # 2. Every scenario: load, plan, answer questions if asked, capture both zones and both tabs.
                 for sid, label in SCENARIOS:
                     entry = {"label": label}
+                    t_start = time.time()
                     await c.call("Emulation.setDeviceMetricsOverride", width=W, height=H0, deviceScaleFactor=DSF, mobile=False)
                     await asyncio.sleep(0.5)
-                    await c.click_tab("Trip Result") if await c.js("!!document.querySelector('[role=tab]')") else None
+                    await c.click_tab("Trip Result")
                     await c.idle(0.5)
                     await pick_scenario(c, label)
                     await c.fit()
                     entry["desc"] = await c.js("document.querySelector('textarea') ? document.querySelector('textarea').value : ''")
-                    y = await c.y_of_text("Trip Planner")
-                    await c.shot(P(f"{sid}-a-input.png"), y - 6, None)
+                    y = await c.zone_y("mission", "Trip Planner")
+                    await c.zone_shot(P(f"{sid}-a-input.png"), "mission", y - 6, None)
                     await c.click_button("規劃")
                     await c.idle(2.0)
                     await c.fit()
                     has_q = await c.js("!![...document.querySelectorAll('button')].find(b => b.innerText.trim() === '回覆並繼續規劃')")
                     entry["asked"] = bool(has_q)
                     if has_q:
-                        await c.dump(P(f"{sid}-b-questions.txt"))
+                        await c.dump(P(f"{sid}-b-questions.txt"), "mission")
                         yb = await c.js("(() => { const b = [...document.querySelectorAll('button')].find(b => b.innerText.trim() === '規劃'); return b.getBoundingClientRect().bottom; })()")
                         yq = await c.js("(() => { const b = [...document.querySelectorAll('button')].find(b => b.innerText.trim() === '回覆並繼續規劃'); return b.getBoundingClientRect().bottom; })()")
-                        await c.shot(P(f"{sid}-b-questions.png"), yb + 4, yq + 4)
+                        await c.zone_shot(P(f"{sid}-b-questions.png"), "mission", yb + 4, yq + 4)
                         entry["answers"] = await answer_questions(c, sid)
                         await c.click_button("回覆並繼續規劃")
                         await c.idle(2.0)
                         await c.fit()
-                    await c.dump(P(f"{sid}-c-result.txt"))
-                    entry["message_above"] = await message_above(c, sid, P)
+                    await c.click_tab("Trip Result")
+                    await c.idle(0.8)
+                    await c.fit()
+                    await c.dump(P(f"{sid}-c-mission.txt"), "mission")
+                    await c.dump(P(f"{sid}-c-result.txt"), "result")
+                    entry["message_below_description"] = await message_below_description(c, sid, P)
                     yb = await c.js("(() => { const b = [...document.querySelectorAll('button')].find(b => b.innerText.trim() === '規劃'); return b.getBoundingClientRect().bottom; })()")
-                    await c.shot(P(f"{sid}-c-result.png"), yb + 4, None)
+                    await c.zone_shot(P(f"{sid}-c-mission.png"), "mission", yb + 4, None)
+                    await c.zone_shot(P(f"{sid}-c-result.png"), "result")
+                    entry["drawn"] = await c.js("[...document.querySelectorAll('img.rg-clock, img.rg-day, img.rg-idleart')].filter(i => i.getBoundingClientRect().height > 0).map(i => i.className)")
+                    if sid in ("s01", "s06"):
+                        await page_shot(c, P(f"{sid}-p-page.png"))
                     await crops(c, sid, "result", P)
                     if sid == "s01":
                         await c.click_el("[...document.querySelectorAll('details summary')].find(s => s.innerText.includes('規劃結束'))", "status")
                         await c.idle(0.8)
                         await c.fit()
-                        y0 = await c.y_of_text("規劃結束")
+                        y0 = await c.zone_y("mission", "規劃結束")
                         y1 = await c.js("(() => { const d = [...document.querySelectorAll('details')].find(d => d.innerText.includes('規劃結束')); return d.getBoundingClientRect().bottom; })()")
-                        await c.shot(P("s01-r0-status-open.png"), y0 - 20, y1 + 4)
+                        await c.zone_shot(P("s01-r0-status-open.png"), "mission", y0 - 20, y1 + 4)
                         await c.click_el("[...document.querySelectorAll('details summary')].find(s => s.innerText.includes('規劃結束'))", "status close")
                         await c.idle(0.8)
                         await c.fit()
-                    if await c.js("!!document.querySelector('[role=tab]')"):
-                        await c.click_tab("Validation")
+                    await c.click_tab("Validation")
+                    await c.idle(1.0)
+                    await c.fit()
+                    await c.dump(P(f"{sid}-d-validation.txt"), "result")
+                    await c.zone_shot(P(f"{sid}-d-validation.png"), "result")
+                    entry["validation_drawn"] = await c.js("[...document.querySelectorAll('.rg-mx, .rg-lights')].filter(e => e.getBoundingClientRect().height > 0).map(e => e.className)")
+                    await crops(c, sid, "validation", P)
+                    if CROPS.get(sid, {}).get("candidates"):
+                        await c.click_el("[...document.querySelectorAll('details summary')].find(s => s.innerText.includes('全部候選'))", "candidates")
                         await c.idle(1.0)
                         await c.fit()
-                        await c.dump(P(f"{sid}-d-validation.txt"))
-                        yt = await c.js("(() => { const t = document.querySelector('[role=tablist]'); return t ? t.getBoundingClientRect().top : null; })()")
-                        await c.shot(P(f"{sid}-d-validation.png"), yt - 4, None)
-                        await crops(c, sid, "validation", P)
-                        if CROPS.get(sid, {}).get("candidates"):
-                            await c.click_el("[...document.querySelectorAll('details summary')].find(s => s.innerText.includes('全部候選'))", "candidates")
-                            await c.idle(1.0)
-                            await c.fit()
-                            await crops(c, sid, "candidates", P)
-                            await c.click_el("[...document.querySelectorAll('details summary')].find(s => s.innerText.includes('全部候選'))", "candidates close")
-                            await c.idle(0.8)
-                        await c.click_tab("Trip Result")
+                        await crops(c, sid, "candidates", P)
+                        await c.click_el("[...document.querySelectorAll('details summary')].find(s => s.innerText.includes('全部候選'))", "candidates close")
                         await c.idle(0.8)
-                    log[sid] = entry
+                    await c.click_tab("Trip Result")
+                    await c.idle(0.8)
+                    entry["seconds"] = round(time.time() - t_start, 1)
+                    log["scenarios"][sid] = entry
                     print(sid, "asked" if entry["asked"] else "", flush=True)
                 rd.cancel()
     finally:
         proc.terminate()
         time.sleep(1)
+        log["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         with open(os.path.join(outdir, "capture-log.json"), "w", encoding="utf-8") as f:
             json.dump(log, f, ensure_ascii=False, indent=1)
 
 
 if __name__ == "__main__":
-    asyncio.run(main(sys.argv[1]))
+    out = sys.argv[1]
+    asyncio.run(main(out, sys.argv[2] if len(sys.argv) > 2 else os.path.join(out, "_profile")))
     print("done")

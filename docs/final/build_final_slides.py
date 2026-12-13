@@ -5,7 +5,11 @@ Run from the repository root:
 
 Needs python-pptx (not a project dependency). Every figure on the slides comes
 from DESIGN.md (baseline 058b19e); the line numbers are in the worklog
-docs/governance/records/worklog/20261205-final-ppt.md.
+docs/governance/records/worklog/20261205-final-ppt.md. The interface slide,
+the test count and the limitations were brought to the MVP+ baseline 85a5c5a
+(src/ equal to 058b19e) by W-MVP-HANDOVER
+(docs/governance/records/worklog/20261213-mvp-handover.md); the screenshot on
+slide 18 is docs/final/ui-guide/img/s01-p-page.png (demo entry, synthetic).
 """
 from pathlib import Path
 
@@ -253,13 +257,13 @@ text(s, 0.9, 6.6, 11.5, 0.4, [dict(t="Final Presentation · 2026-12 · github.co
 # 2 Agenda
 s = new_slide("大綱", "今天的內容", notes=(
     "今天分成六個部分。先講騎士遇到的問題與我們的兩個研究問題；再講需求與範圍，包括從 Proposal 到 MVP 的範圍縮減；"
-    "接著是系統架構、元件與演算法；然後是資料、配速模型與領域知識；第五部分是實作與兩個正式實驗的結果；"
+    "接著是系統架構、元件與演算法；然後是資料、配速模型與領域知識；第五部分是實作、介面與現場示範，以及兩個正式實驗的結果；"
     "最後是限制、貢獻，以及我們怎麼用 AI 與治理流程完成這個專題。"))
 items = [("問題與研究問題", "騎士出發前的判斷難題、RQ1／RQ2"),
          ("需求與範圍", "FR／NFR、Scope Reduction"),
          ("架構與演算法", "八模組架構、Planner＋工具＋Validator、Algorithm 1"),
          ("資料、配速與知識", "資料來源與隱私、配速表與 ETA、知識庫"),
-         ("實作與實驗", "模組、介面、E1 Lite、E2、W-LIVE-4"),
+         ("實作與實驗", "模組、介面與示範、E1 Lite、E2、W-LIVE-4"),
          ("限制與貢獻", "限制、貢獻、Future Work、開發流程")]
 for i, (h, d) in enumerate(items):
     col, row = i % 3, i // 3
@@ -381,7 +385,8 @@ callout(s, 0.6, 5.9, 12.1, 0.8, "保留不變",
 s = new_slide("3 · 架構", "系統架構：對應課程框架的八個模組", notes=(
     "這是對應課程框架的八個模組。一，使用者是在台灣騎重機旅遊的騎士；二，在 Trip Planner 畫面輸入行程描述與表單，歷史 GPX 在 Profile 區塊上傳；"
     "三，單一 Planner 負責理解、追問、重新規劃與說明，獨立的 Validator 檢查規則並決定計畫狀態；四，資料取得；五，分析引擎，全部是確定性的 Python 工具；"
-    "六，領域知識，包括知識庫與公路地標詞彙表；七，決策與建議；八，輸出畫面。"
+    "六，領域知識，包括知識庫與公路地標詞彙表；七，決策與建議；八，輸出與互動：寬版頁面右側的 Trip Result 區，"
+    "其中的圖由 Presentation Module 畫出，它只呈現 Validator 已經算出的結果，不另外做判定。"
     "要誠實說明：演算法第 08 行原本設計由 Planner 規劃工具呼叫，這一項依專題負責人的決定提前放掉，沒有實作；"
     "現在由主程式在路線解析之後以固定順序呼叫工具。"))
 mods = [("①", "使用者與情境", "在台灣騎重機旅遊的騎士"),
@@ -391,7 +396,7 @@ mods = [("①", "使用者與情境", "在台灣騎重機旅遊的騎士"),
         ("⑤", "Analytics Engine", "路線、Profile、配速與 ETA、天氣、油量（確定性）"),
         ("⑥", "Domain Knowledge", "知識庫（附出處）、公路與地標詞彙表"),
         ("⑦", "決策與建議", "計畫狀態、典型／保守抵達時間、UNKNOWN 項目"),
-        ("⑧", "輸出與互動", "Trip Result、Validation & Replanning 畫面")]
+        ("⑧", "輸出與互動", "Trip Result 區的兩個分頁；Presentation Module 只呈現結果")]
 for i, (n, h, d) in enumerate(mods):
     row, col = i // 4, i % 4
     x, y = 0.6 + col * 3.1, 1.65 + row * 2.35
@@ -656,7 +661,9 @@ text(s, 9.5, 1.8, 3.0, 4.75, [
 s = new_slide("5 · 實作", "實作：模組對應與測試", notes=(
     "實作上，程式在 src/moto_copilot 底下分成十一個套件：GPX 匯入與歷史保存區、路線、路段、配速、資料來源、Planner、Validator、計畫結果、知識庫、正式入口的組裝，以及資料契約。"
     "技術棧是 Python 3.11、Streamlit 1.67.0、jsonschema，語言模型透過 Anthropic 官方 SDK 使用 claude-sonnet-5-5，路線引擎是公開的 Valhalla。"
-    "在全新的 checkout 與全新的虛擬環境中，照著 How to Run 的文字執行，pytest 是 17,382 個測試全部通過。要說明的是，測試全部使用合成資料，不讀 GPX，也不呼叫 API。"))
+    "測試的數字要分清楚基線。現在的程式基線是 MVP+，pytest 是 17,538 個測試全部通過，這是實作的 gate 與合併後在本機 checkout 的執行，不是全新 checkout；"
+    "在全新的 checkout 與全新的虛擬環境中照著 How to Run 的文字執行，是在前一個基線 B4 上做的，當時是 17,382 個全部通過。MVP+ 只改了介面的呈現層，src 底下的程式和 B4 相同。"
+    "要說明的是，測試全部使用合成資料，不讀 GPX，也不呼叫 API。"))
 rows = [["套件", "功能"],
         ["ingest/、history/", "GPX 匯入、裁切、切段；歷史 GPX 保存區"],
         ["routing/、routes/", "路線快照、國道檢查；切段、檢查點、鄉鎮對應"],
@@ -665,13 +672,14 @@ rows = [["套件", "功能"],
         ["planner/", "主程式、候選評估、重新規劃、三個 LLM 步驟"],
         ["validator/、plan/", "規則 1–5、計畫狀態；結果 Schema 與固定文字"],
         ["kb/、product/", "知識庫與詞彙表；正式入口的設定與組裝"],
-        ["app/", "Streamlit 介面（示範入口、正式入口）"]]
+        ["app/", "Streamlit 介面（示範入口、正式入口）；Presentation Module"]]
 table(s, 0.6, 1.6, 7.6, [2.4, 5.2], rows, size=12, row_h=0.56)
 box(s, 8.5, 1.6, 4.2, 2.4, fill=PALE_ORANGE)
-text(s, 8.75, 1.75, 3.7, 2.2, [dict(t="17,382", size=46, bold=True, color=ORANGE),
-                               dict(t="pytest passed（exit 0）", size=15, bold=True),
-                               dict(t="全新 checkout、全新 .venv；合成資料，不讀 GPX、不呼叫 API", size=12,
-                                    color=MUTED)], margin=0)
+text(s, 8.75, 1.7, 3.7, 2.25, [dict(t="17,538", size=40, bold=True, color=ORANGE),
+                               dict(t="pytest passed：MVP+（85a5c5a）", size=14, bold=True),
+                               dict(t="實作的 gate 與合併後的本機 checkout，不是全新 checkout", size=11, color=MUTED),
+                               dict(t="B4（058b19e）全新 checkout、全新 .venv：17,382 passed", size=11, color=MUTED),
+                               dict(t="合成資料，不讀 GPX、不呼叫 API", size=11, color=MUTED)], margin=0)
 chips = ["Python 3.11", "Streamlit 1.67.0", "jsonschema", "Anthropic SDK", "claude-sonnet-5-5", "Valhalla（OSM）"]
 for i, c in enumerate(chips):
     col, row = i % 2, i // 2
@@ -679,28 +687,26 @@ for i, c in enumerate(chips):
     shape_text(bx, [dict(t=c, size=13, bold=True, color=TEAL)])
 
 # 18 UI
-s = new_slide("5 · 實作", "介面：兩個入口與四個區塊", notes=(
-    "介面用 Streamlit，有兩個入口。示範入口 app/demo.py 是模擬：使用合成資料與腳本化的 Planner，不呼叫任何 API，全頁都標示「模擬」，用來展示畫面與流程。"
-    "正式入口 app/main.py 以設定檔啟動，讀取 Rider Profile、詞彙表、知識庫、歷史 GPX 保存區、路線快照、預報與暮光終的快照、加油站快照與路況情境檔，"
-    "金鑰存在時建立 Planner，就可以實際規劃。畫面有 Profile 區塊，以及 Trip Planner、Trip Result、Validation & Replanning 三個畫面；"
-    "驗證狀態與資料來源以獨立的區塊呈現。"))
-for i, (h, sub, d, f) in enumerate([
-        ("示範入口", "app/demo.py", "示範（模擬）：合成資料、腳本化的 Planner；不呼叫任何 API；全頁標「模擬」", CARD),
-        ("正式入口", "app/main.py -- --config <設定檔>", "讀設定檔與快照；金鑰存在時建立 Planner，可以規劃；Snapshot Mode 開關（預設關閉）", PALE_ORANGE)]):
-    x = 0.6 + i * 6.15
-    box(s, x, 1.65, 5.95, 2.3, fill=f)
-    text(s, x + 0.25, 1.8, 5.45, 2.1, [dict(t=h, size=20, bold=True),
-                                       dict(t=sub, size=13, mono=True, color=TEAL),
-                                       dict(t=d, size=14)], margin=0)
-for i, (h, d) in enumerate([("Profile 區塊", "歷史 GPX 上傳、涵蓋度摘要"),
-                            ("Trip Planner", "行程描述＋日期、出發時間、期限、油量"),
-                            ("Trip Result", "計畫狀態、典型／保守抵達時間、路線摘要、加油"),
-                            ("Validation & Replanning", "規則 1–5 的結果、UNKNOWN 項目、資料來源")]):
-    x = 0.6 + i * 3.1
-    box(s, x, 4.3, 2.85, 2.35)
-    circle_num(s, x + 0.2, 4.5, 0.5, str(i + 1), fill=TEAL, size=13)
-    text(s, x + 0.2, 5.1, 2.5, 0.5, [dict(t=h, size=14, bold=True)], margin=0)
-    text(s, x + 0.2, 5.6, 2.5, 1.0, [dict(t=d, size=12, color=MUTED)], margin=0)
+UI_SHOT = OUT_DIR / "ui-guide" / "img" / "s01-p-page.png"
+s = new_slide("5 · 實作", "介面：寬版的兩區版面", notes=(
+    "介面用 Streamlit。現在的版本是 MVP+：寬版的頁面分成左右兩區。左邊是 Mission Input，放示範情境、騎士 Profile 與歷史 GPX、Trip Planner 的行程描述與表單，"
+    "按下規劃之後，進度、追問與路線摘要也在左邊；右邊是 Trip Result 區，有 Trip Result 與 Validation & Replanning 兩個分頁。"
+    "右邊的 Departure Clock、Daylight Window、Mission Validation 與 Validation Matrix 由 Presentation Module 畫出；它只把 Validator 已經算出的結果畫成圖，不另外計算或改變任何判定，"
+    "同樣的規則結果也以文字逐條列出。截圖是示範入口：合成資料與腳本化的 Planner，不呼叫任何 API，全頁標示「模擬」。"
+    "正式入口以設定檔啟動，金鑰存在時建立 Planner，就可以實際規劃；它和示範入口使用同一個頁面。接下來我直接在示範入口操作一次。"))
+pic = s.shapes.add_picture(str(UI_SHOT), Inches(0.6), Inches(1.55), width=Inches(7.4))
+pic.crop_bottom = 1 - (2049 * 4.75 / 7.4) / 4101
+pic.height = Inches(4.75)
+text(s, 0.6, 6.35, 7.4, 0.4, [dict(t="示範入口（模擬）的 S-01：合成資料、腳本化的 Planner；1366 px 寬的視窗", size=11,
+                                   color=MUTED)], margin=0)
+for i, (h, d, f) in enumerate([
+        ("左側：Mission Input", "示範情境、騎士 Profile 與歷史 GPX、Trip Planner 表單與「規劃」；規劃後的進度、追問與路線摘要", CARD),
+        ("右側：Trip Result 區", "Trip Result 分頁：計畫狀態、Departure Clock、典型／保守抵達、Daylight Window、說明、加油、來源證據。"
+                                "Validation & Replanning 分頁：Mission Validation、Validation Matrix、逐條規則、重新規劃紀錄", CARD),
+        ("Presentation Module", "app/mtc_app/visual.py 只呈現 Validator 的結果，不計算或改變判定；app/ 中只有它呼叫 st.html", PALE_ORANGE)]):
+    y = 1.55 + i * 1.62
+    box(s, 8.25, y, 4.45, 1.47, fill=f)
+    text(s, 8.45, y + 0.1, 4.05, 1.3, [dict(t=h, size=14, bold=True), dict(t=d, size=11, color=MUTED)], margin=0)
 
 # 19 E1 design
 s = new_slide("5 · 實驗", "E1 Lite：個人配速的誤差（設計）", notes=(
@@ -873,7 +879,8 @@ s = new_slide("6 · 限制", "限制", notes=(
     "限制有幾個重點。只有一位騎士，配速不能推廣到其他人；樣本小，行程 21 趟、E2 15 題，結果都是描述性的，不能做統計推論。"
     "保守估計是安全餘裕，不是校正過的分位數。路線名稱限於詞彙表，任意地名不會自動解析。沒有即時路況來源，所以計畫最多是 CONDITIONAL，封路只有模擬情境。"
     "Planner 不規劃工具呼叫，預報是規劃之前取得的快照，規則三一次只讀一個縣市。國道檢查和路線用同一個引擎與圖資，不是主管機關的獨立驗證。"
-    "E2 只涵蓋一組凍結路線、沒有真實行程題，真實預報下的規則三 FAIL 也沒有測到。最後，輸入保護與規則五都只比對樣式。"))
+    "E2 只涵蓋一組凍結路線、沒有真實行程題，真實預報下的規則三 FAIL 也沒有測到。最後，輸入保護與規則五都只比對樣式。"
+    "介面方面，MVP+ 的深色畫面在投影機上是否看得清楚，還沒有在實際的投影機上確認；手機寬度的 375 px 只做過 smoke test。"))
 lims = [("n = 1", "只有一位騎士，配速不能推廣到其他人"),
         ("小樣本", "行程 21 趟、E2 15 題；結果是描述性的，不能做統計推論"),
         ("保守估計", "安全餘裕，不是校正過的分位數，沒有覆蓋率保證"),
@@ -881,13 +888,14 @@ lims = [("n = 1", "只有一位騎士，配速不能推廣到其他人"),
         ("路況", "沒有即時來源：規則 4 UNKNOWN、計畫最多 CONDITIONAL；封路只有模擬"),
         ("快照", "Planner 不規劃工具呼叫；預報是規劃前取得的快照；規則 3 一次只讀一個縣市"),
         ("國道檢查", "與路線同一個引擎與圖資，不是主管機關的獨立驗證"),
-        ("E2 範圍", "一組凍結路線、沒有真實行程題；真實預報下的規則 3 FAIL 沒有測到")]
+        ("E2 範圍", "一組凍結路線、沒有真實行程題；真實預報下的規則 3 FAIL 沒有測到"),
+        ("介面（MVP+）", "投影機上的可讀性尚未確認（AC-9）；375 px 只做過 smoke test")]
 for i, (h, d) in enumerate(lims):
-    col, row = i % 2, i // 2
-    x, y = 0.6 + col * 6.15, 1.6 + row * 1.33
-    box(s, x, y, 5.95, 1.15)
-    circle_num(s, x + 0.2, y + 0.3, 0.55, str(i + 1), fill=TEAL, size=14)
-    text(s, x + 0.95, y + 0.12, 4.85, 0.95, [dict(t=h, size=15, bold=True), dict(t=d, size=13, color=MUTED)],
+    col, row = i % 3, i // 3
+    x, y = 0.6 + col * 4.1, 1.6 + row * 1.75
+    box(s, x, y, 3.9, 1.55)
+    circle_num(s, x + 0.18, y + 0.2, 0.5, str(i + 1), fill=TEAL, size=13)
+    text(s, x + 0.85, y + 0.12, 2.9, 1.35, [dict(t=h, size=15, bold=True), dict(t=d, size=12, color=MUTED)],
          margin=0)
 
 # 25 Contributions
@@ -956,15 +964,20 @@ text(s, 1.15, 2.05, 11.0, 2.8, [dict(t=l, size=14, mono=True, color=WHITE, after
     "PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/demo.py    # 示範（模擬）",
     "PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/main.py -- --config <設定檔>"]],
      margin=0)
-text(s, 0.9, 5.1, 11.5, 0.5, [dict(t="示範入口不需要金鑰、不讀 GPX；正式入口需要私有的設定、資料與 API 金鑰。只在 Windows、Git Bash、Python 3.11.2 上執行過。",
+text(s, 0.9, 5.1, 11.5, 0.5, [dict(t="示範入口不需要金鑰、不讀 GPX；正式入口需要私有的設定、資料與 API 金鑰。全新 checkout 的照文字執行只在 B4、Windows、Git Bash、Python 3.11.2 上做過。",
                                    size=13, color=GREY)], margin=0)
 text(s, 0.9, 5.9, 11.5, 0.8, [dict(t="謝謝，歡迎提問", size=30, bold=True, color=ORANGE)], margin=0)
 text(s, 0.9, 6.65, 11.5, 0.4, [dict(t="github.com/yotsubamomo/moto-touring-copilot · README.md · DESIGN.md",
                                     size=13, color=GREY)], margin=0)
 
+cp = prs.core_properties  # replace the template's author fields; no local names in the file
+cp.author = cp.last_modified_by = ""
+cp.title = "Moto Touring Copilot Final PPT"
 prs.save(PPTX)
 SCRIPT.write_text(
     "# Final PPT 講稿\n\n由 `docs/final/build_final_slides.py` 產生，與 `final-slides.pptx` 的備忘稿相同。"
-    "數字與限定語取自 `DESIGN.md`（程式基線 `058b19e`）。\n\n" + "\n".join(SCRIPT_LINES),
+    "數字與限定語取自 `DESIGN.md`（2026-12-05 的版本，程式基線 `058b19e`）；介面頁、測試數與限制在 2026-12-13 依 "
+    "MVP+（程式基線 `85a5c5a`，`src/` 與 `058b19e` 相同）更新，實驗頁沒有修改。現場示範在第 18 頁之後，"
+    "操作見 `docs/final/live-demo-script.md`。\n\n" + "\n".join(SCRIPT_LINES),
     encoding="utf-8", newline="\n")
 print(f"slides={len(prs.slides)} -> {PPTX.name}, {SCRIPT.name}")
