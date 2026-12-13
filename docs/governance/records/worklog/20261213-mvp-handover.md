@@ -855,3 +855,26 @@ S 與 M 的定義：
 | `moto_copilot.contracts`（`tests/fixtures/contract_v02/mock_dataset.json`） | `derived_segments`、`route_catalog`、`pace_table`、`eta_output` 都是 OK，exit 0 |
 
 本節與 D-79 在本機分支 `record-pr104-merge`（從 `c030391` 開出），只 commit 在本機，沒有 push（RB-1）。
+
+## 21. 給組員的資料夾，新版本（派工者；2026-12-13）
+
+- acceptor 指示：「舊影片先不管，我們要給同事看的資料夾建立一份新的」。
+  - 舊影片的下架暫不處理。
+  - 新資料夾照 W-UI-GUIDE 第 9 節的做法建立：放在 repo 以外的本機資料夾，不進 git，和 2026-12-10 那份放在同一層。
+- 內容：
+  - `index.html` 與 `img/` 的 106 張圖，取自 `main` 的 `c030391` 上的 `docs/final/ui-guide/`，擷圖日期 2026-12-13，介面是 MVP+ `85a5c5a`；
+  - 一份「請先讀我.txt」，寫開啟方式、合成資料的說明、依編號回饋的格式、新影片的網址與 GitHub 位置；
+  - 另外壓成 zip，108 個檔案，4.0 MB。
+- 讀我檔與 12/10 那份的差異：
+  - 寫明 12/10 那份是 B4 的舊介面；
+  - 加上新影片的網址；
+  - 回饋一節改為「介面的版面與設計已經定案」，依 D-74 不再修改 Art Direction 或 Layout；
+  - GitHub 連結改指向 `main` 的資料夾。
+- 檢查：
+  - 除了讀我檔，107 個檔案的 SHA-256 都與 repo 中的檔案相同；
+  - `index.html` 的金鑰樣式、本機路徑、使用者名稱、email、座標與頁面連結都是 0 個命中；
+  - 讀我檔有 1 個命中，是公開 repo 網址中的帳號名稱，和 12/10 那份相同；
+  - PNG 沒有影像以外的文字或 metadata chunk；
+  - zip 通過完整性檢查，內容與資料夾逐檔相同。
+- 資料夾的本機路徑與私人頁面的連結不記在 repo 裡，因為本 repo 是公開的。
+- 12/10 發布的私人頁面（W-UI-GUIDE 第 8 節）仍是 B4 的舊版，這次沒有更新。
