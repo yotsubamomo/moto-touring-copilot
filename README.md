@@ -38,20 +38,23 @@ MVP 的架構（①～⑧）、Flowchart 與 Algorithm 1 見 [DESIGN.md](DESIGN.
    ```
 
 3. 以瀏覽器開啟 `http://localhost:8501`（伺服器只聽本機，不會自動開啟瀏覽器）。
-4. 在「示範情境（模擬）」選一個情境，按「載入情境」，再按「規劃」；需要追問的情境，回答後按「回覆並繼續規劃」。結果在「Trip Result」與「Validation & Replanning」兩個分頁。
+4. 在「示範情境（模擬）」選一個情境，按「載入情境」，再按「規劃」；需要追問的情境，回答後按「回覆並繼續規劃」。這些操作都在頁面左側；結果在頁面右側的「Trip Result」與「Validation & Replanning」兩個分頁。
 5. 在終端機按 Ctrl+C 停止。
 
 macOS 與 Linux 沒有執行過（NOT VERIFIED）；路徑改為 `.venv/bin/python`。安裝與執行的細節、正式入口與其他指令見下面的「安裝」與「執行」。
 
-## 目前狀態：現況（2026-12-05，程式基線 `058b19e`）
+## 目前狀態：現況（2026-12-13，程式基線 `85a5c5a`）
 
-程式基線 `058b19e` 是 B4：它與之前的 B3（`9fefbb7`）只差知識庫的附加規則（`src/moto_copilot/planner/llm/explain_kb.py`，SPEC-KB v1.1 的 DD-KB-7 v1.1）與它的測試。
+程式基線 `85a5c5a` 是 MVP+：PR #102（CR-02 MVP+ Wide）的 merge commit，2026-12-13 合併。它和之前的 B4（`058b19e`）只差介面的呈現層：`src/` 與 `pyproject.toml` 相同（`git diff --quiet 058b19e 85a5c5a -- src pyproject.toml` 的 exit code 是 0），`experiments/` 只多了 W-LIVE-4 的摘要；改的是 `.streamlit/config.toml`、`app/mtc_app/`（新增 `visual.py`，改了 `page.py`、`results.py`、`texts.py`）與它們的測試。B4 與之前的 B3（`9fefbb7`）只差知識庫的附加規則（`src/moto_copilot/planner/llm/explain_kb.py`，SPEC-KB v1.1 的 DD-KB-7 v1.1）與它的測試。
+
+- **MVP+ 的介面**：頁面是寬版的兩區版面。左側 Mission Input：示範情境、騎士 Profile、Trip Planner 表單、規劃的進度、追問與路線摘要；右側 Trip Result：Trip Result 與 Validation & Replanning 兩個分頁。新的 Presentation Module（`app/mtc_app/visual.py`）把既有的計畫與 Validator 結果畫成 Departure Clock、Daylight Window、Mission Validation 與 Validation Matrix（取代原本的 FAIL 統計表）。它只負責呈現，不計算新的判定，也不是新的分析能力或資料來源；`app/` 中只有它呼叫 `st.html`（SPEC-APP v1.1 的 PG-2 受限例外）。
+- **MVP+ 上的測試與檢查**：pytest `17538 passed`（W-MVP-IMPL 的 gate，以及 merge 之後在 `85a5c5a` 的本機 checkout；都不是全新 checkout）。下面「安裝」「執行」中照文字執行的紀錄與 `17382 passed` 是在 B4 上執行的（W-AB12-B4，全新 checkout）；MVP+ 上的全新安裝 NOT RUN，MVP+ 上以正式入口實際規劃 NOT RUN。AC-9（MVP+ 畫面在實際投影機上的可讀性）尚未確認；375 px 的窄螢幕只做過 smoke test。
 
 - **已實作（以合成資料測試）**：資料契約、GPX 的裁切與切段、路線快照與國道檢查、路段對應鄉鎮、配速與 ETA、油量計算、氣象署預報與民用暮光終的解析、加油站快照、路況事件的情境檔、Validator 的規則 1–5、Planner 的主程式、知識庫（KB-v1；說明的附加規則含 DD-KB-7 v1.1 的第六條）與公路地標詞彙表（VOCAB-v1）、歷史 GPX 的保存區與 Profile 的更新、正式入口的設定檔與資料接線、介面的逐段天氣表、命令列的 `plan`，以及 E2 的程式。
 - **正式入口** `app/main.py` 以 `--config` 指定設定檔後可以規劃（Snapshot Mode 的實際執行見下一節的 W-LIVE-4）；沒有設定檔時按「規劃」只列出缺少的設定，不產生計畫。**示範入口** `app/demo.py` 是示範（模擬）：合成資料、腳本化的 Planner，不是實際執行，也不呼叫任何 API。
 - **沒有實作的部分**：Planner（語言模型）負責理解行程描述與追問、重新規劃，以及附出處的說明；預報、暮光終、加油站與路況由主程式取得。設計中由 Planner 規劃工具呼叫的部分（Algorithm 1 第 08 行）沒有實作（依專題負責人 2026-12-05 的決定（D-61）提前放掉）。正式入口使用事先取得的預報快照，不在規劃時即時取得。
 - **沒有執行的部分**：`live` 模式向路線服務送出的新路線請求已實作（以合成資料測試），但沒有任何 work item 被授權以真實的錨點送出，真實請求 NOT RUN。產品沒有真實的路況事件來源，規則 4 在正式入口是 UNKNOWN。
-- **執行過的實驗與實際執行**：E1 Lite（2026-11-28）與 E2（2026-12-03）各依凍結的分析計畫正式執行一次；W-LIVE-4（2026-12-05，程式等於 `058b19e`）在正式入口以 Snapshot Mode 實際執行一次；W-LIVE-2、W-LIVE-3（2026-12-05）是 B3 上的同類執行，作為現況的證據已由 W-LIVE-4 取代；W-AB12-B4（2026-12-05）在程式等於 `058b19e` 的全新 checkout 中照文字執行安裝與「已驗證的步驟」。它們都不是 E1 Lite 或 E2 的結果。E2 的 Pilot、氣象署的結構探測與 Planner 的真實 API 技術檢查都不是 E1 Lite 或 E2 的結果，也不是產品的驗證。
+- **執行過的實驗與實際執行**：E1 Lite（2026-11-28）與 E2（2026-12-03）各依凍結的分析計畫正式執行一次；W-LIVE-4（2026-12-05，在 B4 上執行，程式等於 `058b19e`，畫面是 B4 的介面）在正式入口以 Snapshot Mode 實際執行一次；W-LIVE-2、W-LIVE-3（2026-12-05）是 B3 上的同類執行，作為現況的證據已由 W-LIVE-4 取代；W-AB12-B4（2026-12-05，在 B4 上執行）在程式等於 `058b19e` 的全新 checkout 中照文字執行安裝與「已驗證的步驟」。它們都不是 E1 Lite 或 E2 的結果。E2 的 Pilot、氣象署的結構探測與 Planner 的真實 API 技術檢查都不是 E1 Lite 或 E2 的結果，也不是產品的驗證。
 - 逐項的現況、缺少的條件與由誰解決，見 [DESIGN.md](DESIGN.md) 的 §9.7。
 
 ## 結果摘要
@@ -68,7 +71,7 @@ macOS 與 Linux 沒有執行過（NOT VERIFIED）；路徑改為 `.venv/bin/pyth
 
 A1、A2 的這兩個指標依計畫自己宣告的出發與抵達時間判定，表示「計畫在自己宣告的時間下滿足限制」，不表示計畫實際可行（報告的 VP-D1）。使用模擬預報的 2 題（Q11、Q12）另成一表，不用來改變 H2 的結論；模擬預報不是氣象署的預報。真實預報題在兩個方案下的規則 3 都是 PASS（題目日期 12/1 的預報在路線的範圍內都是 0–39）；模擬題中 Q11 在兩個方案下都是 FAIL，Q12 的規則 3 雖然不同（方案 A UNKNOWN、方案 B PASS），但不是額外的 FAIL、預期狀態也相同。所以敏感度分析的兩個數都是 0，本次沒有提供方案 A 比方案 B 嚴格多少的資訊。Pilot（3 題獨立的開發測試案例）不是 E2 的結果：它在正式執行之前執行一次，執行前的通過條件都成立。E2 的 API 支出估計 US$2.112178（token 乘價格的估計，不是帳單）。
 
-**W-LIVE-4（正式入口的實際執行，程式基線 `058b19e`；不是 E1 Lite 或 E2 的結果）。** 2026-12-05 依專題負責人的授權執行一次（HEAD `12b30ad`，程式等於 `058b19e`），紀錄是 `docs/governance/records/worklog/20261205-live4.md` 的第 15～27 節，獨立審查是 `docs/governance/records/audit/20261205-live4-c1-r1.md`。行程是公開地標埔里酒廠與武嶺之間的路線。
+**W-LIVE-4（正式入口的實際執行，在 B4 上執行，程式基線 `058b19e`；不是 E1 Lite 或 E2 的結果）。** 2026-12-05 依專題負責人的授權執行一次（HEAD `12b30ad`，程式等於 `058b19e`），紀錄是 `docs/governance/records/worklog/20261205-live4.md` 的第 15～27 節，獨立審查是 `docs/governance/records/audit/20261205-live4-c1-r1.md`。行程是公開地標埔里酒廠與武嶺之間的路線。
 
 - 模式：Snapshot Mode。路線是資料快照，預報與暮光終是當天取得的快照；畫面標示「資料快照」。氣象署 3 個請求都成功（結構摘要是 `experiments/cwa_probe/results/probe-20261205-live4.json`）。
 - 情境：以程式呼叫產品後端的三次規劃，行程描述、行程型態與時間窗與 W-LIVE-3 的三次逐字相同，規劃日期是 G+9、G+2、G+9（G＝2026-12-05）。這些日期刻意選在暮光終表或預報的涵蓋之外，使推薦候選有知識庫有條目的 UNKNOWN 規則；這不代表一般行程。正式入口在同一個伺服器行程中另規劃兩次，規劃日期是 G+1 與 G+2。
@@ -89,9 +92,9 @@ A1、A2 的這兩個指標依計畫自己宣告的出發與抵達時間判定，
 | [Proposal 簡報（PPTX）](docs/proposal/proposal-slides.pptx) | 16 頁，逐字稿在備忘稿 |
 | [Proposal 簡報影片（YouTube）](https://youtu.be/9ZBrHomaZoI) | 9 分 59 秒，AI 語音旁白，字幕內嵌 |
 | [期末簡報（PPTX）](docs/final/final-slides.pptx) | 27 頁，講稿在 [final-slides-script.md](docs/final/final-slides-script.md) 與備忘稿 |
-| [期末影片（YouTube）](https://youtu.be/kAsRXyvdqr4) | 簡報加示範入口畫面的 AI 旁白影片（10 分 20 秒）；旁白稿、字幕與產生腳本在 [docs/final/video/](docs/final/video/)，MP4 不放在 repo |
-| [現場報告的示範操作稿](docs/final/live-demo-script.md) | 約 2 分 30 秒的示範入口操作、台詞、備案與演練紀錄 |
-| [介面操作說明](docs/final/ui-guide/index.html) | 示範入口每個畫面與 17 個示範情境的擷圖，附編號與回饋表，給組員審閱介面用（HTML，用瀏覽器開啟） |
+| [期末影片（YouTube）](https://youtu.be/kAsRXyvdqr4) | 簡報加示範入口畫面的 AI 旁白影片（10 分 20 秒）；旁白稿、字幕與產生腳本在 [docs/final/video/](docs/final/video/)，MP4 不放在 repo。影片是 2026-12-06 在 B4（`058b19e`）上製作，示範畫面是 B4 的介面；MVP+（`85a5c5a`）只改了呈現層，Backend、Agent、Validation、Data Model 與實驗結果沒有變；目前的介面見下面的介面操作說明與現場示範 |
+| [現場報告的示範操作稿](docs/final/live-demo-script.md) | MVP+ 寬版介面的示範入口操作（約 2 分 30 秒）、台詞、備案；2026-12-13 在瀏覽器中走查並計時；報告用筆電的演練 NOT RUN |
+| [介面操作說明](docs/final/ui-guide/index.html) | 示範入口每個畫面與 17 個示範情境的擷圖（2026-12-13 以 `85a5c5a` 的寬版介面重新擷取），附編號與回饋表，給組員審閱介面用（HTML，用瀏覽器開啟） |
 | [會議論文初稿](docs/final/paper/) | IEEEtran 格式的 LaTeX 原始檔；編譯方式見該資料夾的 README |
 | [專案解析與資訊圖表（DIC3）](docs/final/dic3/) | 專案解析（Markdown、Word、PDF）與 A4 資訊圖表 |
 | [對話開發 log](docs/final/devlog/) | 去識別化的匯出腳本與掃描報告；匯出的對話只交給老師，不放在 repo |
@@ -109,13 +112,13 @@ python -m venv .venv
 .venv/Scripts/python.exe -m pip install "jsonschema>=4.18" "pytest>=8" "streamlit==1.67.0"
 ```
 
-這三項是 `pyproject.toml` 的依賴與 `dev`、`ui` 兩個 extras（Streamlit 固定為 1.67.0）。這兩行 2026-12-05 在程式基線 `058b19e` 的全新 checkout 與全新的 `.venv` 中照文字執行過（受測 commit `8ad5f8d`，程式等於 `058b19e`；`docs/governance/records/worklog/20261205-ab12-b4.md`），安裝的套件版本記在該 worklog，與 B3（`9fefbb7`）上的紀錄 `docs/governance/records/worklog/issue-93.md` 相同。`pyproject.toml` 的第三個 extra `llm`（`anthropic>=2.8`）不在這裡安裝：只有 Planner 的真實呼叫需要它，見下面「需要授權、本次沒有執行」。
+這三項是 `pyproject.toml` 的依賴與 `dev`、`ui` 兩個 extras（Streamlit 固定為 1.67.0）。這兩行 2026-12-05 在 B4 上執行：程式基線 `058b19e` 的全新 checkout 與全新的 `.venv` 中照文字執行過（受測 commit `8ad5f8d`，程式等於 `058b19e`；`docs/governance/records/worklog/20261205-ab12-b4.md`），安裝的套件版本記在該 worklog，與 B3（`9fefbb7`）上的紀錄 `docs/governance/records/worklog/issue-93.md` 相同。`pyproject.toml` 的第三個 extra `llm`（`anthropic>=2.8`）不在這裡安裝：只有 Planner 的真實呼叫需要它，見下面「需要授權、本次沒有執行」。
 
 ## 執行（How to Run）
 
 ### 已驗證的步驟
 
-以下指令都在 repo 根目錄、Git Bash 下執行，都不需要金鑰，也不讀取私有的騎乘資料；2026-12-05 在程式基線 `058b19e` 的全新 checkout 與全新的 `.venv` 中照文字執行過（受測 commit `8ad5f8d`，程式等於 `058b19e`；`docs/governance/records/worklog/20261205-ab12-b4.md`）。B3（`9fefbb7`）上的同一組執行是歷史紀錄（`docs/governance/records/worklog/issue-93.md`）。
+以下指令都在 repo 根目錄、Git Bash 下執行，都不需要金鑰，也不讀取私有的騎乘資料；2026-12-05 在 B4 上執行：程式基線 `058b19e` 的全新 checkout 與全新的 `.venv` 中照文字執行過（受測 commit `8ad5f8d`，程式等於 `058b19e`；`docs/governance/records/worklog/20261205-ab12-b4.md`）。現況的程式基線 `85a5c5a` 上沒有在全新 checkout 照文字執行（NOT RUN）。B3（`9fefbb7`）上的同一組執行是歷史紀錄（`docs/governance/records/worklog/issue-93.md`）。
 
 測試（只用合成資料，不需要金鑰、不讀任何 GPX、不連網）：
 
@@ -135,7 +138,7 @@ PYTHONPATH=src .venv/Scripts/python.exe -m moto_copilot.contracts tests/fixtures
 PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/demo.py
 ```
 
-正式入口，不帶設定檔（按「規劃」只列出這個環境缺少的設定，不產生計畫；2026-12-05 的檢查中，頁面列出 Planner 的使用授權、公路與地標詞彙表、Rider Profile 設定檔、個人配速表、路線的解析、暮光終、加油站與路況的資料來源，以及規則 3 的判定）：
+正式入口，不帶設定檔（按「規劃」只列出這個環境缺少的設定，不產生計畫；2026-12-05 在 B4 上的檢查中，頁面列出 Planner 的使用授權、公路與地標詞彙表、Rider Profile 設定檔、個人配速表、路線的解析、暮光終、加油站與路況的資料來源，以及規則 3 的判定）：
 
 ```bash
 PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/main.py
@@ -170,7 +173,7 @@ PYTHONPATH=src .venv/Scripts/python.exe -m moto_copilot.history seed --help
 
 ### 正式入口的設定檔（`--config`）
 
-已在 W-LIVE-4 實際執行（commit `12b30ad`，程式等於 `058b19e`；`docs/governance/records/worklog/20261205-live4.md` 第 21 節；Snapshot Mode）。`058b19e` 與 `12b30ad` 之間，`src`、`app`、`tests`、`pyproject.toml`、`.streamlit` 沒有差異（`git diff --quiet`，exit 0；`docs/governance/records/worklog/issue-97.md` 的核對）。B3 上的紀錄：W-LIVE-2 曾以同一個形式執行（commit `2bc3ada`；`docs/governance/records/worklog/20261204-live2.md`），作為現況的證據已由 W-LIVE-4 取代。這一步需要私有的設定與資料檔，不在上面的全新環境中執行。
+已在 W-LIVE-4 實際執行（在 B4 上執行，畫面是 B4 的介面；commit `12b30ad`，程式等於 `058b19e`；`docs/governance/records/worklog/20261205-live4.md` 第 21 節；Snapshot Mode）。`058b19e` 與 `12b30ad` 之間，`src`、`app`、`tests`、`pyproject.toml`、`.streamlit` 沒有差異（`git diff --quiet`，exit 0；`docs/governance/records/worklog/issue-97.md` 的核對）。B3 上的紀錄：W-LIVE-2 曾以同一個形式執行（commit `2bc3ada`；`docs/governance/records/worklog/20261204-live2.md`），作為現況的證據已由 W-LIVE-4 取代。這一步需要私有的設定與資料檔，不在上面的全新環境中執行。
 
 ```bash
 PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/main.py -- --config <設定檔路徑>
@@ -243,7 +246,7 @@ python -m moto_copilot.product plan [-h] --config CONFIG --gpx GPX
   `S` 必須是已存在、空的、不進版控的資料夾；只印計數。exit code：0 已建立；2 拒絕（什麼都沒寫）；1 保存區無法寫入。行程對照表（manifest）中任何一項的 `role_status` 不是字串、或去掉前後空白並不分大小寫後等於 `provisional` 時，`seed` 拒絕；行程的角色是否已確認由使用者以對照表的雜湊自行核對，`seed` 不判斷（`docs/governance/records/decisions/decision-20261204-ing-seed-qda.md` 的 CL-ING-12）。
 - **正式入口的「更新 Profile」**（上傳歷史 GPX）：會讀騎士的 GPX，需要私有資料的使用授權。
 - **`live` 模式的路線請求**：會把座標送往路線服務；沒有任何 work item 被授權以真實的錨點送出（NOT RUN）。
-- **氣象署的結構探測**（`experiments/cwa_probe/probe.py --key-env-name CWA_API_KEY`）：需要氣象署授權碼與專題負責人的授權。W-LIVE-2～4 依授權執行過（W-LIVE-2、3 是 B3 上的紀錄），見上面的結果摘要。
+- **氣象署的結構探測**（`experiments/cwa_probe/probe.py --key-env-name CWA_API_KEY`）：需要氣象署授權碼與專題負責人的授權。W-LIVE-2～4 依授權執行過（W-LIVE-2、3 是 B3 上的紀錄，W-LIVE-4 是 B4 上的紀錄），見上面的結果摘要。
 - **以真實 GPX 重建配速資料（`ingest`）、E1 Lite、Planner 的真實 API 技術檢查、E2**：形式與所需的授權見 [DESIGN.md](DESIGN.md) 的 §10。E2 的重現以凍結的 commit 為準，不是在目前的程式上重跑（DESIGN.md 的 §10、§12）。
 
 ### 憑證（`.env`）
@@ -259,6 +262,8 @@ python -m moto_copilot.product plan [-h] --config CONFIG --gpx GPX
 
 1. 以上面的指令啟動示範入口。
 2. 在「示範情境（模擬）」選一個情境，按「載入情境」，再按「規劃」。需要追問的情境，回答後按「回覆並繼續規劃」。
+3. 頁面是寬版的兩區版面（MVP+，`85a5c5a`）：以上的操作都在左側的 Mission Input，規劃的進度、追問與路線摘要也在左側；結果在右側的 Trip Result 區。「Trip Result」分頁是計畫狀態、Departure Clock、時間的指標、Daylight Window、路線與說明、採用的條件、加油安排、天氣與來源證據；「Validation & Replanning」分頁是 Mission Validation、Validation Matrix、逐條規則結果、全部候選與重新規劃紀錄。這些圖只呈現 Validator 已經算出的結果，不另外做判定。
+4. 各畫面的擷圖與 17 個示範情境的結果見[介面操作說明](docs/final/ui-guide/index.html)；現場報告的操作順序見[示範操作稿](docs/final/live-demo-script.md)。
 
 示範入口的畫面全部是合成的資料，Planner 的回覆是預先寫好的腳本，全頁標「模擬」。結果只顯示程式如何處理這些輸入：它不是實際執行，不是語言模型的實際表現，也不是實驗結果。示範入口不呼叫路線服務、語言模型或任何 API，也不讀取上傳的檔案；情境中的目標路線 GPX 也是合成的，路徑欄位不能修改。示範入口的 Snapshot Mode 固定開啟；示範情境沒有逐段的降雨機率。
 
@@ -295,13 +300,13 @@ python -m moto_copilot.product plan [-h] --config CONFIG --gpx GPX
   - 氣象署：只有結構探測送出請求（資料集代號與日期等查詢條件）；產品本身不呼叫氣象署。
   - 路線服務：`live` 模式把被引用的地標與出發錨點的座標（不含名稱或代號）送往 FOSSGIS e.V. 的公開 Valhalla 服務，所以出發錨點應該是公開地標，不是住家。新的路線快照寫入設定的快照資料夾、不進 git，30 天內同樣的請求重用快照。沒有任何 work item 被授權以真實的錨點送出 `live` 請求（NOT RUN）；Snapshot Mode 只讀已保存的路線快照，不送出請求。
 - 行程描述送出前，以樣式比對擋下門牌與座標的常見寫法。它擋不住所有的寫法，也會誤擋與門牌同形的道路寫法；限制見 [DESIGN.md](DESIGN.md) 的 §12。
-- E1 Lite 進 git 的只有公開的彙總結果表（不含行程代號、座標或檔名）。E2 進 git 的結果檔只有計數與比率。E2 的路線只用公開地標之間的路線；E2 的執行使用由配速行程導出的研究用配速表（不進 git），由它算出的值進 git 的只有標準答案中每題的四個秒數（專題負責人的決定 D-30）。W-LIVE-2～4 的執行結果進 git 的只有 worklog、審查紀錄與氣象署的結構摘要（W-LIVE-2、3 是 B3 上的紀錄）；設定檔、錨點檔、快照、PlanResult 與畫面擷取都在 repo 之外。
+- E1 Lite 進 git 的只有公開的彙總結果表（不含行程代號、座標或檔名）。E2 進 git 的結果檔只有計數與比率。E2 的路線只用公開地標之間的路線；E2 的執行使用由配速行程導出的研究用配速表（不進 git），由它算出的值進 git 的只有標準答案中每題的四個秒數（專題負責人的決定 D-30）。W-LIVE-2～4 的執行結果進 git 的只有 worklog、審查紀錄與氣象署的結構摘要（W-LIVE-2、3 是 B3 上的紀錄，W-LIVE-4 是 B4 上的紀錄）；設定檔、錨點檔、快照、PlanResult 與畫面擷取都在 repo 之外。
 
 ## AI 使用
 
 - Proposal 階段依課程規範使用 AI 工具輔助研究、撰寫與製作，使用方式與驗證說明見 Proposal 的附錄 A（原稿：[docs/proposal/source/05-ai-usage.md](docs/proposal/source/05-ai-usage.md)）。
 - 實作與文件由 AI coding agents 依 Minimal Operational Governance v2.2 進行，規則見 [docs/governance/project-bindings.md](docs/governance/project-bindings.md)，每一項工作的紀錄與獨立審查的紀錄在 `docs/governance/records/`。
-- 產品的 Planner 使用 Claude（PD-5 選定 `claude-sonnet-5-5`）。它的三個 LLM 步驟以真實 API 執行過一次技術檢查（示範入口的 17 個合成案例），E2 的三組也以同一個模型執行；正式入口的 Planner 在 W-LIVE-2～4 以真實 API 執行過（W-LIVE-2、3 是 B3 上的紀錄；見結果摘要；說明可能含內部欄位名稱，見 `DESIGN.md` §12）。
+- 產品的 Planner 使用 Claude（PD-5 選定 `claude-sonnet-5-5`）。它的三個 LLM 步驟以真實 API 執行過一次技術檢查（示範入口的 17 個合成案例），E2 的三組也以同一個模型執行；正式入口的 Planner 在 W-LIVE-2～4 以真實 API 執行過（W-LIVE-2、3 是 B3 上的紀錄，W-LIVE-4 是 B4 上的紀錄；見結果摘要；說明可能含內部欄位名稱，見 `DESIGN.md` §12）。
 
 ## 選題與 Proposal 原稿
 
