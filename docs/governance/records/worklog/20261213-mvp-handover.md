@@ -891,3 +891,19 @@ S 與 M 的定義：
   - `index.html` 與抽查的 3 張圖，SHA-256 都與 repo 中的檔案相同。
 - 頁面的可見範圍仍是 owner，只有 acceptor 本人能開啟。分享給組員由 acceptor 在 claude.ai 上進行；若頁面已分享出去，要由 acceptor 在分享選單把分享的版本移到這個新版本。
 - 頁面的連結不記在 repo 裡。
+
+## 23. 示範入口與正式入口給 acceptor 手動檢視（派工者；2026-12-13）
+
+- **示範入口**：
+  - acceptor 指示啟動伺服器、自己手動看。派工者以 `PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/demo.py` 在 `localhost:8501` 啟動。
+  - 以第 1 個情境試跑一次：結果 FEASIBLE，主控台沒有錯誤。之後頁面重新整理回初始狀態，交給 acceptor。
+- **正式入口**（D-80）：
+  - acceptor 問示範入口是否「純 test」。派工者說明：示範入口跑的是實際程式，但資料是合成的，Planner 是腳本。並說明正式入口的條件：私有資料、每次「規劃」的 API 支出、Snapshot Mode、預報快照是 12/05 取得的。
+  - acceptor 接著指示「開啟正式版本的」。
+  - 啟動前只確認檔案存在，沒有讀內容：
+    - repo 外的 `config-live4-b-20261205.json` 存在，SHA-256 `9a03557b…0479`，與 W-LIVE-4 的紀錄（`20261205-live4.md` 第 21 節）相同；
+    - `.env` 存在；
+    - 8772 埠沒有被占用。
+  - 以 `PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/main.py --server.port 8772 -- --config ../live2-data/config-live4-b-20261205.json` 啟動，程式等於 `85a5c5a`。伺服器只在 `127.0.0.1:8772` 監聽。
+  - 啟動之後，派工者沒有讀取頁面內容、擷圖或伺服器 log。按「規劃」與其他操作都由 acceptor 進行，支出上限是設定檔的 US$0.80。
+  - 這次是 acceptor 的檢視，不是實驗，結果不作為 evidence；派工者也沒有看到結果，所以不記錄結果。
