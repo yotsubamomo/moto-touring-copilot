@@ -85,7 +85,7 @@
 - 投影片在報告用的筆電與投影機上的顯示：NOT VERIFIED（目視只在本機的 PowerPoint 匯出 PNG）。
 - pytest 與合約檢查：沒有執行，本工作沒有改 `src/`、`app/`、`tests/`。
 
-已知的 concern（沒有改，依契約不改台詞的意思）：步驟 3 的台詞是「一樣的路線」，但擷圖 `s06-a-input` 的行程描述是「從示範車站出發」，而步驟 1 的情境是從示範出發點出發。是否修改 `live-demo-script.md` 第 3 節的台詞由 acceptor 決定。
+已知的 concern（當時沒有改，依契約不改台詞的意思；已依第 6 節 D-82 修正）：步驟 3 的台詞是「一樣的路線」，但擷圖 `s06-a-input` 的行程描述是「從示範車站出發」，而步驟 1 的情境是從示範出發點出發。是否修改 `live-demo-script.md` 第 3 節的台詞由 acceptor 決定。
 
 ## 5. Commits
 
@@ -95,5 +95,30 @@
 | 本 worklog 的 commit | 記錄第 2–5 節（SHA 見 `git log`） |
 
 分支 `demo-walkthrough`，本機 commit，沒有 push、沒有開 PR。
+
+## 6. Targeted correction（D-82）
+
+**依據**：派工者的 targeted correction 指示 D-82（記在 `docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md`，該檔由派工者 commit，本工作沒有暫存它），處理第 4 節的 concern：示範情境 S-06 從示範車站出發，S-01 從示範出發點出發（`docs/final/ui-guide/index.html` 的 S-01、S-06 行程描述），所以原台詞「一樣的路線」不正確。
+
+**改了什麼**：
+
+- `docs/final/live-demo-script.md` 第 3 節步驟 3 那一列的台詞，由「換一個情境：一樣的路線，但出發油量只有 21%。」改為「換一個情境：一樣經示範山莊到示範山頂來回，但這次從示範車站出發，出發油量只有 21%。」。該列其他欄位與本檔其他地方沒有改（`git diff` 只有這一行）。
+- `build_demo_walkthrough.py` 的 `L3` 改成同一句，重跑 `py -3 docs/final/demo-walkthrough/build_demo_walkthrough.py`，重新產生 pptx 與 md。這句只出現在第 6 頁的備忘稿與 md 的逐字稿，投影片本體的文字沒有變。
+
+**驗證**（對重新產生的檔案）：
+
+| 檢查 | 結果 |
+| --- | --- |
+| 頁數、docProps | 12 頁，13.333×7.5 in；author／last_modified_by 為空 |
+| 備忘稿與 md 逐字相同 | 12／12；第 6 頁備忘稿 43 字，等於新台詞 |
+| 第 6 頁目視 | PowerPoint COM 重新匯出第 6 頁 PNG：版面與修正前相同，沒有文字溢出或重疊（新台詞在備忘稿，不在投影片本體） |
+| 用語掃描 | 命中只在第 12 頁的用語提醒（否定句），與修正前相同；新台詞沒有命中 |
+| 金鑰與本機路徑 | 三個產出檔 0 命中 |
+| 數字 | 21% 在投影片 4 次、md 2 次，與修正前相同；其他數字不受影響 |
+| 範圍 | commit 前：本次暫存的只有 `build_demo_walkthrough.py`、`demo-walkthrough.pptx`、`demo-walkthrough-script.md`、`live-demo-script.md` 與本 worklog，都在 `c85bde8..HEAD` 已有的 5 個檔之內；`decision-20261127-acceptor-authorizations.md` 沒有暫存。commit 後的 `git diff --name-only c85bde8 HEAD` 由 Executor 回報給派工者 |
+
+**時間**：新台詞約 40 字，以第 3 節的每秒 4～5 個字估計約 8～10 秒，仍在步驟 3 的 15 秒內（含操作）；秒數欄沒有改。實際念讀計時仍是 NOT RUN。
+
+**Commit**：本節與修正在同一個 commit（SHA 見 `git log`，訊息第一行 `[Modify] – Correct the step 3 line to name the demo station start (D-82)`）。
 
 完成且依 policy 未要求 independent audit。
