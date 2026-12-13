@@ -907,3 +907,30 @@ S 與 M 的定義：
   - 以 `PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/main.py --server.port 8772 -- --config ../live2-data/config-live4-b-20261205.json` 啟動，程式等於 `85a5c5a`。伺服器只在 `127.0.0.1:8772` 監聽。
   - 啟動之後，派工者沒有讀取頁面內容、擷圖或伺服器 log。按「規劃」與其他操作都由 acceptor 進行，支出上限是設定檔的 US$0.80。
   - 這次是 acceptor 的檢視，不是實驗，結果不作為 evidence；派工者也沒有看到結果，所以不記錄結果。
+
+## 24. Push、PR #105／#106、依序合併（HG-8、HG-9）與合併 commit 上的 gate（派工者；2026-12-13）
+
+**Push、PR 與合併**：
+- acceptor 兩次指示「push 並開 PR」（RB-1）。每次 push 前都對新增行重跑掃描：`origin/main..862a6e5` 與 `origin/demo-walkthrough..840c29e` 都是 0 個命中，追蹤中的禁止檔案也是 0 個。
+- PR #105「Live demo walkthrough deck and script, and the records after the PR #104 merge」，head `demo-walkthrough`（`862a6e5`），base `main`。內含本 worklog 第 20～23 節、W-DEMO-WALKTHROUGH 與 D-79～D-82。
+- PR #106「Short talk script for the 7:30 slide portion of the live presentation (stacked on #105)」，head `final-slides-short-script`（`840c29e`），base `main`。內含 W-SHORT-SCRIPT 與 D-83。
+- 兩個 PR 讀回的說明都沒有 Co-Authored-By 或 Generated with；GitHub 都回報 `MERGEABLE`／`CLEAN`；本 repo 沒有 CI 檢查。
+- acceptor 指示「依序合併兩個」（D-84）。
+  - `gh pr merge 105 --merge --match-head-commit 862a6e5…`：2026-12-13T11:00:52Z 合併，merge commit `ae99f1d049189e3f66a4a7ed0f76a7258695b50c`。
+  - 讀回 #106 仍是 `MERGEABLE`／`CLEAN` 後，`gh pr merge 106 --merge --match-head-commit 840c29e…`：2026-12-13T11:01:11Z 合併，merge commit `ea31c8d50b1f8c08a6096399b0b7abde23f7f124`，父 commit 是 `ae99f1d` 與 `840c29e`。
+  - 合併方式是 merge commit，沒有 squash 或 rebase（HG-8）；在繳交之前合併（HG-9）。
+- 本機 `main` 已 fast-forward 到 `ea31c8d`。遠端 branch `demo-walkthrough`、`final-slides-short-script` 都保留。
+
+**合併 commit 上的 gate**（`ea31c8d`）：
+- 在本機 checkout、HEAD = `ea31c8d`（分支 `record-pr105-106-merge`）上執行。
+- 執行期間追蹤中的檔案只有 records 的修改（D-84、handoff 的分支列），不是測試讀取的檔案。
+
+| 檢查 | 結果 |
+| --- | --- |
+| merge commit 的 tree 與 PR #106 head `840c29e` 相同（`git diff --quiet 840c29e ea31c8d`） | 是，exit 0 |
+| `git diff --quiet 85a5c5a ea31c8d -- src app tests pyproject.toml .streamlit experiments` | exit 0 |
+| 追蹤中的私有檔與不進 git 的檔：`.env`、`*.gpx`、`*.fit`、`data/`、`*.zip`、`.claude/launch.json`、`docs/final/devlog/sessions/`、`docs/final/video/build/` | 0 |
+| `.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider` | **17538 passed**（1229.79 秒），exit 0 |
+| `moto_copilot.contracts`（`tests/fixtures/contract_v02/mock_dataset.json`） | `derived_segments`、`route_catalog`、`pace_table`、`eta_output` 都是 OK，exit 0 |
+
+本節的紀錄在本機分支 `record-pr105-106-merge`，沒有 push（RB-1）。
