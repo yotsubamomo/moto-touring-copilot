@@ -525,3 +525,33 @@ S ＝ `318fb4f`，是 R1 以 CLOSURE 結案時審查的 commit。M ＝ `dfeea94a
 - **沒有停止的路徑**：旁白配合簡報即可，不需要修改簡報；沒有遇到第 2.1 節、第 6 節 (B) 以外的檔案。
 - **NOT RUN**：pytest（release gate 執行）；R1（V1 的 independent audit，由派工者依 Bindings 第 3.7 節安排）。
 - **Acceptor 待辦**：審看 MP4、上傳 YouTube（RB-2）、決定舊影片是否下架；push、PR、合併（RB-1）。
+
+## 13. 派工者紀錄：V1 的 binding、R1 與 findings 的處理（2026-12-13）
+
+**Binding**（Bindings 第 3.6 節；從 subagent transcript 讀出 agentType 與每則 assistant 訊息的 (model, effort)）：
+
+| 角色 | Definition | 訊息數與 (model, effort) | 判定 |
+| --- | --- | --- | --- |
+| Executor（V1） | `gov-executor` | 166 則，全部 (`claude-opus-5-5`, `high`) | 符合 |
+| Primary Reviewer（C2 R1） | `gov-primary-reviewer` | 97 則，全部 (`claude-opus-5-5`, `high`) | 符合 |
+
+**Reviewer 的決定**：`agy --version` 仍是 1.5.28，與 `binding-verification.md` 最後通過 probe 的 1.5.24 不同，依 Bindings 第 3.3 節 agy 不合格，所以走 Claude path（`gov-primary-reviewer`），fresh context。這與第 9 節的處理相同。
+
+**R1 審查包**：
+- 派工者用 `video_pack.py` 對 S = `9a23a38`、基準 `2620bed` 產生原始輸出，MANIFEST 的 sha256 是 `5ec8f4e1…07c8`。另外用 PowerPoint 把建出的影片簡報第 18～25 頁匯出成 PNG。
+- Reviewer 這次也不能用 Bash，git 的結果以審查包為準，這一點已寫在 audit record。
+- Reviewer 列為 NOT VERIFIED 的兩項，派工者補核：
+  - 審查包 12 個檔的 sha256 都和 MANIFEST 相同。
+  - `git diff --quiet a433e78 85a5c5a -- docs/final/video` 的 exit 為 0，也就是 PR #103 之前影片的來源檔沒有變動。
+
+**R1 結果**（`docs/governance/records/audit/20261213-mvp-handover-c2-r1.md`）：**CLOSURE**，三項 findings 都是 Low，都不 blocking。
+
+| Finding | 內容 | 處理 |
+| --- | --- | --- |
+| F-1 | S22 沒有唸出 E2 的限定語：A1、A2 的時間由 LLM 寫出，有效計畫不表示實際可行 | **Targeted correction**：補回旁白後重建影片，再交 R2 |
+| F-2 | D2、D3 拿掉了「規則 4 通過是因為示範用合成路況資料」的提醒 | 同 F-1 |
+| F-3 | `live-demo-script.md` 的三句、`DESIGN.md` §9.5、`README.md` 的影片列與 DIC3 仍是舊影片的說法 | 列為 V2 的 checklist 項目。`live-demo-script.md` 在 derivation 第 2.1 節是「全文可改」，所以不需要 DA 裁決 |
+
+- F-1、F-2 不 blocking。Reviewer 建議由 acceptor 審看時決定，但派工者選擇在交給 acceptor 之前就修正。
+- 理由：這兩句是 H-3 的限定語，補回後更接近簡報與 `DESIGN.md` 的說法；修正只動旁白並重建影片，不改範圍；而且 acceptor 只需要審看一次最後版本的 MP4。
+- acceptor 審看時仍可以要求改回。
