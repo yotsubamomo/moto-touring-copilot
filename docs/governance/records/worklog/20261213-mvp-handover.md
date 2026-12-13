@@ -396,3 +396,132 @@ S ＝ `318fb4f`，是 R1 以 CLOSURE 結案時審查的 commit。M ＝ `dfeea94a
 - 這不影響已發布影片的內容，也不違反 D-77（影片的原始檔都沒有修改）。不過 `video/README.md` 的建置說明沒有寫明這一點。是否補註，或是否改選 D-77 的 (B) 重拍，由 acceptor 決定。
 
 本節在本機分支 `record-pr103-merge`（從 `2620bed` 開出），只 commit 在本機，沒有 push（RB-1）。
+
+## 12. 第二輪 V1：重拍期末影片（D-78；Executor；2026-12-13）
+
+### 12.1 Contract reference、角色與 binding
+
+- **Acceptor 的決定 D-78**（`decision-20261127-acceptor-authorizations.md` 最後一列）：推翻 D-77，Q-1 改採 (B)「重拍，由 acceptor 上傳」。依 `derivation-mvp-handover.md` 第 9 節，第 6 節 (B) 的範圍自動生效，不需要新的 DA 裁決。分兩段：V1 重拍並經 R1；acceptor 審看 MP4、親自上傳並決定舊影片是否下架（RB-2）；V2 更新網址並在 HG-1 之前納入 audit。
+- **V1 的範圍**（派工內容，與 derivation 第 6 節 (B) 一致）：可改 `docs/final/video/` 的 `narration.md`、`final-video.srt`、`demo-frames/`、`capture/`、`build_video.py`、`README.md`，以及本 worklog 第 12 節之後。README、`DESIGN.md`、DIC3、資訊圖表留到 V2。簡報（`final-slides.pptx`、`build_final_slides.py`、`final-slides-script.md`）不改。
+- **其他依據**：derivation 第 2.1 節的截圖規則、第 4 節 A-6 (b)（影片 ≥ 10 分鐘）、第 5 節禁止宣稱、第 7 節 audit、第 9 節 routing；root `CLAUDE.md` 的用語規則與私有資料規則。
+- **角色**：`executor`，以 `gov-executor` subagent 執行（fresh dispatch）。
+- **Binding**（Bindings 第 3.6 節）：本 context 的系統資訊寫的模型是 `claude-opus-5-5`；effort 在本 context 內觀測不到，記為 NOT VERIFIED；agentId 本 context 看不到。兩者由派工者依 transcript 記錄。
+- **Bounded assignment**：沒有派 `gov-investigator` 或 `gov-bounded-worker`。
+- **起點**：分支 `video-reshoot`，HEAD `693e5e5`（開工時以 `git rev-parse --abbrev-ref HEAD`、`git log --oneline -1` 確認）；`git diff --quiet 85a5c5a HEAD -- src app tests pyproject.toml .streamlit experiments` exit 0。
+
+### 12.2 V1 checklist
+
+| ID | 檔案 | 現況（`693e5e5`） | 修改 | 依據 | 證據 |
+| --- | --- | --- | --- | --- | --- |
+| V1-1 | `narration.md` | B4 版旁白：S1～S27 對應舊簡報，D1～D5 是 B4 介面（Trip Planner、規則結果分頁等），檔首寫程式基線 `058b19e` | S1～S27 改寫為 PR #103 簡報第 1～27 頁的內容；示範段改為 D1～D6（MVP+ 的輸入、規劃結果、Validation、不可行、代表性失敗候選、重新規劃紀錄），每段都在 D1 說明「模擬、合成資料、腳本化的 Planner，不是實際執行，也不是實驗結果」；檔首改為 MVP+ `85a5c5a` 與 D-78 | D-78；derivation 第 5、6 節；`DESIGN.md` 與簡報的數字 | 第 12.3 節對照表；第 12.5 節 [2]、[3] |
+| V1-2 | `build_video.py` | `DEMO_AFTER = 18`、`range(1, 28)` 寫死；DEMO 是 5 張 B4 畫面 | 頁數與示範位置由 `final-slides.pptx` 讀出（python-pptx；示範插在標題含「介面：寬版的兩區版面」的那一頁之後，必須剛好一頁）；`order()` 檢查 `narration.md` 的段落與簡報頁數加 DEMO 完全相符；deck 步驟再以 COM 核對頁數；DEMO 換成 6 張新畫面與標籤 | 派工「頁數要從簡報實際頁數推出，不要寫死」 | 建置紀錄「deck: 27 slides; demo frames after slide 18」；第 12.5 節 [1] |
+| V1-3 | `capture/capture_demo.py` | 對 B4 單欄版面的捲動與點擊；viewport 1120×630、縮放 1920/1120；沒有去除 PNG metadata | 改為 MVP+ Wide 版面：viewport 1280×720、縮放 1.5（正好 1920×1080）；可捲到 tab 列或某段文字；情境以篩選後點選（同 UI Guide 腳本的作法）；PNG 以 Pillow 重寫，只留像素；寫出擷取紀錄（viewport、縮放、commit、程式是否等於 `85a5c5a`，不記本機路徑）；Chrome profile 用絕對路徑（相對路徑時 Chrome 把啟動交給正在執行的 Chrome，exit 21） | derivation 第 2.1 節截圖規則；A-2 (e) | 擷取紀錄；第 12.5 節 [4] |
+| V1-4 | `capture/feasible.json`、`infeasible.json`；`feasible-validation.json` | 三個 B4 情境檔 | 兩個新步驟檔產生 d1～d3、d4～d6；`feasible-validation.json` 刪除（步驟併入 `feasible.json`） | 同上 | 擷取紀錄 |
+| V1-5 | `demo-frames/` | 5 張 B4 畫面（`d1-trip-planner.png` 等） | 刪除 5 張，新增 6 張：`d1-mission-input.png`、`d2-feasible-result.png`（同名覆寫）、`d3-validation.png`、`d4-infeasible-matrix.png`、`d5-failed-candidate.png`、`d6-replanning-log.png`；都由 `app/demo.py` 在程式等於 `85a5c5a` 時擷取，1920×1080 | D-78；derivation 第 2.1 節 | 第 12.4、12.5 節 |
+| V1-6 | `final-video.srt` | B4 影片的字幕（10 分 20 秒） | 由 `build_video.py` 重新寫出：175 行，最後一行結束於 00:10:20,460 | D-78 | 第 12.5 節 [2] |
+| V1-7 | `video/README.md` | 寫 D-77 (A) 的註明「不重拍、不修改」與 B4 版本的建置說明 | 改寫為現況：D-78 在 MVP+（`85a5c5a`）上重拍、2026-12-13、10 分 22 秒、約 99.4 MB、示範插在第 18 頁之後；新網址寫「待 acceptor 上傳後更新（V2）」，舊網址 `https://youtu.be/kAsRXyvdqr4` 標為 B4 版本；建置說明補上「重建影片要用與 `final-slides.pptx` 相同的 commit」（TI-HO-2）與擷取步驟 | D-78；TI-HO-2（第 11 節） | 該檔 |
+| V1-8 | 本 worklog | 第 1～11 節 | 只新增第 12 節 | 派工 | 本節 |
+| — | README、`DESIGN.md` §9.5、DIC3、資訊圖表、`live-demo-script.md` | 仍寫舊網址與 D-77 的註明（例如示範稿第 1、5、6 節說影片是 B4） | **V1 不改**，留到 V2（新網址上傳之後一併改寫）。`live-demo-script.md` 的影片句不在 derivation 第 6 節 (B) 列出的 V2 檔案中，V2 要不要改需要確認（見第 12.8 節） | D-78 的 V1／V2 分段 | — |
+| — | 簡報與講稿 | PR #103 的版本 | 不改。旁白配合簡報即可，沒有遇到非改簡報不可的地方 | 派工 | `git diff --name-only 693e5e5 HEAD` |
+
+### 12.3 旁白與新簡報的逐頁對照
+
+簡報逐頁文字以 python-pptx 擷取（`py -3`，scratchpad 的 `slides_text.py`），對照 `final-slides-script.md`。
+
+| 頁 | 段落 | 摘要 |
+| --- | --- | --- |
+| 1 | S1 | 第 12 組、Moto Touring Copilot：依個人 GPX 配速、天氣、日照、加油與路況規劃一日行程並說明依據 |
+| 2 | S2 | 六個部分的大綱，實作中有示範畫面 |
+| 3 | S3 | 騎士出發前的問題；導航是群體平均、資料分散；出發前決策輔助，不做事故預測 |
+| 4 | S4 | TravelPlanner 0.6%；語言模型負責理解與說明，數字由確定性工具計算並獨立驗證 |
+| 5 | S5 | RQ1（E1 Lite）、RQ2（E2）；不宣稱比 Google Maps 準 |
+| 6 | S6 | FR1～FR7 是 Must，FR8 不做 |
+| 7 | S7 | 範圍縮減：單一 Planner＋工具＋Validator、配速表＋安全餘裕、Valhalla；保留規劃與驗證分離與獨立 Oracle |
+| 8 | S8 | 八個模組都有實作；⑧ 是 Trip Result 區兩分頁，Presentation Module 只呈現；PLANNER_ACQUIRE 放掉 |
+| 9 | S9 | 唯一的 LLM Planner、七個確定性工具、不含 LLM 的 Validator |
+| 10 | S10 | 追問、無 LLM 的路線解析、每 15 分鐘的候選、最多兩次重新規劃、不可行報告 |
+| 11 | S11 | 規則 1～5；70% 是自訂的高降雨機率提醒、沒有驗證、不是警特報；規則 4 UNKNOWN 使計畫最多 CONDITIONAL |
+| 12 | S12 | 八類資料、標示真實或模擬；GPX 不進版控、送 LLM 的內容不含座標；live 路線請求會離開電腦 |
+| 13 | S13 | GPX 六步；只以合成 GPX 驗收 |
+| 14 | S14 | 配速表兩個數字；ETA_safe 是保守估計，不是 P90、不是任何百分位數 |
+| 15 | S15 | KB-v1 10 筆、8 公路 11 地標；fail closed；不宣稱知識庫足夠 |
+| 16 | S16 | Algorithm 1：LLM 只在理解、重新規劃與說明；路線解析、ETA、驗證是確定性的 |
+| 17 | S17 | 十一個套件；MVP+ 17538 passed 不是全新環境；B4 全新環境 17382 passed；合成資料 |
+| 18 | S18 | 寬版兩區版面；圖只呈現 Validator 的結果；接下來看示範入口 |
+| 示範 | D1 | 示範入口標「模擬」、合成資料、腳本化 Planner、不是實際執行也不是實驗結果；載入可行情境並規劃 |
+| 示範 | D2 | FEASIBLE；Departure Clock 44 個候選全部可行，最晚 16:45；典型與保守抵達 16:51，餘裕 8 分 |
+| 示範 | D3 | Validation 分頁：推薦候選規則 1～5 都 PASS；Validation Matrix 規則 1～4 沒有 FAIL；圖只畫 Validator 的結果 |
+| 示範 | D4 | 出發油量 21% 的情境：44 個出發時間都不可行，規則 2 整排 FAIL |
+| 示範 | D5 | 代表性失敗候選 16:30，標明不是有效的建議；2.3 公升低於 2.4 公升；路況 UNKNOWN；替代方案未經驗證、不自動執行 |
+| 示範 | D6 | 重新規劃紀錄：只調整休息，兩次後仍不可行就停止並輸出不可行報告 |
+| 19 | S19 | E1 Lite 設計：16 趟留一趟、M1 vs B0、H1 |
+| 20 | S20 | 8.31% vs 17.75%；山路 9.97% vs 14.56%，supported；開發的數字、B0 不是 Google Maps、C1 都超過 20% |
+| 21 | S21 | E2 三組 A1／A2／A3、獨立 Oracle、H2 |
+| 22 | S22 | 13 題中 8 題可行；A1 0/8、A2 與 A3 8/8；不可行拒答 3/5、5/5、5/5；不支持 H2；不作顯著性宣稱 |
+| 23 | S23 | 在 B4 上以產品實際規劃五次，都是 CONDITIONAL；不是 E1 Lite 或 E2 的結果 |
+| 24 | S24 | 限制：一位騎士、小樣本、沒有即時路況、詞彙表；投影機上的可讀性尚未確認、手機寬度只做過 smoke test |
+| 25 | S25 | 五項貢獻與 Future Work |
+| 26 | S26 | 一人進行、AI 協作與治理流程；實驗前凍結；支出估計約 6.63 美元，不是帳單 |
+| 27 | S27 | README 有執行步驟，示範入口不需要金鑰；謝謝 |
+
+數字的來源：E1 Lite 的 8.31／17.75（`DESIGN.md` 第 1608～1609 行的表）、9.97／14.56、E2 的各比例、17538 與 17382（`DESIGN.md` 檔首第 6 行與 §9.7、§10）、6.63 美元（`DESIGN.md` 第 1816 行的 US$6.629282）都與簡報第 17、20、22、26 頁相同。示範段的值取自本次擷取的文字 dump（`build/capture/` 的 `feasible-result.txt`、`infeasible-validation.txt`：「候選 06:00–16:45・每 15 分鐘・共 44 個（可行 44 個）」「抵達終點時的剩餘油量 2.3 公升，低於安全保留油量 2.4 公升」、重新規劃紀錄的三輪），出發油量 21% 取自 `app/mtc_demo/cases.py` 第 158 行 `fuel=21.0`。
+
+### 12.4 執行過的指令與結果
+
+| # | 指令（repo 根目錄，PowerShell） | 結果 |
+| --- | --- | --- |
+| 1 | `git rev-parse --abbrev-ref HEAD`；`git log --oneline -1` | `video-reshoot`；`693e5e5` |
+| 2 | `git diff --quiet 85a5c5a HEAD -- src app tests pyproject.toml .streamlit experiments` | exit 0 |
+| 3 | `py -3 slides_text.py docs/final/final-slides.pptx`（scratchpad） | 27 頁的逐頁文字；示範位置的頁是第 18 頁「介面：寬版的兩區版面」 |
+| 4 | `$env:PYTHONPATH='src'; .\.venv\Scripts\python.exe -m streamlit run app/demo.py --server.port 8501 --server.headless true`（背景） | `/_stcore/health` 回 `ok`；用完以 TaskStop 停止，之後 8501 沒有在 listen、沒有 streamlit 程序 |
+| 5 | `py -3 docs/final/video/capture/capture_demo.py docs/final/video/build/capture docs/final/video/capture/feasible.json`，再對 `infeasible.json` 執行 | 前兩次失敗：相對的 Chrome profile 路徑使 Chrome 以 exit 21 結束、腳本卡在連線（已修正為絕對路徑並加上連線逾時）。修正後兩個都輸出 `done`。擷取紀錄：head `693e5e5a7e8e…`、`code_equals_85a5c5a_exit` 0、viewport 1280×720、縮放 1.5、埠 8501；6 張的頁面文字都含「模擬」 |
+| 6 | 複製 6 張到 `demo-frames/`，`git rm` 舊的 5 張與 `feasible-validation.json` | — |
+| 7 | `py -3 docs/final/video/build_video.py tts` | 33 段（S1～S18、D1～D6、S19～S27），旁白文字送到 Microsoft 線上朗讀服務（D-78 允許；旁白不含私有資料） |
+| 8 | `py -3 docs/final/video/build_video.py deck`（背景，PowerPoint 匯出） | 「deck: 27 slides; demo frames after slide 18」；33 張投影片；`total 621.3s = 10.36 min; 175 subtitle lines`；`video status 3 (3 = done)` |
+| 9 | PowerPoint 匯出 `build/final-video.pptx` 第 18、19、23、24、25 頁的縮圖（scratchpad） | 第 19 頁是 D1、第 25 頁回到簡報第 19 頁（E1 Lite 設計）；示範頁的藍色標籤在左上的空白區，沒有蓋住頁面內容 |
+
+`all` 等於 `tts` 加上 `deck`；這次分兩次執行，中間先估計長度（旁白合計約 619 秒）再匯出。
+
+### 12.5 Self-verification
+
+核對腳本是 scratchpad 的 `verify_video.py`（在 repo 根目錄以 `py -3` 執行；OS 使用者名稱由環境變數讀取，不輸出）。結果：
+
+| 項目 | 結果 |
+| --- | --- |
+| [6] MP4 長度與大小 | `docs/final/video/build/final-video.mp4`：`mvhd` 621.92 秒＝**10 分 21.9 秒**（≥ 10:00，**PASS**）；99,362,959 bytes（約 99.4 MB）；SHA-256 `BBF4ABF3FB19D2199AD7E5598FD94DEFF8BD7AD3A8E1C58A8E8BFDBD467F6729`。沒有 ffprobe；長度由 MP4 的 `mvhd` 讀出，與建置紀錄的 621.3 秒相符 |
+| [1] 頁數與段落 | 簡報 27 頁；示範在第 18 頁之後；順序 33 段＝27＋6；`narration.md` 33 段；6 張畫面都存在。`order()` 與 deck 步驟的 assert 都通過（建置沒有中斷） |
+| [2] 字幕與旁白一致 | 175 行；去掉空白與標點後，字幕全文與依播放順序串接的旁白全文完全相同（2663 字）；每一行開始 ≤ 結束；最後一行結束於 00:10:20,460 |
+| [3] 用語掃描（`narration.md`、srt、畫面標籤、`video/README.md`） | P90、百分位、分位數：只有「不是 P90，也不是任何百分位數」與 S7「分位數模型改成配速表加安全餘裕」（Proposal → MVP 的縮減）。警特報：只有「不是氣象署的警特報」。Google Maps：只有「不宣稱個人配速比 Google Maps 準」「B0 也不是 Google Maps」。「只留在」：0 筆（S12 只說 live 路線請求會離開使用者的電腦）。折返、已驗證：0 筆。投影：只有「可讀性尚未確認」（沒有宣稱 AC-9 完成）。示範：D1 寫明「模擬」「合成」「不是實際執行，也不是實驗結果」，6 個畫面標籤都含「（模擬，合成資料）」。正式入口：旁白沒有提到，畫面沒有；`video/README.md` 只寫「不開正式入口」 |
+| [4] PNG chunk | 6 張都是 1920×1080，chunk 只有 IHDR、IDAT、IEND；tEXt、iTXt、zTXt、eXIf 0 |
+| [5] 本機路徑與使用者名稱 | `narration.md`、srt、`README.md`、`build_video.py`、`capture_demo.py`、兩個步驟檔：沒有命中（`capture_demo.py` 只有 Chrome 的安裝路徑 `C:\Program Files\...`，不含使用者）。MP4 位元組：使用者名稱、home 路徑（UTF-8 與 UTF-16）、`X:\Users\`、`\AppData\` 都沒有命中；`©nam`、`©ART`、`©too`、`©cmt` 0 |
+| 畫面只有示範入口 | 6 張都由 `app/demo.py` 擷取（擷取紀錄的 entry 欄與頁面上的「示範模式」說明框、「模擬」標籤）；本次沒有執行、開啟或擷取 `app/main.py` |
+| 範圍 | `git diff --name-status 693e5e5 HEAD`（第 12.6 節的 commit 之後）只有 `docs/final/video/` 的 18 個路徑（README、`build_video.py`、`capture/` 4 個（含刪除的 `feasible-validation.json`）、`demo-frames/` 10 個（新增 5、修改 1、刪除 4）、srt、`narration.md`）與本 worklog |
+| 程式不變 | `git diff --quiet 693e5e5 -- src app tests pyproject.toml .streamlit experiments` exit 0；對 `85a5c5a` 同樣 exit 0 |
+| 不進 git | `git check-ignore` 確認 `docs/final/video/build/final-video.mp4` 被 `docs/final/video/.gitignore` 的 `build/` 排除；stage 的路徑沒有 `.env`、GPX／FIT、`data/`、`video/build/`、`devlog/sessions/`、`*.zip`、`.claude/launch.json` |
+| pytest | NOT RUN（程式沒有改，依派工由 release gate 執行） |
+
+沒有讀取、列出或搜尋 `data/`；沒有讀 `.env`；沒有執行 `experiments/` 的腳本；沒有呼叫付費 API。唯一的網路傳送是 TTS（旁白文字）與 Chrome、Streamlit 在本機的連線。
+
+### 12.6 Commits（分支 `video-reshoot`，本機，沒有 push）
+
+| Commit | 內容 |
+| --- | --- |
+| `ec0da7c` | 影片來源：`narration.md`、`build_video.py`、`capture/`、`demo-frames/`、`final-video.srt`、`video/README.md` |
+| 本 commit | 本 worklog 第 12 節（records-only） |
+
+### 12.7 給 acceptor 審看 MP4 時要注意的項目
+
+1. 檔案：`docs/final/video/build/final-video.mp4`（10 分 22 秒、約 99.4 MB；不進 git）。上傳 YouTube 時附上 `docs/final/video/final-video.srt`。
+2. 第 19～24 張（約 6:00～7:39）是示範畫面：左上的藍色標籤都寫「（模擬，合成資料）」；畫面是 MVP+ 的寬版兩區介面。請確認標籤沒有蓋住重要內容，以及字在影片中是否看得清楚。
+3. D4、D5 的情境行程描述寫的是「示範車站」，D1 是「示範出發點」；旁白在 D4 只說「換一個來回的情境」，沒有說是同一條路線。
+4. AI 語音的讀法：英文縮寫（ETA safe、MAPE、CONDITIONAL、Validation and Replanning）與數字（16:30、2.3 公升）請聽一次是否自然。
+5. 長度是 10 分 21.9 秒，比 10 分鐘多約 22 秒；若之後要刪減旁白，需注意不要低於 10 分鐘。
+6. 上傳之後由 acceptor 決定舊影片（`https://youtu.be/kAsRXyvdqr4`，B4 版本）是否下架；新網址由 V2 寫入 README、`DESIGN.md` §9.5、DIC3、資訊圖表與 `video/README.md`。
+
+### 12.8 未解事項與 routing
+
+- **V1 範圍外、需要確認的一點**：`docs/final/live-demo-script.md` 第 1 節第 2 點、第 5 節「介面和影片裡的不一樣？」、第 6 節最後一段都寫影片是 B4 的介面。新影片上傳後這些句子會變成不正確。derivation 第 6 節 (B) 列出的 V2 檔案是 README、`DESIGN.md` §9.5、DIC3 與資訊圖表，沒有列 `live-demo-script.md`（它在第 2.1 節是「全文可改」的檔，但第 6 節 (B) 沒有提到）。V1 沒有修改它；V2 是否一併修改，由派工者判斷，必要時依第 9 節 route 至 DA。
+- **TI-HO-2**：`video/README.md` 已補上建置說明；在 `ec0da7c` 之後，影片的原始檔與 MP4 對應同一份 MVP+ 簡報。
+- **沒有停止的路徑**：旁白配合簡報即可，不需要修改簡報；沒有遇到第 2.1 節、第 6 節 (B) 以外的檔案。
+- **NOT RUN**：pytest（release gate 執行）；R1（V1 的 independent audit，由派工者依 Bindings 第 3.7 節安排）。
+- **Acceptor 待辦**：審看 MP4、上傳 YouTube（RB-2）、決定舊影片是否下架；push、PR、合併（RB-1）。
