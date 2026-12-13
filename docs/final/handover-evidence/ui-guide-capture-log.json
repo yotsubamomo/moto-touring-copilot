@@ -1,0 +1,242 @@
+{
+ "viewport": [
+  1366,
+  768
+ ],
+ "device_scale_factor": 1.5,
+ "url_port": "8520",
+ "head": "17815f52523df7525769073c6eefc258321d4087",
+ "code_equals_85a5c5a_exit": 0,
+ "started": "2026-12-13T10:25:36+0800",
+ "entry": "app/demo.py (synthetic data, scripted Planner)",
+ "scenarios": {
+  "s01": {
+   "label": "示範：可行的計畫（附上 Planner 的補充說明）",
+   "desc": "從示範出發點出發，經示範山莊到示範山頂來回，整趟不休息。",
+   "asked": false,
+   "message_below_description": [],
+   "drawn": [
+    "rg-clock",
+    "rg-day"
+   ],
+   "validation_drawn": [
+    "rg-lights",
+    "rg-mx"
+   ],
+   "seconds": 25.5
+  },
+  "s02": {
+   "label": "示範：有條件可行（補充說明沒有通過規則 5）",
+   "desc": "從示範車站出發，經示範山莊到示範山頂，單程，整趟不休息。",
+   "asked": false,
+   "message_below_description": [],
+   "drawn": [
+    "rg-clock",
+    "rg-day"
+   ],
+   "validation_drawn": [
+    "rg-lights",
+    "rg-mx"
+   ],
+   "seconds": 15.9
+  },
+  "s03": {
+   "label": "示範：來回行程的休息需要選擇方向（同一座加油站在去程與回程）",
+   "desc": "從示範車站出發，經示範山莊到示範山頂來回，在示範山莊休息 20 分鐘。",
+   "asked": true,
+   "answers": [
+    "去程"
+   ],
+   "message_below_description": [],
+   "drawn": [
+    "rg-clock",
+    "rg-day"
+   ],
+   "validation_drawn": [
+    "rg-lights",
+    "rg-mx"
+   ],
+   "seconds": 19.6
+  },
+  "s04": {
+   "label": "示範：同一輪追問起點、行程型態與休息地點",
+   "desc": "經示範山莊到示範山頂，在示範湖畔休息 15 分鐘。",
+   "asked": true,
+   "answers": [
+    "示範出發點",
+    "來回",
+    "示範山莊",
+    "去程"
+   ],
+   "message_below_description": [],
+   "drawn": [
+    "rg-clock",
+    "rg-day"
+   ],
+   "validation_drawn": [
+    "rg-lights",
+    "rg-mx"
+   ],
+   "seconds": 21.2
+  },
+  "s05": {
+   "label": "示範：重新規劃後找到可行的出發時間",
+   "desc": "從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。",
+   "asked": false,
+   "message_below_description": [],
+   "drawn": [
+    "rg-clock",
+    "rg-day"
+   ],
+   "validation_drawn": [
+    "rg-lights",
+    "rg-mx"
+   ],
+   "seconds": 15.8
+  },
+  "s06": {
+   "label": "示範：重新規劃兩次之後仍然不可行",
+   "desc": "從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。",
+   "asked": false,
+   "message_below_description": [],
+   "drawn": [
+    "rg-clock",
+    "rg-day"
+   ],
+   "validation_drawn": [
+    "rg-mx",
+    "rg-lights"
+   ],
+   "seconds": 17.1
+  },
+  "s07": {
+   "label": "示範：行程描述中的地點不在清單內",
+   "desc": "從示範車站出發，經示範小鎮到示範山頂來回。",
+   "asked": false,
+   "message_below_description": [],
+   "drawn": [],
+   "validation_drawn": [],
+   "seconds": 14.9
+  },
+  "s08": {
+   "label": "示範：沒有對應的路線快照",
+   "desc": "從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。",
+   "asked": false,
+   "message_below_description": [],
+   "drawn": [],
+   "validation_drawn": [],
+   "seconds": 15.1
+  },
+  "s09": {
+   "label": "示範：評估在中途失敗",
+   "desc": "從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。",
+   "asked": false,
+   "message_below_description": [],
+   "drawn": [],
+   "validation_drawn": [],
+   "seconds": 15.1
+  },
+  "s10": {
+   "label": "示範：路線目錄無法建立",
+   "desc": "從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。",
+   "asked": false,
+   "message_below_description": [],
+   "drawn": [],
+   "validation_drawn": [],
+   "seconds": 14.8
+  },
+  "s11": {
+   "label": "示範：Planner 拒絕回覆",
+   "desc": "從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。",
+   "asked": false,
+   "message_below_description": [
+    "系統目前無法處理這段行程描述，這次沒有產生計畫。請稍後再試。"
+   ],
+   "drawn": [],
+   "validation_drawn": [],
+   "seconds": 15.0
+  },
+  "s12": {
+   "label": "示範：行程描述指定了加油的地點",
+   "desc": "從示範車站出發，經示範山莊到示範山頂來回，在示範加油站乙加油。",
+   "asked": false,
+   "message_below_description": [
+    "目前還不支援在行程描述中指定加油的地點：「在示範加油站乙加油」。系統沒有產生計畫。請刪除這段描述後重新規劃；加油安排會依油量檢查的結果提出。"
+   ],
+   "drawn": [],
+   "validation_drawn": [],
+   "seconds": 14.9
+  },
+  "s13": {
+   "label": "示範：休息無法排入（方向題不回答）",
+   "desc": "從示範車站出發，經示範山莊到示範山頂來回，在示範山莊休息 20 分鐘。",
+   "asked": true,
+   "answers": [],
+   "message_below_description": [
+    "行程描述中的這段休息仍然沒有辦法排入：「在示範山莊休息 20 分鐘」。系統沒有產生計畫。請把休息的地點改成這次行程指定的途經點（來回行程也可以是折返點），或刪除這段休息後重新規劃。"
+   ],
+   "drawn": [],
+   "validation_drawn": [],
+   "seconds": 18.3
+  },
+  "s14": {
+   "label": "示範：行程描述含門牌的寫法",
+   "desc": "從示範路 12 號出發，經示範山莊到示範山頂來回。",
+   "asked": false,
+   "message_below_description": [
+    "行程描述中有看起來像門牌地址或座標的內容，系統沒有送出這段文字。請改用公路或地標的名稱描述；起點在住家附近時，請用出發錨點。"
+   ],
+   "drawn": [
+    "rg-idleart"
+   ],
+   "validation_drawn": [],
+   "seconds": 15.1
+  },
+  "s15": {
+   "label": "示範：目標路線 GPX 的來回行程",
+   "desc": "",
+   "asked": false,
+   "message_below_description": [],
+   "drawn": [
+    "rg-clock",
+    "rg-day"
+   ],
+   "validation_drawn": [
+    "rg-lights",
+    "rg-mx"
+   ],
+   "seconds": 15.4
+  },
+  "s16": {
+   "label": "示範：配速資料沒有涵蓋這條路線",
+   "desc": "從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。",
+   "asked": false,
+   "message_below_description": [],
+   "drawn": [
+    "rg-clock",
+    "rg-day"
+   ],
+   "validation_drawn": [
+    "rg-lights",
+    "rg-mx"
+   ],
+   "seconds": 15.4
+  },
+  "s17": {
+   "label": "示範：配速表使用預設的安全餘裕",
+   "desc": "從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。",
+   "asked": false,
+   "message_below_description": [],
+   "drawn": [
+    "rg-clock",
+    "rg-day"
+   ],
+   "validation_drawn": [
+    "rg-lights",
+    "rg-mx"
+   ],
+   "seconds": 15.4
+  }
+ },
+ "finished": "2026-12-13T10:30:35+0800"
+}

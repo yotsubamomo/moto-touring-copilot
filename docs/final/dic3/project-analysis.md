@@ -1,6 +1,6 @@
 # 重機旅遊規劃顧問（Moto Touring Copilot）專案解析（期末版）
 
-第 12 組｜依《期末專題提案作業規範》與《A2Z outline example（2020 A–Z SOP）》解析期末的 DESIGN.md、程式與實驗結果。內容以程式基線 B4（`058b19e`）與 DESIGN.md 為準；Proposal 階段的設計與現況不同之處，在文中直接標出。
+第 12 組｜依《期末專題提案作業規範》與《A2Z outline example（2020 A–Z SOP）》解析期末的 DESIGN.md、程式與實驗結果。內容以程式基線 MVP+（`85a5c5a`，2026-12-13）與 DESIGN.md 為準；MVP+ 只改了介面的呈現層，`src/` 與之前的 B4（`058b19e`）相同，實驗結果不變；Proposal 階段的設計與現況不同之處，在文中直接標出。
 
 ## 一、從《期末專題提案作業規範》解析
 
@@ -9,21 +9,21 @@
 - **結構鏈結（Problem → Requirements → … → Results）。** DESIGN.md 依序有 Problem、Requirements、Architecture、Components、Data、AI / Analytics、Domain Knowledge、Algorithm、Implementation Mapping、How to Run、Results、Limitations、Change Log 共 13 節，對應規範要求的完整故事。
 - **①–⑧ 模組的落實（現況）。**
   - ① 使用者與情境：在台灣騎重機做一日旅遊的騎士。
-  - ② 問題輸入：Trip Planner 畫面的行程描述，加上日期、最早出發、期限、出發油量欄位；歷史 GPX 在 Profile 區塊上傳。
+  - ② 問題輸入：頁面左側 Mission Input 中 Trip Planner 的行程描述，加上日期、最早出發、期限、出發油量欄位；歷史 GPX 在 Profile 區塊上傳。
   - ③ Planner & Reasoning：**單一 Planner LLM**（`claude-sonnet-5-5`）負責 UNDERSTAND、REPLAN、EXPLAIN 三個步驟，缺條件時追問一次；**獨立的 Validator** 是不含 LLM 的 Python 程式，決定計畫狀態。Proposal 的五個 Agent 已依 Scope Reduction 改為這個設計。
   - ④ 資料取得：騎士的 GPX、路線快照（公開 Valhalla、OpenStreetMap 圖資）、氣象署鄉鎮預報與日出日沒、中油加油站快照、路況情境檔。
   - ⑤ Analytics Engine：路線、配速與 ETA、天氣、日照、油量、路況，全部是確定性的 Python 工具。
   - ⑥ Domain Knowledge：知識庫 KB-v1（10 筆氣象署與政府開放資料的公開說明），以關鍵字完全比對檢索；公路與地標詞彙表 VOCAB-v1（8 條公路、11 個地標，其中 6 個地標有路線錨點）。
   - ⑦ 決策與建議：計畫狀態（FEASIBLE／CONDITIONAL／INFEASIBLE）、出發時間、典型與保守抵達時間、UNKNOWN 項目。
-  - ⑧ 輸出與互動：Streamlit 的 Trip Result 與 Validation & Replanning 畫面，逐條規則的狀態與資料來源各自成一個區塊。
+  - ⑧ 輸出與互動：Streamlit 寬版頁面右側的 Trip Result 區，有 Trip Result 與 Validation & Replanning 兩個分頁，逐條規則的狀態與資料來源各自成一個區塊。Presentation Module（`app/mtc_app/visual.py`）把同一份結果畫成 Departure Clock、Daylight Window、Mission Validation 與 Validation Matrix；它只呈現 Validator 已經算出的結果，不計算或改變任何判定（`app/` 中只有它呼叫 `st.html`，SPEC-APP v1.1 的 PG-2 受限例外）。
 - **三種技術表示。** System Architecture（DESIGN.md §3）、Flowchart（§3.1，含追問、重新規劃與例外出口）、行號 Pseudocode（§8 的 Algorithm 1，01–26 行）都已提供，並在 Final PPT 與論文初稿中重畫。
 - **Final Handover 必繳項目的現況。**
-  - GitHub：原始碼、合成的測試資料、執行與測試方式；測試 17,382 passed（只用合成資料，不連網）。
+  - GitHub：原始碼、合成的測試資料、執行與測試方式；測試只用合成資料，不連網。MVP+（`85a5c5a`）是 17,538 passed（實作的 gate 與合併後的本機 checkout，不是全新 checkout）；B4（`058b19e`）在全新 checkout 照 How to Run 執行是 17,382 passed。
   - README.md：專題介紹、安裝、執行、Demo（示範入口不需要金鑰）。
   - DESIGN.md：規範列的項目都有，Results 與 Limitations 已依正式實驗寫入。
   - Experiments：E1 Lite 與 E2 各正式執行一次，有資料集、指標、結果與比較。
   - Conclusion：Contributions、Limitations、Future Work（DESIGN.md §12）。
-  - Final PPT（27 頁）、會議論文初稿（Overleaf 編譯 6 頁）與對話開發 log 的去識別化匯出已完成；Demo 是 README 的本機示範，公開的 demo site 沒有架設；Final Video 已上傳 YouTube（https://youtu.be/kAsRXyvdqr4，10 分 20 秒，簡報加示範畫面，AI 旁白）。
+  - Final PPT（27 頁）、會議論文初稿（Overleaf 編譯 6 頁）與對話開發 log 的去識別化匯出已完成；Demo 是 README 的本機示範，公開的 demo site 沒有架設；Final Video 已上傳 YouTube（https://youtu.be/kAsRXyvdqr4，10 分 20 秒，簡報加示範畫面，AI 旁白；2026-12-06 在 B4 上製作，示範畫面是 B4 的介面，目前的介面見 `docs/final/ui-guide/index.html` 與現場示範）。仍待完成或確認的：論文的作者欄與正文修改後的重新編譯、MVP+ 畫面在實際投影機上的可讀性（AC-9）、報告用筆電的演練。
 - **能力等級（Level）。** L2（知識庫、多步推理、驗證與重新規劃）是承諾的範圍；其中「由 Planner 規劃工具呼叫」（Algorithm 1 第 08 行）依專題負責人 2026-12-05 的決定（D-61）提前放掉，沒有實作，工具由主程式以固定順序呼叫。L3（騎乘中即時串流與語音）不做。
 - **誠信規範。** 沒有執行的項目寫 NOT RUN 或 NOT VERIFIED；技術檢查與 Pilot 不寫成實驗結果；API 支出都標示為估計，不是帳單。
 
@@ -48,7 +48,7 @@
 - **PF（Formulation）**：`ETA_typ(k) = 出發時間 + RIDE(k) + BREAK(k)`；`ETA_safe(k) = ETA_typ(k) + margin_coeff × RIDE(k)`。`margin_coeff` 由配速行程的留一趟決定（本次 0.20）。`ETA_safe` 是加上安全餘裕的保守估計，不是 P90，也不是任何百分位數。
 - **PG（Graph）**：①–⑧ 架構圖；Validator 在 Planner 之外，Planner 不能略過或改寫它的結果。
 - **PH（How）**：每 15 分鐘一個出發候選，全部評估；規則 1 日照、2 油量、3 天氣（專題自訂）、4 路況、5 可追溯；FEASIBLE 優先，同狀態取最晚出發；沒有可用計畫時最多重新規劃 2 次，只能調整休息與加油。
-- **PI（Implementation）**：Algorithm 1 的行號對應到程式模組（`planner/`、`validator/`、`pace/`、`sources/`、`kb/`、`product/`），Streamlit 介面分正式入口與示範入口。
+- **PI（Implementation）**：Algorithm 1 的行號對應到程式模組（`planner/`、`validator/`、`pace/`、`sources/`、`kb/`、`product/`），Streamlit 介面分正式入口與示範入口，兩者共用寬版的兩區頁面（左側 Mission Input、右側 Trip Result）。
 - **PJ（Example）**：W-LIVE-4 在公開地標埔里酒廠與武嶺之間規劃五次（Snapshot Mode）：五次都是 CONDITIONAL，因為沒有路況事件來源，規則 4 是 UNKNOWN。這是產品的實際使用紀錄，不是實驗結果。
 - **PK（Key points）**：確定性工具＋獨立驗證；個人 GPX 配速表與保守估計；獨立 Oracle 的消融評估；附出處的說明；可接續的歷史 GPX 保存區。
 - **PL（Later simulation）**：E1 Lite 與 E2 都先凍結分析計畫，再各執行一次。
@@ -74,7 +74,7 @@
 
 ## 三、綜合分析結論
 
-1. **規範遵從度。** DESIGN.md 的 13 節與 ①–⑧ 模組、三種技術表示、Final Handover 的必繳項目都已對應；未完成的項目（公開的 demo site）與放掉的項目（D-61）都明確標示。
+1. **規範遵從度。** DESIGN.md 的 13 節與 ①–⑧ 模組、三種技術表示、Final Handover 的必繳項目都已對應；未完成的項目（公開的 demo site）、尚未確認的項目（MVP+ 畫面的實際投影 AC-9、報告用筆電的演練）與放掉的項目（D-61）都明確標示。
 2. **從設計到驗證。** Proposal 的 A–F 是預期；期末版的 A–F 以實際結果改寫，包含不支持的假設（H2）。結果與限定語逐字取自 DESIGN.md §11。
 3. **領域整合。** 「抵達該路段的時間」把配速、日照、降雨機率與加油站營業時間串在一起；規則 1–4 的 UNKNOWN 讓資料缺口可以被看見，而不是被補值。
 4. **誠實的邊界。** `ETA_safe` 不是百分位數；≥70% 的規則是「高降雨機率提醒」，不是氣象署的警特報；W-LIVE 不是實驗結果；隱私上，原始 GPX 不進版控、不送第三方，送給語言模型的內容不含座標，但本專題不宣稱所有資料都留在使用者的電腦上。

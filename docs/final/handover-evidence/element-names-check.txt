@@ -1,0 +1,21 @@
+﻿OK 	Mission Input	used in: index.html, live-demo-script.md, build_final_slides.py, README.md
+OK 	Trip Planner	used in: index.html, build_final_slides.py, README.md
+OK 	Trip Result	used in: index.html, live-demo-script.md, build_final_slides.py, README.md
+OK 	Validation & Replanning	used in: live-demo-script.md, build_final_slides.py, README.md
+OK 	DEPARTURE CLOCK	used in: index.html, live-demo-script.md, build_final_slides.py, README.md
+OK 	DAYLIGHT WINDOW	used in: index.html, live-demo-script.md, build_final_slides.py, README.md
+OK 	MISSION VALIDATION	used in: index.html, live-demo-script.md, build_final_slides.py, README.md
+OK 	VALIDATION MATRIX	used in: index.html, live-demo-script.md, build_final_slides.py, README.md
+OK 	載入情境	used in: index.html, live-demo-script.md, README.md
+OK 	規劃	used in: index.html, live-demo-script.md, build_final_slides.py, README.md
+OK 	回覆並繼續規劃	used in: index.html, live-demo-script.md, README.md
+OK 	尚未規劃	used in: index.html, live-demo-script.md
+OK 	代表性失敗候選	used in: index.html, live-demo-script.md
+OK 	重新規劃紀錄	used in: index.html, live-demo-script.md, build_final_slides.py, README.md
+OK 	規劃結束	used in: index.html, live-demo-script.md
+OK 	示範情境（模擬）	used in: live-demo-script.md, README.md
+OK 	模擬	used in: index.html, live-demo-script.md, build_final_slides.py, README.md
+OK 	原因摘要	used in: index.html, live-demo-script.md
+OK 	採用的條件	used in: index.html, live-demo-script.md, README.md
+OK 	逐條規則	used in: index.html, live-demo-script.md, build_final_slides.py, README.md
+RESULT: PASS

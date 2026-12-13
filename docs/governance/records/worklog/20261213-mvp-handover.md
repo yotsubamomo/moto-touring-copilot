@@ -5,7 +5,7 @@
 | Work item | W-MVP-HANDOVER（TI-MVP-HANDOVER） |
 | Lane | Lightweight（`derivation-mvp-handover.md` 第 1 節） |
 | 高風險類別 | H-3 涉及；H-1、H-2、H-4 不涉及（第 3 節） |
-| 狀態 | **Phase 2 完成（Handover Checklist，第 5 節）；Phase 3 進行中**。independent audit 由派工者依 Bindings 第 3.7 節安排，本 worklog 沒有任何經審查的 PASS |
+| 狀態 | **Phase 2 完成（第 5 節）；Phase 3 的修改與 self-verification 完成（第 6、7 節），待 independent audit（H-3，必要）**。audit 由派工者依 Bindings 第 3.7 節安排；本 worklog 沒有任何經審查的 PASS |
 | 起點（基線） | 分支 `mvp-handover` 的 `5c199e2`（產品程式等於 `85a5c5a`） |
 | Topic branch | `mvp-handover`（本機，沒有 push） |
 | 日期 | 2026-12-13（`+08:00`） |
@@ -127,8 +127,150 @@
 
 ## 6. Phase 3 的工作
 
-（Phase 3 進行中，完成後寫入。）
+證據檔都在 `docs/final/handover-evidence/`（下稱 `HE/`）；核對腳本也在那裡，可以重跑。產品程式在整個 Phase 3 都等於 `85a5c5a`（`HE/grep-app-85a5c5a.txt` 第 3 段，exit 0）。
+
+### 6.1 每一列的處理
+
+| ID | 處理 |
+| --- | --- |
+| HC-01a | 新增檔首「現況（2026-12-13，程式基線 `85a5c5a`）」四點；B4 區塊逐字保留，標為歷史 |
+| HC-01b | 不需修改（照 checklist） |
+| HC-01c | ⑧ 設計列加 MVP+ 一句；對照表表頭與 5 個現況標籤改為 `85a5c5a`（說明 `src/` 與 B4 相同）；⑧ 實作列列出 Presentation Module 的函式（全部經 `_show` 呼叫 `st.html`）、PG-2、Matrix 取代 FAIL 統計表、MVP+ 上以正式入口實際規劃 NOT RUN |
+| HC-01d | §3.1 的說明改標 `85a5c5a`；Mermaid 不改 |
+| HC-01e | §4.3 的現況改標；Interact 加 Wide 與 Presentation Module；設計表不改 |
+| HC-01f | §8 對照表表頭改為 `85a5c5a`（`app/` 的 `git grep` 見 `HE/`）；RENDER 列加 `visual.py`；Algorithm 1 不改 |
+| HC-01g | §9.1 首段與表頭改為 `85a5c5a`；Streamlit 列加 `visual.py`、PG-2、`.streamlit/config.toml`、SPEC-APP v1.1；§9.2 `app` 列加 `visual.py` 的匯入與「只有它呼叫 `st.html`」 |
+| HC-01h | §9.5 改為 `85a5c5a` 的交付現況與未完成項；PPT 列（27 頁、2026-12-13 更新、實驗頁不變）；影片列加 D-77 註記；期末公告段落寫論文改句後 Overleaf NOT VERIFIED、DIC3 重新產生、log 繳交前重新匯出、UI 說明與示範稿 |
+| HC-01i | §9.7 標題與首段改為 `85a5c5a`；新增 MVP+ 列；正式入口列加 MVP+ NOT RUN；未完成表加 AC-9、375 px、MVP+ 上的全新安裝與正式入口 NOT RUN、P15 NOT RUN |
+| HC-01j | §10 首段加 B4 的限定與 MVP+ NOT RUN；6 個現況標籤改為「在 B4 上執行的紀錄（2026-12-05，程式基線 `058b19e`）」；指令字串不改（`HE/command-blocks-check.txt`） |
+| HC-01k | 不需修改；§11 與 `85a5c5a` 逐位元相同（`HE/design-blocks-check.txt`） |
+| HC-01l | §12 只新增三列（AC-9、375 px、PG-2 例外） |
+| HC-01m | Conclusion 加 MVP+ 只改呈現層一句 |
+| HC-01n | §13 新增兩列（CR-02 MVP+ Wide、W-MVP-HANDOVER）；既有 403 行依序保留 |
+| HC-02 | 「目前狀態」改為 `85a5c5a`（MVP+ 的介面與測試兩點）；W-LIVE-4、W-AB12-B4 與安裝、執行的事實加「在 B4 上」的限定；文件表的影片、示範稿、UI 說明三列；Demo 段新增步驟 3、4（兩區、分頁內容、連到 UI 說明與示範稿）；指令區塊不變 |
+| HC-03 | 以 `app/demo.py` 在 `85a5c5a` 上重新擷取 17 個情境（cap2，106 張）；`capture_ui_guide.py` 改為 Wide 的兩區裁切（訊息只取與行程描述同一欄的提示框）；`prepare_images.py` 改為裁空白、256 色、不留 metadata；`build_ui_guide.py` 的部位名稱改為左側／右側；`index.html` 全文改寫（兩區、新元件、第 3 節的值依擷取紀錄、第 4 節 13 項觀察、第 6 節產生方式） |
+| HC-04 | `build_final_slides.py` 改第 2、8、17、18、24、27 頁與講稿標頭；第 18 頁改為「介面：寬版的兩區版面」，放 `ui-guide/img/s01-p-page.png` 的上半部與三個說明框；core properties 清掉範本的作者名；重新產生 pptx 與講稿（第 6.3 節） |
+| HC-05 | `live-demo-script.md` 全文改寫為 Wide（第 6.4 節）；B4 的演練保留為第 8 節歷史 |
+| HC-06 | `video/README.md` 新增「影片與目前介面的關係（2026-12-13）」一節；其他檔不改 |
+| HC-07 | demo site 仍寫「沒有架設」；併入 HC-01h、HC-02、DIC3 |
+| HC-08 | `sections/03_system.tex` 第 100 行改兩句：介面寫成兩區與兩個分頁、只呈現的模組；測試數寫兩個基線（B4 全新 checkout 17,382；目前介面的基線 17,538，不是全新 checkout）。註解不改。Overleaf 重新編譯 NOT VERIFIED（acceptor 待辦） |
+| HC-09 | 同 HC-06 |
+| HC-10 | 同 HC-04；27 頁 |
+| HC-11 | `project-analysis.md`：基線、② 的位置、⑧（Presentation Module）、測試數兩個基線、影片的 B4 註記與待確認項、PI、結論 1；`build_dic3.py`：docstring、狀態列、⑧ 架構框「Trip Result 區兩分頁／圖只呈現結果」、第 15 區兩點、docx 與 pptx 的 core properties；`py -3 docs/final/dic3/build_dic3.py` 重新產生（報告 5 頁、資訊圖表）。實驗數字的行沒有改（`git diff docs/final/dic3/build_dic3.py` 只有上述行） |
+| HC-12 | 不需修改；繳交前重新匯出（acceptor 待辦） |
+| HC-13 | 同 HC-01j、HC-02；MVP+ 上的全新安裝 NOT RUN；A-5(c) 的可選檢查沒有做 |
+| HC-14 | README 的四段仍在（第 6.6 節） |
+| HC-15 | DESIGN 的 13 章仍在（第 6.6 節） |
+| HC-16 | 27 頁（≥ 21） |
+| HC-17 | 10 分 20 秒，不重拍（D-77） |
+| HC-18 | 不改數字；簡報第 19～23 頁文字前後相同（`HE/slides-text-diff.txt`） |
+| HC-19 | §12 三列、Conclusion 一句、簡報第 24 頁第 9 項「介面（MVP+）」 |
+| HC-20 | 不需修改 |
+| HC-21 | DESIGN §12 新列與 §9.7 未完成表、README、簡報第 24 頁、示範稿 §2.1、DIC3 都寫「尚未確認」；投影是 acceptor 的動作 |
+| HC-22 | 不需修改 |
+| HC-23 | 不需修改 |
+| HC-24 | 新增 `HE/`（第 7 節的證據清單） |
+
+37 列：直接修改 22 列（HC-01a、c～j、l～n，HC-02～06、HC-08、HC-11、HC-19、HC-21、HC-24）；隨其他列一併處理 4 列（HC-07、HC-09、HC-10、HC-13）；只做機械檢查 5 列（HC-14～HC-18）；照 checklist 不需修改 6 列（HC-01b、HC-01k、HC-12、HC-20、HC-22、HC-23）。沒有任何列 route。
+
+### 6.2 擷圖（A-2）
+
+- 示範入口：`PYTHONPATH=src .venv/Scripts/python.exe -X utf8 -m streamlit run app/demo.py --server.port 8520 --server.headless true`（背景執行，結束時停止）。擷取前 `git diff --quiet 85a5c5a HEAD -- src app tests pyproject.toml .streamlit` exit 0。
+- 第一次擷取（cap1，114 張）發現「行程描述下方的訊息」誤取了右側的涵蓋度提示框；修正 `capture_ui_guide.py`（提示框要與行程描述在同一個 stColumn）後重新擷取 cap2：exit 0，106 張，HEAD `17815f5`，`code_equals_85a5c5a_exit` 0，2026-12-13 10:25:36 開始。擷取紀錄複製在 `HE/ui-guide-capture-log.json`（沒有絕對路徑）。
+- cap2 的結果：17 個情境的名稱與 `build_ui_guide.py` 的 SCENARIOS 相同；訊息只出現在 S-11～S-14；S-01～S-06、S-15～S-17 畫出 clock、day、lights、matrix，S-07～S-13 沒有圖，S-14 是 idle art。各情境的值寫在 `index.html` 第 3 節。
+- `prepare_images.py cap2` → 106 張、4.1 MB；`check_ui_guide.py`：106 張、106 個引用、缺 0、多 0、重複 id 0；chunk 只有 IHDR、PLTE、IDAT、IEND：PASS。
+
+### 6.3 簡報
+
+- 指令：`py -3 docs/final/build_final_slides.py` → `slides=27 -> final-slides.pptx, final-slides-script.md`。
+- 修改前的 pptx SHA-256 `B9F24FEC3195225D263981D5BA8EAD6FC762E80EC91E6E12F771A16ED7830E45`（最後變更於 `6171c36`）；**修改後 `2E8044EF257F68A5785C70DC78C93A946ED1343D04B4FC34E09CC254E78D5093`**，27 頁。python-pptx 的輸出不是逐位元可重現的（同樣的輸入兩次 build 的雜湊不同），所以這個雜湊只對應這次 commit 的檔。
+- 文字擷取：`HE/slides-text-before.txt`、`HE/slides-text-after.txt`、`HE/slides-text-diff.txt`；`diff_slides_text.py … 19 23` exit 0：第 19～23 頁 IDENTICAL；有變更的只有第 2、8、17、18、24、27 頁。
+- 以 PowerPoint 把第 8、17、18、24、27 頁匯出成圖看過：文字沒有溢出，第 18 頁的圖與三個框沒有重疊（圖在 scratchpad，不進 repo）。
+- `check_office_meta.py`：修改前的 `core.xml` 有範本的 `lastModifiedBy`（python-pptx 範本作者的名字）；修改後 creator 與 lastModifiedBy 都是空字串，title 是「Moto Touring Copilot Final PPT」，沒有路徑、使用者名稱或 e-mail。
+
+### 6.4 示範稿與瀏覽器走查（A-5）
+
+- 走查：Claude 桌面應用程式的內建瀏覽器，視窗模擬 1366×768（結束後恢復），`http://localhost:8520/`。結果寫在 `live-demo-script.md` 第 7 節：第一次載入約 12.2 秒；步驟 1 按「規劃」約 0.4 秒出結果（FEASIBLE 16:45）；「規劃」按鈕在頁面約 1700 px、右側結果從約 240 px 開始，按 Home 回到上方（實測可行）；步驟 2 Validation 分頁的兩張圖在第一個畫面內；步驟 3 換情境後分頁停在 Validation；步驟 4 約 0.7 秒出結果（INFEASIBLE，44 個候選，代表候選 16:30，3 輪）；第 3.1 節的四個追問回答後 CONDITIONAL 16:30、規則 4 UNKNOWN。
+- 台詞沒有實際念過計時；2 分 30 秒是以字數估計（示範稿第 3 節已寫明）。
+- P15（報告用筆電的演練）NOT RUN；AC-9 尚未確認（示範稿 §2.1 第 3 步寫了投影檢查的步驟）。
+
+### 6.5 其他
+
+- DIC3：見 HC-11；`check_office_meta.py`：docx 與 pptx 的 creator、lastModifiedBy 都是空字串（修改前 pptx 有範本作者名、docx 的 creator 是「python-docx」）；`check_pdf_png_meta.py`：兩個 PDF 的 Info 與 XMP 只有標題與 Office 的 Producer，沒有作者、路徑或 e-mail；PNG 的 chunk 是 IHDR、gAMA、pHYs、sRGB、IDAT、IEND（沒有文字或 EXIF）。掃描出的「windows path」三筆（`a:\K`、`v:\k`、`Y:\P`）是壓縮資料中的隨機位元組，不是路徑（PNG 沒有文字 chunk；PDF 的 Info 與 XMP 已逐項列出）。
+- `docs/final/video/README.md`：見 HC-06。
+- 論文：見 HC-08。改句比原句長，6 頁的版面可能改變（W-FINAL-CONSISTENCY 的 D-1 曾因此不改論文）；是否仍是 6 頁要等 Overleaf 重新編譯。
+
+### 6.6 N-1～N-6（簡報頁與示範步驟）
+
+| 主題 | 簡報頁 | 示範步驟 | 一句摘要 |
+| --- | --- | --- | --- |
+| N-1 研究動機 | 3、4、5 | — | 騎士出發前要同時判斷日照、油量與天氣；只靠 LLM 規劃不可靠（TravelPlanner、RETAIL 的數字），引出 RQ1、RQ2 |
+| N-2 系統架構 | 8、9、10；18（介面頁） | 0、1、2 | ①～⑧ 架構（⑧ 是 Trip Result 區兩個分頁，Presentation Module 只呈現）；一個 Planner、七個工具、一個獨立 Validator；第 18 頁以 MVP+ 擷圖說明左側輸入、右側結果與只呈現的圖 |
+| N-3 AIoT 技術 | 6、12、13、14、15 | 1 | 歷史 GPX 配速表、氣象署鄉鎮預報與暮光終、Valhalla 路線引擎、LLM Planner、確定性 Validator 與 ETA；FR8（騎乘中定位與語音）在第 6 頁標 Won't，沒有暗示即時感測；第 11、24 頁寫沒有即時路況來源 |
+| N-4 Agent 決策流程 | 10、11、16 | 3、4；第 3.1 節 | 追問、評估全部候選、規則 1～5、重新規劃 ≤ 2 次、例外出口；示範的 INFEASIBLE 與重新規劃紀錄、同一輪追問 |
+| N-5 實驗結果 | 19、20、21、22、23 | — | E1 Lite 與 E2 的設計與結果（不支持 H2）、W-LIVE-4 不是實驗結果；文字與修改前相同 |
+| N-6 研究限制 | 24、25 | — | 九項限制（第 9 項「介面（MVP+）」：AC-9 投影尚未確認、375 px 只有 smoke test）；Future Work |
+
+時間：示範 2 分 30 秒（時間不夠時 2 分）＋27 頁約 7 分 30 秒＝約 10 分鐘（示範稿第 1 節）。影片 10 分 20 秒（B4，不重拍）。
 
 ## 7. Self-verification
 
-（Phase 3 完成後寫入。）
+### 7.1 A-1～A-6
+
+| 條件 | 結果 | 證據 |
+| --- | --- | --- |
+| A-1(a) 殘留的 `058b19e`、B4、17,382 | 163 行；自動分類 B4-QUALIFIED 67、HISTORY 75、SRC-EQUAL 5、REVIEW 16。HISTORY 抽看 DESIGN 與 README 的各行：都是日期標示的紀錄、W-LIVE／W-AB12 的事實或 `src/` 在 `058b19e` 上核對的說明。REVIEW 16 行逐行判定：`build_final_slides.py:7`、`build_dic3.py:10、13` 是 docstring 的資料來源（實驗數字取自 `058b19e` 的 DESIGN，§11 未變）；`build_final_slides.py:967`、`build_dic3.py:381、382` 已寫 B4 的限定；`03_system.tex:100` 的 17,382 已寫「backend baseline 的全新 checkout」；論文各節第 1 行的註解、`paper/README.md:3`、`main.tex:3`、`figures/make_architecture.py:3` 是來源註解（禁止範圍或只改正文，T-1）；`video/final-video.srt:399`、`narration.md:3、71` 是 B4 影片的來源（D-77，禁止範圍）。沒有把 B4 寫成現況的行 | `HE/scan-baseline-raw.txt`、`HE/scan_handover.py baseline` |
+| A-1(b) diff | 本 commit 的 diff；程式區 `git diff --name-only 85a5c5a HEAD -- src app tests pyproject.toml .streamlit experiments` 為空 | `HE/grep-app-85a5c5a.txt` |
+| A-1(c) ⑧ 與 Presentation Module | DESIGN §3 ⑧ 列出 `visual.py` 的函式，與 `85a5c5a` 的 `git grep` 一致；`st.html(` 只在 `visual.py:642`；`app/` 沒有 `unsafe_allow_html`、`components.v1`、`<script`；`page.py`、`results.py` 只新增 `from . import visual`；Mermaid 2 塊、Algorithm 1、§6、§11 與 `85a5c5a` 逐位元相同，§13 既有 403 行依序保留 | `HE/grep-app-85a5c5a.txt`、`HE/design-blocks-check.txt` |
+| A-1(d) 簡報與 DIC3 | 簡報第 8、17、18 頁與 DIC3 的 ⑧、PI 都寫 Trip Result 區兩分頁與只呈現的 Presentation Module | `HE/slides-text-after.txt`；`project-analysis.md`；資訊圖表 PNG 看過 |
+| A-2(a) 擷圖 | 106 張，`app/demo.py` 在 `85a5c5a` 上擷取 | `HE/ui-guide-capture-log.json` |
+| A-2(b) 沒有未標示的 B4 畫面 | `ui-guide/img/` 全部換新（HEAD 的 64 張中 11 張刪除、53 張覆寫，新增 53 張，共 106 張）；B4 的畫面只在影片（README、DESIGN、`video/README.md`、示範稿都標明是 B4） | `git status`；第 6.2 節 |
+| A-2(c) 元素名稱 | 20 個元素名稱都出現在 `85a5c5a` 的 `app/` 原始碼；FAIL 統計表只寫成「被 Matrix 取代」；「往下捲」只用於 Wide 實測的「規劃」按鈕位置 | `HE/element-names-check.txt` |
+| A-2(d) 17 個情境 | 擷取紀錄與 `build_ui_guide.py` 都是 17 個 | `HE/ui-guide-capture-log.json`；`build_ui_guide.py` 輸出「scenario blocks: 17」 |
+| A-2(e) 沒有私人資訊 | 擷圖沒有 `main.py` 的畫面；PNG 沒有 tEXt／iTXt／zTXt／eXIf；pptx、docx 的 `core.xml` 沒有名字；改過的檔與證據檔掃描：絕對路徑只有兩個腳本中 Chrome 的安裝路徑（`C:\Program Files\...`，不含使用者）；home 資料夾名稱只出現在公開的 GitHub 帳號連結（README 兩行、簡報 builder 兩行、文字擷取四行）；e-mail 0 | `HE/check_ui_guide.py`、`HE/check_office_meta.py`、`HE/check_pdf_png_meta.py`、`HE/scan-private.txt` |
+| A-3(a) 只改呈現層 | DESIGN 檔首、§3、§9.7、Conclusion、README、簡報第 17、18 頁、DIC3、論文都寫 MVP+ 只改呈現層、`src/` 與 B4 相同 | 各檔；`HE/grep-app-85a5c5a.txt` |
+| A-3(b) D-61 三項與 demo site | 仍寫沒有實作、沒有架設 | DESIGN 檔首與 §9.5；README；DIC3 |
+| A-3(c) 示範入口的標示 | 簡報第 18、27 頁、示範稿、UI 說明、README Demo 段都寫模擬／合成資料／腳本化 Planner | 同上 |
+| A-3(d) 禁止宣稱 | 用語掃描 124 筆（P90／分位數 54、警特報 28、Google Maps 37、只留在 5），本次新增的行中的命中只有否定句（「不是 P90」「不是校正過的分位數」）與 §10 的「已驗證的步驟」章節名；「只留在」5 筆都是否定或 DC-9 的版控外資料；折返沒有寫成已驗證 | `HE/scan-terms.txt` |
+| A-3(e) 測試數的基線 | 17,538：W-MVP-IMPL 的 G-2 gate（`785ad9d`）與 merge 後在 `85a5c5a` 上的本機執行，寫明不是全新 checkout；17,382：W-AB12-B4 的全新 checkout（B4） | DESIGN §9.7、§10；README；簡報第 17 頁；DIC3；論文 |
+| A-4(a) 數字對來源 | 13 個實驗數字都對到 DESIGN §11 的行，§11 與 `85a5c5a` 逐位元相同；W-FINAL-CONSISTENCY（`6171c36`）已逐項核對；`git diff --name-only 6171c36 HEAD -- experiments` 為空 | `HE/numbers-to-source.md`、`HE/design-blocks-check.txt` |
+| A-4(b) 實驗頁 | 第 19～23 頁 IDENTICAL | `HE/slides-text-diff.txt` |
+| A-4(c) 標籤 | 實驗頁不變；DIC3 與論文的實驗段落沒有改；W-LIVE-4 仍標「不是 E1 Lite 或 E2 的結果」 | 同上 |
+| A-5(a) 示範稿 | 改寫為 Wide，瀏覽器走過並記時間 | 示範稿第 7 節 |
+| A-5(b) 頁碼與備案 | 放在第 18 頁之後、回第 19 頁；備案截圖指向 `ui-guide/img/` 的 12 個檔（都存在） | 示範稿第 1、6 節 |
+| A-5(c) P15 | NOT RUN | 示範稿檔首 |
+| A-5(d) AC-9 | §2.1 第 3 步，標「尚未確認」 | 示範稿 §2.1 |
+| A-6(b) 涵蓋 | 簡報 27 頁（≥ 21）；影片 10 分 20 秒；README 有安裝、執行、Demo 與專題介紹；DESIGN 13 章 | 第 6.6 節；`python-pptx` 計數 |
+| A-6(c) 未完成項 | 論文作者欄、Overleaf 重新編譯、demo site、AC-9、P15 在 DESIGN §9.5、README、DIC3 照實寫 | 同上 |
+
+### 7.2 其他檢查
+
+- README 16 個、DESIGN 15 個 fenced 區塊與 `85a5c5a` 逐位元相同（`HE/command-blocks-check.txt`）。
+- 私有檔計數 `git ls-files -- 'data/*' '.env' '*.gpx' '*.fit'` 為 0。
+- 沒有讀取 `data/` 或 `.env`，沒有啟動 `app/main.py`，沒有執行 `experiments/` 的腳本，沒有呼叫付費 API。
+- pytest 沒有重跑：本工作沒有修改 `src/`、`app/`、`tests/`、`pyproject.toml`、`.streamlit/`（上面的 diff 為空）。
+
+### 7.3 NOT RUN、NOT VERIFIED 與待辦
+
+- NOT RUN：MVP+ 上的全新 checkout 安裝（A-5(c) 的可選檢查沒有做）；MVP+ 上以正式入口實際規劃；P15 演練。
+- 尚未確認：AC-9 實際投影。
+- NOT VERIFIED：論文改句後的 Overleaf 編譯與頁數。
+- Acceptor 待辦：Overleaf 重新編譯；AC-9 投影；P15 演練；論文作者欄；log 繳交前重新匯出；各項上傳與繳交；independent audit（Bindings 第 3.7 節）與 PR、合併。
+- Routing：沒有。T-1 仍是追蹤項。
+
+### 7.4 Bounded assignment
+
+沒有派 `gov-investigator` 或 `gov-bounded-worker`。
+
+## 8. Commits（分支 `mvp-handover`，本機，沒有 push）
+
+| Commit | 內容 |
+| --- | --- |
+| `17815f5` | Handover Checklist（Phase 2，records-only） |
+| `5c9c50a` | `DESIGN.md`、`README.md` |
+| `e8000e6` | UI Guide（`index.html`、`img/`、三個腳本） |
+| `2ed55a3` | 簡報 builder、pptx、講稿 |
+| `2eaae32` | 示範操作稿 |
+| 本 commit | DIC3、論文第 III 節的兩句、`video/README.md`、`handover-evidence/`、本 worklog 的第 6～8 節 |
+
+每次 commit 前確認暫存的檔不含 `.env`、GPX／FIT、`data/`、`docs/final/devlog/sessions/`、`docs/final/video/build/` 與三個不屬本工作的未追蹤檔；UI Guide 的 commit 以 `git add -A -- docs/final/ui-guide` 限定在該資料夾（為了記錄刪除的 11 張圖），其他 commit 都逐一列出路徑。

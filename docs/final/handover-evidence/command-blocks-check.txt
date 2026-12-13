@@ -1,0 +1,3 @@
+﻿README.md: fenced blocks 85a5c5a 16, working tree 16, identical: True
+DESIGN.md: fenced blocks 85a5c5a 15, working tree 15, identical: True
+RESULT: PASS

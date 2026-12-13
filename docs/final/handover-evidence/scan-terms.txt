@@ -1,0 +1,124 @@
+﻿Google Maps	DESIGN.md:97	研究問題 1 由 E1 Lite 回答（§6.2），研究問題 2 由 E2 回答（§6.3）。E1 Lite 分開報告單一平均速度、個人配速與路線引擎的時間，不混淆比較對象；本專題不宣稱個人配速比 Google Maps 或一般導航準（CR-01 D4）。
+P90 / percentile	DESIGN.md:108	| FR2 | 在介面上傳騎士自己的歷史 GPX（可多檔，可之後再加），合併並以內容去重複，更新 Profile（重建個人配速表），顯示涵蓋度摘要 | Must | CR-01 D1：不能只做指令匯入；**不設最少檔數**。資料不足時結果為 UNKNOWN 並說明還缺什麼。不訓練分位數模型 |
+P90 / percentile	DESIGN.md:109	| FR3 | 估計各路段騎乘時間與各點抵達時間，輸出「典型估計」與「加上安全餘裕的保守估計」 | Must | 原為 P50／P90 分位數；MVP 的保守估計**不是**經過校正的 P90（§6.1） |
+official warning	DESIGN.md:110	| FR4 | 依各路段預計抵達時間查氣象署預報與民用暮光終 | Must | 氣象署警特報為 Should；高降雨機率提醒是本專題自訂的門檻（§4.2） |
+Google Maps	DESIGN.md:113	| FR7 | 以 Streamlit 的 Profile 區塊（歷史 GPX 上傳與涵蓋度摘要）與三個畫面呈現（Trip Planner、Trip Result、Validation & Replanning，§9.6）；Trip Result 附路線摘要（主要道路名稱與里程）；驗證狀態與資料來源以獨立區塊呈現，回答附出處 | Must | 有底圖的地圖與可下載的計畫檔為 Should；不依賴 
+P90 / percentile	DESIGN.md:139	| 配速 | 基礎配速表、ETA、時間餘裕計算、停等寬放（審查處置 P-2 升為 Must；定義見 §6.1，已實作（以合成資料測試）） | 多元迴歸（MLR）；LightGBM | 完整 P50／P90 分位數模型、conformal 校正 |
+official warning	DESIGN.md:142	| 天氣與日照 | 氣象署預報、民用暮光終；規則 3 在來回行程上檢查整段回程（2026-11-15 定案，§4.2） | 氣象署警特報 | 歷史天氣作為配速特徵 |
+Google Maps	DESIGN.md:146	| 介面 | Streamlit 的 Profile 區塊與三個畫面：Trip Planner、Trip Result、Validation & Replanning；Snapshot Mode；來源證據 | 有底圖的地圖 | Google Routes／Google Maps 作為必要依賴；重做原型 |
+Google Maps	DESIGN.md:147	| 實驗 | E1 Lite（整趟；baseline、個人配速、路線引擎的 ETA 分開報告）、E2（三組、12–15 題、凍結的路線快照、獨立 Oracle） | 配速消融：把個人配速換成路線引擎的時間重跑 Validator | E3；E2 的天氣與路況消融；E4 作為獨立實驗（併入 Demo）；宣稱比 Google Maps 準；Google 人工查詢 |
+official warning	DESIGN.md:150	Should 的順序（CR-01 第 12 節）：配速消融；多元迴歸作為 E1 Lite 的一列；目標路線 GPX 的介面上傳；無可行解時可驗證的提早折返點；自架路線引擎、有底圖的地圖、環線、TDX。停等寬放已由審查處置 P-2 升為 Must（§6.1）。CR-01 沒有提到的既有 Should（LightGBM、氣象署警特報、進階知識檢索、可下載的計畫檔）維持 Should，排在這些之後；這四
+P90 / percentile	DESIGN.md:232	| `T1` 配速與 ETA | `pace/table.py`（`build_pace_table`、`compute_eta`）；主程式經 `planner/evaluate.py`（`evaluate_round`、`guarded_eta`）呼叫，之前以 `routes/rebuild.py` 的 `check_category_scheme` 守門 | 已實作（以合成資料測試） | 保守
+P90 / percentile	DESIGN.md:345	符號：`ETA_typ` 是典型抵達時間，`ETA_safe` 是加上安全餘裕後的保守抵達時間（定義見 §6.1）。`ETA_safe` 取代 Proposal 的 P90 抵達時刻，它是保守估計，不是分位數。
+official warning	DESIGN.md:388	- PoP 是降雨的機率，**不代表降雨強度**，也**不等於氣象署的大雨或豪雨特報**。介面、報告與簡報一律稱為「高降雨機率提醒」，不得寫成警特報或大雨預報。
+official warning	DESIGN.md:395	- 氣象署警特報屬 Should：實作時以官方名稱另外呈現，不和高降雨機率提醒合併成同一個訊號。
+official warning	DESIGN.md:432	| 中央氣象署警特報 | 以官方名稱呈現的警特報 | 氣象署開放資料 | Should | 不和自訂的高降雨機率門檻混用（§4.2） |
+Google Maps	DESIGN.md:436	| Google Maps Platform | 地圖顯示、預估時間對照 | Maps JavaScript API、Routes API | 非必要依賴 | CR-01 D4：不做 Google 人工查詢，E1 Lite 不和 Google Maps 比較。Routes API 的條款不允許預先擷取與儲存，不作為路線引擎 |
+P90 / percentile	DESIGN.md:682	| `eta_safe` | datetime | 否 | 保守估計：`eta_typ` + `margin_coeff` × 累計的（`typ_seg_time_s` + `stop_allow_s`）。休息不乘餘裕係數。不是 P90。v0.3（停等寬放）加入 `stop_allow_s` |
+P90 / percentile	DESIGN.md:731	- **用語**（DD-ING-14）：配速表的保守估計 `ETA_safe` 不是百分位數；去重複的規則、軌跡雜湊與 50 MB 上限是 MVP 的設定，沒有以真實資料驗證。
+P90 / percentile	DESIGN.md:752	- **配速表。** 只用配速行程中可計時的路段，每個路段類別（C1／C2／C3）各算兩個數字：配速 `speed`（各路段移動速度的中位數，不加權；不變）與停等比例 `stop_ratio`（該類別的短停留總和 ÷ 移動時間總和）。這是「基礎配速分析」，不是迴歸或分位數模型。
+P90 / percentile	DESIGN.md:782	用語限制：`ETA_safe` 是**加了安全餘裕的保守估計**，不是 P90，也沒有經過 conformal 校正。文件、介面、簡報與報告都不得稱它為 P90、分位數或有覆蓋率保證的區間。E1 Lite 只會報告「實際時間落在保守估計內的趟數」這個描述性數字。
+P90 / percentile	DESIGN.md:825	Should：多元迴歸與 LightGBM 作為 E1 Lite 的額外比較列。Won't：分位數損失的 P50／P90 模型與 conformal 校正。
+Google Maps	DESIGN.md:850	比較對象的限制（CR-01 D4）：不宣稱個人配速比 Google Maps 或一般導航準。路線引擎的時間是引擎自己的估計，不代表 Google Maps 或一般導航；它和個人配速的時間定義可能不同，比較之前要先固定時間定義。私有 GPX 不得送到第三方，所以在沒有自架路線引擎的情況下，只能在兩個公開地標之間、行程完整經過的路段取得路線引擎的時間；取不到的行程如實報告為未比較。審查處置 P-6：路
+official warning	DESIGN.md:1001	知識庫內容（最小集合）：氣象署預報與警特報說明、公路局行車資訊、騎乘安全資料、BMW 車系規格（油箱、油耗）。以關鍵字檢索，回答時附出處。CR-01 加入公路與地標詞彙表：公路名稱、別名與地標對到錨點，人工整理並附出處，先 5–8 條；路線工具用它把行程描述中的名稱對到座標。向量檢索等進階做法為 Should。現況（2026-12-05，程式基線 `058b19e`）：知識庫 KB-v1 與詞彙表
+P90 / percentile	DESIGN.md:1045	10:         E ← PACE_TOOL(route, d, PT, ctx.breaks)      ▷ ETA_typ and ETA_safe (not a P90)
+P90 / percentile	DESIGN.md:1125	與 Proposal §4.8 Algorithm 1 的差異：三個專責 Agent 改為工具；`BUILD_ROUTE` 由確定性的路線工具執行（第 03–04 行，CR-01 恢復），`SEGMENT_FEATURES` 簡化為依曲率的路段類別；P50／P90 改為典型與保守估計；油量檢查改為從出發油量逐段計算；LLM 的組裝移出候選迴圈，候選的數值、規則判定與排序由確定性程式執行（第 09–
+P90 / percentile	DESIGN.md:1127	Proposal 的 Algorithm 2（配速模型更新）在 MVP 簡化為 §5 的資料處理流程加上重建配速表，不訓練分位數模型，也不計算 conformal 校正量。CR-01 恢復 Profile 更新：新上傳的 GPX 合併去重複後重建配速表（FR2）。
+official warning	DESIGN.md:1311	Should 項目不在合計內，全部做約再加 5–7 人日（多元迴歸 0.5–1、LightGBM 1–1.5、TDX 1–1.5、氣象署警特報 0.5、進階地圖 1–1.5、進階知識檢索 1）。縮減前的完整設計估計約 33 人日（2026-11-14 的時程分析）。這些都是事前估計，不是實際工時。
+official warning	DESIGN.md:1353	必須涵蓋資料缺失（UNKNOWN）與無可行解（全部 INFEASIBLE）的呈現。Prototype 只呈現 Must 範圍；地圖、下載、TDX、警特報等 Should 項目不放進 Prototype。
+P90 / percentile	DESIGN.md:1370	- `ETA_safe` 在介面上稱為保守估計，不稱為 P90（§6.1）；降雨以自訂的三段顯示分類與高降雨機率提醒呈現，不稱為警特報，也不表示降雨強度（§4.2）。
+official warning	DESIGN.md:1370	- `ETA_safe` 在介面上稱為保守估計，不稱為 P90（§6.1）；降雨以自訂的三段顯示分類與高降雨機率提醒呈現，不稱為警特報，也不表示降雨強度（§4.2）。
+files only on computer	DESIGN.md:1542	- **`live` 模式送出的內容。** `live` 模式把行程引用的地標與出發錨點的座標（不含名稱或代號）送到 FOSSGIS e.V. 的公開 Valhalla；出發錨點應該是公開的地標，不要用住家或其他私人地點。新取得的路線快照存進設定檔指定的資料夾（不進 git），30 天內重複使用。這些請求離開使用者的電腦；本系統不宣稱檔案只留在使用者的電腦上。
+Google Maps	DESIGN.md:1674	**H1（AP-10）。** 結果檔的判定是 `supported`（`E1-AP-v1` AP-10 的「支持 H1」）：16 趟，移動時間，`C2+C3` 組；M1 的 MAPE 9.97%，B0 的 MAPE 14.56%。依 AP-10，H1 只以配速行程的留一趟、移動時間、`C2+C3` 組判定；這是開發的數字，不是事前預測；保留行程在 M1 Spike 中受到污染，它的結果只作描述，不
+P90 / percentile	DESIGN.md:1676	**保守估計的描述性計數（AP-7）。** `margin_coeff` 0.20（`margin_basis` 是 `loo_rule`）。配速行程：比較 16 趟，實際騎乘時間在 M1 騎乘時間預測 ×（1＋`margin_coeff`）之內的 14 趟；依建構方式：是——餘裕係數是由同一批配速行程的留一趟殘差算出的，所以這個計數來自係數的建構方式，不是獨立的檢查，也不保證最多只有兩趟在外。保
+Google Maps	DESIGN.md:1702	**路線引擎欄：未比較。** 結果檔記為「not compared: the landmark coordinates were not provided at the freeze (landmarks: null)」：凍結時沒有提供地標座標，所以研究問題中和路線引擎的時間相比的部分沒有數字（§12 的「E1 Lite 不比較路線引擎的時間」）。這一欄的設計只涵蓋公開地標之間的路段，不是整趟的比
+P90 / percentile	DESIGN.md:1772	報告的「說明與限制」段（AP2-9：A2 與 A3 的整體流程差異、模擬預報、模擬的封路事件、只驗證一組凍結的路線、跨預報時段的對齊沒有驗證、Oracle 的獨立性、事前寫定而沒有驗證的設定）寫在 §12。E2 不和 Google Maps 或一般導航比較，也不宣稱個人配速比它們準；保守估計（`ETA_safe`）不是 P90，也不是任何百分位數；降雨機率 ≥70% 是本專題自訂的提醒，不是官方警
+official warning	DESIGN.md:1772	報告的「說明與限制」段（AP2-9：A2 與 A3 的整體流程差異、模擬預報、模擬的封路事件、只驗證一組凍結的路線、跨預報時段的對齊沒有驗證、Oracle 的獨立性、事前寫定而沒有驗證的設定）寫在 §12。E2 不和 Google Maps 或一般導航比較，也不宣稱個人配速比它們準；保守估計（`ETA_safe`）不是 P90，也不是任何百分位數；降雨機率 ≥70% 是本專題自訂的提醒，不是官方警
+Google Maps	DESIGN.md:1772	報告的「說明與限制」段（AP2-9：A2 與 A3 的整體流程差異、模擬預報、模擬的封路事件、只驗證一組凍結的路線、跨預報時段的對齊沒有驗證、Oracle 的獨立性、事前寫定而沒有驗證的設定）寫在 §12。E2 不和 Google Maps 或一般導航比較，也不宣稱個人配速比它們準；保守估計（`ETA_safe`）不是 P90，也不是任何百分位數；降雨機率 ≥70% 是本專題自訂的提醒，不是官方警
+P90 / percentile	DESIGN.md:1842	| 保守估計是安全餘裕，不是校正過的分位數 | 沒有覆蓋率保證 | 文件與介面明確標示；只報告描述性數字 |
+official warning	DESIGN.md:1879	| E2 的模擬天氣情境（CL-S2-10） | 依 CL-S2-10，E2 的題庫（第二階段，2026-11-29 凍結）在真實預報無法提供必備的題目時（例如規則 3 的範圍內有高降雨機率提醒；這是本專題自訂的提醒，不是官方警特報），可以用模擬的降雨機率出題，上限 3 題（SPEC-E2 已接受的設計）。模擬的資料依氣象署鄉鎮預報的格式產生，不是氣象署的預報；資料集代號只表示它依循的格式。模擬題
+official warning	DESIGN.md:1898	| 高降雨機率門檻（PoP ≥ 70%）與顯示分類是本專題自訂的暫行設定 | 沒有經過驗證；PoP 不代表降雨強度，也不等於氣象署的警特報 | 介面與報告明確標示為自訂的提醒 |
+P90 / percentile	DESIGN.md:1924	| Planner 的補充說明可能出現內部欄位名稱（W-LIVE-4 的觀察） | 由語言模型產生的「Planner 的補充說明」可能出現程式內部的欄位名稱，例如 `eta_typ`、`eta_safe`（SPEC-001 的欄位名稱）。W-LIVE-4 的實際執行中觀察到：以程式呼叫後端的三次規劃（S-E1～S-E3），說明都含 `eta_safe`；正式入口的第二次規劃（S-F2），畫面上的說
+P90 / percentile	DESIGN.md:1930	Future Work（本次列為 Won't 的項目）：279 趟全量與完整地形路網特徵、分位數模型與 conformal 校正、多 Agent 分工、任意地名的自動解析、歷史封路回測與每日資料收集、跨 Session 的騎士記憶、L3 即時串流與語音提醒。
+P90 / percentile	DESIGN.md:1941	2. **以騎士自己的 GPX 建立的配速表與保守估計。** 依路段類別估計移動速度，加上停等寬放與安全餘裕；保守估計 `ETA_safe` 是安全餘裕，不是百分位數，沒有涵蓋保證（§6.1）。依據：SPEC-B1 的 phase acceptance（`docs/governance/records/decisions/decision-20261118-spec-b1-phase-accept
+Google Maps	DESIGN.md:1941	2. **以騎士自己的 GPX 建立的配速表與保守估計。** 依路段類別估計移動速度，加上停等寬放與安全餘裕；保守估計 `ETA_safe` 是安全餘裕，不是百分位數，沒有涵蓋保證（§6.1）。依據：SPEC-B1 的 phase acceptance（`docs/governance/records/decisions/decision-20261118-spec-b1-phase-accept
+P90 / percentile	DESIGN.md:1964	| 2026-10-31 | 依獨立審查同步 Proposal：配速模型改預測移動時間（對數）、P50／P90 抵達時刻、E2 改以獨立 oracle 評分（§4.1、§6）；驗證規則 2、3 與 Algorithm 1 改為 Proposal 的版本（§4.2、§8） |
+P90 / percentile	DESIGN.md:1974	| 2026-11-14 | **M1-B Spike**：依規則指定三條示範路線與保留行程（每條路線日期最新的一趟為 `holdout`），建立 `routes` 與 `pace` 的 Spike 版，產生路線目錄、配速表與 ETA 輸出，全部通過契約檢查。分級門檻取配速行程曲率的三分位數。依 DC-10 以配速行程比較兩種中位數，各類別的差異都在 0.2 km/h 以內，維持不加權。保留行程的
+P90 / percentile	DESIGN.md:2039	| 配速 | LightGBM 分位數模型，P50／P90，conformal 校正整趟 P90 | 依路段類別的配速表，典型估計＋安全餘裕 | 分位數模型需要全量資料與完整特徵；15–30 趟不足以校正分位數 |
+Google Maps	DESIGN.md:2042	| Google | Routes API 提供兩輪車路線與 baseline；Google Maps 儀表板 | 非必要依賴 | 兩輪車模式為 Beta，且需金鑰與帳單 |
+official warning	DESIGN.md:2046	| 天氣風險 | 抵達時段與大雨以上警特報重疊 | 氣象署預報加上自訂的高降雨機率門檻；警特報為 Should（PD-4） | 出發前的規劃看的是預報；自訂門檻不稱為官方標準 |
+P90 / percentile	DESIGN.md:2047	| E1 | 平均速度、速限、Google、MLR、LightGBM；GroupKFold 與時間外推；P90 覆蓋率 | E1 Lite：平均速度對配速表，留一趟交叉驗證 | 配合配速方法的縮減 |
+Google Maps	DESIGN.md:2052	| 介面 | 對話＋Google Maps 行程儀表板＋可下載計畫 | Streamlit 的三個畫面（§9.6） | 地圖與下載為 Should |
+P90 / percentile	DESIGN.md:2059	- 放棄預測方法的深度（分位數、校正），換取 Agent 可行性問題能完整做完並有對照實驗。
+official warning	DESIGN.md:2071	| PD-4 | 規則 3 的門檻與是否納入警特報 | 氣象署預報為 Must，警特報為 Should；PoP ≥ 70% 是專題自訂的高降雨機率提醒，不等同降雨強度或官方警特報（§4.2） | 定案；70% 與三段顯示分類是暫行值 |
+official warning	DESIGN.md:2109	**工作量。** Must 由原始基準的 18.5–23 人日變為 19–24 人日，增加 0.5–1 人日。Grill、Spec、Tickets 的流程成本另計 1.5–2.5 人日。Should 由 4.5–6.5 變為 5–7 人日，因為加入氣象署警特報。明細見 §9.4。
+official warning	DESIGN.md:2130	| D2 天氣門檻 | PoP ≥ 70% 是專題自訂的高降雨機率提醒；0–39%、40–69%、70–100% 是自訂顯示分類；PoP 不等同降雨強度或官方警特報；保留最後路段的保守驗證規則；缺資料為 UNKNOWN | §4.2 |
+files only on computer	DESIGN.md:2184	| DC-9 | 待決定 | `start_time` 是絕對時間，公開後看得出騎士哪些日子不在家。E2 Oracle 需要實際時間，但那份資料可以只留在版控外 | 由使用者決定公開的衍生路段表保留完整時間，或只保留時段 |
+P90 / percentile	DESIGN.md:2229	**原因。** Level 2 Lite 的 MVP 在「路線怎麼來」與「來回」兩處偏離了 Proposal：Proposal 的問題是「起點、路線或途經點 → 實際道路 → 當天來回、天黑前回到家」，Level 2 Lite 是兩條固定的單向路段。Agent 數量與分位數模型的縮減不是問題所在，維持 §13.1 的處置。
+Google Maps	DESIGN.md:2238	| D4 比較對象 | 不宣稱個人配速比 Google Maps 準。E1 Lite 如實報告 baseline、個人配速與路線引擎的 ETA，不混淆比較對象 | §1、§6.2 |
+official warning	DESIGN.md:2298	1. CR-01 第 12 節沒有提到的四項既有 Should（LightGBM、氣象署警特報、進階知識檢索、可下載的計畫檔）是否保留（§2.3）。
+Google Maps	DESIGN.md:2341	| E1 的問題與預期成果 | 回答「個人配速比一般導航準嗎」 | 不回答這個問題。單一平均速度、個人配速與路線引擎的時間分開報告；路線引擎的時間限於可以取得的路段（§6.2） | CR-01 D4：不宣稱比 Google Maps 或一般導航準；私有軌跡不能送給第三方 |
+P90 / percentile	README.md:6	- **個人配速的典型與保守估計。** 典型抵達時間 `ETA_typ` 來自騎士自己的配速表；保守抵達時間 `ETA_safe` 再加上安全餘裕。`ETA_safe` 是保守估計，不是百分位數，也沒有涵蓋率的保證。本專題不宣稱個人配速比 Google Maps 或一般導航準確。
+Google Maps	README.md:6	- **個人配速的典型與保守估計。** 典型抵達時間 `ETA_typ` 來自騎士自己的配速表；保守抵達時間 `ETA_safe` 再加上安全餘裕。`ETA_safe` 是保守估計，不是百分位數，也沒有涵蓋率的保證。本專題不宣稱個人配速比 Google Maps 或一般導航準確。
+official warning	README.md:7	- **天氣規則是自訂的提醒。** 規則 3 把檢查範圍內降雨機率 ≥70% 的路段視為高降雨機率路段。這是本專題自訂的提醒，不是官方的警特報，也不代表降雨強度。
+Google Maps	README.md:64	**E1 Lite（個人配速的 ETA 誤差）。** 依凍結清單 `FM-20261120-01` 與分析計畫 `E1-AP-v1` 執行一次；結果檔是 `experiments/e1_lite/results/final/e1-results.md`。結果檔的 H1 判定是 `supported`：配速行程的留一趟（16 趟）、移動時間、`C2+C3` 組，M1（個人配速表）的 MAPE 9.9
+official warning	README.md:281	降雨機率是預報時段的機率，不是抵達那一刻的預報，也不是官方的警特報。模擬的資料（例如路況事件的情境檔、E2 的模擬天氣情境）一律標示為模擬，不是真實的公告或氣象署的預報。
+Google Maps	docs/final/build_final_slides.py:321	"我們不宣稱個人配速比 Google Maps 或一般導航準。"))
+Google Maps	docs/final/build_final_slides.py:332	t="E1 Lite 分開報告單一平均速度、個人配速與路線引擎的時間；本專題不宣稱個人配速比 Google Maps 或一般導航準。",
+P90 / percentile	docs/final/build_final_slides.py:344	["FR3", "各點的典型與保守抵達時間（保守估計不是 P90）", "Must"],
+P90 / percentile	docs/final/build_final_slides.py:364	"LightGBM 的分位數與 P90 改成配速表加安全餘裕；Google Maps 不是必要依賴，路線改用公開的 Valhalla；E3 不做、E4 併入 Demo。"
+Google Maps	docs/final/build_final_slides.py:364	"LightGBM 的分位數與 P90 改成配速表加安全餘裕；Google Maps 不是必要依賴，路線改用公開的 Valhalla；E3 不做、E4 併入 Demo。"
+P90 / percentile	docs/final/build_final_slides.py:367	("LightGBM 分位數、P90", "配速表＋安全餘裕（ETA_safe，不是百分位數）"),
+Google Maps	docs/final/build_final_slides.py:369	("Google Maps 作為依賴", "公開 Valhalla 路線引擎（OpenStreetMap 圖資）"),
+official warning	docs/final/build_final_slides.py:506	"這裡的 70% 門檻我們稱為高降雨機率提醒，是專題自訂、沒有驗證過的設定，不是氣象署的警特報。規則四路況：沒有事件來源時是 UNKNOWN，不能預設為 PASS。"
+official warning	docs/final/build_final_slides.py:526	t="降雨機率 ≥70% 稱為「高降雨機率提醒」：本專題自訂、沒有經過驗證，不是氣象署的警特報；降雨機率是整個預報時段的數值，不是抵達那一刻的預報。",
+files only on computer	docs/final/build_final_slides.py:534	"所以我們不宣稱檔案只留在使用者的電腦上。"))
+files only on computer	docs/final/build_final_slides.py:551	["送給語言模型的只有行程文字、結構化條件，以及不含座標與軌跡點的工具輸出。live 模式的路線請求會離開使用者的電腦，本系統不宣稱檔案只留在使用者的電腦上。"],
+P90 / percentile	docs/final/build_final_slides.py:581	"這裡要強調：ETA_safe 是加了安全餘裕的保守估計，不是 P90，不是任何百分位數，也沒有覆蓋率的保證。"))
+P90 / percentile	docs/final/build_final_slides.py:598	callout(s, 0.6, 5.5, 12.1, 1.15, "ETA_safe 不是 P90",
+P90 / percentile	docs/final/build_final_slides.py:599	["ETA_safe 是加了安全餘裕的保守估計，不是 P90、不是任何百分位數，也沒有覆蓋率的保證。餘裕係數由留一趟取得，是描述性的設定值。"],
+P90 / percentile	docs/final/build_final_slides.py:638	"10:     E ← PACE_TOOL(route, d, PT, ctx.breaks) ▷ not a P90",
+Google Maps	docs/final/build_final_slides.py:727	"B0 是單一移動速度，不是 Google Maps 或任何導航服務。"], size=14)
+Google Maps	docs/final/build_final_slides.py:733	"第二，B0 是單一移動速度，不是 Google Maps，所以這不表示個人配速比任何導航服務準；第三，路線引擎的時間這一欄沒有比較，因為凍結時沒有提供地標座標；"
+Google Maps	docs/final/build_final_slides.py:772	dict(t="B0 不是 Google Maps；不表示個人配速比任何導航服務準", size=13, bullet=True),
+P90 / percentile	docs/final/build_final_slides.py:880	"保守估計是安全餘裕，不是校正過的分位數。路線名稱限於詞彙表，任意地名不會自動解析。沒有即時路況來源，所以計畫最多是 CONDITIONAL，封路只有模擬情境。"
+P90 / percentile	docs/final/build_final_slides.py:886	("保守估計", "安全餘裕，不是校正過的分位數，沒有覆蓋率保證"),
+P90 / percentile	docs/final/build_final_slides.py:907	"更長期的是本次列為 Won't 的分位數模型、多 Agent 分工與騎乘中的即時提醒。"))
+P90 / percentile	docs/final/build_final_slides.py:929	dict(t="分位數模型與 conformal 校正、多 Agent 分工、任意地名解析、L3 即時串流與語音提醒", size=13)],
+Google Maps	docs/final/final-slides-script.md:23	依照這個方向，我們定了兩個研究問題。研究問題一：依路段類別的個人配速表估計騎乘時間，誤差有多大？在山路與沒騎過的路上，和單一平均速度、路線引擎的時間相比如何？由 E1 Lite 回答。研究問題二：AI Agent 結合確定性工具與獨立驗證機制，能否提高重機旅遊行程規劃的可行性？由 E2 回答。要先說明的是，E1 Lite 分開報告各個比較對象，我們不宣稱個人配速比 Google Maps 或一般導
+P90 / percentile	docs/final/final-slides-script.md:31	Proposal 階段的完整設計估計大約 33 人日，超出一學期可以做完的量，所以我們做了範圍縮減，Must 估計收斂到 18.5 到 23 人日。五個獨立的 LLM Agent 收斂為單一 Planner 加確定性工具加獨立 Validator，因為配速、天氣、補給本來就是確定性的計算；LightGBM 的分位數與 P90 改成配速表加安全餘裕；Google Maps 不是必要依賴，路線改用公開
+Google Maps	docs/final/final-slides-script.md:31	Proposal 階段的完整設計估計大約 33 人日，超出一學期可以做完的量，所以我們做了範圍縮減，Must 估計收斂到 18.5 到 23 人日。五個獨立的 LLM Agent 收斂為單一 Planner 加確定性工具加獨立 Validator，因為配速、天氣、補給本來就是確定性的計算；LightGBM 的分位數與 P90 改成配速表加安全餘裕；Google Maps 不是必要依賴，路線改用公開
+official warning	docs/final/final-slides-script.md:47	Validator 有五條規則。規則一日照：保守抵達時間不能晚於民用暮光終與期限。規則二油量：從出發油量逐段扣除，每個檢查點都要高於安全保留油量，抵達加油站時要在營業時間內。規則三天氣是本專題自訂的策略：單向看最後 20% 的距離，來回看整段回程，有高降雨機率路段就是 FAIL。這裡的 70% 門檻我們稱為高降雨機率提醒，是專題自訂、沒有驗證過的設定，不是氣象署的警特報。規則四路況：沒有事件來源時
+files only on computer	docs/final/final-slides-script.md:51	資料來源有八類。騎士自己的 BMW Motorrad Connected GPX，用來建立配速表，它不進版控，也不送第三方。路線由公開的 Valhalla 路線引擎以 OpenStreetMap 圖資計算，對外請求只用公開地標。另外有公路與地標詞彙表、中央氣象署的鄉鎮預報與日出日沒時刻、中油加油站的靜態快照、鄉鎮界線，以及路況事件的情境檔，每一筆都標示是模擬還是真實。隱私上，送給語言模型的只有騎士
+P90 / percentile	docs/final/final-slides-script.md:59	配速表很單純：每個曲率類別只有兩個數字，移動速度的中位數，以及短停留與移動時間的比例。短停留是 3 秒到 180 秒的停等，例如紅燈與車流；180 秒以上的長停留，例如休息、加油、拍照，不進配速表，要在規劃時安排。典型抵達時間 ETA_typ 是出發時間加上累計騎乘時間與排入的休息；保守估計 ETA_safe 再加上餘裕係數乘以累計騎乘時間。餘裕係數用留一趟的方式取得，是描述性的設定值。這裡要強調
+Google Maps	docs/final/final-slides-script.md:83	這是 E1 Lite 移動時間的 MAPE，16 趟配速行程、留一趟。整體上 M1 是 8.31%，B0 是 17.75%；山路代理 C2 加 C3，M1 是 9.97%，B0 是 14.56%，所以結果檔對 H1 的判定是 supported。但有幾個限定必須一起說：第一，這是開發的數字，不是事前預測，同一批行程先前預覽過；第二，B0 是單一移動速度，不是 Google Maps，所以這不表示個
+P90 / percentile	docs/final/final-slides-script.md:99	限制有幾個重點。只有一位騎士，配速不能推廣到其他人；樣本小，行程 21 趟、E2 15 題，結果都是描述性的，不能做統計推論。保守估計是安全餘裕，不是校正過的分位數。路線名稱限於詞彙表，任意地名不會自動解析。沒有即時路況來源，所以計畫最多是 CONDITIONAL，封路只有模擬情境。Planner 不規劃工具呼叫，預報是規劃之前取得的快照，規則三一次只讀一個縣市。國道檢查和路線用同一個引擎與圖資，
+P90 / percentile	docs/final/final-slides-script.md:103	我們的貢獻有五點。第一，確定性工具與獨立驗證：Planner 負責理解、重新規劃與說明，數值由工具輸出填入，判定與排序由確定性程式執行。第二，用騎士自己的 GPX 建立配速表與保守估計，並以凍結的 E1 Lite 正式評估。第三，用獨立的 Oracle 評估 A1、A2、A3 三組，E2 正式執行一次。第四，附出處的說明，引用不在檢索結果中的條目時 fail closed。第五，可接續的歷史 GP
+P90 / percentile	docs/final/live-demo-script.md:76	- 「保守抵達」就叫保守抵達，不說成 P90 或任何百分位數。
+official warning	docs/final/live-demo-script.md:77	- 規則 3 的高降雨機率是本專題的規則，不是官方的警特報。
+Google Maps	docs/final/live-demo-script.md:78	- 不說個人配速比 Google Maps 準。
+P90 / percentile	docs/final/dic3/build_dic3.py:269	[("Scope Reduction：多 Agent、分位數模型、Google Maps 比較、E3／E4 不做", {"color": MUTED})]])
+Google Maps	docs/final/dic3/build_dic3.py:269	[("Scope Reduction：多 Agent、分位數模型、Google Maps 比較、E3／E4 不做", {"color": MUTED})]])
+P90 / percentile	docs/final/dic3/build_dic3.py:274	L("FR3", "典型與保守抵達時間（不是 P90）"), L("FR4", "依抵達時間查預報與民用暮光終"),
+P90 / percentile	docs/final/dic3/build_dic3.py:337	[("ETA_safe 是保守估計，不是 P90，也不是任何百分位數", {"bold": True, "color": DARK_ORANGE})],
+P90 / percentile	docs/final/dic3/project-analysis.md:48	- **PF（Formulation）**：`ETA_typ(k) = 出發時間 + RIDE(k) + BREAK(k)`；`ETA_safe(k) = ETA_typ(k) + margin_coeff × RIDE(k)`。`margin_coeff` 由配速行程的留一趟決定（本次 0.20）。`ETA_safe` 是加上安全餘裕的保守估計，不是 P90，也不是任何百分位數。
+P90 / percentile	docs/final/dic3/project-analysis.md:80	4. **誠實的邊界。** `ETA_safe` 不是百分位數；≥70% 的規則是「高降雨機率提醒」，不是氣象署的警特報；W-LIVE 不是實驗結果；隱私上，原始 GPX 不進版控、不送第三方，送給語言模型的內容不含座標，但本專題不宣稱所有資料都留在使用者的電腦上。
+official warning	docs/final/dic3/project-analysis.md:80	4. **誠實的邊界。** `ETA_safe` 不是百分位數；≥70% 的規則是「高降雨機率提醒」，不是氣象署的警特報；W-LIVE 不是實驗結果；隱私上，原始 GPX 不進版控、不送第三方，送給語言模型的內容不含座標，但本專題不宣稱所有資料都留在使用者的電腦上。
+Google Maps	docs/final/paper/references.bib:121	title        = {{Google Maps} Motorcycle Mode Officially Launches in {Taiwan}},
+Google Maps	docs/final/paper/references.bib:131	author       = {{Google Maps Platform}},
+Google Maps	docs/final/paper/references.bib:141	title        = {{ETA} Prediction with Graph Neural Networks in {Google Maps}},
+P90 / percentile	docs/final/paper/sections/00_abstract.tex:3	Large language models (LLMs) can parse a rider's trip request, but they are unreliable when a plan must satisfy several time and resource constraints at once. This paper presents Moto Touring Copilot,
+Google Maps	docs/final/paper/sections/02_related_work.tex:10	Large navigation services estimate arrival times from aggregate traffic, for example with graph neural networks in Google Maps~\cite{derrow2021eta}, and provide a motorcycle mode in Taiwan~\cite{googl
+P90 / percentile	docs/final/paper/sections/03_system.tex:31	The margin coefficient $m$ is the smallest multiple of 0.05 (at least 0.05) such that, in a leave-one-trip-out pass over the pace trips, every trip except at most two satisfies \emph{actual riding tim
+official warning	docs/final/paper/sections/03_system.tex:59	The knowledge base holds 10 entries summarizing public notes of the CWA and the government open-data platform, such as the definition of civil dusk and the meaning of rain probability; one entry state
+Google Maps	docs/final/paper/sections/table_comparison.tex:14	Google Maps ETA~\cite{google2018scooter,derrow2021eta} & -- & -- & -- \\
+Google Maps	docs/final/video/final-video.srt:115	我們不宣稱個人配速比 Google Maps 準
+P90 / percentile	docs/final/video/final-video.srt:159	分位數模型改成配速表加安全餘裕
+official warning	docs/final/video/final-video.srt:267	沒有驗證過，也不是氣象署的警特報
+P90 / percentile	docs/final/video/final-video.srt:343	不是 P90，也不是任何百分位數
+Google Maps	docs/final/video/final-video.srt:559	B0 也不是 Google Maps
+Google Maps	docs/final/video/narration.md:23	我們定了兩個研究問題。第一，用個人配速表估計騎乘時間，誤差有多大？由 E1 Lite 回答。第二，Agent 結合確定性工具與獨立驗證，能否提高行程的可行性？由 E2 回答。我們不宣稱個人配速比 Google Maps 準。
+P90 / percentile	docs/final/video/narration.md:31	原始設計估計約 33 人日，超出一學期，所以我們做了範圍縮減：五個 Agent 收斂為單一 Planner 加上工具與 Validator；分位數模型改成配速表加安全餘裕；路線改用公開的 Valhalla。規劃與驗證分離、獨立的 Oracle 評分與隱私處理都保留。
+official warning	docs/final/video/narration.md:47	Validator 有五條規則：日照與期限、油量、天氣、路況，以及說明數字的可追溯。天氣規則的 70% 門檻是專題自訂的高降雨機率提醒，沒有驗證過，也不是氣象署的警特報。沒有路況來源時規則四是 UNKNOWN，所以真實日期的計畫最多是 CONDITIONAL。
+P90 / percentile	docs/final/video/narration.md:59	配速表每個曲率類別只有兩個數字：移動速度的中位數，以及短停留的比例。ETA safe 是在典型抵達時間上再加安全餘裕的保守估計，不是 P90，也不是任何百分位數。
+Google Maps	docs/final/video/narration.md:103	結果整體上，M1 是 8.31%，B0 是 17.75%；山路代理路段，M1 是 9.97%，B0 是 14.56%，H1 判定為 supported。但這是開發的數字，B0 也不是 Google Maps；低曲率的 C1 兩者誤差都超過 20%。
