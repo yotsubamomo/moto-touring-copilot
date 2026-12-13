@@ -828,3 +828,30 @@ S 與 M 的定義：
 | YouTube 上的影片是否就是建出的 MP4、YouTube 顯示的長度 | NOT VERIFIED，只有 acceptor 能核對 |
 | AC-9 的實際投影、P15 演練、論文在 Overleaf 重新編譯與作者欄、devlog 重新匯出、上傳與繳交 | 與第 10 節相同，未變 |
 | Tracked items | TI-HO-1 已在本輪解決（`c7578ae`）；TI-HO-2 已處理（影片 README 的建置說明，`ec0da7c`）；TI-HO-3、T-1／F-6 不阻斷 |
+
+## 20. Push、PR #104、合併（HG-8、HG-9）與合併 commit 上的 gate（派工者；2026-12-13）
+
+**Push、PR 與合併**：
+- acceptor 指示「push 並開 PR」（RB-1）。push 前，對 `origin/main..6ad961e` 的新增行重跑掃描，結果是 0 個命中，追蹤中的禁止檔案也是 0 個。
+- 以 `git push -u origin video-reshoot` 推上遠端，遠端 tip 為 `6ad961e`。
+- 開 PR #104「Re-shoot the final video on the MVP+ baseline (D-78) and point the deliverables at the new upload」，base `main`。
+  - 讀回的 PR 說明沒有 Co-Authored-By 或 Generated with。
+  - GitHub 回報 `MERGEABLE`／`CLEAN`；本 repo 沒有 CI 檢查。
+- acceptor 指示「幫我合併」（D-79），派工者執行 `gh pr merge 104 --merge --match-head-commit 6ad961ebdf5b977ce4649b1a1763e895e728ad86`。
+  - 2026-12-13T08:08:28Z 合併，merge commit 為 `c030391e54f669349d0b0672e480a6155032b08d`，父 commit 是 `2620bed` 與 `6ad961e`。`gh pr view 104` 讀回 `MERGED`。
+  - 合併方式是 merge commit，沒有 squash 或 rebase（HG-8）；在繳交之前合併（HG-9）。
+- 本機 `main` 已 fast-forward 到 `c030391`。遠端 branch `video-reshoot`、`mvp-handover`、`cr02-mvp-plus-impl` 與兩個 stash 都保留。
+
+**合併 commit 上的 gate**（`c030391`）：
+- 在本機 checkout、HEAD = `c030391` 上執行。
+- 執行期間追蹤中的檔案只有一處修改：派工者在 `decision-20261127-acceptor-authorizations.md` 加入 D-79，這是 records，不是測試讀取的檔案。
+
+| 檢查 | 結果 |
+| --- | --- |
+| merge commit 的 tree 與 PR head `6ad961e` 相同（`git diff --quiet 6ad961e c030391`） | 是，exit 0 |
+| `git diff --quiet 85a5c5a c030391 -- src app tests pyproject.toml .streamlit experiments` | exit 0 |
+| 追蹤中的私有檔與不進 git 的檔：`.env`、`*.gpx`、`*.fit`、`data/`、`*.zip`、`.claude/launch.json`、`docs/final/devlog/sessions/`、`docs/final/video/build/` | 0 |
+| `.venv/Scripts/python.exe -X utf8 -m pytest -q -p no:cacheprovider` | **17538 passed**（589.76 秒），exit 0 |
+| `moto_copilot.contracts`（`tests/fixtures/contract_v02/mock_dataset.json`） | `derived_segments`、`route_catalog`、`pace_table`、`eta_output` 都是 OK，exit 0 |
+
+本節與 D-79 在本機分支 `record-pr104-merge`（從 `c030391` 開出），只 commit 在本機，沒有 push（RB-1）。
