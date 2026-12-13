@@ -790,7 +790,7 @@ def test_cl_conf_11_the_eighth_pair_is_strictly_inside_allowed():
     page = (ROOT / "tests" / "test_app_page.py").read_bytes().decode("utf-8").replace("\r\n", "\n")
     lines = page.split("\n")
     function = {n.name: n for n in ast.parse(page).body if isinstance(n, ast.FunctionDef)}["_allowed"]
-    assert len(test_app_results.AUTHORIZED_LINES) == 8
+    assert len(test_app_results.AUTHORIZED_LINES) == 9
     old, new = test_app_results.AUTHORIZED_LINES[7]
     body = "\n".join(lines[function.lineno:function.end_lineno]) + "\n"       # after the def line
     assert page.count(new) == 1 and new in body

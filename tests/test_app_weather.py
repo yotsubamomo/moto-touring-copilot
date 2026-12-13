@@ -599,7 +599,7 @@ def test_ac7_cl_conf_9_the_two_new_pairs_are_strictly_inside_their_function_bodi
     lines = page.split("\n")
     functions = {n.name: n for n in ast.parse(page).body if isinstance(n, ast.FunctionDef)}
     pairs = test_app_results.AUTHORIZED_LINES[5:7]
-    assert len(test_app_results.AUTHORIZED_LINES) == 8
+    assert len(test_app_results.AUTHORIZED_LINES) == 9
     for (old, new), name in zip(pairs, ("test_e7_no_forbidden_wording_in_the_page_texts",
                                         "test_r40_2_no_forbidden_wording")):
         function = functions[name]

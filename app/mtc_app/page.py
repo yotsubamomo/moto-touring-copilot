@@ -11,6 +11,10 @@ From top to bottom (PG-1): the title and the data labels (PG-3); the demo banner
 (PG-4); the Profile block (PF-1 to PF-5, DD-ING-12) with, right under it, the progress and the result
 of a Profile update; the Trip Planner (FI-*, PF-6); the planning progress (SS-6); the clarification
 (SS-3); the route block (RS-3, APP-3); the stale notice (SS-5); the two tabs, Trip Result first.
+SPEC-APP v1.1 §14.1 (CR-02 MVP+, Wide) places them, in the same order, in a wide page: a header row
+(the brand logo, the title, the data labels) and the brand strip; then Mission Input on the left (a
+bordered container: the demo panel to the route block) and Trip Result on the right (the stale
+notice and the two tabs; before any outcome the idle art comes before TX-APP-IDLE).
 
 The Profile block (DD-ING-12). Without a history store (`backend.profile_store()` is None) it shows
 `backend.profile_summary()` as PF-1 to PF-3 and PF-5 say, with TX-ING-NO-STORE (product) or
@@ -35,7 +39,8 @@ clears the result, so no old result stays on the page without its stale notice.
 The result area of a `run.PlanOutcome` is `mtc_app.results.render_plan_result` (APP-3), called as
 `render_plan_result` below. The page decides nothing about a plan (DD-APP-4): every value it shows
 comes from the outcome or the result. Only standard Streamlit 1.67.0 elements; no custom HTML, CSS or
-JavaScript; `st.success` is not used.
+JavaScript in this module (the drawings of SPEC-APP v1.1 come from `mtc_app.visual`, the only module
+that may draw HTML); `st.success` is not used.
 
 SPEC-CONF (CONF-5). The result area also gets the backend's `place_name` (DD-CONF-15 (7): a road's
 entry is named from the vocabulary) and whether the formal entry is in fixed Snapshot Mode
@@ -57,6 +62,7 @@ from . import backend as BE
 from . import form as F
 from . import session as S
 from . import texts as T
+from . import visual
 
 K_DEMO_SELECT = "mtc-demo-select"
 K_DEMO_LOAD = "mtc-demo-load"
@@ -367,7 +373,7 @@ def render_outcome(outcome, backend, route_area, trip_slot, validation_slot, pro
 
 def render(backend, demo: DemoPanel | None = None) -> None:
     """PG-1 (see the module text)."""
-    st.set_page_config(page_title=T.TX_APP_TITLE, layout="centered")
+    st.set_page_config(page_title=T.TX_APP_TITLE, layout="wide")       # SPEC-APP v1.1 §14.1
     demo_date = None
     if demo is not None:                                                # CL-APP-9
         demo_date = demo.current(st.session_state.get(S.DEMO_CASE)).preset.plan_date
@@ -375,24 +381,36 @@ def render(backend, demo: DemoPanel | None = None) -> None:
     notes = S.RunNotes()
     S.cancel_if_changed(F.current_values(), notes)                     # SS-7
 
-    st.title(T.TX_APP_TITLE)                                            # (1)
-    labels = st.container(horizontal=True)
-    if demo is not None:
-        render_demo_panel(demo)
-    pace_version = render_profile(backend)                              # (2), DD-ING-12
-    st.header(T.LABEL_PLANNER)                                          # (3)
-    slots = F.render_fields(backend, demo)
-    values = F.current_values()
-    progress = st.container()                                           # (4)
-    _checked(progress, S.cancel_if_profile_changed, pace_version, notes)   # DD-ING-12 (4)
-    if slots.plan_clicked:
-        S.plan(backend, values, progress, notes, pace_version)
-    clarify_area = st.empty()                                           # (5)
-    S.render_clarification(clarify_area, progress, notes)
-    route_area = st.empty()                                             # (6)
-    stale_area = st.empty()                                             # (7)
-    trip_tab, validation_tab = st.tabs(list(T.TAB_NAMES))              # (8)
-    trip_slot, validation_slot = trip_tab.empty(), validation_tab.empty()
+    mark, name, tags = st.columns([1, 18, 5], vertical_alignment="center")   # the header row
+    with mark:
+        visual.render_brand_logo()
+    with name:
+        st.title(T.TX_APP_TITLE)                                        # (1)
+    with tags:
+        labels = st.container(horizontal=True)
+    visual.render_brand_strip()
+    mission_zone, result_zone = st.columns([5, 7], gap="large")       # the two zones
+    with mission_zone, st.container(border=True):                      # Mission Input
+        if demo is not None:
+            render_demo_panel(demo)
+        pace_version = render_profile(backend)                          # (2), DD-ING-12
+        st.header(T.LABEL_PLANNER)                                      # (3)
+        slots = F.render_fields(backend, demo)
+        values = F.current_values()
+        progress = st.container()                                       # (4)
+        _checked(progress, S.cancel_if_profile_changed, pace_version, notes)   # DD-ING-12 (4)
+        if slots.plan_clicked:
+            S.plan(backend, values, progress, notes, pace_version)
+        clarify_area = st.empty()                                       # (5)
+        S.render_clarification(clarify_area, progress, notes)
+        route_area = st.empty()                                         # (6)
+    with result_zone:                                                   # Trip Result
+        stale_area = st.empty()                                         # (7)
+        trip_tab, validation_tab = st.tabs(list(T.TAB_NAMES))          # (8)
+        if S.stored(S.OUTCOME) is None:                                 # CL-MVP-1: before TX-APP-IDLE
+            with trip_tab:
+                visual.render_idle_art()
+        trip_slot, validation_slot = trip_tab.empty(), validation_tab.empty()
 
     reason = _checked(progress, S.stale_reason, values, pace_version)   # SS-5 before the result area
     outcome = S.stored(S.OUTCOME)

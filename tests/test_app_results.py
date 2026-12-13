@@ -60,6 +60,7 @@ import mtc_app.page as P
 import mtc_app.results as R
 import mtc_app.session as S
 import mtc_app.texts as T
+import mtc_app.visual as V
 import mtc_demo.backend as DB
 from mtc_demo.backend import DemoBackend
 
@@ -588,7 +589,10 @@ def test_ac5_rs7_infeasible_trip_result():
     report = result["infeasibility_report"]
     items = leaves(tab(at, 0))
     assert items[0] == ("Markdown", ":red-badge[INFEASIBLE 不可行]")
-    assert items[1] == ("Error", report["summary"]) and items[2] == ("Caption", T.TX_APP_INF_POINTER)
+    clock, day = V.departure_clock(result), V.daylight_window(result)          # Amendment 1 (§12.1)
+    assert items[1] == ("Error", report["summary"]) and clock and day
+    assert items[2] == ("Html", plain(V.STYLE + clock)) and items[3] == ("Html", plain(V.STYLE + day))
+    assert items[4] == ("Caption", T.TX_APP_INF_POINTER)
     assert kinds_texts(at, 0, "Subheader") == [T.TITLE_CONDITIONS, T.TITLE_SOURCES]
 
 
@@ -600,10 +604,19 @@ def test_ac5_rs7_infeasible_validation_has_the_representative_the_method_and_the
     texts = [v for _, v in items if isinstance(v, str)]
     assert texts[0] == T.TX_INF_SUMMARY_LABEL + report["summary"]
     last = R.last_round(result)
-    assert T.TX_FAIL_COUNTS_CAPTION.format(n=len(last)) in texts and len(last) == 44
-    fail_table = tables_in(at, 1)[0]
-    assert table_columns(fail_table) == [T.LABEL_FAIL_RULE, T.LABEL_FAIL_COUNT]
-    assert table_rows(fail_table) == [[T.RULE_NAMES[n], str(report["fail_counts"][f"rule_{n}"])] for n in (1, 2, 3, 4)]
+    # D12 (SPEC-APP v1.1 §14.4): the Validation Matrix, right after the summary, replaces the caption
+    # and the FAIL counts' table: its title holds the caption, its rows are rules 1 to 4 with their
+    # names, every cell is that candidate's rule result, and each row's FAIL count is `fail_counts`.
+    (matrix,) = [v for k, v in items if k == "Html" and "VALIDATION MATRIX・" in v]
+    assert texts.index(matrix) == 1 and len(last) == 44
+    assert f"<b>{T.TX_FAIL_COUNTS_CAPTION.format(n=len(last))}</b>" in matrix
+    for n in (1, 2, 3, 4):
+        cells = re.findall(rf'data-plan="([^"]*)" data-dep="[^"]*" data-rule="{n}" data-res="(\w+)"', matrix)
+        assert cells == [(html.escape(str(c["plan_id"])), [r["result"] for r in c["rule_results"]
+                                                              if r["rule_id"] == n][0]) for c in last]
+        row = re.search(rf'<span class="rg-r">{re.escape(T.RULE_NAMES[n])}</span>.*?<span class="rg-tot">FAIL (\d+)',
+                        matrix)
+        assert row and int(row.group(1)) == report["fail_counts"][f"rule_{n}"] == [r for _, r in cells].count("FAIL")
     heading = T.TX_REPRESENTATIVE_HEADING.format(label=T.TX_REPRESENTATIVE, time=fmt_time(representative["departure_time"]))
     i = texts.index(heading)
     assert texts[i + 1:i + 4] == [":red-badge[INFEASIBLE 不可行]", f"**{T.TX_NOT_VALID}**", T.TX_APP_REP_METHOD]
@@ -872,6 +885,48 @@ def allowed(result: dict) -> dict[str, set[str]]:
     return {"time": times, "pct": pcts, "km": kms, "minutes": minutes, "liters": liters}
 
 
+def expected_daylight_title(result: dict) -> tuple[str, int]:
+    """Amendment 1 (derivation-mvp-plus-impl §12.2; SPEC-APP v1.1 §14.11 CL-MVP-7): the Daylight Window
+    title TX-VIS-DAY and how many times it must be shown. Its two zoom bounds are recomputed here from
+    the result's fields under CR AC-4 (the 15-minute grid, 15 minutes on each side, covering every time
+    drawn), without `mtc_app.visual` or `tests/test_app_visual.py`. n is 0 without a recommended or
+    representative candidate."""
+    from datetime import timedelta
+
+    def at(value: str) -> datetime:
+        return datetime.fromisoformat(value)
+
+    def floor15(t: datetime) -> datetime:
+        m = (t.hour * 60 + t.minute) // 15 * 15
+        return t.replace(hour=m // 60, minute=m % 60, second=0, microsecond=0)
+
+    def ceil15(t: datetime) -> datetime:
+        f = floor15(t)
+        return f if f == t else f + timedelta(minutes=15)
+
+    candidates = result.get("candidates") or []
+    report = result.get("infeasibility_report")
+    if result.get("recommended_plan_id") is not None:
+        shown_id = result["recommended_plan_id"]
+    elif report is not None and report.get("representative") is not None:
+        shown_id = report["representative"]["plan_id"]
+    else:
+        return T.TX_VIS_DAY, 0
+    (shown,) = [c for c in candidates if c["plan_id"] == shown_id]
+    top = max(c["round_index"] for c in candidates)
+    last = sorted((c for c in candidates if c["round_index"] == top), key=lambda c: c["departure_time"])
+    others = [c for c in last if c is not shown and c.get("eta_safe_end")
+              and [r["result"] for r in c["rule_results"] if r["rule_id"] == 1] == ["FAIL"]][:3]
+    drawn = [shown] + others
+    starts = [at(c["departure_time"]) for c in drawn]
+    ends = [at(c[k]) for c in drawn for k in ("eta_typ_end", "eta_safe_end") if c.get(k)]
+    ends += [at(v) for v in (shown.get("time_limit"), result["adopted_conditions"].get("latest_arrival")) if v]
+    ends = ends or starts
+    z0 = floor15(min(starts)) - timedelta(minutes=15)
+    z1 = ceil15(max(ends)) + timedelta(minutes=15)
+    return T.TX_VIS_DAY.format(**{"from": fmt_time(z0), "to": fmt_time(z1)}), 1
+
+
 @pytest.mark.parametrize("case_id", ["feasible-attached", "conditional-rejected", "round-trip-break-direction",
                                      "replan-infeasible", "target-gpx", "default-margin", "evaluation-failed",
                                      "not-in-gazetteer"])
@@ -879,6 +934,15 @@ def test_ac11_nfr1_every_time_distance_and_percentage_traces_to_a_field(case_id)
     at, result, _ = show_case(case_id)
     ok = allowed(result)
     strings = area_strings(at)
+    title, n = expected_daylight_title(result)                         # Amendment 1 (§12.2, CL-MVP-7)
+    prefix = T.TX_VIS_DAY.split("{from}")[0]
+    assert strings.count(prefix) == strings.count(title) == n
+    if n == 1:
+        strings = strings.replace(title, "")
+    bodies = [node.value for node in walk(at._tree) if kind(node) == "Html"]    # Amendment 2 (§13.2, CL-MVP-8)
+    assert all(body.startswith(V.STYLE) and body.count("<style") == 1 for body in bodies)
+    assert strings.count(V.STYLE) == len(bodies)
+    strings = strings.replace(V.STYLE, "")
     found = 0
     for token in re.findall(r"(?<!\d)(\d{2}:\d{2})(?!\d)", strings):
         assert token in ok["time"], token
@@ -1147,6 +1211,10 @@ AUTHORIZED_LINES = (
      '        # CL-CONF-11 (decision-20261204-issue86-qda §3): DD-CONF-1, DD-CONF-15 (1); only these two names.\n'
      '        return names is not None and names <= {"ENTRY_ENV_FILE", "load_backend"}\n'
      '    return False\n'),
+    # SPEC-APP v1.1 §14.6 (CR-02 MVP+ Wide, derivation-mvp-plus-impl §2.2): TX-APP-IDLE is now checked
+    # word for word in UI_CR01_DELTA §15; the G3 prototype keeps its own words.
+    ('    assert T.TX_APP_IDLE in prototype and T.TX_APP_INF_POINTER in prototype\n',
+     '    assert f"「{T.TX_APP_IDLE}」" in delta and T.TX_APP_INF_POINTER in prototype\n'),
 )
 
 
@@ -1161,7 +1229,7 @@ def test_r41_1_the_page_test_differs_from_app2_only_in_the_two_authorized_lines(
     assert hashlib.sha256(restored.encode("utf-8")).hexdigest() == APP2_PAGE_TEST_SHA256
     matcher = difflib.SequenceMatcher(None, restored.split("\n"), current.split("\n"), autojunk=False)
     changed = [i1 + 1 for tag, i1, _, _, _ in matcher.get_opcodes() if tag != "equal"]
-    assert changed == [321, 511, 1045, 1160, 1307, 1310, 1346, 1448, 1496, 1499]   # the starting lines in the APP-2 text
+    assert changed == [321, 511, 1045, 1160, 1291, 1307, 1310, 1346, 1448, 1496, 1499]   # the starting lines in the APP-2 text
 
 
 def test_r41_1_the_page_test_still_passes_in_full():

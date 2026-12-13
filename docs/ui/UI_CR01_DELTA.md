@@ -468,3 +468,66 @@ TX-CONF-SNAPSHOT-ONLY、TX-CONF-GPX-UNREADABLE、TX-CONF-GPX-LABEL、TX-CONF-HOR
 ### 14.5 OpenStreetMap 的出處（第 6 節的路線確認區塊）
 
 依據：SPEC-CONF 的 DD-CONF-13（`derivation-spec-conf.md`）。路線來自路線服務（`route_source` 是 `routing`）時，路線確認區塊的最後以 TX-CONF-OSM 顯示地圖資料的出處、授權與兩個連結；路線來自目標路線 GPX 時不顯示。示範入口同樣顯示（示範的快照是合成的，「模擬」的標示照舊）。程式：`app/mtc_app/results.py` 第 265～267 行。
+
+## 15. CR-02 MVP+（Wide）的介面差異
+
+> 這一節記錄專題負責人接受的 CR-02 MVP+ 相對於 G3 與本文件第 1～14 節的介面差異。依據：[CR-02 MVP+](../cr/CR-02-mvp-plus.md) 第二版（2026-12-12 Final Approval：ACCEPTED）與專題負責人的決定 D-70～D-73（`docs/governance/records/decisions/decision-20261127-acceptor-authorizations.md` 第 10 節）。介面的規格以 SPEC-APP v1.1（`docs/governance/records/decisions/derivation-spec-app.md` 第 14 節）為準；實作的範圍與驗收在 `docs/governance/records/decisions/derivation-mvp-plus-impl.md`。本文件檔首的狀態不變，第 1～14 節的文字不修改；G3 的 UI_DESIGN、UI_FLOW、UI_ACCEPTANCE 與 HTML 原型都不修改，原型不重做。這一節寫在實作之前，描述的是要做成什麼樣子；實作是否完成，以 W-MVP-IMPL 的 worklog 與 audit 為準，這一節不記錄實作的狀態。
+
+### 15.1 版面：標題列與兩區（D13，Wide）
+
+- 頁首改為一列：logo（裝飾）、原生的標題、資料模式的標籤；其下是一條等高線分隔帶（裝飾）。
+- 下方分成兩區。左邊是 **Mission Input**：示範橫幅與示範控制、Profile 區、Trip Planner、規劃進度、追問、路線確認區塊。右邊是 **Trip Result**：結果過期的提示與兩個分頁；尚未規劃時，Trip Result 分頁先顯示一張沒有文字的空白儀表圖。
+- 這取代第 2 節「單頁設計：Trip Planner 固定在上方」中的「固定在上方」：Trip Planner 改在左區。單頁、兩個分頁、分頁名稱與分頁的順序不變。各元素在自己的區內的順序，與第 2～12 節描述的由上到下的順序相同。
+- 路線確認區塊（第 6 節）放在左區、追問之後，不在兩個分頁之上。它仍然在兩個分頁之外，切換分頁時一直看得到；改變的只是位置：由「兩個分頁之上」改為「左區，與兩個分頁並列」。理由：放在右區分頁之上會把核心結果往下推約 700 像素（CR-02 MVP+ 第 2.1 節）。
+- 視窗很窄時，Streamlit 會把兩區上下排列，順序是 Mission Input 在前。只做基本的檢查（375 像素寬：沒有整頁的水平捲動、兩區的順序正確，第 13 節第 8 項的寬度）。
+- 側欄不使用。
+
+### 15.2 Design System（D4、D11）
+
+- 產品的顏色、字型與字級改為 Ridgeline theme（深色；主色 `#A24B0E`），只透過 Streamlit 1.67.0 的 theme 設定（根目錄 `.streamlit/config.toml`），不寫選取 Streamlit 元素的 CSS。這取代第 2 節所列 UI_DESIGN 第 1–3 節的顏色、字體與間距在產品上的作用；G3 的 Design System 保留為 G3 的紀錄。
+- 不變：狀態標籤的文字與顏色的意義（PASS／FAIL／UNKNOWN、FEASIBLE／CONDITIONAL／INFEASIBLE；CONDITIONAL 寫「有條件可行」）；綠色只用在 PASS 與 FEASIBLE；狀態一律有文字或形狀，不只靠顏色；不使用綠色的成功提示。
+- 對比度的目標：螢幕與暗室投影模型全部 ≥ 4.5:1，亮室投影模型全部 ≥ 3:1。投影模型與低對比截圖只是近似評估；實際投影的可讀性是交件前的確認事項。
+
+### 15.3 新元素與 Streamlit 1.67.0 的對應
+
+第 12 節說「每一項都是標準元件」；下列元素是唯一的例外，由 Presentation Module（`app/mtc_app/visual.py`）以 `st.html` 輸出，圖形一律是 SVG data URI 的圖片，不執行 JavaScript、不載入外部資源、不選取 Streamlit 的元素（SPEC-APP v1.1 §14.2 的條件 (a)–(g)）。
+
+| 新元素 | 位置 | 內容與限制 |
+| --- | --- | --- |
+| Departure Clock | Trip Result：可行時在四張數值卡片的左邊（卡片改成 2×2，內容與順序不變）；無可行解時在原因摘要之下 | 半圓儀表：最後一輪每個候選一個刻度（依計畫狀態著色並以長短區分）、時間限制、推薦或代表候選的指針。圖片有替代文字，寫出第一個與最後一個出發時間、間隔與個數 |
+| Daylight Window | Trip Result：抵達時間的固定句子之後；無可行解時接在 Departure Clock 之後 | 全日軸加放大區間（範圍由資料決定）：出發、典型與保守抵達、時間限制與餘裕。不顯示民用暮光的時間（結果裡沒有這個值）；時間限制只依它與最晚抵達時間的比較標示來源，相等時不宣稱唯一的來源 |
+| Mission Validation | Validation & Replanning：可行時在逐條規則之前；無可行解時在代表候選的逐條規則之前 | 規則 1–4（可行時加規則 5）的燈號，只有名稱與狀態；理由與證據仍在下方原有的逐條規則中 |
+| Validation Matrix | Validation & Replanning：可行時在逐條規則之前；無可行解時在原因摘要之後 | 規則 1–4 × 最後一輪候選的矩陣，每列附 FAIL／UNKNOWN 的數量；PASS 是短格、FAIL 是整格、UNKNOWN 是斜線 |
+| Brand 元素（logo、等高線分隔帶、空白儀表圖） | 標題列、標題之下、尚未規劃時的 Trip Result 分頁 | 裝飾，沒有文字（`aria-hidden`）；標題仍是原生的標題 |
+
+圖中的資訊都能由替代文字或原生元素取得，沒有只在滑鼠停留時出現的資訊（UI_DESIGN 第 7 節照舊）。
+
+### 15.4 取代的內容
+
+- 無可行解時「各規則的 FAIL 統計」的說明與兩欄表格（第 2 節、UI_FLOW 第 4 節）改為 Validation Matrix 呈現：矩陣每一列的 FAIL 數就是原本表格中該規則的數字，同一組數字不再出現兩次。原因摘要、替代方案（未經驗證、不自動執行）與重新規劃紀錄不變。
+- 沒有代表性失敗候選時，和原本一樣不顯示統計（矩陣）與代表候選。
+
+### 15.5 文字
+
+兩則固定文字改為不依方向的寫法（專題負責人接受，D-71），因為在 Wide 版面中，條件與訊息在左區、窄螢幕時在上方：
+
+| 代號 | 原本 | 改為 |
+| --- | --- | --- |
+| TX-APP-IDLE（尚未規劃時） | 「尚未規劃。填好上方的條件後按「規劃」。」（G3 原型的文字；原型保留原樣） | 「尚未規劃。填好 Trip Planner 的條件後按「規劃」。」 |
+| TX-APP-NO-PLAN（這次沒有產生計畫時） | 「這次沒有產生計畫，原因見上方的訊息。」 | 「這次沒有產生計畫，原因見 Trip Planner 的訊息。」 |
+
+結果過期的提示「下方仍是上次規劃的結果」不改：過期提示就在兩個分頁之上。新元件的固定文字（TX-VIS-\*）以 SPEC-APP v1.1 §14.6 為準，這裡不重抄；它們同樣不把保守估計稱為百分位數。
+
+### 15.6 不變的內容
+
+第 2 節的其他各列照舊，包括：三個畫面的結構、只有「規劃」按鈕會觸發規劃、修改欄位後標示過期並列出變更的欄位、規劃期間顯示步驟文字不顯示百分比、追問只有一輪、重新規劃最多 2 次、規則 5 在「最終輸出的驗證」區塊顯示一次、來源證據的內容與類型標籤、典型與保守估計的用語、不使用的互動。
+
+### 15.7 對驗收條件的影響
+
+- CR-02 MVP+ 第 6 節的 AC-1～AC-13 與 `derivation-mvp-plus-impl.md` 第 5.1 節的 V-1～V-7 適用於 MVP+ 的介面。
+- 第 11 節與第 13 節第 8 項的「375 像素寬度沒有整頁的水平溢出」在 Wide 版面照舊檢查（V-7）。
+- 原型與 MVP+ 介面不一致的地方，除第 12 節末段所列之外，另有：頁首與兩區的版面、Ridgeline 的顏色與字型、上列四個新元件、Validation Matrix 取代 FAIL 統計表、TX-APP-IDLE 的文字。回歸腳本 `prototype/g3-audit-check.js` 照舊只適用於 G3 的原型。
+
+### 15.8 沒有驗證的事
+
+截至這一節寫定時，上述介面只在 CR-02 的獨立 PoC 中實作與截圖（Windows 的無頭 Chrome，1920×1080 與 1366×768），產品程式還沒有修改。窄螢幕的實際畫面、實際投影的可讀性都還沒有確認。

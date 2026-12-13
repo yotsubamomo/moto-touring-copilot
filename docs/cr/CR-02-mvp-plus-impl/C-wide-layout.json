@@ -1,0 +1,230 @@
+{
+ "C-wide-1920-initial": {
+  "hscroll": false,
+  "scrollWidth": 1920,
+  "clientWidth": 1920,
+  "height": 1842,
+  "button": [
+   1626,
+   1666
+  ],
+  "button_in_sidebar": false,
+  "panel_top": 280,
+  "decision": null,
+  "core": null,
+  "matrix": null,
+  "metrics": 0
+ },
+ "C-wide-1920-s01-trip": {
+  "hscroll": false,
+  "scrollWidth": 1920,
+  "clientWidth": 1920,
+  "height": 2870,
+  "button": [
+   1664,
+   1704
+  ],
+  "button_in_sidebar": false,
+  "panel_top": 280,
+  "decision": [
+   280,
+   628
+  ],
+  "core": [
+   280,
+   1019
+  ],
+  "matrix": null,
+  "metrics": 4,
+  "decision_in_first_screen": true,
+  "scroll_to_decision": 0,
+  "decision_with_button": false,
+  "after_click_decision": -360,
+  "core_in_first_screen": true,
+  "scroll_to_core": 0,
+  "core_with_button": false,
+  "after_click_core": -360
+ },
+ "C-wide-1920-s01-validation": {
+  "hscroll": false,
+  "scrollWidth": 1920,
+  "clientWidth": 1920,
+  "height": 2830,
+  "button": [
+   1664,
+   1704
+  ],
+  "button_in_sidebar": false,
+  "panel_top": 280,
+  "decision": null,
+  "core": null,
+  "matrix": [
+   494,
+   683
+  ],
+  "metrics": 0
+ },
+ "C-wide-1920-s06-trip": {
+  "hscroll": false,
+  "scrollWidth": 1920,
+  "clientWidth": 1920,
+  "height": 2676,
+  "button": [
+   1626,
+   1666
+  ],
+  "button_in_sidebar": false,
+  "panel_top": 280,
+  "decision": [
+   280,
+   700
+  ],
+  "core": [
+   280,
+   1099
+  ],
+  "matrix": null,
+  "metrics": 0,
+  "decision_in_first_screen": true,
+  "scroll_to_decision": 0,
+  "decision_with_button": false,
+  "after_click_decision": -322,
+  "core_in_first_screen": false,
+  "scroll_to_core": 19,
+  "core_with_button": false,
+  "after_click_core": -322
+ },
+ "C-wide-1920-s06-validation": {
+  "hscroll": false,
+  "scrollWidth": 1920,
+  "clientWidth": 1920,
+  "height": 2636,
+  "button": [
+   1626,
+   1666
+  ],
+  "button_in_sidebar": false,
+  "panel_top": 280,
+  "decision": null,
+  "core": null,
+  "matrix": [
+   368,
+   556
+  ],
+  "metrics": 0
+ },
+ "C-wide-1366-initial": {
+  "hscroll": false,
+  "scrollWidth": 1366,
+  "clientWidth": 1366,
+  "height": 1912,
+  "button": [
+   1696,
+   1736
+  ],
+  "button_in_sidebar": false,
+  "panel_top": 280,
+  "decision": null,
+  "core": null,
+  "matrix": null,
+  "metrics": 0
+ },
+ "C-wide-1366-s01-trip": {
+  "hscroll": false,
+  "scrollWidth": 1366,
+  "clientWidth": 1366,
+  "height": 2958,
+  "button": [
+   1735,
+   1775
+  ],
+  "button_in_sidebar": false,
+  "panel_top": 280,
+  "decision": [
+   280,
+   610
+  ],
+  "core": [
+   280,
+   956
+  ],
+  "matrix": null,
+  "metrics": 4,
+  "decision_in_first_screen": true,
+  "scroll_to_decision": 0,
+  "decision_with_button": false,
+  "after_click_decision": -743,
+  "core_in_first_screen": false,
+  "scroll_to_core": 188,
+  "core_with_button": false,
+  "after_click_core": -743
+ },
+ "C-wide-1366-s01-validation": {
+  "hscroll": false,
+  "scrollWidth": 1366,
+  "clientWidth": 1366,
+  "height": 2918,
+  "button": [
+   1735,
+   1775
+  ],
+  "button_in_sidebar": false,
+  "panel_top": 280,
+  "decision": null,
+  "core": null,
+  "matrix": [
+   494,
+   683
+  ],
+  "metrics": 0
+ },
+ "C-wide-1366-s06-trip": {
+  "hscroll": false,
+  "scrollWidth": 1366,
+  "clientWidth": 1366,
+  "height": 2791,
+  "button": [
+   1696,
+   1736
+  ],
+  "button_in_sidebar": false,
+  "panel_top": 280,
+  "decision": [
+   280,
+   724
+  ],
+  "core": [
+   280,
+   1041
+  ],
+  "matrix": null,
+  "metrics": 0,
+  "decision_in_first_screen": true,
+  "scroll_to_decision": 0,
+  "decision_with_button": false,
+  "after_click_decision": -704,
+  "core_in_first_screen": false,
+  "scroll_to_core": 273,
+  "core_with_button": false,
+  "after_click_core": -704
+ },
+ "C-wide-1366-s06-validation": {
+  "hscroll": false,
+  "scrollWidth": 1366,
+  "clientWidth": 1366,
+  "height": 2751,
+  "button": [
+   1696,
+   1736
+  ],
+  "button_in_sidebar": false,
+  "panel_top": 280,
+  "decision": null,
+  "core": null,
+  "matrix": [
+   392,
+   580
+  ],
+  "metrics": 0
+ }
+}

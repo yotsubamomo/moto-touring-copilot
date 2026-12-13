@@ -12,7 +12,7 @@ import aiohttp
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 PORT = 9334
 W, H0, DSF = 1100, 900, 1.5
-URL = "http://localhost:8501/"
+URL = os.environ.get("UI_GUIDE_URL", "http://localhost:8501/")
 
 SCENARIOS = [
     ("s01", "示範：可行的計畫（附上 Planner 的補充說明）"),

@@ -89,7 +89,7 @@ LABEL_LIVE = ("真實 API", "gray")
 TAB_NAMES = ("Trip Result", "Validation & Replanning")
 
 # prototype/index.html (the result area without a result; the infeasible pointer).
-TX_APP_IDLE = "尚未規劃。填好上方的條件後按「規劃」。"
+TX_APP_IDLE = "尚未規劃。填好 Trip Planner 的條件後按「規劃」。"            # SPEC-APP v1.1 §14.6 (Wide)
 TX_APP_INF_POINTER = "原因、代表候選與替代方案在「Validation & Replanning」分頁。"
 
 # UI_CR01_DELTA §3.1 and §4: the Profile block and the vocabulary block.
@@ -111,7 +111,7 @@ TX_APP_PROFILE_UPLOAD_PENDING = "歷史 GPX 的上傳與 Profile 的更新尚未
 # TX-ING-NO-STORE and TX-ING-DEMO-NO-UPLOAD (below). It stays defined as the record's text (SPEC-APP).
 TX_APP_VOCAB_NOT_SET = "公路與地標詞彙表尚未設定。"
 TX_APP_INTERNAL = "系統發生內部錯誤，這次沒有產生計畫。請再按一次「規劃」；仍然失敗時，請回報這個問題。"
-TX_APP_NO_PLAN = "這次沒有產生計畫，原因見上方的訊息。"
+TX_APP_NO_PLAN = "這次沒有產生計畫，原因見 Trip Planner 的訊息。"               # SPEC-APP v1.1 §14.6 (Wide)
 TX_APP_OUTPUT_ERROR = ("由固定模板組成的說明沒有通過規則 5（可追溯檢查），這次不顯示計畫狀態與建議的出發時間。"
                        "請回報這個問題；你可以再按一次「規劃」。")
 TX_APP_FIELD_SUMMARY = "請修正下列欄位後再按「規劃」："
@@ -463,3 +463,48 @@ TX_CONF_GPX_UNREADABLE = "讀不到這個路徑的目標路線 GPX：請確認�
 TX_CONF_GPX_LABEL = "已讀取指定的目標路線 GPX"
 TX_CONF_MISSING = MappingProxyType({"knowledge": "說明用的知識庫"})   # after BE-3's seven (rule3 last)
 TX_CONF_ENTRY = "{name}（進入端：{entry}）"          # the entry's name from the vocabulary
+
+# ================================================================ (DA) derivation-spec-app §14.6 (SPEC-APP v1.1)
+# The texts of the Presentation Module `visual.py` (CR-02 MVP+ §4.6; the labels inside the drawings
+# and the alt texts are the accepted PoC's, `docs/cr/CR-02-art-direction/poc-streamlit/ridgeline.py`).
+# TX-VIS-LIMIT and TX-VIS-PRECISION are word for word §14.6 (CL-MVP-6).
+
+# TX-VIS-CLOCK: the Departure Clock's title and caption; a count is 「{status} {k} 個」, joined by 「、」.
+TX_VIS_CLOCK = "DEPARTURE CLOCK"
+TX_VIS_CLOCK_CAPTION = "候選 {first}–{last}・每 {step} 分鐘・共 {n} 個（{counts}）"
+TX_VIS_COUNT = "{status} {k} 個"
+TX_VIS_CLOCK_LIMIT = "限制 {t}"
+
+# TX-VIS-DAY, TX-VIS-LIMIT (D9: earlier than the latest arrival / equal / later or missing) and
+# TX-VIS-PRECISION; the labels of the zoom.
+TX_VIS_DAY = "DAYLIGHT WINDOW・放大 {from}–{to}"
+TX_VIS_LIMIT = MappingProxyType({
+    "equal": "時間限制 {t}（等於最晚抵達時間）",
+    "dusk": "時間限制 {t}（早於最晚抵達時間：民用暮光終，EV-DUSK）",
+    "plain": "時間限制 {t}",
+})
+TX_VIS_PRECISION = ("時間顯示到分鐘，秒數捨去；時間餘裕以秒計算後取整分鐘，所以可能和兩個顯示的時間相減差 1 分鐘。"
+                    "時間限制取最晚抵達時間與民用暮光終之中較早的一個。")
+TX_VIS_DAY_DEPART = "出發 {t}"
+TX_VIS_DAY_ARRIVALS = "典型 {typ}・保守 {safe}"
+TX_VIS_DAY_MARGIN = "餘裕 {margin}"
+TX_VIS_DAY_REPRESENTATIVE = "{who} {dep}（不是建議）・保守 {safe}"
+TX_VIS_DAY_FAIL = "{dep} 出發・保守 {safe}・{rule} FAIL"
+
+# TX-VIS-MISSION ({who} is TX_RECOMMENDED_CANDIDATE or TX_REPRESENTATIVE) and a light's rule number.
+TX_VIS_MISSION = "MISSION VALIDATION・{who}（{t} 出發）"
+
+# TX-VIS-MATRIX: the title (before TX_FAIL_COUNTS_CAPTION), the legend and a row's counts.
+TX_VIS_MATRIX = "VALIDATION MATRIX・"
+TX_VIS_LEGEND = ("PASS（短格）", "FAIL（整格）", "UNKNOWN（斜線）")
+TX_VIS_FAIL_COUNT = "FAIL {k}"
+TX_VIS_UNKNOWN_COUNT = "・UNKNOWN {k}"
+
+# TX-VIS-ALT-*: the alt texts of the two data drawings, built from the same values.
+TX_VIS_ALT_CLOCK = "出發時鐘：候選出發時間 {first} 到 {last}，每 {step} 分鐘，共 {n} 個；{counts}"
+TX_VIS_ALT_WHO = "；{who} {t}"
+TX_VIS_ALT_LIMIT = "；時間限制 {t}"
+TX_VIS_ALT_DAY = "日照窗：{limit}；出發 {dep}，典型抵達 {typ}，保守抵達 {safe}，餘裕 {margin}"
+TX_VIS_ALT_DAY_REPRESENTATIVE = "日照窗：{limit}；{who} {dep}，保守抵達 {safe}"
+TX_VIS_ALT_DAY_FAIL = "；{dep} 出發保守抵達 {safe}，{rule} FAIL"
+TX_VIS_ALT_END = "。"

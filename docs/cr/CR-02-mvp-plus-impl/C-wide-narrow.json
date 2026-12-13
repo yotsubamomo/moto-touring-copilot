@@ -1,0 +1,154 @@
+{
+ "initial": {
+  "mission": [
+   16,
+   446,
+   359,
+   2072
+  ],
+  "result": [
+   16,
+   2136,
+   359,
+   2413
+  ],
+  "same_column": false,
+  "textarea": [
+   33,
+   919,
+   342,
+   1011
+  ],
+  "tablist": [
+   16,
+   2136,
+   359,
+   2176
+  ],
+  "images": [
+   [
+    "rg-logo",
+    44
+   ],
+   [
+    "rg-strip",
+    1600
+   ],
+   [
+    "rg-idleart",
+    640
+   ]
+  ],
+  "hscroll": false,
+  "scrollWidth": 375,
+  "clientWidth": 375,
+  "mission_above_result": true,
+  "images_loaded": true,
+  "no_hscroll": true,
+  "pass": true
+ },
+ "s01": {
+  "mission": [
+   16,
+   446,
+   359,
+   3070
+  ],
+  "result": [
+   16,
+   3134,
+   359,
+   6556
+  ],
+  "same_column": false,
+  "textarea": [
+   33,
+   919,
+   342,
+   1011
+  ],
+  "tablist": [
+   16,
+   3134,
+   359,
+   3174
+  ],
+  "images": [
+   [
+    "rg-logo",
+    44
+   ],
+   [
+    "rg-strip",
+    1600
+   ],
+   [
+    "rg-clock",
+    340
+   ],
+   [
+    "rg-day",
+    704
+   ]
+  ],
+  "hscroll": false,
+  "scrollWidth": 375,
+  "clientWidth": 375,
+  "mission_above_result": true,
+  "images_loaded": true,
+  "no_hscroll": true,
+  "pass": true
+ },
+ "s06": {
+  "mission": [
+   16,
+   446,
+   359,
+   3032
+  ],
+  "result": [
+   16,
+   3096,
+   359,
+   5163
+  ],
+  "same_column": false,
+  "textarea": [
+   33,
+   919,
+   342,
+   1011
+  ],
+  "tablist": [
+   16,
+   3096,
+   359,
+   3136
+  ],
+  "images": [
+   [
+    "rg-logo",
+    44
+   ],
+   [
+    "rg-strip",
+    1600
+   ],
+   [
+    "rg-clock",
+    340
+   ],
+   [
+    "rg-day",
+    704
+   ]
+  ],
+  "hscroll": false,
+  "scrollWidth": 375,
+  "clientWidth": 375,
+  "mission_above_result": true,
+  "images_loaded": true,
+  "no_hscroll": true,
+  "pass": true
+ }
+}
