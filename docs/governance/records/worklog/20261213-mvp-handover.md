@@ -357,3 +357,42 @@ S ＝ `318fb4f`，是 R1 以 CLOSURE 結案時審查的 commit。M ＝ `dfeea94a
 | devlog | 繳交前重新匯出 |
 | 上傳與繳交 | RB-2 |
 | TI-HO-1、T-1／F-6 | tracked item，不阻斷 |
+
+## 11. Push、PR #103、合併（HG-8、HG-9）與合併 commit 上的 gate（派工者；2026-12-13）
+
+**Push、PR 與合併**：
+- 第 10 節之後，以 `git push -u origin mvp-handover` 推上遠端，遠端 tip 為 `c193aa1`。
+- 開 PR #103「TI-MVP-HANDOVER: deliverables aligned with the MVP+ baseline 85a5c5a, and the PR #102 merge record」，base `main`，PR 說明沒有 Claude 標記。GitHub 回報 `MERGEABLE`／`CLEAN`；本 repo 沒有 CI 檢查。開 PR 是依 D-76「最後提供 Handover Evidence 與 PR」。
+- acceptor 指示「幫我合併」（RB-1），派工者執行 `gh pr merge 103 --merge --match-head-commit c193aa18143331837db430cd5209bb2de28a8026`。
+- 2026-12-13T03:47:52Z 合併，merge commit 為 `2620bedb6afa301379f93f02527c20a9f49afa3f`，父 commit 是 `85a5c5a` 與 `c193aa1`。`gh pr view 103` 讀回 `MERGED`。
+- 合併方式是 merge commit，沒有 squash 或 rebase（HG-8）；在繳交之前合併（HG-9）。
+- 本機 `main` 已 fast-forward 到 `2620bed`。遠端 branch `mvp-handover`、`cr02-mvp-plus-impl` 與兩個 stash 都保留。
+
+**合併 commit 上的 gate**（`2620bed`）：在本機 checkout 執行，HEAD 的 tree 與 `2620bed` 相同，追蹤中的檔案在執行前後都沒有修改。
+
+| 檢查 | 結果 |
+| --- | --- |
+| merge commit 的 tree 與 PR head `c193aa1` 相同（`git diff --quiet c193aa1 2620bed`） | 是，exit 0 |
+| `git diff --quiet 85a5c5a 2620bed -- src app tests pyproject.toml .streamlit experiments` | exit 0 |
+| 追蹤中的私有檔與不進 git 的檔：`.env`、`*.gpx`、`*.fit`、`data/`、`*.zip`、`.claude/launch.json`、`docs/final/devlog/sessions/`、`docs/final/video/build/` | 0 |
+| `.venv/Scripts/python.exe -X utf8 -m pytest -q -p no:cacheprovider` | **17538 passed**（594.43 秒），exit 0 |
+| `moto_copilot.contracts`（`tests/fixtures/contract_v02/mock_dataset.json`） | `derived_segments`、`route_catalog`、`pace_table`、`eta_output` 都是 OK，exit 0 |
+
+**產物重建的盤點**：比對 `85a5c5a..2620bed`，看 `docs/final/` 中由腳本產生或擷取的檔案在本次是否重新產生。
+
+| 產物 | 本次 | 說明 |
+| --- | --- | --- |
+| `final-slides.pptx` | 重新產生 | 由 `build_final_slides.py` 產生，27 頁 |
+| UI Guide 的 `index.html`、`img/` | 重新產生 | `img/` 的 PNG 有 117 個檔名出現在 diff 中（新增 106 張、刪除 11 張），都由 `app/demo.py` 在 `85a5c5a` 上擷取 |
+| DIC3：`project-analysis.docx`／`.pdf`、`infographic-a4.pptx`／`.pdf`／`.png` | 重新產生 | 由 `build_dic3.py` 產生；報告從 4 頁變成 5 頁 |
+| 論文的 PDF | 沒有產生 | repo 中沒有論文的 PDF。`sections/03_system.tex` 改了兩句，需要 acceptor 在 Overleaf 重新編譯（NOT VERIFIED）；`figures/architecture.*` 沒有修改，屬於禁止範圍 |
+| 影片：MP4、`demo-frames/`、`final-video.srt`、`narration.md`、`build_video.py`、`capture/` | **沒有重建** | 依 D-77 (A)，只在 `video/README.md` 加註。MP4 不進 git，YouTube 上的版本不變 |
+| devlog 匯出 | 沒有重建 | 依既有的 P8／P9 步驟，繳交前重新匯出 |
+
+**影片的重現性（觀察，記為 tracked item TI-HO-2）**：
+- `build_video.py` 的 deck 步驟會讀 `docs/final/final-slides.pptx`，在第 18 頁之後插入 `demo-frames/`，並逐頁配上 `narration.md` 的旁白。
+- 本次的 `final-slides.pptx` 已經是 MVP+ 版本，所以在 `2620bed` 上重跑 `build_video.py`，結果會是新簡報加上 B4 的示範畫面與舊旁白，不會重現 YouTube 上的影片。
+- 重現已發布的影片，要用 `85a5c5a`（或更早的 `a433e78`）的 checkout。
+- 這不影響已發布影片的內容，也不違反 D-77（影片的原始檔都沒有修改）。不過 `video/README.md` 的建置說明沒有寫明這一點。是否補註，或是否改選 D-77 的 (B) 重拍，由 acceptor 決定。
+
+本節在本機分支 `record-pr103-merge`（從 `2620bed` 開出），只 commit 在本機，沒有 push（RB-1）。
