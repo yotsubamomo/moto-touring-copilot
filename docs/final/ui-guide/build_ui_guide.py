@@ -29,8 +29,9 @@ SCENARIOS = [
     ("s17", "配速表使用預設的安全餘裕", "從示範車站出發，經示範山莊到示範山頂來回，整趟不休息。"),
 ]
 
-PARTS = [("b-questions", "追問"), ("c0-message", "行程描述下方的訊息"),
-         ("c-result", "按「規劃」之後：進度、路線與 Trip Result 分頁"), ("d-validation", "Validation & Replanning 分頁")]
+PARTS = [("a-input", "載入情境後的左側 Mission Input（Trip Planner）"), ("b-questions", "追問（左側）"),
+         ("c0-message", "行程描述下方的訊息（左側）"), ("c-mission", "按「規劃」之後的左側：進度與路線"),
+         ("c-result", "右側 Trip Result 區：Trip Result 分頁"), ("d-validation", "右側 Trip Result 區：Validation & Replanning 分頁")]
 
 
 def block(sid, label, desc):
