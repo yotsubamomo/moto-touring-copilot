@@ -613,3 +613,35 @@ F-2 的規則編號與說法的核對：
 | 本 commit | `narration.md`（S22、D3）、`final-video.srt`、本 worklog 第 14 節 |
 
 沒有讀取、列出或搜尋 `data/`；沒有讀 `.env`；沒有執行或擷取 `app/main.py`；沒有呼叫付費 API。網路傳送只有 TTS（旁白文字）。
+
+## 15. 派工者紀錄：C2 R2 與交給 acceptor 的項目（2026-12-13）
+
+**Binding**：
+
+| 對象 | 訊息數 | (model, effort) | 判定 |
+| --- | --- | --- | --- |
+| Executor（含 correction） | 193 則 | 全部 (`claude-opus-5-5`, `high`) | 符合 |
+| Primary Reviewer（R1 與 R2，同一個 context） | 130 則 | 全部 (`claude-opus-5-5`, `high`) | 符合 |
+
+**R2 審查包**：
+- 以 `video_pack.py` 產生，S2 = `7c68a57`，基準 `2620bed`。MANIFEST 的 sha256 是 `cea42ee9…ce3f`。
+- 派工者在派工時說新增行中 `win-user-path` 的 3 個命中「都在 worklog」。這不正確：兩個在 worklog（第 496、597 行），一個在 R1 紀錄的第 171 行。三個都是樣式字串 `X:\Users\`，不是實際路徑，Reviewer 也已指出。
+
+**R2 結果**（`docs/governance/records/audit/20261213-mvp-handover-c2-r2.md`）：**CLOSURE**。
+
+| Finding | 狀態 |
+| --- | --- |
+| F-1、F-2 | 已解決（`7c68a57`） |
+| F-3 | 開著，列為 V2 的 checklist：`live-demo-script.md` 的三句、`DESIGN.md` §9.5、`README.md` 的影片列、DIC3 與資訊圖表 |
+| F-4（新增，Low） | `docs/final/video/README.md` 第 13 行仍是 V1 的長度、大小與字幕行數。V2 一併改正，實際值是 638.80 秒、102,567,440 bytes、180 行。Reviewer 的條件：如果 V2 沒有發生，這一行仍要在 HG-1 之前改正並經審查，才能合併 |
+
+**V1 的狀態**：
+- V1 的影片原始檔已完成並經 R1、R2 審查。
+- MP4 是 `docs/final/video/build/final-video.mp4`，sha256 `c40ce624…4594`，長度 10 分 38.8 秒，不進 git。
+- 示範畫面約在 6:00～7:51。
+
+**交給 acceptor 的項目**（RB-2）：
+1. 審看 MP4。
+2. 上傳 YouTube，並附上 `final-video.srt`。
+3. 決定舊影片 `https://youtu.be/kAsRXyvdqr4` 是否下架。
+4. 把新網址交給派工者，之後進行 V2（網址更新、F-3、F-4），再經 audit 與 release gate。
