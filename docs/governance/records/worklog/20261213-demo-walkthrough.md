@@ -122,3 +122,15 @@
 **Commit**：本節與修正在同一個 commit（SHA 見 `git log`，訊息第一行 `[Modify] – Correct the step 3 line to name the demo station start (D-82)`）。
 
 完成且依 policy 未要求 independent audit。
+
+## 7. 派工者紀錄（2026-12-13）
+
+- **派工**：主 session 以 `gov-executor` subagent 派工（背景執行）。之後以同一個 agent 做 D-82 的 targeted correction（SendMessage 續接）。派工內容寫明 `data/` 的禁令，也逐一列出可以讀的檔案。
+- **Binding**：結案前讀 subagent transcript，`agentType` = `gov-executor`，觀測到 `{(claude-opus-5-5, high): 120}`，只有一個元素，等於有效 mapping。這次涵蓋第二、三個 commit 的部分。
+- **D-82**：Executor 回報步驟 3 的台詞「一樣的路線」與 S-06 的起點不符。派工者以 `docs/final/ui-guide/index.html` 的 S-01（從示範出發點出發）與 S-06（從示範車站出發）確認後，依 D-19 指示更正。`live-demo-script.md` 的 diff 只有那一列。
+- **派工者的核對**（在 `93f5eed` 上）：
+  - `git log c85bde8..HEAD` 有三個 commit：`356a326`、`23bcf42`、`93f5eed`；
+  - `git diff --name-only c85bde8 HEAD` 只有契約允許的 5 個檔；
+  - 以 PowerPoint COM 匯出 12 頁，目視第 2、4、8 頁：文字沒有溢出，數字與 `live-demo-script.md` 第 3、7 節相同，每頁都有「模擬・合成資料」標籤。
+- **沒有做的**：台詞實際念讀計時 NOT RUN；在報告用的筆電與投影機上顯示 NOT VERIFIED（AC-9、P15 仍待 acceptor）。
+- 本 worklog 與 D-81、D-82 在分支 `demo-walkthrough`，本機 commit，沒有 push（RB-1）。
