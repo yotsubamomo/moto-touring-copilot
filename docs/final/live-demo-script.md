@@ -18,6 +18,7 @@
 - 期末影片（https://youtu.be/HSCrkiSuj-M，2026-12-13 在 MVP+ 上重拍）在同一個位置插入 6 張示範畫面，用的是同樣的兩個情境（可行的計畫、重新規劃兩次之後仍然不可行）；影片與現場示範都是 MVP+ 的介面。
 - 10 分鐘扣掉示範的 2 分 30 秒，簡報的 27 頁要在 7 分 30 秒內講完，平均每頁約 17 秒。講稿 `docs/final/final-slides-script.md` 是逐頁的完整版本，現場需要自己濃縮。
 - 時間不夠時，示範只做第 3 節的步驟 0、1、3、4（約 2 分鐘）：略過步驟 2，在步驟 4 一起講 Validation 分頁。
+- 演練與備案用的操作簡報與逐字稿（依本稿產生）：`docs/final/demo-walkthrough/demo-walkthrough.pptx`、`demo-walkthrough-script.md`，由同目錄的 `build_demo_walkthrough.py` 產生。
 
 ## 2. 報告前的準備
 
