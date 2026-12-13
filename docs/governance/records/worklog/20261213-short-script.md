@@ -57,3 +57,14 @@
 ## 6. Commit
 
 - 本機 commit（分支 `final-slides-short-script`），暫存新檔、`docs/final/live-demo-script.md` 與本 worklog；SHA 見回報與 `git log`。未 push。
+
+## 7. 派工者紀錄（2026-12-13）
+
+- **派工**：主 session 以 `gov-executor` subagent 派工（背景執行）。派工內容寫明 `data/` 的禁令，並逐一列出可以讀的檔案。
+- **Binding**（補第 2 節）：結案前讀 subagent transcript，`agentType` = `gov-executor`，觀測到 `{(claude-opus-5-5, high): 47}`，只有一個元素，等於有效 mapping。
+- **派工者的核對**（在 `ea8ff4f` 上）：
+  - `git diff --name-only 862a6e5 HEAD` 只有契約允許的 3 個檔；`live-demo-script.md` 的 diff 只有第 19 行；
+  - 逐頁讀過精簡稿。抽查以下事實，都能在完整講稿找到相同的數字與限定語：模型名稱、E2 的 13 題與 15 題、21 趟、保留行程 3 趟只作描述、計畫最多 CONDITIONAL、W-LIVE-4 的路線、6.63 美元、投影機可讀性未確認；
+  - E1 Lite 與 E2 的結論方向和完整講稿相同。
+- **沒有做的**：實際念讀計時 NOT RUN（Executor 的疑慮 1、2 照錄，留待 acceptor 演練時確認）。
+- 本 worklog 與 D-83 在分支 `final-slides-short-script`，本機 commit，沒有 push（RB-1）。
