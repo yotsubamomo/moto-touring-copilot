@@ -92,7 +92,7 @@ A1、A2 的這兩個指標依計畫自己宣告的出發與抵達時間判定，
 | [Proposal 簡報（PPTX）](docs/proposal/proposal-slides.pptx) | 16 頁，逐字稿在備忘稿 |
 | [Proposal 簡報影片（YouTube）](https://youtu.be/9ZBrHomaZoI) | 9 分 59 秒，AI 語音旁白，字幕內嵌 |
 | [期末簡報（PPTX）](docs/final/final-slides.pptx) | 27 頁，講稿在 [final-slides-script.md](docs/final/final-slides-script.md) 與備忘稿 |
-| [期末影片（YouTube）](https://youtu.be/kAsRXyvdqr4) | 簡報加示範入口畫面的 AI 旁白影片（10 分 20 秒）；旁白稿、字幕與產生腳本在 [docs/final/video/](docs/final/video/)，MP4 不放在 repo。影片是 2026-12-06 在 B4（`058b19e`）上製作，示範畫面是 B4 的介面；MVP+（`85a5c5a`）只改了呈現層，Backend、Agent、Validation、Data Model 與實驗結果沒有變；目前的介面見下面的介面操作說明與現場示範 |
+| [期末影片（YouTube）](https://youtu.be/HSCrkiSuj-M) | 簡報加示範入口畫面的 AI 旁白影片（10 分 39 秒）；旁白稿、字幕與產生腳本在 [docs/final/video/](docs/final/video/)，MP4 不放在 repo。2026-12-13 在 MVP+（`85a5c5a`）上重拍（D-78）：27 頁的期末簡報，第 18 頁之後插入 6 張示範畫面。示範畫面是 MVP+ 的介面，來自示範入口（模擬，合成資料與腳本化的 Planner，不是實際執行）。2026-12-06 在 B4 上製作的前一版，說明見 [docs/final/video/README.md](docs/final/video/README.md) |
 | [現場報告的示範操作稿](docs/final/live-demo-script.md) | MVP+ 寬版介面的示範入口操作（約 2 分 30 秒）、台詞、備案；2026-12-13 在瀏覽器中走查並計時；報告用筆電的演練 NOT RUN |
 | [介面操作說明](docs/final/ui-guide/index.html) | 示範入口每個畫面與 17 個示範情境的擷圖（2026-12-13 以 `85a5c5a` 的寬版介面重新擷取），附編號與回饋表，給組員審閱介面用（HTML，用瀏覽器開啟） |
 | [會議論文初稿](docs/final/paper/) | IEEEtran 格式的 LaTeX 原始檔；編譯方式見該資料夾的 README |
