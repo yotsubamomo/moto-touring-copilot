@@ -1,8 +1,15 @@
-{"scenario": "示範：可行的計畫（附上 Planner 的補充說明）",
- "steps": [
-  {"op": "shot", "name": "a0_loaded", "scroll_text": "Trip Planner", "offset": -20},
-  {"op": "click_text", "text": "規劃", "after": 4},
-  {"op": "dump", "name": "a_dump"},
-  {"op": "shot", "name": "a1_route", "scroll_text": "規劃結束", "offset": -20},
-  {"op": "shot", "name": "a2_result", "scroll_text": "FEASIBLE", "offset": -60}
+{"steps": [
+  {"op": "scenario", "label": "示範：可行的計畫（附上 Planner 的補充說明）"},
+  {"op": "top"},
+  {"op": "shot", "name": "d1-mission-input"},
+  {"op": "button", "text": "規劃", "after": 3},
+  {"op": "dump", "name": "feasible-result"},
+  {"op": "top"},
+  {"op": "scroll", "selector": "[role=tablist]", "offset": -80},
+  {"op": "shot", "name": "d2-feasible-result"},
+  {"op": "tab", "text": "Validation"},
+  {"op": "dump", "name": "feasible-validation"},
+  {"op": "top"},
+  {"op": "scroll", "selector": "[role=tablist]", "offset": -80},
+  {"op": "shot", "name": "d3-validation"}
  ]}

@@ -5,9 +5,14 @@ Needs PowerPoint (COM via pywin32) and `edge-tts`; `tts` sends the narration tex
 Microsoft Edge online text-to-speech service (the narration holds no private data).
 
 - tts:  one MP3 per section of `narration.md` plus its sentence timings (build/audio/).
-- deck: copies `final-slides.pptx`, inserts the demo frames after slide 18, adds one narration
-        clip per slide, sets each slide to advance when its clip ends, exports the MP4
+- deck: copies `final-slides.pptx`, inserts the demo frames after the interface slide, adds one
+        narration clip per slide, sets each slide to advance when its clip ends, exports the MP4
         (build/final-video.mp4) and writes the subtitles (`final-video.srt`).
+
+The number of slides and the place of the demo frames come from the deck itself (python-pptx): the
+frames go after the one slide whose text holds DEMO_ANCHOR, and `narration.md` must have exactly the
+sections S1..S<slides> plus the D sections of DEMO. Rebuild from the commit that holds the
+`final-slides.pptx` the video is meant to show.
 """
 from __future__ import annotations
 
@@ -31,13 +36,14 @@ SRT = os.path.join(HERE, "final-video.srt")
 VOICE = "zh-TW-HsiaoChenNeural"
 RATE = "+0%"
 PAD_S = 0.8          # silence after each clip before the slide advances
-DEMO_AFTER = 18      # demo frames go after this slide of the deck
-DEMO = [             # (section, frame file, label)
-    ("D1", "d1-trip-planner.png", "示範入口 app/demo.py：輸入行程（模擬，合成資料）"),
+DEMO_ANCHOR = "介面：寬版的兩區版面"  # the demo frames go after the slide with this title
+DEMO = [             # (section, frame file, label); the frames show the MVP+ demo entry (85a5c5a)
+    ("D1", "d1-mission-input.png", "示範入口 app/demo.py：輸入（模擬，合成資料）"),
     ("D2", "d2-feasible-result.png", "示範入口：規劃結果（模擬，合成資料）"),
-    ("D3", "d3-rule-results.png", "示範入口：逐條規則結果（模擬，合成資料）"),
-    ("D4", "d4-infeasible-report.png", "示範入口：不可行報告（模擬，合成資料）"),
-    ("D5", "d5-replanning-log.png", "示範入口：重新規劃紀錄（模擬，合成資料）"),
+    ("D3", "d3-validation.png", "示範入口：Validation（模擬，合成資料）"),
+    ("D4", "d4-infeasible-matrix.png", "示範入口：不可行（模擬，合成資料）"),
+    ("D5", "d5-failed-candidate.png", "示範入口：代表性失敗候選（模擬，合成資料）"),
+    ("D6", "d6-replanning-log.png", "示範入口：重新規劃紀錄（模擬，合成資料）"),
 ]
 
 
@@ -50,10 +56,23 @@ def sections() -> dict[str, str]:
     return out
 
 
+def deck_plan() -> tuple[int, int]:
+    """(number of slides, slide number the demo frames follow), read from final-slides.pptx."""
+    from pptx import Presentation
+    slides = list(Presentation(DECK_IN).slides)
+    hits = [i for i, s in enumerate(slides, start=1)
+            if any(sh.has_text_frame and DEMO_ANCHOR in sh.text_frame.text for sh in s.shapes)]
+    assert len(hits) == 1, ("demo anchor slide", DEMO_ANCHOR, hits)
+    return len(slides), hits[0]
+
+
 def order() -> list[str]:
-    keys = [f"S{i}" for i in range(1, 28)]
-    i = keys.index(f"S{DEMO_AFTER}") + 1
-    return keys[:i] + [d[0] for d in DEMO] + keys[i:]
+    n, after = deck_plan()
+    keys = [f"S{i}" for i in range(1, n + 1)]
+    out = keys[:after] + [d[0] for d in DEMO] + keys[after:]
+    assert sorted(out) == sorted(sections()), ("narration sections do not match the deck",
+                                               sorted(set(out) ^ set(sections())))
+    return out
 
 
 async def tts_one(key: str, text: str) -> None:
@@ -115,8 +134,11 @@ def do_deck() -> None:
     pres = app.Presentations.Open(DECK_OUT, False, False, False)
     try:
         sw, sh = pres.PageSetup.SlideWidth, pres.PageSetup.SlideHeight
+        n_slides, demo_after = deck_plan()
+        assert pres.Slides.Count == n_slides, (pres.Slides.Count, n_slides)
+        print(f"deck: {n_slides} slides; demo frames after slide {demo_after}")
         for n, (_, frame, label) in enumerate(DEMO):
-            s = pres.Slides.Add(DEMO_AFTER + 1 + n, 12)  # ppLayoutBlank
+            s = pres.Slides.Add(demo_after + 1 + n, 12)  # ppLayoutBlank
             s.Shapes.AddPicture(os.path.join(FRAMES, frame), False, True, 0, 0, sw, sh)
             tb = s.Shapes.AddTextbox(1, 18, 12, sw * 0.62, 34)
             tb.Fill.Visible = True
