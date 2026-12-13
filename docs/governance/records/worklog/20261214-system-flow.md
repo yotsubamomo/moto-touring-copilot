@@ -100,3 +100,28 @@
 ## 6. Commit
 
 - 本機 commit（分支 `final-slides-system-flow`），暫存 `docs/final/build_final_slides.py`、`docs/final/final-slides.pptx`、`docs/final/final-slides-script.md`、`docs/final/final-slides-script-short.md` 與本 worklog；SHA 見回報與 `git log`。未 push。
+
+## 7. 派工者紀錄（2026-12-14）
+
+- **派工**：主 session 以 `gov-executor` subagent 派工，在背景執行。派工內容寫明 `data/` 的禁令，並逐一列出可以讀的檔案與可以改的檔案。
+- **Binding**（補第 2 節）：結案前讀了 subagent transcript。
+  - `agentType` = `gov-executor`。
+  - 觀測到 `{(claude-opus-5-5, high): 129}`，只有一個元素，等於有效 mapping。
+- **Executor 的 commit**：`a7dc788`（主要修改）、`7611f3c`（worklog 小修）。兩者的 message 都沒有 Co-Authored-By 或 Generated with。`claude-sonnet-5-5` 是模型名稱，不是標記。
+- **派工者的核對**（在 `7611f3c` 上）：
+  - `git diff --name-only 4b58751 HEAD` 只有契約允許的 5 個檔。
+  - 自行以 PowerPoint 渲染第 10 頁並看圖：
+    - 兩個入口分開標示，示範入口寫明「腳本化的回覆，不呼叫模型，不需要金鑰」；正式入口寫明 Anthropic API 與 `claude-sonnet-5-5`，與 `src/moto_copilot/planner/llm/budget.py` 的 `MODEL` 相同。
+    - UNDERSTAND、REPLAN、EXPLAIN 標為 Planner（LLM）；路線解析、候選評估、Validator 標為無 LLM。
+    - 圖例寫明工具由主程式以固定順序呼叫，不由 Planner 規劃（D-61）。
+    - 原有的判斷、REPLAN 上限與例外出口都還在；流程終點接到 Trip Result 區的兩個分頁。
+    - 文字沒有溢出，箭頭沒有穿過文字。
+  - 「追問、明確錯誤在左側 Mission Input」：對照 `app/mtc_app/page.py` 檔首說明（追問與路線區塊在 Mission Input 內）相符。
+  - 精簡版講稿：第 10 頁 109 字、25 秒；投影片合計 1,888 字、約 431 秒；「只剩 6 分鐘時」約 344 秒。兩者都在上限內，數字與檔內寫的一致。
+- **沒有做的**：
+  - 實際念讀計時：NOT RUN。
+  - 投影機上的可讀性：未確認（AC-9）。
+  - 影片：不重製（契約第 10 點）。
+
+  Executor 的疑慮照錄，留待 acceptor 演練時確認。
+- 本 worklog 在分支 `final-slides-system-flow`，本機 commit，沒有 push（RB-1）。
