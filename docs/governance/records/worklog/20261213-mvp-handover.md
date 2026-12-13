@@ -555,3 +555,61 @@ S ＝ `318fb4f`，是 R1 以 CLOSURE 結案時審查的 commit。M ＝ `dfeea94a
 - F-1、F-2 不 blocking。Reviewer 建議由 acceptor 審看時決定，但派工者選擇在交給 acceptor 之前就修正。
 - 理由：這兩句是 H-3 的限定語，補回後更接近簡報與 `DESIGN.md` 的說法；修正只動旁白並重建影片，不改範圍；而且 acceptor 只需要審看一次最後版本的 MP4。
 - acceptor 審看時仍可以要求改回。
+
+## 14. Targeted correction：C2 R1 的 F-1、F-2（Executor；2026-12-13）
+
+### 14.1 依據與起點
+
+- 派工者的 targeted correction（第 13 節的處理），對象是 `docs/governance/records/audit/20261213-mvp-handover-c2-r1.md` 的 F-1、F-2（都是 Low、non-blocking）。F-3 是 V2 的事項，本節不處理。
+- 範圍：只改 `narration.md`，接著重建 MP4 與 `final-video.srt`。示範畫面不重拍，`build_video.py` 沒有修改。
+- 起點：分支 `video-reshoot`，HEAD `7327fc8`（以 `git rev-parse --abbrev-ref HEAD`、`git log --oneline -3` 確認）。
+- 角色與 binding 同第 12.1 節：`gov-executor`，模型 `claude-opus-5-5`，effort 在本 context 內觀測不到（NOT VERIFIED）。沒有派 bounded assignment。
+
+### 14.2 修改前後的旁白
+
+| Finding | 段落 | 修改前（`7327fc8`） | 修改後 | 用字的依據 |
+| --- | --- | --- | --- | --- |
+| F-1 | S22 | 「……因為 A3 與 A2 相同，報告判定不支持 H2。題數少，我們不作統計顯著性的宣稱。」 | 「……因為 A3 與 A2 相同，報告判定不支持 H2。**A1、A2 的時間由 LLM 寫出，有效計畫不表示實際可行；**題數少，我們不作統計顯著性的宣稱。」 | 簡報第 22 頁「判讀的限定」：A1、A2 的時間由 LLM 寫出；有效計畫不表示實際可行（講稿第 22 節同義） |
+| F-2 | D3 | 「……下面的矩陣是 44 個候選在規則一到四的結果，沒有 FAIL。圖只是把 Validator 的結果畫出來。」 | 「……下面的矩陣是 44 個候選在規則一到四的結果，沒有 FAIL。**規則四通過，是因為示範情境附了合成的路況資料，裡面沒有封閉或管制事件；真實日期沒有路況來源時，規則四是 UNKNOWN。**圖只是把 Validator 的結果畫出來。」 | 見下 |
+
+F-2 的規則編號與說法的核對：
+- `app/mtc_demo/cases.py` 第 130～134 行：情境「示範：可行的計畫（附上 Planner 的補充說明）」使用 `DemoTools(road_source=True)`；`backend.py` 第 134 行以 `fixtures.road_events_input(tools.road_source)` 提供路況事件輸入。其他情境預設 `road_source=False`（第 56 行）。
+- 本次 V1 擷取的文字 dump（`build/capture/feasible-validation.txt`）中，規則 4 路況的理由是「事件來源中沒有這條路線在 2026-11-22 的封閉或管制事件。」；畫面 `d3-validation.png` 的規則 4 是 PASS；Trip Result 的來源證據表把 EV-ROAD 標為「示範用的合成資料」（模擬）。
+- 不可行情境（`road_source` 預設 False）的規則 4 是 UNKNOWN「沒有可用的路況事件來源」，與 D5 的旁白一致。
+- 所以補上的是規則四，放在講 Validation 畫面的 D3。
+
+### 14.3 指令與結果
+
+| # | 指令（repo 根目錄） | 結果 |
+| --- | --- | --- |
+| 1 | `py -3 docs/final/video/build_video.py tts` | 33 段；D3 156 字、S22 163 字（其他段落與 V1 相同） |
+| 2 | `py -3 docs/final/video/build_video.py deck`（背景） | 「deck: 27 slides; demo frames after slide 18」；D3 的音檔 25.82 秒、S22 29.95 秒；`total 638.2s = 10.64 min; 180 subtitle lines`；`video status 3 (3 = done)` |
+| 3 | scratchpad 的 `verify_video.py`（同第 12.5 節） | 見第 14.4 節 |
+
+### 14.4 Self-verification
+
+| 項目 | 結果 |
+| --- | --- |
+| MP4 長度與大小 | `mvhd` 638.80 秒＝**10 分 38.8 秒**（≥ 10:00，**PASS**）；102,567,440 bytes（約 102.6 MB）；SHA-256 `C40CE624C9EC05674E32CA489CFD3254C1D4BD7ED28E032A4F51ECED68FE4594` |
+| 頁數與段落 | 簡報 27 頁；示範在第 18 頁之後；33 段＝27＋6；assert 都通過 |
+| 字幕與旁白 | 180 行；正規化之後全文完全相同（2741 字）；每一行開始 ≤ 結束；最後一行結束於 00:10:37,350。新句的字幕：00:06:51,142 起「規則四通過，是因為示範情境附了合成的路況資料」；00:09:11,405 起「A1、A2 的時間由 LLM 寫出」「有效計畫不表示實際可行；題數少」 |
+| 新句的用語掃描 | 對兩個新句逐一比對 P90、百分位、分位數、警特報、Google Maps、只留在、折返、已驗證、驗證過、AC-9、投影、`main.py`、正式入口、實驗結果：0 命中。F-2 的句子寫明路況資料是「合成的」，也寫明真實日期是 UNKNOWN |
+| MP4 的本機路徑與使用者名稱 | 位元組中使用者名稱、home 路徑（UTF-8／UTF-16）、`X:\Users\`、`\AppData\` 都沒有命中；`©nam`、`©ART`、`©too`、`©cmt` 0 |
+| 範圍 | commit 前 `git diff --name-only 7327fc8` 只有 `docs/final/video/final-video.srt`、`docs/final/video/narration.md`，加上本節的 worklog |
+| 程式不變 | `git diff --quiet 7327fc8 -- src app tests pyproject.toml .streamlit experiments` exit 0 |
+| PNG | `demo-frames/` 沒有修改；6 張仍然沒有文字或 EXIF chunk |
+| pytest | NOT RUN（程式沒有改） |
+
+### 14.5 Concern：`video/README.md` 的長度與大小已經過時
+
+- `docs/final/video/README.md` 第 12 節寫的「10 分 22 秒、約 99.4 MB、字幕 175 行」是 V1 的值。重建後的實際值是 **10 分 39 秒（`mvhd` 638.80 秒）、約 102.6 MB（102,567,440 bytes）、字幕 180 行**。
+- 本 correction 的範圍只有 `narration.md`、srt 與 worklog，所以 README 沒有修改。`video/README.md` 在 V2 的檔案範圍內（derivation 第 6 節 (B)），建議在 V2 寫入新網址時一併更新這三個數字；或者由派工者另外授權在這一輪修改。
+- 第 12.7 節第 1、2、5 點的時間點與長度同樣是 V1 的值。新的值是：示範畫面約 6:00～7:51（D1 從 360.31 秒開始，D6 在 471.28 秒結束）；比 10 分鐘多約 39 秒。
+
+### 14.6 Commit
+
+| Commit | 內容 |
+| --- | --- |
+| 本 commit | `narration.md`（S22、D3）、`final-video.srt`、本 worklog 第 14 節 |
+
+沒有讀取、列出或搜尋 `data/`；沒有讀 `.env`；沒有執行或擷取 `app/main.py`；沒有呼叫付費 API。網路傳送只有 TTS（旁白文字）。
