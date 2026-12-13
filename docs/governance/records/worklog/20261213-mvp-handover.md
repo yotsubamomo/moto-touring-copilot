@@ -645,3 +645,18 @@ F-2 的規則編號與說法的核對：
 2. 上傳 YouTube，並附上 `final-video.srt`。
 3. 決定舊影片 `https://youtu.be/kAsRXyvdqr4` 是否下架。
 4. 把新網址交給派工者，之後進行 V2（網址更新、F-3、F-4），再經 audit 與 release gate。
+
+## 16. 派工者紀錄：acceptor 的上傳與 V2 的起點（2026-12-13）
+
+- **上傳（RB-2，acceptor 親自進行）**：
+  - acceptor 回覆「可以 我去上傳」，上傳後交回新網址 `https://youtu.be/HSCrkiSuj-M`。
+  - 上傳前，派工者依新影片的換頁時間提供了 YouTube 的標題與說明（含章節時間），在對話中交給 acceptor，不進 repo。
+- **核對**：派工者以 YouTube 的公開 oEmbed 端點查詢這個網址，回傳的標題是「Moto Touring Copilot 重機旅遊規劃顧問｜AIoT 期末專題 第 12 組_V2」，可以確認影片已公開。
+  - 只核對到標題，影片內容是否就是 `c40ce624…4594` 那個 MP4，無法由派工者核對（NOT VERIFIED）。
+- **舊影片**：`https://youtu.be/kAsRXyvdqr4` 是否下架，acceptor 尚未表示。repo 的交付文件改用新網址；舊網址只留在 `docs/final/video/README.md`，標成 B4 版本。
+- **V2 的範圍**（derivation 第 6 節 (B) 與第 2.1 節）：
+  - 新網址寫入 `README.md` 的影片列、`DESIGN.md` §9.5、DIC3（`project-analysis.md` 與重新產生的 docx、pdf、資訊圖表）、`docs/final/video/README.md`。
+  - F-3：`docs/final/live-demo-script.md` 第 18、87、114 行。
+  - F-4：影片 README 的長度、大小與字幕行數。
+  - `docs/final/handover-evidence/scan-baseline-raw.txt` 是當時的掃描證據，不改。
+  - `docs/handoff/` 的影片列由派工者更新。
