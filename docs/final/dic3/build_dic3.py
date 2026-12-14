@@ -13,7 +13,8 @@ of module 8 and the test count were brought to the MVP+ baseline 85a5c5a (src/ e
 058b19e) by W-MVP-HANDOVER (docs/governance/records/worklog/20261213-mvp-handover.md);
 the experiment numbers are unchanged. In its second round (D-78) the video line of the report and
 of zone 15 was changed to the video re-shot on 85a5c5a, and the demo entry in zone 1 is now
-labelled as simulated (TI-HO-1).
+labelled as simulated (TI-HO-1). W-FR4-WORDING (D-88) reworded FR4 in zone 5 and re-ran only
+build_infographic(); the report was not rebuilt.
 """
 import re
 from pathlib import Path
@@ -273,7 +274,7 @@ def build_infographic():
     # 5 requirements
     x, y, w, h = zone(0.15, r2, 2.6, h2, 5, "需求", "Requirements")
     text(x, y, w, h, [L("FR1", "行程描述＋表單；路線引擎產生路線；缺條件追問"), L("FR2", "上傳 GPX、去重複、重建配速表"),
-                      L("FR3", "典型與保守抵達時間（不是 P90）"), L("FR4", "依抵達時間查預報與民用暮光終"),
+                      L("FR3", "典型與保守抵達時間（不是 P90）"), L("FR4", "依各段抵達時間查降雨機率與天黑時間（民用暮光終）"),
                       L("FR5", "加油站、逐段油量、封路情境"), L("FR6", "規則 1–5；無解時重新規劃"),
                       L("FR7", "Streamlit：Profile＋三個畫面"), L("NFR", "數字可追溯；GPX 不進版控、不送第三方；資料缺漏標 UNKNOWN", TEAL)])
     # 6 architecture
