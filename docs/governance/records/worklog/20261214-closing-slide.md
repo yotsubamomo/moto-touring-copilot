@@ -101,3 +101,18 @@
   - 第一個 commit（W-FR4-WORDING）：DIC3 的 `build_dic3.py`、`infographic-a4.*` 與 `20261214-fr4-wording.md`。
   - **第二個 commit（本 work item）**：`docs/final/build_final_slides.py`、`docs/final/final-slides.pptx`、`docs/final/final-slides-script.md`、`docs/final/final-slides-script-short.md` 與本 worklog。前三個檔兩個 work item 都改到（第 6 頁屬 W-FR4-WORDING，第 27 頁屬本 work item），放在這個 commit。
 - SHA 見回報與 `git log`。未 push。
+
+## 7. 派工者紀錄（2026-12-14）
+
+- **派工**：W-FR4-WORDING 的 Executor 在 acceptor 關閉 PowerPoint 之後續做時，由主 session 以訊息追加本 work item（D-89）。
+- **Binding**（補第 2 節）：同一個 subagent，`agentType` = `gov-executor`，觀測到 `{(claude-opus-5-5, high): 111}`，只有一個元素，等於有效 mapping。
+- **Executor 的 commit**：`ad53336`；message 沒有 Co-Authored-By、Generated with 或 Claude 標記。
+- **派工者的核對**：
+  - `git diff --name-only 4b3549a ad53336` 只有契約允許的 5 個檔。
+  - 自行以 PowerPoint 渲染第 27 頁並看圖。標題是「結語」，指令區塊已移除，保留「謝謝，歡迎提問」與 repo 那一行，加上「執行方式與限制：README.md、DESIGN.md」。文字沒有溢出；總頁數 27。
+  - 精簡版講稿合計 1,898 字、約 433 秒；「只剩 6 分鐘時」約 346 秒。兩者都在上限內。
+- **沒有做的**：
+  - 實際念讀計時：NOT RUN。
+  - 投影機上的可讀性：未確認（AC-9）。
+  - 已上傳的影片仍是舊的第 27 頁。
+- 本 worklog 在分支 `final-slides-fr4-wording`，本機 commit，沒有 push（RB-1）。
