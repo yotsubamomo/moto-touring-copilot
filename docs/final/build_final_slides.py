@@ -335,14 +335,14 @@ text(s, 0.6, 5.95, 12.1, 0.8, [dict(
 # 6 Requirements
 s = new_slide("2 · 需求與範圍", "功能需求與非功能需求", notes=(
     "功能需求沿用 Proposal 的 FR1 到 FR8。FR1 到 FR7 是 Must：自然語言行程描述加表單、由路線引擎產生實際道路路線；"
-    "在介面上傳歷史 GPX 並更新 Profile；輸出典型與保守的抵達時間；查氣象署預報與民用暮光終；檢查沿線加油與封路；"
+    "在介面上傳歷史 GPX 並更新 Profile；輸出典型與保守的抵達時間；查各段抵達時段的降雨機率，以及當天的天黑時間；檢查沿線加油與封路；"
     "用規則一到五驗證並在必要時重新規劃；最後用 Streamlit 呈現。FR8 騎乘中的即時定位與語音提醒確定不做。"
     "右邊是四個重要的非功能需求：數字要可追溯、私有資料不送第三方、資料不足就回報 UNKNOWN、模擬資料必須標示來源。"))
 rows = [["ID", "需求（MVP 版本）", "範圍"],
         ["FR1", "自然語言行程描述＋表單；路線引擎產生實際道路路線；來回／單向；缺條件時追問", "Must"],
         ["FR2", "介面上傳歷史 GPX：以內容去重複、更新 Profile、顯示涵蓋度", "Must"],
         ["FR3", "各點的典型與保守抵達時間（保守估計不是 P90）", "Must"],
-        ["FR4", "依抵達時間查氣象署預報與民用暮光終", "Must"],
+        ["FR4", "依各段抵達時間，查降雨機率與天黑時間（民用暮光終）", "Must"],
         ["FR5", "沿線加油站與逐段油量；封路以情境檔提供並標示來源", "Must"],
         ["FR6", "驗證規則 1–5；必要時重新規劃；無解時說明原因", "Must"],
         ["FR7", "Streamlit：Profile 區塊與三個畫面，附出處", "Must"],
@@ -1015,23 +1015,19 @@ for i, (h, d) in enumerate([("兩種 lane", "Lightweight：契約清楚、一次
     text(s, x + 0.25, 3.75, 3.3, 2.9, [dict(t=h, size=17, bold=True, color=TEAL), dict(t=d, size=14)],
          margin=0)
 
-# 27 Demo & thanks
-s = new_slide("結尾", "Demo 與執行方式", dark=True, notes=(
-    "最後是執行方式。在 repo 根目錄建立虛擬環境、安裝套件之後，就可以跑測試，或啟動示範入口；示範入口是模擬，不需要金鑰，也不讀任何 GPX。"
-    "正式入口需要私有的設定檔與資料，以及 API 金鑰。完整的步驟與所有限制都寫在 GitHub 的 README 與 DESIGN.md。以上是我們的報告，謝謝大家，歡迎提問。"))
-text(s, 0.9, 0.8, 11.5, 0.9, [dict(t="Demo 與執行方式", size=36, bold=True, color=WHITE)], margin=0,
+# 27 Closing (W-CLOSING-SLIDE, D-89: the command block moved out; README.md and DESIGN.md section 10 keep it)
+s = new_slide("結尾", "結語", dark=True, notes=(
+    "以上是我們的報告。總結來說，Moto Touring Copilot 依騎士自己的 GPX 配速、天氣、日照與加油，規劃一日行程，並說明每一項建議的依據；"
+    "數值由工具輸出填入，判定與排序由確定性程式執行。執行方式與限制都寫在 GitHub 的 README 與 DESIGN.md。謝謝大家，歡迎提問。"))
+text(s, 0.9, 1.5, 11.5, 0.4, [dict(t="Moto Touring Copilot · 重機旅遊規劃顧問", size=16, bold=True,
+                                   color=ORANGE)], margin=0)
+text(s, 0.9, 2.05, 11.5, 1.1, [dict(t="結語", size=44, bold=True, color=WHITE)], margin=0,
      name="Title")
-box(s, 0.9, 1.9, 11.5, 3.0, fill=RGBColor(0x2C, 0x3A, 0x42))
-text(s, 1.15, 2.05, 11.0, 2.8, [dict(t=l, size=14, mono=True, color=WHITE, after=5) for l in [
-    "python -m venv .venv",
-    ".venv/Scripts/python.exe -m pip install \"jsonschema>=4.18\" \"pytest>=8\" \"streamlit==1.67.0\"",
-    ".venv/Scripts/python.exe -m pytest -q",
-    "PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/demo.py    # 示範（模擬）",
-    "PYTHONPATH=src .venv/Scripts/python.exe -m streamlit run app/main.py -- --config <設定檔>"]],
-     margin=0)
-text(s, 0.9, 5.1, 11.5, 0.5, [dict(t="示範入口不需要金鑰、不讀 GPX；正式入口需要私有的設定、資料與 API 金鑰。全新 checkout 的照文字執行只在 B4、Windows、Git Bash、Python 3.11.2 上做過。",
-                                   size=13, color=GREY)], margin=0)
-text(s, 0.9, 5.9, 11.5, 0.8, [dict(t="謝謝，歡迎提問", size=30, bold=True, color=ORANGE)], margin=0)
+text(s, 0.9, 3.25, 11.0, 1.0, [dict(
+    t="依騎士自己的 GPX 配速、天氣、日照與加油，規劃一日行程，並說明每一項建議的依據",
+    size=18, color=GREY)], margin=0)
+text(s, 0.9, 5.0, 11.5, 0.8, [dict(t="謝謝，歡迎提問", size=30, bold=True, color=ORANGE)], margin=0)
+text(s, 0.9, 5.9, 11.5, 0.4, [dict(t="執行方式與限制：README.md、DESIGN.md", size=15, color=WHITE)], margin=0)
 text(s, 0.9, 6.65, 11.5, 0.4, [dict(t="github.com/yotsubamomo/moto-touring-copilot · README.md · DESIGN.md",
                                     size=13, color=GREY)], margin=0)
 
