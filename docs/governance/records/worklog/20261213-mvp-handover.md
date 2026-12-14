@@ -941,3 +941,11 @@ S 與 M 的定義：
 - PR #107「Record the PR #105 and PR #106 merges and the gate on the merge commit」，head `record-pr105-106-merge`（`bfaa47f`），base `main`；說明讀回沒有 Co-Authored-By 或 Generated with；GitHub 回報 `MERGEABLE`／`CLEAN`；沒有 CI 檢查。
 - acceptor 指示「Merge it」（D-85）。`gh pr merge 107 --merge --match-head-commit bfaa47f…`：2026-12-13T16:58:32Z 合併，merge commit `cb039f3e1ba7a0f9a9ca920b85d10b8807b6e745`。本機 `main` fast-forward 到 `cb039f3`；遠端 branch 保留。
 - 合併 commit 上的檢查：tree 與 `bfaa47f` 相同（exit 0）；`git diff --quiet 85a5c5a cb039f3 -- src app tests pyproject.toml .streamlit experiments` exit 0；`moto_copilot.contracts` 四項 OK，exit 0。PR #107 只改紀錄，程式碼與 `ea31c8d` 相同，完整 pytest 沒有重跑（`ea31c8d` 上 17538 passed）。
+
+## 26. W-SYSTEM-FLOW 的 push、PR #108 與合併（HG-8）（派工者；2026-12-14）
+
+- 內容：期末簡報第 10 頁改為 System Flow（D-86；`docs/governance/records/worklog/20261214-system-flow.md`）。
+- acceptor 指示「Push and open PR」（RB-1）。push 前對 `origin/main..9e7620e` 重跑掃描：7 個變更檔，0 個命中，追蹤中的禁止檔案 0 個。
+- PR #108「Turn slide 10 into a System Flow with entries, Planner (LLM) and output」，head `final-slides-system-flow`（`9e7620e`），base `main`；說明讀回沒有 Co-Authored-By 或 Generated with（唯一含 claude 的是模型名稱 `claude-sonnet-5-5`）；GitHub 回報 `MERGEABLE`／`CLEAN`；沒有 CI 檢查。
+- acceptor 指示「Merge it」（D-87）。`gh pr merge 108 --merge --match-head-commit 9e7620e…`：2026-12-14T01:31:07Z 合併，merge commit `9043325f13e34e667c3f9870eaeef3745c1d0043`。本機 `main` fast-forward 到 `9043325`；遠端 branch 保留。
+- 合併 commit 上的檢查：tree 與 `9e7620e` 相同（exit 0）；`git diff --quiet 85a5c5a 9043325 -- src app tests pyproject.toml .streamlit experiments` exit 0；`moto_copilot.contracts` 四項 OK，exit 0。PR #108 只改投影片、講稿與紀錄，完整 pytest 沒有重跑。
