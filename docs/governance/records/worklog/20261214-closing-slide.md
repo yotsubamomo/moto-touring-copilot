@@ -41,3 +41,63 @@
 
   決定紀錄檔由派工者 commit。
 - **前提**：重新產生要用到 PowerPoint；acceptor 開著 `final-slides.pptx` 時不執行，也不關閉 acceptor 的 PowerPoint（同 W-FR4-WORDING 第 5 節）。
+
+## 2. Binding
+
+| 項目 | 內容 |
+| --- | --- |
+| 角色 | Executor（Lightweight），以 subagent 派工；與 W-FR4-WORDING 是同一個 Executor，派工者在 W-FR4-WORDING 續做時以訊息追加本 work item |
+| agentType | `gov-executor` |
+| 觀測 | 本 agent 自身可見的 model 是 `claude-opus-5-5`（系統提示）；effort 與 agentId 本 agent 無法自行觀測，由派工者依 Bindings 第 3.6 節以 transcript 核對後補記 |
+| Bounded assignments | 未使用 |
+
+## 3. 做了什麼
+
+1. 讀取：本 worklog 第 1 節、`docs/final/build_final_slides.py` 的 `new_slide`、第 1 頁、第 25 頁、第 27 頁與檔尾、`docs/final/final-slides-script-short.md` 全文。開始前確認沒有 POWERPNT 程序。沒有讀 `data/`，沒有執行 `experiments/`，沒有啟動 `app/`，沒有呼叫 API。
+2. `build_final_slides.py` 第 27 頁原位改成結束頁（總頁數仍 27）：
+   - `new_slide` 的分區標籤仍是「結尾」，深色底保留（深色頁本來就不顯示分區標籤，與舊版相同）。
+   - **標題**：「結語」。
+   - 標題上方一行「Moto Touring Copilot · 重機旅遊規劃顧問」、下方一行「依騎士自己的 GPX 配速、天氣、日照與加油，規劃一日行程，並說明每一項建議的依據」：都是第 1 頁既有的文字，沒有新增事實或數字。
+   - 拿掉指令區塊與其下方的註。
+   - 保留「謝謝，歡迎提問」與 repo 那一行（文字與舊版相同）；加一行指引「執行方式與限制：README.md、DESIGN.md」。
+3. **備忘稿**（`final-slides-script.md` §27 由同一字串產生）：「以上是我們的報告。總結來說，Moto Touring Copilot 依騎士自己的 GPX 配速、天氣、日照與加油，規劃一日行程，並說明每一項建議的依據；數值由工具輸出填入，判定與排序由確定性程式執行。執行方式與限制都寫在 GitHub 的 README 與 DESIGN.md。謝謝大家，歡迎提問。」
+   - 回顧取自第 1 頁的副標與第 25 頁第 1 項貢獻的說明文字；README 與 DESIGN.md 的那句取自舊的備忘稿。
+   - 不再念執行指令。漢字 86 字，以精簡版的估算方式約 20 秒（在 15–25 秒內；英文詞不計）。
+4. 與 W-FR4-WORDING 一起執行一次 `py -3 docs/final/build_final_slides.py`，重新產生 `final-slides.pptx` 與 `final-slides-script.md`。
+5. **精簡版講稿**：
+   - 第 27 頁標題改為「結語」，要念的句子：「以上是我們的報告。Moto Touring Copilot 依騎士自己的 GPX 配速、天氣、日照與加油，規劃一日行程，並說明每一項建議的依據。執行方式與限制在 README 與 DESIGN.md。謝謝大家，歡迎提問。」（57 字，13 秒）。
+   - 第 1 節第 27 列、合計列；檔首的合計句與「來源」的版本說明。
+   - 第 3 節沒有第 27 頁的列，「只剩 6 分鐘時」的表依新合計更新。
+   - 數字由 session scratchpad 的腳本計算：只計 U+4E00–U+9FFF、U+3400–U+4DBF；每頁秒數 = ceil(字數 ÷ 4.5)。腳本先在修改前的檔上跑過，算出的每頁字數、秒數、累計、合計與第 3 節數字都與檔內一致，才用來算新數字。
+
+## 4. Self-verification
+
+| 檢查 | 方法 | 結果 |
+| --- | --- | --- |
+| 其他頁不變 | python-pptx 比對舊版（`HEAD` 的 `final-slides.pptx`）與新版每一頁的投影片文字（含表格）與備忘稿 | 總頁數 27；改變的只有第 27 頁與第 6 頁（W-FR4-WORDING），其他 **25/25 頁相同** |
+| 第 27 頁的改變 | 同一腳本列出差異 | 移除標題「Demo 與執行方式」、指令區塊與註；新增上述四行；「謝謝，歡迎提問」與 repo 那一行不變 |
+| core properties | 同一腳本比對 12 項 | 全部相同；author 與 last_modified_by 都是空字串 |
+| 完整講稿 | `git diff --word-diff docs/final/final-slides-script.md` | §27 只有標題與內文；另一處是 §6（W-FR4-WORDING）；檔首說明沒有變 |
+| 第 27 頁渲染 | PowerPoint COM 把第 27 頁輸出成 1920×1080 PNG（session scratchpad），看圖 | 所有文字在頁面內，沒有重疊或溢出；字級：標題 44 pt、「謝謝，歡迎提問」30 pt、副標 18 pt、指引 15 pt、repo 13 pt |
+| 精簡版時間 | 上述腳本，並檢查檔內寫出的所有數字 | 投影片合計 **1,898 字，約 433 秒（7:13）≤ 450 秒**，餘 17 秒；「只剩 6 分鐘時」省 87 秒，**1,511 字，約 346 秒（5:46）≤ 360 秒**，餘 14 秒；斷言通過，檔內數字與腳本一致 |
+| 不新增事實 | 人工對照 | 第 27 頁與備忘稿的每一句都能在第 1 頁、第 25 頁或舊的第 27 頁找到 |
+| 用語 | 掃描兩個 work item 改過的文字檔中新增的行與新增的投影片文字，找 CLAUDE.md 用語規則列出的六個詞（兩份 worklog 也一起掃） | 本 work item 的檔 0 命中；唯一的 1 筆在 W-FR4-WORDING 的 `build_dic3.py`，是 FR3 原有的否定說明，見該 worklog 第 4 節 |
+| 金鑰與本機路徑 | 以派工列出的四種樣式掃描改過的文字檔全文（含兩份 worklog）與 pptx 的文字（本列不寫出樣式本身） | 0 命中 |
+| 語法 | `py_compile` `build_final_slides.py`（`cfile` 指到 session scratchpad） | 通過；repo 內沒有 `__pycache__` |
+| pytest | — | NOT RUN：本 work item 沒有改 `src/`、`app/`、`tests/` |
+
+## 5. 沒做的
+
+- **影片沒有重製**：`docs/final/video/` 不動，已上傳的影片仍是舊的第 27 頁（契約第 5 點）。
+- **實際念讀計時：NOT RUN。** 精簡版的餘裕從 19 秒降到 17 秒，「只剩 6 分鐘時」從 16 秒降到 14 秒。
+- **投影機上的可讀性**：只以 PNG 檢視。
+- `final-slides-script.md` 的檔首說明由 `build_final_slides.py` 的固定字串產生，沒有提到 2026-12-14 的第 27 頁修改：契約只允許改第 27 頁那一段。
+- `README.md`、`DESIGN.md`、`docs/final/live-demo-script.md` 照契約不動。
+- Independent audit：完成且依 policy 未要求 independent audit（Lightweight；是否另派 audit 由派工者依 Bindings 決定）。
+
+## 6. Commit
+
+- 兩個 work item 分成兩個本機 commit，同一個檔只放在一個 commit：
+  - 第一個 commit（W-FR4-WORDING）：DIC3 的 `build_dic3.py`、`infographic-a4.*` 與 `20261214-fr4-wording.md`。
+  - **第二個 commit（本 work item）**：`docs/final/build_final_slides.py`、`docs/final/final-slides.pptx`、`docs/final/final-slides-script.md`、`docs/final/final-slides-script-short.md` 與本 worklog。前三個檔兩個 work item 都改到（第 6 頁屬 W-FR4-WORDING，第 27 頁屬本 work item），放在這個 commit。
+- SHA 見回報與 `git log`。未 push。
