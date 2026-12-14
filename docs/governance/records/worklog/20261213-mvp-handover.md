@@ -934,3 +934,10 @@ S 與 M 的定義：
 | `moto_copilot.contracts`（`tests/fixtures/contract_v02/mock_dataset.json`） | `derived_segments`、`route_catalog`、`pace_table`、`eta_output` 都是 OK，exit 0 |
 
 本節的紀錄在本機分支 `record-pr105-106-merge`，沒有 push（RB-1）。
+
+## 25. Push、PR #107 與合併（HG-8）（派工者；2026-12-14 補記）
+
+- acceptor 指示「push 並開 PR」（RB-1）。push 前對 `origin/main..bfaa47f` 重跑掃描：3 個變更檔，0 個命中，追蹤中的禁止檔案 0 個。
+- PR #107「Record the PR #105 and PR #106 merges and the gate on the merge commit」，head `record-pr105-106-merge`（`bfaa47f`），base `main`；說明讀回沒有 Co-Authored-By 或 Generated with；GitHub 回報 `MERGEABLE`／`CLEAN`；沒有 CI 檢查。
+- acceptor 指示「Merge it」（D-85）。`gh pr merge 107 --merge --match-head-commit bfaa47f…`：2026-12-13T16:58:32Z 合併，merge commit `cb039f3e1ba7a0f9a9ca920b85d10b8807b6e745`。本機 `main` fast-forward 到 `cb039f3`；遠端 branch 保留。
+- 合併 commit 上的檢查：tree 與 `bfaa47f` 相同（exit 0）；`git diff --quiet 85a5c5a cb039f3 -- src app tests pyproject.toml .streamlit experiments` exit 0；`moto_copilot.contracts` 四項 OK，exit 0。PR #107 只改紀錄，程式碼與 `ea31c8d` 相同，完整 pytest 沒有重跑（`ea31c8d` 上 17538 passed）。
