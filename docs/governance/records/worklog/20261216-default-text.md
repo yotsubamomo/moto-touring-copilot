@@ -70,3 +70,10 @@
 ## 7. 狀態
 
 完成且依 policy 未要求 independent audit。本機 commit 的 SHA 見派工回報（commit 包含本檔，所以 SHA 無法寫進本檔）。
+
+## 派工者紀錄（2026-12-16）
+
+- **Binding**：結案前讀 subagent transcript，`agentType` = `gov-executor`，觀測到 `{(claude-opus-5-5, high): 53}`，只有一個元素，等於有效 mapping。
+- **Executor 的 commit**：`a9405f0`，只含 `app/main.py`、`tests/test_app_product_entry.py` 與本 worklog；message 沒有 Claude 標記。派工者讀過 `app/main.py` 的 diff：只有參數解析、在 `page.render` 之前的條件式填入與檔首說明。
+- **啟動**：主 session 以 `config-live5-b-20261215.json` 加上 `--default-text "從埔里酒廠出發，騎到武嶺，再原路回到埔里酒廠。"` 在 `localhost:8772` 重新啟動正式入口；健康檢查回 `ok`，伺服器行程的命令列含該文字（以行程清單核對，沒有讀頁面）。畫面上是否填入由 acceptor 確認。
+- **沒有做的**：`DESIGN.md` §10、`README.md` 的說明沒有補；independent audit 依 policy 未要求；push、PR（RB-1）。
