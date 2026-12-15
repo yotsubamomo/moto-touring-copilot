@@ -116,3 +116,10 @@ Session State 警告：Streamlit 1.67.0 的 `policies.check_session_state_rules`
 ## 8. 狀態
 
 完成且依 policy 未要求 independent audit。本機 commit 的 SHA 見派工回報（commit 包含本檔，所以 SHA 無法寫進本檔）。
+
+## 派工者紀錄（2026-12-16）
+
+- **Binding**：結案前讀 subagent transcript，`agentType` = `gov-executor`，觀測到 `{(claude-opus-5-5, high): 93}`，只有一個元素，等於有效 mapping。
+- **Executor 的 commit**：`3614645`，只含 `app/main.py`、`tests/test_app_product_entry.py` 與本 worklog；message 沒有 Claude 標記。派工者讀過 `app/main.py` 的 diff：參數解析、各欄位的解析函式、只在 session 沒有值時寫入，以及 Snapshot Mode 固定時不寫入。
+- **啟動**：主 session 以 `config-live5-b-20261215.json` 加上 `--default-text`（D-95）與 `--default-date 2026-12-16 --default-earliest 08:00 --default-deadline 17:00 --default-fuel 100 --default-trip-type 來回 --default-snapshot on` 在 `localhost:8772` 重新啟動；健康檢查回 `ok`，伺服器行程的命令列含全部參數（以行程清單核對，沒有讀頁面）。畫面上的預填由 acceptor 確認。
+- **沒有做的**：`DESIGN.md` §10、`README.md` 的說明；independent audit（依 policy 未要求）；push、PR（RB-1）。
