@@ -153,3 +153,11 @@
 - **Audit**：依第 1 節，是否補 independent audit 由 acceptor 決定，預設不做。本 Executor 沒有派任何 review。
 - **完成狀態**：完成，依 policy 未要求 independent audit。
 - **Commit**：只在本機以 path-limited commit 提交本 worklog 與 `probe-20261215-live5.json`（SA-1）；不 push。
+
+## 9. 派工者紀錄（2026-12-15）
+
+- **Binding**：結案前讀 subagent transcript，`agentType` = `gov-executor`，觀測到 `{(claude-opus-5-5, high): 66}`，只有一個元素，等於有效 mapping。
+- **Executor 的 commit**：`a7094e1`，只含 `experiments/cwa_probe/results/probe-20261215-live5.json` 與本 worklog；message 沒有 Claude 標記。
+- **派工者的核對**：`config-live5-b-20261215.json` 的 SHA-256 自行重算，等於第 7 節的 `1b3cd0c7…0d46`。沒有開啟預報、暮光終與原始回應的內容。
+- **之後**：主 session 停掉以 `config-live4-b-20261205.json` 啟動的伺服器，改以 `config-live5-b-20261215.json` 在 `localhost:8772` 重新啟動，只做健康檢查（回 `ok`）；頁面由 acceptor 操作，主 session 不讀取頁面、擷圖或伺服器 log（D-92 的同一方式）。
+- **沒有做的**：independent audit（依契約預設不做）；產品的即時抓取（D-93 第 2 項）；push、PR（RB-1）。
