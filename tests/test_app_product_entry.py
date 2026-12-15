@@ -473,6 +473,56 @@ def test_ac4_main_without_config_is_v1(calls, via_main, argv):
     assert not at.toggle(key=F.K_SNAPSHOT).proto.disabled                   # v1 keeps FI-1
 
 
+# ================================================================ D-95 (W-DEFAULT-TEXT): `--default-text`
+
+DEFAULT_TEXT = "從合成地標甲出發，騎到合成地標乙，再原路回到合成地標甲。"
+
+
+def test_d95_main_without_default_text_starts_with_an_empty_trip_description(via_main):
+    run, seen = via_main
+    at = run(None, ["main.py"])
+    assert at.text_area(key=F.K_TEXT).value == "" and seen == []
+
+
+@pytest.mark.parametrize("with_config", [False, True])
+def test_d95_default_text_fills_the_trip_description_on_the_first_load(entry_of, calls, via_main, with_config):
+    run, seen = via_main
+    entry = entry_of() if with_config else None
+    argv = (config_argv(entry) if with_config else ["main.py"]) + ["--default-text", DEFAULT_TEXT]
+    at = run(entry, argv)
+    assert at.text_area(key=F.K_TEXT).value == DEFAULT_TEXT
+    assert len(seen) == (1 if with_config else 0) and calls["start_plan"] == []
+    for key in (F.K_EARLIEST, F.K_DEADLINE, F.K_FUEL, F.K_TRIP):                 # no other field is filled
+        assert get(at, key) is None, key
+    assert at.text_input(key=F.K_GPX).value == ""
+
+
+def test_d95_default_text_never_replaces_what_the_rider_typed(via_main):
+    run, _ = via_main
+    at = run(None, ["main.py", "--default-text", DEFAULT_TEXT])
+    at.text_area(key=F.K_TEXT).input("騎士自己寫的合成行程。").run()
+    assert not at.exception and at.text_area(key=F.K_TEXT).value == "騎士自己寫的合成行程。"
+    at.text_area(key=F.K_TEXT).input("").run()                                   # cleared stays cleared
+    at.run()
+    assert not at.exception and at.text_area(key=F.K_TEXT).value == ""
+
+
+def test_d95_default_text_does_not_overwrite_a_value_already_in_the_session(monkeypatch):
+    from app_support import app_test
+
+    monkeypatch.setattr(sys, "argv", ["main.py", "--default-text", DEFAULT_TEXT])
+    at = app_test("main.py")
+    at.session_state[F.K_TEXT] = "已經在 session 裡的合成文字。"
+    at.run()
+    assert not at.exception and at.text_area(key=F.K_TEXT).value == "已經在 session 裡的合成文字。"
+
+
+def test_d95_default_text_is_not_abbreviated(via_main):
+    run, _ = via_main
+    at = run(None, ["main.py", "--default", DEFAULT_TEXT])
+    assert at.text_area(key=F.K_TEXT).value == ""
+
+
 def test_ac4_main_with_a_broken_configuration_lists_all_eight(entry_of, calls, via_main):
     run, seen = via_main
     entry = entry_of(config=b"{")
