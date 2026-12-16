@@ -710,8 +710,8 @@ s = new_slide("4 · 配速與 ETA", "配速表、ETA 與安全餘裕", notes=(
     "180 秒以上的長停留，例如休息、加油、拍照，不進配速表，要在規劃時安排。典型抵達時間 ETA_typ 是出發時間加上累計騎乘時間與排入的休息；"
     "保守估計 ETA_safe 再加上餘裕係數乘以累計騎乘時間。餘裕係數用留一趟的方式取得，是描述性的設定值。"
     "這裡要強調：ETA_safe 是加了安全餘裕的保守估計，不是 P90，不是任何百分位數，也沒有覆蓋率的保證。"))
-box(s, 0.6, 1.65, 6.9, 3.6, fill=ASPHALT)
-text(s, 0.85, 1.85, 6.4, 3.3, [dict(t=l, size=15, mono=True, color=WHITE, after=4) for l in [
+box(s, 0.6, 1.65, 6.0, 2.8, fill=ASPHALT)
+text(s, 0.85, 1.85, 5.6, 2.5, [dict(t=l, size=15, mono=True, color=WHITE, after=4) for l in [
     "typ_mov(s)   = length(s) ÷ speed(c)",
     "stop_allow(s)= stop_ratio(c) × typ_mov(s)",
     "typ_ride(s)  = typ_mov(s) + stop_allow(s)",
@@ -719,13 +719,47 @@ text(s, 0.85, 1.85, 6.4, 3.3, [dict(t=l, size=15, mono=True, color=WHITE, after=
     "ETA_typ(k)   = 出發 + RIDE(k) + BREAK(k)",
     "ETA_safe(k)  = ETA_typ(k)",
     "             + margin_coeff × RIDE(k)"]], margin=0)
-for i, (h, d) in enumerate([("配速表", "每個類別 C1／C2／C3 兩個數字：移動速度中位數、短停留比例"),
-                            ("短停留 3–180 秒", "紅燈、車流；作為停等寬放"),
-                            ("長停留 ≥180 秒", "休息、加油、拍照；不進配速表，規劃時安排")]):
-    y = 1.65 + i * 1.22
-    box(s, 7.8, y, 4.9, 1.07)
-    text(s, 8.0, y + 0.1, 4.5, 0.9, [dict(t=h, size=15, bold=True), dict(t=d, size=13, color=MUTED)],
-         margin=0)
+# Illustrative timeline (D-101): 08:00 + ride 180 + break 30 -> ETA_typ 11:30;
+# margin 0.20 x ride 180 = 36 -> ETA_safe 12:06. The break is not multiplied by the margin.
+box(s, 6.85, 1.65, 5.85, 2.8, fill=WHITE, line=LINE)
+text(s, 7.05, 1.76, 5.45, 0.52, [
+    dict(t="概念示例，非實驗數據", size=13, bold=True, color=DARK_ORANGE, after=0),
+    dict(t="示例採預設餘裕 0.20（資料足夠時由留一趟算出）", size=13, color=MUTED, after=0)], margin=0)
+TL_X, TL_W, TL_MIN = 7.05, 5.45, 246.0          # 180 ride + 30 break + 36 margin
+def _tx(minutes):
+    return TL_X + TL_W * minutes / TL_MIN
+BAR_Y, BAR_H = 2.62, 0.5
+X_RIDE, X_TYP, X_SAFE = _tx(180), _tx(210), _tx(246)
+for x0, x1, fill, lines in [(TL_X, X_RIDE, TEAL, [dict(t="騎乘 180 分（移動＋短停留）", bold=True, color=WHITE)]),
+                            (X_RIDE, X_TYP, GREY, [dict(t="休息", after=0), dict(t="30 分", after=0)]),
+                            (X_TYP, X_SAFE, ORANGE, [dict(t="+36 分", bold=True, color=WHITE)])]:
+    bar = box(s, x0, BAR_Y, x1 - x0, BAR_H, fill=fill, shape=MSO_SHAPE.RECTANGLE)
+    shape_text(bar, lines, size=13, margin=0)
+for x, y0, y1 in [(TL_X, 2.32, BAR_Y), (X_TYP, 2.32, BAR_Y), (X_SAFE, BAR_Y + BAR_H, 3.4)]:
+    arrow(s, x, y0, x, y1, color=INK, width=1.0, head=False)
+text(s, TL_X + 0.05, 2.3, 1.4, 0.27, [dict(t="08:00 出發", size=13, bold=True)], margin=0)
+text(s, X_TYP - 1.45, 2.3, 1.4, 0.27, [dict(t="ETA_typ 11:30", size=13, bold=True,
+                                             align=PP_ALIGN.RIGHT)], margin=0)
+text(s, X_SAFE - 1.45, 3.17, 1.4, 0.27, [dict(t="ETA_safe 12:06", size=13, bold=True,
+                                               color=DARK_ORANGE, align=PP_ALIGN.RIGHT)], margin=0)
+arrow(s, TL_X, BAR_Y + BAR_H + 0.08, X_RIDE, BAR_Y + BAR_H + 0.08, color=ORANGE, width=1.5, head=False)
+text(s, TL_X, BAR_Y + BAR_H + 0.12, 3.9, 0.27, [dict(t="× 0.20（只乘騎乘）= 36 分", size=13, bold=True,
+                                                    color=DARK_ORANGE)], margin=0)
+text(s, TL_X, 3.57, 5.45, 0.5, [
+    dict(t="ETA_typ 11:30 = 08:00 + 騎乘 180 分 + 休息 30 分", size=13, after=0),
+    dict(t="餘裕 36 分 = 0.20 × 騎乘 180 分；休息不乘餘裕", size=13, after=0)], margin=0)
+lx = TL_X
+for fill, t, w in [(TEAL, "騎乘（移動＋短停留）", 1.95), (GREY, "休息（長停留）", 1.45), (ORANGE, "安全餘裕", 1.0)]:
+    box(s, lx, 4.1, 0.18, 0.18, fill=fill, shape=MSO_SHAPE.RECTANGLE)
+    text(s, lx + 0.24, 4.07, w, 0.27, [dict(t=t, size=13, color=MUTED)], margin=0)
+    lx += 0.24 + w + 0.15
+box(s, 0.6, 4.6, 12.1, 0.75)
+text(s, 0.8, 4.66, 11.7, 0.65, [
+    dict(runs=[dict(t="配速表", bold=True), dict(t="：每個類別 C1／C2／C3 兩個數字（移動速度中位數、短停留比例）")],
+         size=13, after=2),
+    dict(runs=[dict(t="短停留 3–180 秒", bold=True), dict(t="（紅燈、車流）計入配速表，作為停等寬放；"),
+               dict(t="長停留 ≥180 秒", bold=True), dict(t="（休息、加油、拍照）不進配速表，規劃時安排")],
+         size=13, after=0)], margin=0)
 callout(s, 0.6, 5.5, 12.1, 1.15, "ETA_safe 不是 P90",
         ["ETA_safe 是加了安全餘裕的保守估計，不是 P90、不是任何百分位數，也沒有覆蓋率的保證。餘裕係數由留一趟取得，是描述性的設定值。"],
         size=14)
