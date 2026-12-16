@@ -129,3 +129,11 @@ P18 備忘稿：描述的是產品頁面（左右兩區、兩個分頁、Present
 - 尚待確認：acceptor 以 PowerPoint 實際翻閱第 7、10、14、18、24、27 頁；第 7 頁備忘稿與 DESIGN.md 第 134 行「五個獨立 LLM Agent」、第 14 頁備忘稿「3 秒到 180 秒」的後續處理（第 9、10 節）；第 24 頁的分類（尤其「小樣本」放在 Data）是否符合 acceptor 的意圖。
 - **完成狀態**：完成，依 policy 未要求 independent audit。
 - **Commit**：在 `cwa-refresh-20261215` 上 path-limited commit 上述四個檔（SA-1）；不 push。
+
+## 派工者紀錄（主 session）
+
+- Binding：gov-executor，觀測 `{('claude-opus-5-5', 'high'): 113}`，與 Bindings 一致。
+- Executor commit `b841ebc`：四個檔，path-limited；message 無 Claude 標記；未 stage `.claude/launch.json`、zip、pdf、`docs/final/image.png`；未 push。pptx 由 390231 降到 246510 bytes，原因是第 18 頁的整頁截圖 `s01-p-page.png` 換成四張裁切圖；派工者確認 `testzip()` 無誤、157 個 part、`ppt/media` 只有四張圖。
+- 派工者以 Read 看過第 10、18、24、27 頁的 PNG：第 18 頁四張都是示範入口的合成資料畫面（日期 2026/11/22、示範模式說明），有「示範入口（模擬）／Planner 是腳本／不呼叫模型」框；第 27 頁 RQ1 用「B0 14.56% vs M1 9.97%」、RQ2 有「判讀：不支持 H2」與 Oracle 限定；第 10 頁保留全部流程與例外出口；第 24 頁九項都在、編號 1–9 不變。
+- 觀察（不阻塞）：第 27 頁右下 README.md、DESIGN.md 出現兩次；第 7 頁備忘稿仍有「五個獨立 LLM Agent」、第 14 頁備忘稿「3 秒到 180 秒」，與投影片用字不一致，交 acceptor 決定。
+- 未驗證：PowerPoint 實機翻閱與投影機可讀性，留給 acceptor。
