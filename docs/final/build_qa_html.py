@@ -1,16 +1,24 @@
-"""Build the offline Q&A page (docs/final/final-slides-qa.html) from the merged
-Q&A preparation docs/final/final-slides-qa.md.
+"""Build the offline Q&A pages from the merged Q&A preparation
+docs/final/final-slides-qa.md:
 
-Run from the repository root:
+- docs/final/final-slides-qa.html: the full page (all 135 questions);
+- docs/final/final-slides-qa-core.html: the core page: the wording rules
+  (principle 6), the quick reference S1-S15 and, for each row, the full
+  question of the first number in its "詳見" cell (a number already shown
+  under an earlier row is not repeated). The selection is fixed by this rule,
+  not picked by hand.
+
+Run from the repository root (one run writes both pages):
     py -3 docs/final/build_qa_html.py
 
 Needs markdown-it-py (not a project dependency; only its inline renderer is
-used). The page is one self-contained file: CSS and JavaScript are inline and
+used). Each page is one self-contained file: CSS and JavaScript are inline and
 nothing is loaded from the network. Every text comes from the Markdown file
 unchanged; the script only adds interface labels (filter, page navigation,
-expand/collapse). The colours are the constants of build_final_slides.py.
-Contract: W-QA-HTML (D-107), worklog
-docs/governance/records/worklog/20261216-qa-html.md.
+expand/collapse, links). The colours are the constants of
+build_final_slides.py. Contracts: W-QA-HTML (D-107), worklog
+docs/governance/records/worklog/20261216-qa-html.md; W-QA-CORE (D-108),
+worklog docs/governance/records/worklog/20261216-qa-core.md.
 """
 from __future__ import annotations
 
@@ -23,6 +31,7 @@ from markdown_it import MarkdownIt
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "docs" / "final" / "final-slides-qa.md"
 OUT = ROOT / "docs" / "final" / "final-slides-qa.html"
+OUT_CORE = ROOT / "docs" / "final" / "final-slides-qa-core.html"
 
 # Colours of docs/final/build_final_slides.py.
 ASPHALT = "#1F2A30"
@@ -642,12 +651,168 @@ def build() -> tuple[str, dict]:
     return "\n".join(body), stats
 
 
+# ---------------------------------------------------------------- core page
+
+CORE_TITLE = "期末簡報問答 核心版"
+REF = re.compile(r"\[(Q\d+-\d+)\]\(#(q\d+-\d+)\)")
+
+CORE_CSS = CSS + """
+.srow { background:var(--card); border-left:6px solid var(--teal);
+  border-radius:8px; padding:.45rem .8rem; margin:.5rem 0; }
+.srow p { margin:.25rem 0; }
+.srow .sq { font-weight:700; }
+.srow .sd { font-size:16px; color:var(--muted); }
+.srow .sd .lbl { color:var(--muted); }
+p.dup { margin:.4rem 0; padding:.35rem .75rem; border:1px dashed var(--line);
+  border-radius:8px; color:var(--muted); }
+@media print {
+  .srow { break-inside:avoid; }
+}
+"""
+
+QUICK_SEL = "#quick tr[data-unit]"
+if JS.count(QUICK_SEL) != 1:
+    raise ValueError("JS selector for quick rows not found")
+CORE_JS = JS.replace(QUICK_SEL, ".srow[data-unit]")
+
+
+def collect_questions(page_blocks: list[tuple]) -> dict[str, tuple[str, list]]:
+    """Map each question anchor (q<page>-<n>) to its heading and items."""
+    found: dict[str, tuple[str, list]] = {}
+    anchor = heading = None
+    for b in page_blocks:
+        if b[0] == "anchor":
+            anchor = b[1]
+        elif b[0] == "h" and b[1] == 4:
+            heading = b[2]
+        elif b[0] == "list":
+            if not (anchor and heading) or anchor in found:
+                raise ValueError(f"bad question block at {anchor!r}")
+            found[anchor] = (heading, b[2])
+            anchor = heading = None
+    return found
+
+
+def build_core() -> tuple[str, dict]:
+    lines = SRC.read_text(encoding="utf-8").splitlines()
+    groups = section_slices(parse_blocks(lines))
+    k_pri, k_quick, k_pages = "通用應對原則", "現場最可能被問（速查）", "逐頁題目"
+
+    lists = [b for b in groups[k_pri] if b[0] == "list"]
+    if len(lists) != 1 or len(lists[0][2]) < 6:
+        raise ValueError("unexpected principles list")
+    red = lists[0][2][5]
+    if not red[0].startswith("**用語紅線**"):
+        raise ValueError("principle 6 is not the wording rules")
+
+    tables = [b for b in groups[k_quick] if b[0] == "table"]
+    if len(tables) != 1:
+        raise ValueError("unexpected quick reference")
+    head, rows = tables[0][1], tables[0][2]
+    if head != ["#", "可能的問題", "一兩句的回答", "詳見"]:
+        raise ValueError(f"unexpected quick header {head}")
+
+    questions = collect_questions(groups[k_pages][1:])
+    total = len(questions)
+
+    shown: dict[str, str] = {}  # anchor -> S number that shows it
+    secs = []
+    nav = ['<nav class="pages" aria-label="區段導覽">',
+           '<a class="red" href="#redline">用語紅線</a>']
+    for row in rows:
+        sid, ask, answer, see = row
+        if not re.fullmatch(r"S\d+", sid):
+            raise ValueError(f"unexpected quick id {sid!r}")
+        refs = REF.findall(see)
+        if not refs or REF.sub("", see).replace("、", "").strip():
+            raise ValueError(f"{sid}: unexpected 詳見 cell {see!r}")
+        for _label, anchor in refs:
+            if anchor not in questions:
+                raise ValueError(f"{sid}: {anchor} not found")
+        first_label, first = refs[0]
+        dup = shown.get(first)
+        links = [f'<a href="#{first}">{first_label}</a>（'
+                 + (f"同 {dup}" if dup else "下方") + "）"]
+        links += [f'<a href="final-slides-qa.html#{a}">{lab}</a>（完整版）'
+                  for lab, a in refs[1:]]
+        sk = sid.lower()
+        part = [
+            f'<section class="page" id="{sk}" data-sec>',
+            f"<h3>{sid}</h3>",
+            '<div class="srow" data-unit>',
+            f'<p class="sq"><span class="lbl">可能的問題</span>：{inline(ask)}</p>',
+            f'<p class="sa"><span class="lbl">一兩句的回答</span>：{inline(answer)}</p>',
+            f'<p class="sd"><span class="lbl">詳見</span>：{"、".join(links)}</p>',
+            "</div>",
+        ]
+        if dup:
+            part.append(f'<p class="dup">同 {dup} 的 '
+                        f'<a href="#{first}">{first_label}</a></p>')
+        else:
+            heading, items = questions[first]
+            part.append(render_question(first, heading, items))
+            shown[first] = sid
+        part.append("</section>")
+        secs.append("".join(part))
+        nav.append(f'<a href="#{sk}" data-p="{sk}">{sid}</a>')
+    nav += ['<a class="sec" href="final-slides-qa.html">完整版</a>', "</nav>"]
+
+    nq = len(shown)
+    body = [
+        "<!DOCTYPE html>",
+        '<html lang="zh-Hant">',
+        "<head>",
+        '<meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        f"<title>{CORE_TITLE}</title>",
+        f"<style>{CORE_CSS}</style>",
+        "</head>",
+        "<body>",
+        '<header class="topbar">',
+        f"<h1>{CORE_TITLE}</h1>",
+        '<div class="controls" role="search">',
+        '<label for="filter">篩選</label>',
+        '<span class="fbox"><input id="filter" type="search" '
+        'autocomplete="off" placeholder="關鍵字（空白分隔，全部符合）" '
+        'aria-describedby="count">'
+        '<button id="clear" type="button" aria-label="清除篩選">清除</button></span>',
+        f'<span id="count" aria-live="polite">速查 {len(rows)} 題・主要題目 '
+        f"{nq} 題</span>",
+        '<button id="expand" type="button">全部展開</button>',
+        '<button id="collapse" type="button">全部收合</button>',
+        "</div>",
+        "".join(nav),
+        "</header>",
+        "<main>",
+        f'<p class="intro" data-plain>速查 {len(rows)} 題與其主要題目；完整 '
+        f'{total} 題見<a href="final-slides-qa.html">完整版</a></p>',
+        '<details class="sec" id="rules" open data-sec><summary>'
+        '<span class="st">用語紅線</span></summary>'
+        f'<div class="sb">{render_list(False, [red])}</div></details>',
+        "".join(secs),
+        '<div id="nomatch" role="status">沒有符合的內容</div>',
+        "</main>",
+        f"<script>{CORE_JS}</script>",
+        "</body>",
+        "</html>",
+        "",
+    ]
+    stats = {"quick": len(rows), "questions": nq, "total": total,
+             "selected": list(shown)}
+    return "\n".join(body), stats
+
+
 def main() -> None:
     page, stats = build()
     OUT.write_text(page, encoding="utf-8", newline="\n")
     print(f"wrote {OUT.relative_to(ROOT)}: {len(page.encode('utf-8'))} bytes, "
           f"{stats['questions']} questions on {len(stats['pages'])} pages, "
           f"{stats['quick']} quick rows")
+    core, cstats = build_core()
+    OUT_CORE.write_text(core, encoding="utf-8", newline="\n")
+    print(f"wrote {OUT_CORE.relative_to(ROOT)}: {len(core.encode('utf-8'))} "
+          f"bytes, {cstats['quick']} quick rows, {cstats['questions']} "
+          f"questions: {', '.join(cstats['selected'])}")
 
 
 if __name__ == "__main__":
