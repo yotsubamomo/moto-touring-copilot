@@ -15,7 +15,8 @@ The speaker notes are split into one paragraph per sentence or point, wording
 unchanged (W-NOTES-27-READ, D-112).
 
 With --talk20 (W-SLIDES-20, D-111) the same 27 slides are built in memory, then
-7 of them are dropped and the speaker notes replaced by a short talk version;
+7 of them are dropped and the speaker notes replaced by about 80-90% of each
+page's 27-slide notes (D-113, replacing the short notes of D-111);
 it writes docs/final/final-slides-20.pptx and docs/final/final-slides-20-script.md
 only, and leaves final-slides.pptx and final-slides-script.md untouched:
     py -3 docs/final/build_final_slides.py --talk20
@@ -70,6 +71,7 @@ prs.slide_height = Inches(7.5)
 BLANK = prs.slide_layouts[6]
 SCRIPT_LINES = []
 TITLES = []        # slide title per slide (for the --talk20 mapping table)
+NOTES27 = []       # the 27-slide notes per slide, before paragraphs (for the --talk20 ratios)
 PAGE_NO = {}       # slide number -> its page-number text box (light slides only)
 _count = [0]
 
@@ -224,6 +226,7 @@ def new_slide(section, title, notes, dark=False, kicker=None):
         PAGE_NO[_count[0]] = text(s, 11.73, 7.02, 1.0, 0.3, [dict(t=str(_count[0]), size=10, color=GREY,
                                                                   align=PP_ALIGN.RIGHT)], margin=0)
     TITLES.append(title or section)
+    NOTES27.append(notes)
     # one paragraph per sentence or point ("\n" starts a new paragraph in python-pptx; D-112)
     assert "\n" not in notes
     paras = _talk_paras(notes)
@@ -1277,93 +1280,208 @@ cp.title = "Moto Touring Copilot Final PPT"
 # The slides kept, in the original order (original slide numbers). Dropped: 2 (agenda), 6 (requirements),
 # 13 (GPX processing), 17 (implementation), 19 (E1 Lite design), 21 (E2 design), 23 (W-LIVE-4).
 TALK20_KEEP = [1, 3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 16, 18, 20, 22, 24, 25, 26, 27]
-# Short spoken notes per original slide number: cut down from the 27-slide notes and made more spoken;
-# no new facts; figures, units and qualifiers as in the 27-slide notes or slide text. Content of dropped
-# slides merged here: slide 2 (the live run at the end) -> 1; slide 13 (trimming near start and end,
-# real GPX upload NOT RUN) -> 12; slide 17 (test count) -> 18; slide 19 (E1 Lite design) -> 20;
-# slide 21 (E2 design) -> 22. The closing keeps the D-98 sentence.
+# Speaker notes per original slide number (D-113, replaces the short D-111 notes): each list holds the
+# paragraphs kept from the current 27-slide notes (D-112 paragraphs), in order; only repeated or minor
+# sentences and phrases are left out, nothing is rewritten or added, and every paragraph is a substring of
+# a paragraph of the same page in the 27-slide notes. About 80-90% of the Han characters of each page are
+# kept (the ratios are in final-slides-20-script.md and the worklog).
 TALK20_NOTES = {
-    1: "大家好，我們是第 12 組，專題是 Moto Touring Copilot，重機旅遊規劃顧問。它用騎士自己的歷史 GPX 建立配速表，"
-       "再結合氣象署的預報與日出日沒、沿線加油站和路況情境，規劃重機的一日行程，並說明每一項建議的依據。"
-       "報告最後，我會用正式入口實際操作一次系統。",
-    3: "騎士出發前最常問：照我的騎法，這趟山路幾點出發才能在天黑前回家？中途哪裡加油？"
-       "導航的預估時間是群體平均，天氣、日落、路況、加油站又分散在不同平台。"
-       "我們的定位是出發前的決策輔助，不做事故預測，也不宣稱能降低事故率。",
-    4: "為什麼不直接問大型語言模型？在 TravelPlanner 基準中，GPT-4-Turbo 同時滿足所有限制的最終通過率只有 0.6%；"
-       "RETAIL 中最強的既有模型也只有 1.0%。所以語言模型負責理解與說明，數字交給確定性工具計算，再由獨立的驗證機制檢查。",
-    5: "研究問題一：依路段類別的個人配速表估計騎乘時間，誤差有多大？由 E1 Lite 回答。"
-       "研究問題二：AI Agent 結合確定性工具與獨立驗證，能否提高重機旅遊行程規劃的可行性？由 E2 回答。"
-       "我們不宣稱個人配速比 Google Maps 或一般導航準。",
-    7: "Proposal 的完整設計估計約 33 人日，超出一學期的量，所以做了範圍縮減，Must 收斂到 18.5 到 23 人日。"
-       "五個 Agent 的分工收斂為單一 Planner 加確定性工具加獨立 Validator；LightGBM 的分位數改成配速表加安全餘裕。"
-       "規劃與驗證分離與隱私處理都不變。",
-    8: "八個模組對應課程框架，從騎士與輸入、Planner 與 Validator、資料取得與分析引擎、領域知識，到決策與輸出。"
-       "要誠實說明：演算法第 08 行原本由 Planner 規劃工具呼叫，依專題負責人的決定提前放掉，沒有實作；"
-       "現在由主程式以固定順序呼叫工具。",
-    9: "Planner 是唯一的語言模型，只做理解、重新安排休息與加油、產生說明；計畫裡的數值由主程式從工具輸出填入。"
-       "中間是七個確定性工具。Validator 不含語言模型，負責規則一到五與計畫狀態，Planner 不能略過或改寫它的結果。",
-    10: "這是整個流程。兩個入口接同一條流程：示範入口用合成資料，Planner 的回覆是腳本，不呼叫模型；"
-        "正式入口經 Anthropic API 呼叫 claude-sonnet-5-5。Planner 先理解需求，缺條件就追問騎士；"
-        "路線解析與每 15 分鐘一個的候選評估不經過語言模型，再交給 Validator。"
-        "沒有可用計畫就重新規劃，最多兩次，只調休息與加油；用盡就輸出不可行報告。",
-    11: "規則一，保守抵達不能晚於民用暮光終與期限；規則二，油量要高於安全保留油量；"
-        "規則三天氣是自訂策略，70% 門檻稱為高降雨機率提醒，沒有驗證過，不是氣象署的警特報；"
-        "規則四，沒有路況事件來源時是 UNKNOWN，不能預設為 PASS；規則五，說明裡的數字必須出現在工具輸出。"
-        "所以真實日期的計畫最多是 CONDITIONAL，這是刻意的設計結果。",
-    12: "騎士自己的 GPX 不進版控、不送第三方，處理時先裁掉起訖附近保護住家；以真實 GPX 經介面上傳目前是 NOT RUN。"
-        "路線由公開的 Valhalla 計算，只用公開地標。送給語言模型的只有行程文字、結構化條件，和不含座標與軌跡點的工具輸出。"
-        "live 模式的路線請求會離開使用者的電腦，所以不宣稱檔案只留在使用者的電腦上。",
-    14: "配速表每個曲率類別只有兩個數字：移動速度的中位數與短停留比例。"
-        "ETA_safe 是典型抵達時間再加上餘裕係數乘以累計騎乘時間。要強調：ETA_safe 是加了安全餘裕的保守估計，"
-        "不是 P90，不是任何百分位數，也沒有覆蓋率的保證。",
-    15: "知識庫 KB-v1 有 10 筆公開說明，檢索只比對標籤與道路名稱是否完全相同；引用不在檢索結果中的條目一律 fail closed。"
-        "知識庫是公開出處的摘要，不是我們查證過的事實，我們不宣稱它已經足夠。",
-    16: "Algorithm 1 節錄：第 01 行理解需求，第 02 行缺條件就追問；第 03、04 行路線解析沒有語言模型；"
-        "第 10 到 12 行計算並交給 Validator；第 24 行通過規則五才附加說明。"
-        "語言模型實際執行的是第 01、18、23 行；第 08 行沒有實作。",
-    18: "介面是寬版兩區：左邊 Mission Input 輸入，右邊 Trip Result 區看結果。圖由 Presentation Module 畫出，"
-        "只呈現 Validator 已算出的結果，不另外判定。截圖是示範入口：合成資料、腳本化的 Planner，不呼叫任何 API。"
-        "MVP+ 的 17,538 個測試全部通過，這是本機 checkout，不是全新 checkout；測試只用合成資料。",
-    20: "E1 Lite 用 16 趟配速行程留一趟交叉驗證，比較個人配速表 M1 與單一移動速度 B0，程式與分析計畫在執行前凍結。"
-        "山路代理 C2 加 C3 的移動時間 MAPE，M1 是 9.97%，B0 是 14.56%，結果檔對 H1 的判定是 supported。"
-        "但這是開發的數字，不是事前預測；B0 不是 Google Maps，不表示個人配速比任何導航服務準；"
-        "保留行程 3 趟只作描述，不判定 H1。",
-    22: "E2 的三組用同一個模型：A1 只有語言模型，A2 加上工具但自己決策，A3 是完整的 MVP；"
-        "評分由另外實作的 Oracle 腳本執行，獨立的只有程式碼。真實預報 13 題中 8 題可行，"
-        "有效計畫產出 A1 是 0/8，A2 與 A3 都是 8/8。H2 要求 A3 高於 A2，兩者相同，所以判讀是不支持 H2。"
-        "Oracle 只檢查自己宣告的時間，有效計畫不表示實際可行；題數少，不作統計顯著性的宣稱。",
-    24: "限制：只有一位騎士，配速不能推廣到其他人；行程 21 趟、E2 15 題，結果是描述性的，不能做統計推論。"
-        "沒有即時路況來源，計畫最多是 CONDITIONAL，封路只有模擬。保守估計不是校正過的分位數。"
-        "國道檢查不是主管機關的獨立驗證。MVP+ 的畫面在投影機上是否看得清楚，還沒有確認。",
-    25: "貢獻有五點：確定性工具與獨立驗證、個人 GPX 配速表與凍結的 E1 Lite、用獨立 Oracle 評估的 E2、"
-        "fail closed 的附出處說明，以及可接續的歷史 GPX 保存區。Future Work 是補齊道路管制、休息與續航的知識。",
-    26: "這個專題一人進行，大量使用 AI 協作，所以採用輕量的治理流程，由不同的審查者獨立審查，紀錄都可以追溯。"
-        "實驗的程式、題庫與分析計畫在執行前凍結，沒有執行的就寫 NOT RUN。API 支出全程估計約 6.63 美元，實際帳單沒有核對。",
-    27: "總結來說，Moto Touring Copilot 依騎士自己的 GPX 配速、天氣、日照與加油，規劃一日行程，並說明每一項建議的依據。"
-        "研究問題一，結果檔對 H1 的判定是 supported，但這是開發的數字，也不是和導航比較；研究問題二，A3 與 A2 相同，"
-        "不支持 H2，Validator 的額外效益尚未證實。接下來實際操作一次系統；示範完回到這一頁。謝謝大家，歡迎提問。",
+    1: [
+        '大家好，我們是第 12 組。',
+        'Moto Touring Copilot，重機旅遊規劃顧問。',
+        '它是一個 Domain AI Agent：用騎士自己的歷史 GPX 建立配速表，再結合中央氣象署的預報與日出日沒、沿線加油站和路況情境，規劃重機的一日行程，並且說明每一項建議的依據。',
+        '我會從問題、架構、資料與演算法，一路講到實作、實驗結果與限制。',
+    ],
+    3: [
+        '騎士出發前最常問的是：照我的騎法，這趟山路幾點出發才能在天黑前回家？',
+        '一般導航的預估時間是群體平均，不知道個別騎士在彎道與坡道的騎法；',
+        '天氣、日落、路況、加油站又分散在不同平台，騎士要自己換算抵達某一段路時的狀況。',
+        '我們的定位是個人化的出發前決策輔助，不做事故預測，也不宣稱能降低事故率。',
+    ],
+    4: [
+        '那為什麼不直接問大型語言模型？',
+        '在 TravelPlanner 基準中，GPT-4-Turbo 同時滿足所有限制的最終通過率只有 0.6%；',
+        '近期的多 Agent 規劃系統，例如 Vaiage 與 ROAM，已經把天氣、道路距離與營業時間帶進規劃，但對象是城市景點行程，沒有依個人速度推算各點的抵達時間。',
+        '所以我們的方向是：讓語言模型負責理解與說明，數字交給外部的確定性工具計算，再由獨立的驗證機制檢查。',
+    ],
+    5: [
+        '研究問題一：依路段類別的個人配速表估計騎乘時間，誤差有多大？',
+        '在山路與沒騎過的路上，和單一平均速度、路線引擎的時間相比如何？由 E1 Lite 回答。',
+        '研究問題二：AI Agent 結合確定性工具與獨立驗證機制，能否提高重機旅遊行程規劃的可行性？由 E2 回答。',
+        '要先說明的是，E1 Lite 分開報告各個比較對象，我們不宣稱個人配速比 Google Maps 或一般導航準。',
+    ],
+    7: [
+        'Proposal 階段的完整設計估計大約 33 人日，超出一學期可以做完的量，所以我們做了範圍縮減，Must 估計收斂到 18.5 到 23 人日。',
+        'Proposal 的五個 Agent 功能分工架構收斂為單一 Planner 加確定性工具加獨立 Validator，因為配速、天氣、補給本來就是確定性的計算；',
+        'LightGBM 的分位數與 P90 改成配速表加安全餘裕；',
+        '不變的是：規劃與驗證分離、用獨立的 Oracle 評分、不宣稱降低事故率，以及隱私處理。',
+    ],
+    8: [
+        '這是對應課程框架的八個模組。',
+        '一，使用者是在台灣騎重機旅遊的騎士；',
+        '二，在 Trip Planner 畫面輸入行程描述與表單，歷史 GPX 在 Profile 區塊上傳；',
+        '三，單一 Planner 負責理解、追問、重新規劃與說明，獨立的 Validator 檢查規則並決定計畫狀態；',
+        '四，資料取得；',
+        '五，分析引擎，全部是確定性的 Python 工具；',
+        '六，領域知識，包括知識庫與公路地標詞彙表；',
+        '七，決策與建議；',
+        '要誠實說明：演算法第 08 行原本設計由 Planner 規劃工具呼叫，這一項依專題負責人的決定提前放掉，沒有實作；',
+        '現在由主程式在路線解析之後以固定順序呼叫工具。',
+    ],
+    9: [
+        'Planner 是系統裡唯一的語言模型，只做三件事：UNDERSTAND 理解行程、REPLAN 重新安排休息與加油、EXPLAIN 產生說明。',
+        '計畫裡的數值不由 Planner 填，而是由主程式從工具輸出填入。',
+        '中間是七個確定性工具：路線、配速與 ETA、天氣、日照、加油站與油量、路況事件，以及知識庫檢索。',
+        '右邊的 Validator 不含語言模型，負責規則一到五與計畫狀態，Planner 不能略過或改寫它的結果。',
+    ],
+    10: [
+        '這一頁是整個系統的流程。',
+        '左邊是兩個 Streamlit 入口：示範入口 app/demo.py 使用合成資料，Planner 的回覆是預先寫好的腳本，不呼叫模型，也不需要金鑰；',
+        '正式入口 app/main.py 以 --config 指定設定檔啟動，金鑰存在時建立 Planner，經 Anthropic API 呼叫 claude-sonnet-5-5。',
+        '兩個入口後面是同一條流程。',
+        'UNDERSTAND 先理解需求；',
+        '缺起點、來回或單向等條件時，在左側的 Mission Input 追問騎士，這是人機互動的部分。',
+        '接著路線解析不經過語言模型：路線引擎、路線快照、國道檢查，失敗就在左側回報明確的錯誤。',
+        '然後對每 15 分鐘一個的出發候選全部評估，計算配速、天氣、日照、油量與路況，交給 Validator；',
+        '這些工具由主程式以固定順序呼叫，不由 Planner 規劃。',
+        '如果沒有可用的計畫，就由 REPLAN 重新規劃，最多兩次，而且只能調整休息與加油；',
+        '用盡仍沒有可行解，就輸出不可行報告，說明原因與替代方案。',
+        '有可用計畫時，先用固定模板說明，再附上 EXPLAIN 的補充說明，但只有通過規則五的可追溯檢查才會附加。',
+    ],
+    11: [
+        'Validator 有五條規則。',
+        '規則一日照：保守抵達時間不能晚於民用暮光終與期限。',
+        '規則三天氣是本專題自訂的策略：單向看最後 20% 的距離，來回看整段回程，有高降雨機率路段就是 FAIL。',
+        '這裡的 70% 門檻我們稱為高降雨機率提醒，是專題自訂、沒有驗證過的設定，不是氣象署的警特報。',
+        '規則四路況：沒有事件來源時是 UNKNOWN，不能預設為 PASS。',
+        '規則五可追溯：說明裡的數字必須出現在工具輸出中。',
+        '計畫狀態有三種；',
+        '因為沒有即時路況來源，真實日期的規則四是 UNKNOWN，所以計畫最多是 CONDITIONAL，這是刻意的設計結果。',
+    ],
+    12: [
+        '騎士自己的 BMW Motorrad Connected GPX，用來建立配速表，它不進版控，也不送第三方。',
+        '另外有公路與地標詞彙表、中央氣象署的鄉鎮預報與日出日沒時刻、中油加油站的靜態快照、鄉鎮界線，以及路況事件的情境檔，每一筆都標示是模擬還是真實。',
+        '隱私上，送給語言模型的只有騎士輸入的行程文字、結構化條件，以及不含座標與軌跡點的工具輸出。',
+        '要特別說明，live 模式的路線請求會離開使用者的電腦，所以我們不宣稱檔案只留在使用者的電腦上。',
+    ],
+    14: [
+        '配速表很單純：每個曲率類別只有兩個數字，移動速度的中位數，以及短停留與移動時間的比例。',
+        '短停留是 3 秒以上、未滿 180 秒的停等，例如紅燈與車流；',
+        '典型抵達時間 ETA_typ 是出發時間加上累計騎乘時間與排入的休息；',
+        '保守估計 ETA_safe 再加上餘裕係數乘以累計騎乘時間。',
+        '餘裕係數用留一趟的方式取得，是描述性的設定值。',
+        '這裡要強調：ETA_safe 是加了安全餘裕的保守估計，不是 P90，不是任何百分位數，也沒有覆蓋率的保證。',
+    ],
+    15: [
+        '知識庫 KB-v1 有 10 筆，都是中央氣象署與政府資料開放平臺的公開說明，例如降雨機率的意義、民用暮光終的定義、山區不同高度的天氣差異。',
+        '語言模型用到的條目要標出代號，不在檢索結果中的代號一律 fail closed，而且只有說明通過規則五時才會附上出處。',
+        '詞彙表 VOCAB-v1 有 8 條公路與 11 個地標，其中 6 個地標有路線錨點；',
+        '出處是維基百科條目，不是公路主管機關的資料。',
+        '知識庫是公開出處的摘要，不是我們查證過的事實；',
+        '道路管制、休息與續航的知識還沒有取得，我們不宣稱知識庫已經足夠。',
+    ],
+    16: [
+        '第 01 行由 Planner 理解需求，第 02 行缺條件就追問；',
+        '第 03、04 行的路線解析沒有語言模型，路線有錯就回報明確的錯誤，語言模型不會產生或修改路線。',
+        '第 10 到 12 行對每個候選計算 ETA、從工具輸出填入計畫，再交給 Validator。',
+        '第 17、18 行是重新規劃，最多兩次，而且只調整休息與加油。',
+        '第 24 行說明通過規則五才附加。',
+        '設計上語言模型出現在第 01、08、18、23 行；',
+        '實際執行的是第 01、18、23 行，第 08 行由 Planner 規劃工具呼叫，依專題負責人的決定提前放掉，沒有實作。',
+    ],
+    18: [
+        '左邊是 Mission Input，放示範情境、騎士 Profile 與歷史 GPX、Trip Planner 的行程描述與表單，按下規劃之後，進度、追問與路線摘要也在左邊；',
+        '右邊是 Trip Result 區，有 Trip Result 與 Validation & Replanning 兩個分頁。',
+        '右邊的 Departure Clock、Daylight Window、Mission Validation 與 Validation Matrix 由 Presentation Module 畫出；',
+        '它只把 Validator 已經算出的結果畫成圖，不另外計算或改變任何判定，同樣的規則結果也以文字逐條列出。',
+        '截圖是示範入口：合成資料與腳本化的 Planner，不呼叫任何 API，全頁標示「模擬」。',
+        '正式入口以設定檔啟動，金鑰存在時建立 Planner，就可以實際規劃；',
+        '報告最後，我會用正式入口實際操作一次。',
+    ],
+    20: [
+        '這是 E1 Lite 移動時間的 MAPE，16 趟配速行程、留一趟。',
+        '整體上 M1 是 8.31%，B0 是 17.75%；',
+        '山路代理 C2 加 C3，M1 是 9.97%，B0 是 14.56%，所以結果檔對 H1 的判定是 supported。',
+        '但有幾個限定必須一起說：第一，這是開發的數字，不是事前預測，同一批行程先前預覽過；',
+        '第二，B0 是單一移動速度，不是 Google Maps，所以這不表示個人配速比任何導航服務準；',
+        '第三，路線引擎的時間這一欄沒有比較，因為凍結時沒有提供地標座標；',
+        '第四，保留行程只有 3 趟可比較，只作描述，不判定 H1。',
+    ],
+    22: [
+        'E2 的主要結果表是真實預報的 13 題，其中 8 題可行、5 題不可行。',
+        '有效計畫產出率：A1 是 0/8，A2 與 A3 都是 8/8；',
+        'Oracle 違規率：A1 是 8/8，A2 與 A3 都是 0/8；',
+        '不可行情境的正確拒答率：A1 是 3/5，A2 與 A3 都是 5/5。',
+        '報告的判讀是不支持 H2，因為 H2 要求 A3 高於 A2，而主要結果表中 A3 與 A2 相同。',
+        '另外要說明：A1、A2 的時間由語言模型自己寫出，Oracle 只檢查計畫在自己宣告的時間下是否滿足限制，所以有效計畫不表示實際可行，這個偏差有利於 A1、A2。',
+        '題數少，我們不作統計顯著性的宣稱。',
+    ],
+    24: [
+        '只有一位騎士，配速不能推廣到其他人；',
+        '樣本小，行程 21 趟、E2 15 題，結果都是描述性的，不能做統計推論。',
+        '沒有即時路況來源，所以計畫最多是 CONDITIONAL，封路只有模擬情境。',
+        '保守估計是安全餘裕，不是校正過的分位數。',
+        '路線名稱限於詞彙表，任意地名不會自動解析。',
+        'Planner 不規劃工具呼叫，預報是規劃之前取得的快照，規則三一次只讀一個縣市。',
+        '國道檢查和路線用同一個引擎與圖資，不是主管機關的獨立驗證。',
+        'E2 只涵蓋一組凍結路線、沒有真實行程題，真實預報下的規則三 FAIL 也沒有測到。',
+        '介面方面，MVP+ 的深色畫面在投影機上是否看得清楚，還沒有在實際的投影機上確認；',
+    ],
+    25: [
+        '我們的貢獻有五點。',
+        '第一，確定性工具與獨立驗證：Planner 負責理解、重新規劃與說明，數值由工具輸出填入，判定與排序由確定性程式執行。',
+        '第二，用騎士自己的 GPX 建立配速表與保守估計，並以凍結的 E1 Lite 正式評估。',
+        '第三，用獨立的 Oracle 評估 A1、A2、A3 三組，E2 正式執行一次。',
+        '第四，附出處的說明，引用不在檢索結果中的條目時 fail closed。',
+        '第五，可接續的歷史 GPX 保存區。',
+        'Future Work 包括補齊道路管制、休息與續航的知識、讓理解與重新規劃也使用知識庫、規則三支援跨縣市路線，以及把說明中的內部欄位名稱換成使用者的用語；',
+    ],
+    26: [
+        '這個專題是一人進行，大量使用 AI 協作，所以我們採用一套輕量的治理流程：契約清楚的小工作走 Lightweight，模組實作走 Formal，也就是先寫 Spec、拆成 Tickets，由 Executor 實作，再由不同的審查者做獨立審查。',
+        '實驗方面，程式、題庫與分析計畫都在執行前凍結，結果逐字取自凍結程式的輸出，沒有執行的就寫 NOT RUN。',
+        'API 支出全程估計約 6.63 美元，在 30 美元的額度之內；',
+        '這是依 token 數的估計，實際帳單沒有核對。',
+    ],
+    27: [
+        '總結來說，Moto Touring Copilot 依騎士自己的 GPX 配速、天氣、日照與加油，規劃一日行程，並說明每一項建議的依據；',
+        '數值由工具輸出填入，判定與排序由確定性程式執行。',
+        '研究問題一，在山路的代理路段，也就是中高曲率的 C2 加 C3，移動時間的 MAPE 是 B0 14.56%、M1 9.97%，結果檔對 H1 的判定是 supported，但這是開發的數字、留一趟，也不是和導航比較；',
+        '研究問題二，有效計畫產出 A1 是 0/8、A2 與 A3 都是 8/8，判讀是不支持 H2，A3 與 A2 相同，Validator 的額外效益尚未證實。',
+        '接下來實際操作一次系統；示範完回到這一頁。',
+        '謝謝大家，歡迎提問。',
+    ],
+}
+# Sentences merged from dropped slides, verbatim from the D-111 notes (commit d57eef0), at the end of the
+# page: slide 2 (the live run at the end) -> 1; slide 13 (real GPX upload NOT RUN) -> 12; slide 17
+# (test count) -> 18; slide 19 (E1 Lite design) -> 20; slide 21 (E2 design) -> 22.
+TALK20_MERGED = {
+    1: ['報告最後，我會用正式入口實際操作一次系統。'],
+    12: ['以真實 GPX 經介面上傳目前是 NOT RUN。'],
+    18: ['MVP+ 的 17,538 個測試全部通過，這是本機 checkout，不是全新 checkout；', '測試只用合成資料。'],
+    20: ['E1 Lite 用 16 趟配速行程留一趟交叉驗證，比較個人配速表 M1 與單一移動速度 B0，程式與分析計畫在執行前凍結。'],
+    22: ['E2 的三組用同一個模型：A1 只有語言模型，A2 加上工具但自己決策，A3 是完整的 MVP；', '評分由另外實作的 Oracle 腳本執行，獨立的只有程式碼。'],
 }
 # Where the content of each dropped slide went (for the script header).
 TALK20_DROPPED = [
     (2, "報告最後用正式入口實際操作一次系統：併入新第 1 頁"),
     (6, "略過（需求的細節留在 27 頁版）"),
-    (13, "起訖附近裁切與「真實 GPX 經介面上傳是 NOT RUN」：併入新第 10 頁"),
+    (13, "「以真實 GPX 經介面上傳目前是 NOT RUN」：併入新第 10 頁"),
     (17, "17,538 個測試與其限定（本機 checkout、只用合成資料）：併入新第 14 頁"),
     (19, "E1 Lite 的設計（16 趟留一趟、M1 對 B0、執行前凍結）：併入新第 15 頁"),
     (21, "E2 的設計（三組同模型、Oracle 獨立的只有程式碼）：併入新第 16 頁"),
     (23, "不在 20 頁版的講稿中；W-LIVE-4 不是 E1 Lite 或 E2 的結果，問答時可用 27 頁版說明"),
 ]
-# Pages that can be shortened when time runs out (original slide number, what to say instead; "" = skip).
-# Each short line only repeats words of that page's notes.
+# Pages that can be skipped when time runs out (original slide number -> the one paragraph still worth saying;
+# each is a paragraph of that page's notes, so the page keeps its qualifier).
 TALK20_SHORT = {
-    8: "八個模組對應課程框架；第 08 行沒有實作，現在由主程式以固定順序呼叫工具。",
-    9: "Planner 是唯一的語言模型；Validator 不含語言模型，Planner 不能略過或改寫它的結果。",
-    15: "知識庫是公開出處的摘要，不是我們查證過的事實。",
-    16: "語言模型實際執行的是第 01、18、23 行；第 08 行沒有實作。",
-    25: "貢獻有五點；Future Work 是補齊道路管制、休息與續航的知識。",
-    26: "實驗的程式、題庫與分析計畫在執行前凍結，沒有執行的就寫 NOT RUN。",
+    8: "要誠實說明：演算法第 08 行原本設計由 Planner 規劃工具呼叫，這一項依專題負責人的決定提前放掉，沒有實作；",
+    9: "右邊的 Validator 不含語言模型，負責規則一到五與計畫狀態，Planner 不能略過或改寫它的結果。",
+    15: "知識庫是公開出處的摘要，不是我們查證過的事實；",
+    16: "實際執行的是第 01、18、23 行，第 08 行由 Planner 規劃工具呼叫，依專題負責人的決定提前放掉，沒有實作。",
+    25: "我們的貢獻有五點。",
+    26: "實驗方面，程式、題庫與分析計畫都在執行前凍結，結果逐字取自凍結程式的輸出，沒有執行的就寫 NOT RUN。",
 }
-HAN = re.compile(r"[一-鿿]")
+HAN = re.compile("[一-鿿]")
 
 
 def _han(t):
@@ -1378,6 +1496,13 @@ def _mmss(sec):
     return f"{sec // 60}:{sec % 60:02d}"
 
 
+def _talk20_paras(old_no):
+    """The 20-slide notes of one page as paragraphs: kept 27-slide paragraphs, then the merged ones."""
+    paras = TALK20_NOTES[old_no] + TALK20_MERGED.get(old_no, [])
+    assert _talk_paras("".join(paras)) == paras  # the D-112 paragraph rule gives the same paragraphs
+    return paras
+
+
 def build_talk20():
     assert len(prs.slides) == 27 and sorted(TALK20_NOTES) == TALK20_KEEP
     slides = list(prs.slides)
@@ -1387,8 +1512,8 @@ def build_talk20():
             runs = PAGE_NO[old_no].text_frame.paragraphs[0].runs
             assert len(runs) == 1 and runs[0].text == str(old_no)
             runs[0].text = str(new_no)
-        # one paragraph per sentence or point ("\n" starts a new paragraph in python-pptx)
-        slides[old_no - 1].notes_slide.notes_text_frame.text = "\n".join(_talk_paras(TALK20_NOTES[old_no]))
+        # one paragraph per sentence or point ("\n" starts a new paragraph in python-pptx; D-112)
+        slides[old_no - 1].notes_slide.notes_text_frame.text = "\n".join(_talk20_paras(old_no))
     # drop the other slides (relationship and list entry; their parts are then not written)
     sld_ids = list(prs.slides._sldIdLst)
     for old_no in range(27, 0, -1):
@@ -1404,58 +1529,71 @@ def build_talk20():
     cp.title = "Moto Touring Copilot Final PPT (20-slide talk)"
     prs.save(PPTX20)
 
-    total_h = sum(_han(TALK20_NOTES[o]) for o in TALK20_KEEP)
-    total_s = sum(_sec(TALK20_NOTES[o]) for o in TALK20_KEEP)
+    rows = []  # (new, old, original han, kept han, merged han, total han, seconds)
+    for new_no, old_no in enumerate(TALK20_KEEP, 1):
+        o = _han(NOTES27[old_no - 1])
+        k = _han("".join(TALK20_NOTES[old_no]))
+        m = _han("".join(TALK20_MERGED.get(old_no, [])))
+        rows.append((new_no, old_no, o, k, m, k + m, _sec("".join(_talk20_paras(old_no)))))
+    tot_o, tot_k, tot_m = sum(r[2] for r in rows), sum(r[3] for r in rows), sum(r[4] for r in rows)
+    total_h, total_s = tot_k + tot_m, sum(r[6] for r in rows)
     out = [
         "# Final PPT 20 頁版講稿（2026-12-16 現場報告用）", "",
         "| 欄位 | 內容 |", "| --- | --- |",
-        "| 用途 | 2026-12-16 期末現場報告（約 10 分鐘）：20 頁投影片約 7 分 30 秒；講完第 20 頁（結語）後切到系統示範，"
-        "示範完回到第 20 頁（D-98、D-111） |",
-        "| 來源 | 27 頁版 `docs/final/final-slides.pptx` 與它的備忘稿（最後修改於 commit `5fb47d6`；本版建置時的 HEAD 為 "
-        "`615979b`），參考 `docs/final/final-slides-script-short.md`（2026-12-14，已過時）。20 頁取自 27 頁版，順序不變，"
-        "投影片內容相同，只有頁碼重排；備忘稿只刪減與改成口語，不新增事實，數字、單位與限定語照原文 |",
+        "| 用途 | 2026-12-16 期末現場報告（約 10 分鐘）：20 頁投影片；講完第 20 頁（結語）後切到系統示範，"
+        "示範完回到第 20 頁（D-98）。備忘稿是給講者看的底稿，**保留 27 頁版的八到九成，由講者自己決定念哪些**（D-113）；"
+        "全部念完會超過投影片的時間 |",
+        "| 來源 | 27 頁版 `docs/final/final-slides.pptx` 的現行備忘稿（已依 D-112 分段，commit `2b1bd46`）。20 頁取自 27 頁版，"
+        "順序不變，投影片內容相同，只有頁碼重排。每一頁只刪去重複或次要的句子與片語，不改寫、不新增：保留的每一段都是 27 頁版"
+        "該頁某一段的子字串；被拿掉頁面的內容以 D-111 版（commit `d57eef0`）已寫好的精簡句併入，放在該頁最後 |",
         "| 產生方式 | 由 `py -3 docs/final/build_final_slides.py --talk20` 產生，與 `docs/final/final-slides-20.pptx` "
         "的備忘稿逐字相同；27 頁版與它的講稿 `final-slides-script.md` 不變 |",
-        "| 估算方式 | 字數只計備忘稿中的漢字（CJK 統一表意文字），英文詞、阿拉伯數字與標點不計；每頁秒數＝字數 ÷ 4.5，"
-        "無條件進位。**沒有實際念讀計時（NOT RUN）** |", "",
-        f"**投影片合計：{total_h:,} 字，約 {total_s} 秒（{_mmss(total_s)}）**，上限 7 分 30 秒（450 秒）；"
-        f"餘 {450 - total_s} 秒給英文詞、數字與換頁。示範的時間另計。", "",
-        "## 1. 新舊頁碼對照與時間", "",
-        "| 新頁 | 原頁 | 標題 | 字數 | 秒數 | 累計 |", "| ---: | ---: | --- | ---: | ---: | ---: |",
+        "| 字數與秒數 | 字數只計漢字（CJK 統一表意文字），英文詞、阿拉伯數字與標點不計。比例＝保留字數 ÷ 原字數（只算取自 27 頁版"
+        "該頁的部分，併入的句子另計）。秒數＝（保留＋併入）÷ 4.5，無條件進位，**僅供參考；沒有實際念讀計時（NOT RUN）** |", "",
+        f"**合計：原 {tot_o:,} 字，保留 {tot_k:,} 字（{tot_k / tot_o:.1%}），併入 {tot_m} 字；備忘稿共 {total_h:,} 字，"
+        f"全部念完約 {total_s} 秒（{_mmss(total_s)}）**。報告的投影片時間約 7 分 30 秒，講者依此自行取捨。", "",
+        "## 1. 新舊頁碼對照與字數", "",
+        "| 新頁 | 原頁 | 標題 | 原字數 | 保留字數 | 比例 | 併入字數 | 合計 | 秒數 | 累計 |",
+        "| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     cum = 0
-    for new_no, old_no in enumerate(TALK20_KEEP, 1):
-        n = TALK20_NOTES[old_no]
-        cum += _sec(n)
-        out.append(f"| {new_no} | {old_no} | {TITLES[old_no - 1]} | {_han(n)} | {_sec(n)} | {_mmss(cum)} |")
-    out.append(f"| | | **合計** | **{total_h:,}** | **{total_s}** | **{_mmss(total_s)}** |")
+    for new_no, old_no, o, k, m, t, sec in rows:
+        cum += sec
+        out.append(f"| {new_no} | {old_no} | {TITLES[old_no - 1]} | {o} | {k} | {k / o:.1%} | {m or '—'} | {t} | "
+                   f"{sec} | {_mmss(cum)} |")
+    out.append(f"| | | **合計** | **{tot_o:,}** | **{tot_k:,}** | **{tot_k / tot_o:.1%}** | **{tot_m}** | "
+               f"**{total_h:,}** | **{total_s}** | **{_mmss(total_s)}** |")
     out += ["", "拿掉的原頁與其內容的去向：", "", "| 原頁 | 標題 | 去向 |", "| ---: | --- | --- |"]
     out += [f"| {o} | {TITLES[o - 1]} | {where} |" for o, where in TALK20_DROPPED]
     out += ["", "## 2. 逐頁講稿", "",
-            "引用區塊是要念的句子，與 pptx 的備忘稿逐字相同；每一句或每一個重點一段，分段與備忘稿相同。投影片上的細節（表格、公式、出處）留在畫面上，不逐字念。", ""]
-    for new_no, old_no in enumerate(TALK20_KEEP, 1):
-        n = TALK20_NOTES[old_no]
+            "引用區塊與 pptx 的備忘稿逐字相同；每一句或每一個重點一段，分段與備忘稿相同。"
+            "標「併入」的段落來自被拿掉的頁。投影片上的細節（表格、公式、出處）留在畫面上。", ""]
+    for (new_no, old_no, o, k, m, t, sec) in rows:
         out += [f"### 第 {new_no} 頁（原第 {old_no} 頁）　{TITLES[old_no - 1]}", "",
-                f"- {_han(n)} 字，約 {_sec(n)} 秒"]
+                f"- 原 {o} 字，保留 {k} 字（{k / o:.1%}）" + (f"，併入 {m} 字" if m else "") + f"；約 {sec} 秒"]
+        if old_no in TALK20_MERGED:
+            out.append(f"- 最後 {len(TALK20_MERGED[old_no])} 段是併入的句子")
         if old_no in TALK20_SHORT:
-            out.append(f"- 時間不夠時：只念「{TALK20_SHORT[old_no]}」（見第 3 節）")
+            out.append("- 時間不夠時可略過，只念一段（見第 3 節）")
         if old_no == 27:
             out.append("- 念完後切到系統示範；示範完回到這一頁")
-        out += [""] + "\n>\n".join(f"> {p}" for p in _talk_paras(n)).split("\n") + [""]
+        out += [""] + "\n>\n".join(f"> {p}" for p in _talk20_paras(old_no)).split("\n") + [""]
     out += ["## 3. 時間不夠時", "",
-            "以下各頁可以只念一句快速帶過，投影片文字留在畫面上；只念的句子取自該頁講稿，保留了該頁的限定語。"
-            "其他頁帶著限定語或實驗結論，不建議再縮短。", "",
-            "| 新頁 | 原頁 | 只念的句子 | 原本秒數 | 縮短後 | 省下 |", "| ---: | ---: | --- | ---: | ---: | ---: |"]
+            "以下各頁可以略過，只念下面這一段（取自該頁的備忘稿，保留了該頁的限定語），投影片文字留在畫面上。"
+            "其他頁帶著限定語或實驗結論，不建議略過。", "",
+            "| 新頁 | 原頁 | 只念的一段 | 全頁秒數 | 只念一段 | 省下 |", "| ---: | ---: | --- | ---: | ---: | ---: |"]
     saved = 0
-    for new_no, old_no in enumerate(TALK20_KEEP, 1):
+    for (new_no, old_no, o, k, m, t, sec) in rows:
         if old_no in TALK20_SHORT:
-            a, b = _sec(TALK20_NOTES[old_no]), _sec(TALK20_SHORT[old_no])
-            saved += a - b
-            out.append(f"| {new_no} | {old_no} | {TALK20_SHORT[old_no]} | {a} | {b} | {a - b} |")
+            assert TALK20_SHORT[old_no] in TALK20_NOTES[old_no]
+            b = _sec(TALK20_SHORT[old_no])
+            saved += sec - b
+            out.append(f"| {new_no} | {old_no} | {TALK20_SHORT[old_no]} | {sec} | {b} | {sec - b} |")
     out += [f"| | | **全部採用時** | | | **{saved}** |", "",
-            f"全部採用時，投影片約 {total_s - saved} 秒（{_mmss(total_s - saved)}）。", ""]
+            f"全部採用時，備忘稿全部念完約 {total_s - saved} 秒（{_mmss(total_s - saved)}）。", ""]
     SCRIPT20.write_text("\n".join(out), encoding="utf-8", newline="\n")
-    print(f"slides={len(prs.slides)} -> {PPTX20.name}, {SCRIPT20.name}; notes {total_h} han, ~{total_s} s")
+    print(f"slides={len(prs.slides)} -> {PPTX20.name}, {SCRIPT20.name}; notes {total_h} han "
+          f"(kept {tot_k}/{tot_o}, merged {tot_m}), ~{total_s} s")
 
 
 if not ARGS.talk20:
