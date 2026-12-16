@@ -257,8 +257,8 @@ text(s, 0.9, 6.6, 11.5, 0.4, [dict(t="Final Presentation · 2026-12 · github.co
 # 2 Agenda
 s = new_slide("大綱", "今天的內容", notes=(
     "今天分成六個部分。先講騎士遇到的問題與我們的兩個研究問題；再講需求與範圍，包括從 Proposal 到 MVP 的範圍縮減；"
-    "接著是系統架構、元件與演算法；然後是資料、配速模型與領域知識；第五部分是實作、介面與現場示範，以及兩個正式實驗的結果；"
-    "最後是限制、貢獻，以及我們怎麼用 AI 與治理流程完成這個專題。"))
+    "接著是系統架構、元件與演算法；然後是資料、配速模型與領域知識；第五部分是實作、介面，以及兩個正式實驗的結果；"
+    "最後是限制、貢獻，以及我們怎麼用 AI 與治理流程完成這個專題。報告最後，我會用正式入口實際操作一次系統。"))
 items = [("問題與研究問題", "騎士出發前的判斷難題、RQ1／RQ2"),
          ("需求與範圍", "FR／NFR、Scope Reduction"),
          ("架構與演算法", "八模組架構、Planner＋工具＋Validator、Algorithm 1"),
@@ -758,7 +758,7 @@ s = new_slide("5 · 實作", "介面：寬版的兩區版面", notes=(
     "按下規劃之後，進度、追問與路線摘要也在左邊；右邊是 Trip Result 區，有 Trip Result 與 Validation & Replanning 兩個分頁。"
     "右邊的 Departure Clock、Daylight Window、Mission Validation 與 Validation Matrix 由 Presentation Module 畫出；它只把 Validator 已經算出的結果畫成圖，不另外計算或改變任何判定，"
     "同樣的規則結果也以文字逐條列出。截圖是示範入口：合成資料與腳本化的 Planner，不呼叫任何 API，全頁標示「模擬」。"
-    "正式入口以設定檔啟動，金鑰存在時建立 Planner，就可以實際規劃；它和示範入口使用同一個頁面。接下來我直接在示範入口操作一次。"))
+    "正式入口以設定檔啟動，金鑰存在時建立 Planner，就可以實際規劃；它和示範入口使用同一個頁面。報告最後，我會用正式入口實際操作一次。"))
 pic = s.shapes.add_picture(str(UI_SHOT), Inches(0.6), Inches(1.55), width=Inches(7.4))
 pic.crop_bottom = 1 - (2049 * 4.75 / 7.4) / 4101
 pic.height = Inches(4.75)
@@ -1018,7 +1018,7 @@ for i, (h, d) in enumerate([("兩種 lane", "Lightweight：契約清楚、一次
 # 27 Closing (W-CLOSING-SLIDE, D-89: the command block moved out; README.md and DESIGN.md section 10 keep it)
 s = new_slide("結尾", "結語", dark=True, notes=(
     "以上是我們的報告。總結來說，Moto Touring Copilot 依騎士自己的 GPX 配速、天氣、日照與加油，規劃一日行程，並說明每一項建議的依據；"
-    "數值由工具輸出填入，判定與排序由確定性程式執行。執行方式與限制都寫在 GitHub 的 README 與 DESIGN.md。謝謝大家，歡迎提問。"))
+    "數值由工具輸出填入，判定與排序由確定性程式執行。執行方式與限制都寫在 GitHub 的 README 與 DESIGN.md。接下來實際操作一次系統；示範完回到這一頁。謝謝大家，歡迎提問。"))
 text(s, 0.9, 1.5, 11.5, 0.4, [dict(t="Moto Touring Copilot · 重機旅遊規劃顧問", size=16, bold=True,
                                    color=ORANGE)], margin=0)
 text(s, 0.9, 2.05, 11.5, 1.1, [dict(t="結語", size=44, bold=True, color=WHITE)], margin=0,
