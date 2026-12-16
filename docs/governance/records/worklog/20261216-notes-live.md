@@ -48,3 +48,10 @@
 - 注意事項：`final-slides.pptx` 檔案大小 387061 → 387153 bytes（三段新增文字）。acceptor 下次開啟時，建議翻到第 2、18、27 頁的備忘稿目視確認一次。
 - **完成狀態**：完成，依 policy 未要求 independent audit。
 - **Commit**：在 `cwa-refresh-20261215` 上 path-limited commit `final-slides.pptx`、`build_final_slides.py` 與本 worklog（SA-1）；不 push。
+
+## 派工者紀錄（2026-12-16）
+
+- **Binding**：結案前讀 subagent transcript，`agentType` = `gov-executor`，觀測到 `{(claude-opus-5-5, high): 34}`，只有一個元素，等於有效 mapping。
+- **Executor 的 commit**：`09c24cb`，只含 `final-slides.pptx`、`build_final_slides.py` 與本 worklog；message 沒有 Claude 標記。
+- **派工者的核對**：自行從新的 pptx 讀出第 2、18、27 頁的備忘稿，結尾恰好是三處新文字；`testzip()` 無錯誤，154 個 part。
+- **沒有做的**：以 PowerPoint 實際開啟（由 acceptor 上台前確認）；push、PR（RB-1）。
