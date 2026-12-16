@@ -70,3 +70,11 @@
 - 尚待確認：acceptor 報告前以 PowerPoint 實際翻閱第 14 頁；第 5 節最後一段關於研究用配速表 `margin_coeff` 恰為 0.20（`loo_rule`）的口頭回答。
 - **完成狀態**：完成，依 policy 未要求 independent audit。
 - **Commit**：在 `cwa-refresh-20261215` 上 path-limited commit 上述三個檔（SA-1）；不 push。
+
+## 派工者紀錄（主 session）
+
+- Binding：gov-executor，觀測 `{('claude-opus-5-5', 'high'): 46}`，與 Bindings 一致。
+- Executor commit `d31b3c6`：三個檔，path-limited；message 無 Claude 標記；未 stage `.claude/launch.json`、zip、pdf、`docs/final/image.png`（acceptor 表示保留）；未 push。
+- 派工者以 Read 看過 `slide14.png`：公式與「ETA_safe 不是 P90」框保留；時間軸標示「概念示例，非實驗數據」；+36 分以橘線標明只乘騎乘 180 分；11:30、12:06、+36 分沒有重疊；原短停留／長停留的意思保留在下方一框。
+- 派工者核對 DESIGN.md 第 1676 行：研究用配速表 `margin_coeff` 0.20，`margin_basis` 是 `loo_rule`。現場若被問到係數，回答「依留一趟算出是 0.20」，不說「用預設值」。
+- 未驗證：PowerPoint 實機翻閱與投影機可讀性，留給 acceptor。
