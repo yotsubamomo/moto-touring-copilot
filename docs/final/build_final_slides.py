@@ -268,11 +268,13 @@ s = new_slide("封面", "Moto Touring Copilot", dark=True, notes=(
     "它是一個 Domain AI Agent：用騎士自己的歷史 GPX 建立配速表，再結合中央氣象署的預報與日出日沒、"
     "沿線加油站和路況情境，規劃重機的一日行程，並且說明每一項建議的依據。"
     "接下來大約十多分鐘，我會從問題、架構、資料與演算法，一路講到實作、實驗結果與限制。"))
-text(s, 0.9, 1.5, 11.5, 0.4, [dict(t="NCHU AIoT 期末專題 · 第 12 組", size=16, bold=True,
-                                   color=ORANGE)], margin=0)
-text(s, 0.9, 2.05, 11.5, 1.2, [dict(t="Moto Touring Copilot", size=54, bold=True,
-                                    color=WHITE)], margin=0, name="Title")
-text(s, 0.9, 3.25, 11.0, 1.0, [dict(t="重機旅遊規劃顧問", size=30, bold=True, color=WHITE)],
+# W-SLIDE-COVER (D-109): the next three text boxes are 9.2 in wide (were 11.5, 11.5, 11.0) so
+# they end before the photo on the right; their text and positions are unchanged.
+text(s, 0.9, 1.5, 9.2, 0.4, [dict(t="NCHU AIoT 期末專題 · 第 12 組", size=16, bold=True,
+                                  color=ORANGE)], margin=0)
+text(s, 0.9, 2.05, 9.2, 1.2, [dict(t="Moto Touring Copilot", size=54, bold=True,
+                                   color=WHITE)], margin=0, name="Title")
+text(s, 0.9, 3.25, 9.2, 1.0, [dict(t="重機旅遊規劃顧問", size=30, bold=True, color=WHITE)],
      margin=0)
 text(s, 0.9, 4.25, 10.5, 1.0, [dict(
     t="依騎士自己的 GPX 配速、天氣、日照與加油，規劃一日行程，並說明每一項建議的依據",
@@ -282,6 +284,7 @@ for i, lab in enumerate(["個人配速", "天氣與日照", "加油與路況", "
     shape_text(b, [dict(t=lab, size=15, bold=True, color=WHITE)])
 text(s, 0.9, 6.6, 11.5, 0.4, [dict(t="Final Presentation · 2026-12 · github.com/yotsubamomo/moto-touring-copilot",
                                    size=12, color=GREY)], margin=0)
+COVER_X, COVER_Y, COVER_W = 10.33, 1.0, 2.4  # the photo on this slide; placed at the end of the script
 
 # 2 Agenda
 s = new_slide("大綱", "今天的內容", notes=(
@@ -1215,6 +1218,22 @@ text(s, 5.6, 6.2, 6.75, 0.35, [dict(t="執行方式與限制：README.md、DESIG
                                     align=PP_ALIGN.RIGHT)], margin=0)
 text(s, 5.6, 6.6, 6.75, 0.35, [dict(t="github.com/yotsubamomo/moto-touring-copilot · README.md · DESIGN.md",
                                     size=13, color=GREY, align=PP_ALIGN.RIGHT)], margin=0)
+
+# 1 Title, photo. W-SLIDE-COVER (D-109): the rider's own motorcycle as a small picture on the
+# right of slide 1, beside the title block (text unchanged). It is added after all slides so the
+# media part names of slide 18 stay the same. docs/final/img/cover-bike.jpg is a 4:5 crop,
+# 640x800, re-encoded without EXIF or other metadata.
+COVER_IMG = OUT_DIR / "img" / "cover-bike.jpg"
+s = prs.slides[0]
+pic = s.shapes.add_picture(str(COVER_IMG), Inches(COVER_X), Inches(COVER_Y), width=Inches(COVER_W),
+                           height=Inches(COVER_W * 5 / 4))
+pic.name = "Cover photo"
+pic._element.nvPicPr.cNvPr.set("descr", "騎士自己的重機（加裝側箱與後箱），停在山區的植草磚地上")
+pic.auto_shape_type = MSO_SHAPE.ROUNDED_RECTANGLE
+_av = pic._element.spPr.find(qn("a:prstGeom")).find(qn("a:avLst"))
+etree.SubElement(_av, qn("a:gd"), name="adj", fmla="val 6000")
+pic.line.color.rgb = ORANGE
+pic.line.width = Pt(1.5)
 
 cp = prs.core_properties  # replace the template's author fields; no local names in the file
 cp.author = cp.last_modified_by = ""
