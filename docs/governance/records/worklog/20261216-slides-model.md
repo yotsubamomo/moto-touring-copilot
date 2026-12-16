@@ -62,3 +62,9 @@
 - 尚待確認：acceptor 以 PowerPoint 實際翻閱第 8、9、10 頁。DESIGN.md 的架構圖不在本項（D-105）。
 - **完成狀態**：完成，依 policy 未要求 independent audit。
 - **Commit**：在 `cwa-refresh-20261215` 上 path-limited commit 上述三個檔（SA-1）；不 push。
+
+## 派工者紀錄（主 session）
+
+- Binding：gov-executor，觀測 `{('claude-opus-5-5', 'high'): 51}`，與 Bindings 一致。
+- Executor commit `9b5e412`：三個檔，path-limited；message 無 Claude 標記；未 stage 其他檔；未 push。
+- 派工者以 Read 看過第 8、9 頁 PNG：Planner 方塊與 Planner 區寫出 `claude-sonnet-5-5`（Anthropic API），沒有溢出或重疊。第 10 頁依 Executor 回報與 PNG 匯出核對。
