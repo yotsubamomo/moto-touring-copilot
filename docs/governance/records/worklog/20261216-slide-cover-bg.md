@@ -77,3 +77,10 @@
 - 尚待確認：acceptor 以 PowerPoint 實際翻閱第 1 頁。照片會隨簡報與 repo 公開（D-110 已載明）。
 - **完成狀態**：完成，依 policy 未要求 independent audit。
 - **Commit**：在 `qa-core-20261216` 上 path-limited commit 上述五個路徑（SA-1）；不 push。
+
+## 派工者紀錄（主 session）
+
+- Binding：gov-executor，觀測 `{('claude-opus-5-5', 'high'): 69}`，與 Bindings 一致。
+- Executor commit `5fb47d6`：五個路徑（含移除的 `cover-bike.jpg`），path-limited；message 無 Claude 標記；未 push。
+- 派工者自行讀取 `docs/final/img/cover-bg.jpg`：1920×1080，EXIF 0 筆，只有 JFIF 欄位。
+- 派工者以 Read 看過第 1 頁 PNG：文字都在左側深色區，照片在右側壓暗並向左融入，車子完整可辨，沒有重疊或裁切。
