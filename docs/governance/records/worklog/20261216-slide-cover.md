@@ -56,3 +56,11 @@
 - 尚待確認：acceptor 以 PowerPoint 實際翻閱第 1 頁。照片會隨簡報與 repo 公開（D-109 已載明）。
 - **完成狀態**：完成，依 policy 未要求 independent audit。
 - **Commit**：在 `qa-core-20261216` 上 path-limited commit 上述四個檔（SA-1）；不 push。
+
+## 派工者紀錄（主 session）
+
+- Binding：gov-executor，觀測 `{('claude-opus-5-5', 'high'): 59}`，與 Bindings 一致。
+- Executor commit `c1c3014`：四個檔，path-limited；message 無 Claude 標記；未 push。
+- 派工者自行讀取 `docs/final/img/cover-bike.jpg`：640×800，EXIF 0 筆，只有 JFIF 欄位。
+- 派工者以 Read 看過第 1 頁 PNG：照片在右上，圓角橘框，與標題、副標、說明行、標籤方塊沒有重疊。
+- Executor 回報 acceptor 在 pptx 寫入（14:45:45）之後才重新開啟簡報（14:46:37），開啟的是新版；派工者未另行驗證 acceptor 視窗中的內容。
