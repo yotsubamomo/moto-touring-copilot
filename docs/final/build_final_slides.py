@@ -445,9 +445,11 @@ mod(8.05, 1.55, 4.65, 0.95, "⑧", "輸出與互動（Streamlit 右側 Trip Resu
 box(s, 0.5, 2.68, 9.35, 1.62, fill=WHITE, line=LINE)
 circle_num(s, 0.6, 2.74, 0.4, "③", size=13)
 text(s, 1.08, 2.76, 5.0, 0.36, [dict(t="Planner & Reasoning", size=14, bold=True)], margin=0)
-fbox(0.6, 3.15, 2.75, 1.05, [dict(t="Planner（單一 LLM）", bold=True, size=14, color=DARK_ORANGE),
+# W-SLIDES-MODEL (D-105): the model of the Planner (PD-5; planner/llm/budget.py MODEL)
+fbox(0.6, 3.15, 2.75, 1.05, [dict(t="Planner（單一 LLM）", bold=True, size=14, color=DARK_ORANGE, after=0),
+                             dict(t="claude-sonnet-5-5（Anthropic API）", size=11, color=DARK_ORANGE),
                              dict(t="UNDERSTAND・REPLAN・EXPLAIN", size=11), "由主程式呼叫；不選擇工具"],
-     fill=PALE_ORANGE, line=ORANGE)
+     fill=PALE_ORANGE, line=ORANGE, margin=0.04)
 arrow(s, 3.65, 3.5, 3.35, 3.5)
 arrow(s, 3.35, 3.85, 3.65, 3.85)
 fbox(3.65, 3.15, 2.95, 1.05, [dict(t="主程式（Orchestrator）", bold=True, size=14),
@@ -492,7 +494,10 @@ s = new_slide("3 · 架構", "一個 Planner、七個確定性工具、一個獨
     "右邊的 Validator 不含語言模型，負責規則一到五與計畫狀態，Planner 不能略過或改寫它的結果。資料不足時一律回報 UNKNOWN，不猜測補值。"))
 b = box(s, 0.6, 1.7, 3.3, 4.2, fill=PALE_ORANGE)
 text(s, 0.85, 1.9, 2.9, 3.9, [dict(t="Planner", size=22, bold=True, color=ORANGE),
-                              dict(t="唯一的 LLM", size=14, color=MUTED, after=12),
+                              dict(t="唯一的 LLM", size=14, color=MUTED, after=2),
+                              # W-SLIDES-MODEL (D-105): the model of the Planner (PD-5)
+                              dict(t="claude-sonnet-5-5", size=14, bold=True, color=DARK_ORANGE, after=0),
+                              dict(t="經 Anthropic API 呼叫", size=13, color=MUTED, after=12),
                               dict(t="UNDERSTAND", size=15, bold=True, bullet=True),
                               dict(t="REPLAN（只調休息與加油）", size=14, bullet=True),
                               dict(t="EXPLAIN（說明）", size=14, bullet=True, after=12),
@@ -559,11 +564,12 @@ text(s, C2 + 0.05, 5.4, 3.2, 0.7, [dict(t="主流程下方：", size=12, bold=Tr
 box(s, C1, MT, W1, 3.0, fill=WHITE, line=INK)
 text(s, C1 + 0.12, MT + 0.06, W1 - 0.24, 0.55, [dict(t="Mission Input", size=13, bold=True, after=0),
                                                  dict(t="兩個入口，同一條流程", size=11, color=MUTED)], margin=0)
-# W-SLIDES-FINAL (D-102): the start commands and the model name moved to the speaker notes
+# W-SLIDES-FINAL (D-102): the start commands moved to the speaker notes
 fbox(C1 + 0.1, 2.5, W1 - 0.2, 1.1, [dict(t="示範入口（合成資料）", bold=True), "Planner 是腳本",
                                    "不呼叫模型・不需要金鑰"], fill=WHITE, line=LINE, margin=0.04)
+# W-SLIDES-MODEL (D-105): the model name is back on the slide; the start commands stay in the notes
 fbox(C1 + 0.1, 3.7, W1 - 0.2, 1.1, [dict(t="正式入口", bold=True), "Planner 經 Anthropic API",
-                                   dict(t="呼叫模型", bold=True, color=DARK_ORANGE)],
+                                   dict(t="呼叫 claude-sonnet-5-5", bold=True, color=DARK_ORANGE)],
      fill=WHITE, line=LINE, margin=0.04)
 arrow(s, C1 + W1, MC, C2, MC)
 # main row
