@@ -11,7 +11,16 @@ the test count and the limitations were brought to the MVP+ baseline 85a5c5a
 (docs/governance/records/worklog/20261213-mvp-handover.md); the screenshots on
 slide 18 are s01-a-input, s01-r2-clock, s01-r3-daylight and s01-v2-matrix under
 docs/final/ui-guide/img/ (demo entry, synthetic; W-SLIDES-FINAL, D-102).
+
+With --talk20 (W-SLIDES-20, D-111) the same 27 slides are built in memory, then
+7 of them are dropped and the speaker notes replaced by a short talk version;
+it writes docs/final/final-slides-20.pptx and docs/final/final-slides-20-script.md
+only, and leaves final-slides.pptx and final-slides-script.md untouched:
+    py -3 docs/final/build_final_slides.py --talk20
 """
+import argparse
+import math
+import re
 from pathlib import Path
 
 from lxml import etree
@@ -21,12 +30,20 @@ from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.opc.packuri import PackURI
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
+
+_ap = argparse.ArgumentParser(description="Build the Final PPT and its speaker script.")
+_ap.add_argument("--talk20", action="store_true",
+                 help="write the 20-slide talk version (final-slides-20.pptx and its script) instead")
+ARGS = _ap.parse_args()
 
 OUT_DIR = Path(__file__).resolve().parent
 PPTX = OUT_DIR / "final-slides.pptx"
 SCRIPT = OUT_DIR / "final-slides-script.md"
+PPTX20 = OUT_DIR / "final-slides-20.pptx"
+SCRIPT20 = OUT_DIR / "final-slides-20-script.md"
 
 FONT = "Microsoft JhengHei"
 MONO = "Consolas"
@@ -50,6 +67,8 @@ prs.slide_width = Inches(13.333)
 prs.slide_height = Inches(7.5)
 BLANK = prs.slide_layouts[6]
 SCRIPT_LINES = []
+TITLES = []        # slide title per slide (for the --talk20 mapping table)
+PAGE_NO = {}       # slide number -> its page-number text box (light slides only)
 _count = [0]
 
 
@@ -193,8 +212,9 @@ def new_slide(section, title, notes, dark=False, kicker=None):
     if not dark:
         text(s, 0.6, 7.02, 6.0, 0.3, [dict(t="Moto Touring Copilot · 第 12 組", size=10,
                                             color=GREY)], margin=0)
-        text(s, 11.73, 7.02, 1.0, 0.3, [dict(t=str(_count[0]), size=10, color=GREY,
-                                              align=PP_ALIGN.RIGHT)], margin=0)
+        PAGE_NO[_count[0]] = text(s, 11.73, 7.02, 1.0, 0.3, [dict(t=str(_count[0]), size=10, color=GREY,
+                                                                  align=PP_ALIGN.RIGHT)], margin=0)
+    TITLES.append(title or section)
     s.notes_slide.notes_text_frame.text = notes
     SCRIPT_LINES.append(f"## {_count[0]}. {title or section}\n\n{notes}\n")
     return s
@@ -1239,11 +1259,207 @@ _tree.insert(2, pic._element)  # after nvGrpSpPr and grpSpPr: the bottom of the 
 cp = prs.core_properties  # replace the template's author fields; no local names in the file
 cp.author = cp.last_modified_by = ""
 cp.title = "Moto Touring Copilot Final PPT"
-prs.save(PPTX)
-SCRIPT.write_text(
-    "# Final PPT 講稿\n\n由 `docs/final/build_final_slides.py` 產生，與 `final-slides.pptx` 的備忘稿相同。"
-    "數字與限定語取自 `DESIGN.md`（2026-12-05 的版本，程式基線 `058b19e`）；介面頁、測試數與限制在 2026-12-13 依 "
-    "MVP+（程式基線 `85a5c5a`，`src/` 與 `058b19e` 相同）更新，實驗頁沒有修改。現場示範在第 18 頁之後，"
-    "操作見 `docs/final/live-demo-script.md`。\n\n" + "\n".join(SCRIPT_LINES),
-    encoding="utf-8", newline="\n")
-print(f"slides={len(prs.slides)} -> {PPTX.name}, {SCRIPT.name}")
+
+
+# ---------- 20-slide talk version (--talk20; W-SLIDES-20, D-111) ----------
+# The slides kept, in the original order (original slide numbers). Dropped: 2 (agenda), 6 (requirements),
+# 13 (GPX processing), 17 (implementation), 19 (E1 Lite design), 21 (E2 design), 23 (W-LIVE-4).
+TALK20_KEEP = [1, 3, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 16, 18, 20, 22, 24, 25, 26, 27]
+# Short spoken notes per original slide number: cut down from the 27-slide notes and made more spoken;
+# no new facts; figures, units and qualifiers as in the 27-slide notes or slide text. Content of dropped
+# slides merged here: slide 2 (the live run at the end) -> 1; slide 13 (trimming near start and end,
+# real GPX upload NOT RUN) -> 12; slide 17 (test count) -> 18; slide 19 (E1 Lite design) -> 20;
+# slide 21 (E2 design) -> 22. The closing keeps the D-98 sentence.
+TALK20_NOTES = {
+    1: "大家好，我們是第 12 組，專題是 Moto Touring Copilot，重機旅遊規劃顧問。它用騎士自己的歷史 GPX 建立配速表，"
+       "再結合氣象署的預報與日出日沒、沿線加油站和路況情境，規劃重機的一日行程，並說明每一項建議的依據。"
+       "報告最後，我會用正式入口實際操作一次系統。",
+    3: "騎士出發前最常問：照我的騎法，這趟山路幾點出發才能在天黑前回家？中途哪裡加油？"
+       "導航的預估時間是群體平均，天氣、日落、路況、加油站又分散在不同平台。"
+       "我們的定位是出發前的決策輔助，不做事故預測，也不宣稱能降低事故率。",
+    4: "為什麼不直接問大型語言模型？在 TravelPlanner 基準中，GPT-4-Turbo 同時滿足所有限制的最終通過率只有 0.6%；"
+       "RETAIL 中最強的既有模型也只有 1.0%。所以語言模型負責理解與說明，數字交給確定性工具計算，再由獨立的驗證機制檢查。",
+    5: "研究問題一：依路段類別的個人配速表估計騎乘時間，誤差有多大？由 E1 Lite 回答。"
+       "研究問題二：AI Agent 結合確定性工具與獨立驗證，能否提高重機旅遊行程規劃的可行性？由 E2 回答。"
+       "我們不宣稱個人配速比 Google Maps 或一般導航準。",
+    7: "Proposal 的完整設計估計約 33 人日，超出一學期的量，所以做了範圍縮減，Must 收斂到 18.5 到 23 人日。"
+       "五個 Agent 的分工收斂為單一 Planner 加確定性工具加獨立 Validator；LightGBM 的分位數改成配速表加安全餘裕。"
+       "規劃與驗證分離與隱私處理都不變。",
+    8: "八個模組對應課程框架，從騎士與輸入、Planner 與 Validator、資料取得與分析引擎、領域知識，到決策與輸出。"
+       "要誠實說明：演算法第 08 行原本由 Planner 規劃工具呼叫，依專題負責人的決定提前放掉，沒有實作；"
+       "現在由主程式以固定順序呼叫工具。",
+    9: "Planner 是唯一的語言模型，只做理解、重新安排休息與加油、產生說明；計畫裡的數值由主程式從工具輸出填入。"
+       "中間是七個確定性工具。Validator 不含語言模型，負責規則一到五與計畫狀態，Planner 不能略過或改寫它的結果。",
+    10: "這是整個流程。兩個入口接同一條流程：示範入口用合成資料，Planner 的回覆是腳本，不呼叫模型；"
+        "正式入口經 Anthropic API 呼叫 claude-sonnet-5-5。Planner 先理解需求，缺條件就追問騎士；"
+        "路線解析與每 15 分鐘一個的候選評估不經過語言模型，再交給 Validator。"
+        "沒有可用計畫就重新規劃，最多兩次，只調休息與加油；用盡就輸出不可行報告。",
+    11: "規則一，保守抵達不能晚於民用暮光終與期限；規則二，油量要高於安全保留油量；"
+        "規則三天氣是自訂策略，70% 門檻稱為高降雨機率提醒，沒有驗證過，不是氣象署的警特報；"
+        "規則四，沒有路況事件來源時是 UNKNOWN，不能預設為 PASS；規則五，說明裡的數字必須出現在工具輸出。"
+        "所以真實日期的計畫最多是 CONDITIONAL，這是刻意的設計結果。",
+    12: "騎士自己的 GPX 不進版控、不送第三方，處理時先裁掉起訖附近保護住家；以真實 GPX 經介面上傳目前是 NOT RUN。"
+        "路線由公開的 Valhalla 計算，只用公開地標。送給語言模型的只有行程文字、結構化條件，和不含座標與軌跡點的工具輸出。"
+        "live 模式的路線請求會離開使用者的電腦，所以不宣稱檔案只留在使用者的電腦上。",
+    14: "配速表每個曲率類別只有兩個數字：移動速度的中位數與短停留比例。"
+        "ETA_safe 是典型抵達時間再加上餘裕係數乘以累計騎乘時間。要強調：ETA_safe 是加了安全餘裕的保守估計，"
+        "不是 P90，不是任何百分位數，也沒有覆蓋率的保證。",
+    15: "知識庫 KB-v1 有 10 筆公開說明，檢索只比對標籤與道路名稱是否完全相同；引用不在檢索結果中的條目一律 fail closed。"
+        "知識庫是公開出處的摘要，不是我們查證過的事實，我們不宣稱它已經足夠。",
+    16: "Algorithm 1 節錄：第 01 行理解需求，第 02 行缺條件就追問；第 03、04 行路線解析沒有語言模型；"
+        "第 10 到 12 行計算並交給 Validator；第 24 行通過規則五才附加說明。"
+        "語言模型實際執行的是第 01、18、23 行；第 08 行沒有實作。",
+    18: "介面是寬版兩區：左邊 Mission Input 輸入，右邊 Trip Result 區看結果。圖由 Presentation Module 畫出，"
+        "只呈現 Validator 已算出的結果，不另外判定。截圖是示範入口：合成資料、腳本化的 Planner，不呼叫任何 API。"
+        "MVP+ 的 17,538 個測試全部通過，這是本機 checkout，不是全新 checkout；測試只用合成資料。",
+    20: "E1 Lite 用 16 趟配速行程留一趟交叉驗證，比較個人配速表 M1 與單一移動速度 B0，程式與分析計畫在執行前凍結。"
+        "山路代理 C2 加 C3 的移動時間 MAPE，M1 是 9.97%，B0 是 14.56%，結果檔對 H1 的判定是 supported。"
+        "但這是開發的數字，不是事前預測；B0 不是 Google Maps，不表示個人配速比任何導航服務準；"
+        "保留行程 3 趟只作描述，不判定 H1。",
+    22: "E2 的三組用同一個模型：A1 只有語言模型，A2 加上工具但自己決策，A3 是完整的 MVP；"
+        "評分由另外實作的 Oracle 腳本執行，獨立的只有程式碼。真實預報 13 題中 8 題可行，"
+        "有效計畫產出 A1 是 0/8，A2 與 A3 都是 8/8。H2 要求 A3 高於 A2，兩者相同，所以判讀是不支持 H2。"
+        "Oracle 只檢查自己宣告的時間，有效計畫不表示實際可行；題數少，不作統計顯著性的宣稱。",
+    24: "限制：只有一位騎士，配速不能推廣到其他人；行程 21 趟、E2 15 題，結果是描述性的，不能做統計推論。"
+        "沒有即時路況來源，計畫最多是 CONDITIONAL，封路只有模擬。保守估計不是校正過的分位數。"
+        "國道檢查不是主管機關的獨立驗證。MVP+ 的畫面在投影機上是否看得清楚，還沒有確認。",
+    25: "貢獻有五點：確定性工具與獨立驗證、個人 GPX 配速表與凍結的 E1 Lite、用獨立 Oracle 評估的 E2、"
+        "fail closed 的附出處說明，以及可接續的歷史 GPX 保存區。Future Work 是補齊道路管制、休息與續航的知識。",
+    26: "這個專題一人進行，大量使用 AI 協作，所以採用輕量的治理流程，由不同的審查者獨立審查，紀錄都可以追溯。"
+        "實驗的程式、題庫與分析計畫在執行前凍結，沒有執行的就寫 NOT RUN。API 支出全程估計約 6.63 美元，實際帳單沒有核對。",
+    27: "總結來說，Moto Touring Copilot 依騎士自己的 GPX 配速、天氣、日照與加油，規劃一日行程，並說明每一項建議的依據。"
+        "研究問題一，結果檔對 H1 的判定是 supported，但這是開發的數字，也不是和導航比較；研究問題二，A3 與 A2 相同，"
+        "不支持 H2，Validator 的額外效益尚未證實。接下來實際操作一次系統；示範完回到這一頁。謝謝大家，歡迎提問。",
+}
+# Where the content of each dropped slide went (for the script header).
+TALK20_DROPPED = [
+    (2, "報告最後用正式入口實際操作一次系統：併入新第 1 頁"),
+    (6, "略過（需求的細節留在 27 頁版）"),
+    (13, "起訖附近裁切與「真實 GPX 經介面上傳是 NOT RUN」：併入新第 10 頁"),
+    (17, "17,538 個測試與其限定（本機 checkout、只用合成資料）：併入新第 14 頁"),
+    (19, "E1 Lite 的設計（16 趟留一趟、M1 對 B0、執行前凍結）：併入新第 15 頁"),
+    (21, "E2 的設計（三組同模型、Oracle 獨立的只有程式碼）：併入新第 16 頁"),
+    (23, "不在 20 頁版的講稿中；W-LIVE-4 不是 E1 Lite 或 E2 的結果，問答時可用 27 頁版說明"),
+]
+# Pages that can be shortened when time runs out (original slide number, what to say instead; "" = skip).
+# Each short line only repeats words of that page's notes.
+TALK20_SHORT = {
+    8: "八個模組對應課程框架；第 08 行沒有實作，現在由主程式以固定順序呼叫工具。",
+    9: "Planner 是唯一的語言模型；Validator 不含語言模型，Planner 不能略過或改寫它的結果。",
+    15: "知識庫是公開出處的摘要，不是我們查證過的事實。",
+    16: "語言模型實際執行的是第 01、18、23 行；第 08 行沒有實作。",
+    25: "貢獻有五點；Future Work 是補齊道路管制、休息與續航的知識。",
+    26: "實驗的程式、題庫與分析計畫在執行前凍結，沒有執行的就寫 NOT RUN。",
+}
+HAN = re.compile(r"[一-鿿]")
+
+
+def _han(t):
+    return len(HAN.findall(t))
+
+
+def _sec(t):
+    return math.ceil(_han(t) / 4.5)
+
+
+def _mmss(sec):
+    return f"{sec // 60}:{sec % 60:02d}"
+
+
+def _talk_paras(note):
+    """Split a note into paragraphs after 。；？ (only line breaks are added, no characters change);
+    a question stays with its answer ("由 ...") and the D-98 sentence stays in one paragraph."""
+    return re.sub(r"([。；？])(?!$)(?!由 |示範完)", "\\1\n", note).split("\n")
+
+
+def build_talk20():
+    assert len(prs.slides) == 27 and sorted(TALK20_NOTES) == TALK20_KEEP
+    slides = list(prs.slides)
+    # renumber the page-number text boxes and replace the notes, by original slide number
+    for new_no, old_no in enumerate(TALK20_KEEP, 1):
+        if old_no in PAGE_NO:
+            runs = PAGE_NO[old_no].text_frame.paragraphs[0].runs
+            assert len(runs) == 1 and runs[0].text == str(old_no)
+            runs[0].text = str(new_no)
+        # one paragraph per sentence or point ("\n" starts a new paragraph in python-pptx)
+        slides[old_no - 1].notes_slide.notes_text_frame.text = "\n".join(_talk_paras(TALK20_NOTES[old_no]))
+    # drop the other slides (relationship and list entry; their parts are then not written)
+    sld_ids = list(prs.slides._sldIdLst)
+    for old_no in range(27, 0, -1):
+        if old_no not in TALK20_KEEP:
+            sld_id = sld_ids[old_no - 1]
+            prs.slides._sldIdLst.remove(sld_id)
+            prs.part.drop_rel(sld_id.rId)
+    assert len(prs.slides) == 20
+    # continuous part names (slide1..20.xml, notesSlide1..20.xml); the slide XML itself is not touched
+    prs.part.rename_slide_parts([sld_id.rId for sld_id in prs.slides._sldIdLst])
+    for i, sl in enumerate(prs.slides, 1):
+        sl.notes_slide.part.partname = PackURI(f"/ppt/notesSlides/notesSlide{i}.xml")
+    cp.title = "Moto Touring Copilot Final PPT (20-slide talk)"
+    prs.save(PPTX20)
+
+    total_h = sum(_han(TALK20_NOTES[o]) for o in TALK20_KEEP)
+    total_s = sum(_sec(TALK20_NOTES[o]) for o in TALK20_KEEP)
+    out = [
+        "# Final PPT 20 頁版講稿（2026-12-16 現場報告用）", "",
+        "| 欄位 | 內容 |", "| --- | --- |",
+        "| 用途 | 2026-12-16 期末現場報告（約 10 分鐘）：20 頁投影片約 7 分 30 秒；講完第 20 頁（結語）後切到系統示範，"
+        "示範完回到第 20 頁（D-98、D-111） |",
+        "| 來源 | 27 頁版 `docs/final/final-slides.pptx` 與它的備忘稿（最後修改於 commit `5fb47d6`；本版建置時的 HEAD 為 "
+        "`615979b`），參考 `docs/final/final-slides-script-short.md`（2026-12-14，已過時）。20 頁取自 27 頁版，順序不變，"
+        "投影片內容相同，只有頁碼重排；備忘稿只刪減與改成口語，不新增事實，數字、單位與限定語照原文 |",
+        "| 產生方式 | 由 `py -3 docs/final/build_final_slides.py --talk20` 產生，與 `docs/final/final-slides-20.pptx` "
+        "的備忘稿逐字相同；27 頁版與它的講稿 `final-slides-script.md` 不變 |",
+        "| 估算方式 | 字數只計備忘稿中的漢字（CJK 統一表意文字），英文詞、阿拉伯數字與標點不計；每頁秒數＝字數 ÷ 4.5，"
+        "無條件進位。**沒有實際念讀計時（NOT RUN）** |", "",
+        f"**投影片合計：{total_h:,} 字，約 {total_s} 秒（{_mmss(total_s)}）**，上限 7 分 30 秒（450 秒）；"
+        f"餘 {450 - total_s} 秒給英文詞、數字與換頁。示範的時間另計。", "",
+        "## 1. 新舊頁碼對照與時間", "",
+        "| 新頁 | 原頁 | 標題 | 字數 | 秒數 | 累計 |", "| ---: | ---: | --- | ---: | ---: | ---: |",
+    ]
+    cum = 0
+    for new_no, old_no in enumerate(TALK20_KEEP, 1):
+        n = TALK20_NOTES[old_no]
+        cum += _sec(n)
+        out.append(f"| {new_no} | {old_no} | {TITLES[old_no - 1]} | {_han(n)} | {_sec(n)} | {_mmss(cum)} |")
+    out.append(f"| | | **合計** | **{total_h:,}** | **{total_s}** | **{_mmss(total_s)}** |")
+    out += ["", "拿掉的原頁與其內容的去向：", "", "| 原頁 | 標題 | 去向 |", "| ---: | --- | --- |"]
+    out += [f"| {o} | {TITLES[o - 1]} | {where} |" for o, where in TALK20_DROPPED]
+    out += ["", "## 2. 逐頁講稿", "",
+            "引用區塊是要念的句子，與 pptx 的備忘稿逐字相同；每一句或每一個重點一段，分段與備忘稿相同。投影片上的細節（表格、公式、出處）留在畫面上，不逐字念。", ""]
+    for new_no, old_no in enumerate(TALK20_KEEP, 1):
+        n = TALK20_NOTES[old_no]
+        out += [f"### 第 {new_no} 頁（原第 {old_no} 頁）　{TITLES[old_no - 1]}", "",
+                f"- {_han(n)} 字，約 {_sec(n)} 秒"]
+        if old_no in TALK20_SHORT:
+            out.append(f"- 時間不夠時：只念「{TALK20_SHORT[old_no]}」（見第 3 節）")
+        if old_no == 27:
+            out.append("- 念完後切到系統示範；示範完回到這一頁")
+        out += [""] + "\n>\n".join(f"> {p}" for p in _talk_paras(n)).split("\n") + [""]
+    out += ["## 3. 時間不夠時", "",
+            "以下各頁可以只念一句快速帶過，投影片文字留在畫面上；只念的句子取自該頁講稿，保留了該頁的限定語。"
+            "其他頁帶著限定語或實驗結論，不建議再縮短。", "",
+            "| 新頁 | 原頁 | 只念的句子 | 原本秒數 | 縮短後 | 省下 |", "| ---: | ---: | --- | ---: | ---: | ---: |"]
+    saved = 0
+    for new_no, old_no in enumerate(TALK20_KEEP, 1):
+        if old_no in TALK20_SHORT:
+            a, b = _sec(TALK20_NOTES[old_no]), _sec(TALK20_SHORT[old_no])
+            saved += a - b
+            out.append(f"| {new_no} | {old_no} | {TALK20_SHORT[old_no]} | {a} | {b} | {a - b} |")
+    out += [f"| | | **全部採用時** | | | **{saved}** |", "",
+            f"全部採用時，投影片約 {total_s - saved} 秒（{_mmss(total_s - saved)}）。", ""]
+    SCRIPT20.write_text("\n".join(out), encoding="utf-8", newline="\n")
+    print(f"slides={len(prs.slides)} -> {PPTX20.name}, {SCRIPT20.name}; notes {total_h} han, ~{total_s} s")
+
+
+if not ARGS.talk20:
+    prs.save(PPTX)
+    SCRIPT.write_text(
+        "# Final PPT 講稿\n\n由 `docs/final/build_final_slides.py` 產生，與 `final-slides.pptx` 的備忘稿相同。"
+        "數字與限定語取自 `DESIGN.md`（2026-12-05 的版本，程式基線 `058b19e`）；介面頁、測試數與限制在 2026-12-13 依 "
+        "MVP+（程式基線 `85a5c5a`，`src/` 與 `058b19e` 相同）更新，實驗頁沒有修改。現場示範在第 18 頁之後，"
+        "操作見 `docs/final/live-demo-script.md`。\n\n" + "\n".join(SCRIPT_LINES),
+        encoding="utf-8", newline="\n")
+    print(f"slides={len(prs.slides)} -> {PPTX.name}, {SCRIPT.name}")
+else:
+    build_talk20()
