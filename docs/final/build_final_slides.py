@@ -11,6 +11,8 @@ the test count and the limitations were brought to the MVP+ baseline 85a5c5a
 (docs/governance/records/worklog/20261213-mvp-handover.md); the screenshots on
 slide 18 are s01-a-input, s01-r2-clock, s01-r3-daylight and s01-v2-matrix under
 docs/final/ui-guide/img/ (demo entry, synthetic; W-SLIDES-FINAL, D-102).
+The speaker notes are split into one paragraph per sentence or point, wording
+unchanged (W-NOTES-27-READ, D-112).
 
 With --talk20 (W-SLIDES-20, D-111) the same 27 slides are built in memory, then
 7 of them are dropped and the speaker notes replaced by a short talk version;
@@ -198,6 +200,13 @@ def arrow(slide, x1, y1, x2, y2, color=ARROW, width=2.0, head=True, both=False):
     return c
 
 
+def _talk_paras(note):
+    """Split a note into paragraphs after 。；？ (only line breaks are added, no characters change);
+    a question stays with its answer ("由 ...") and the D-98 sentence stays in one paragraph.
+    Used for the 27-slide notes (W-NOTES-27-READ, D-112) and the 20-slide talk notes (W-SLIDES-20)."""
+    return re.sub(r"([。；？])(?!$)(?!由 |示範完)", "\\1\n", note).split("\n")
+
+
 def new_slide(section, title, notes, dark=False, kicker=None):
     _count[0] += 1
     s = prs.slides.add_slide(BLANK)
@@ -215,8 +224,11 @@ def new_slide(section, title, notes, dark=False, kicker=None):
         PAGE_NO[_count[0]] = text(s, 11.73, 7.02, 1.0, 0.3, [dict(t=str(_count[0]), size=10, color=GREY,
                                                                   align=PP_ALIGN.RIGHT)], margin=0)
     TITLES.append(title or section)
-    s.notes_slide.notes_text_frame.text = notes
-    SCRIPT_LINES.append(f"## {_count[0]}. {title or section}\n\n{notes}\n")
+    # one paragraph per sentence or point ("\n" starts a new paragraph in python-pptx; D-112)
+    assert "\n" not in notes
+    paras = _talk_paras(notes)
+    s.notes_slide.notes_text_frame.text = "\n".join(paras)
+    SCRIPT_LINES.append(f"## {_count[0]}. {title or section}\n\n" + "\n\n".join(paras) + "\n")
     return s
 
 
@@ -1364,12 +1376,6 @@ def _sec(t):
 
 def _mmss(sec):
     return f"{sec // 60}:{sec % 60:02d}"
-
-
-def _talk_paras(note):
-    """Split a note into paragraphs after 。；？ (only line breaks are added, no characters change);
-    a question stays with its answer ("由 ...") and the D-98 sentence stays in one paragraph."""
-    return re.sub(r"([。；？])(?!$)(?!由 |示範完)", "\\1\n", note).split("\n")
 
 
 def build_talk20():
