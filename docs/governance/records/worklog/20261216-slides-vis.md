@@ -91,3 +91,11 @@ builder 的結構性修改：`arrow()` 加了預設為 False 的 `both` 參數�
 - 尚待確認：acceptor 報告前以 PowerPoint 實際翻閱第 8、10、16、20、22 頁（尤其在投影機上）；第 10 頁階段標題與部分方塊內文是 11 pt，與現有最小字級相同，但仍偏小。第 8 頁沒有畫「② 上傳 GPX → Profile 管理」的連線（② 的文字有寫，⑤ 中有 Profile 管理），是省略不是錯誤的連線。
 - **完成狀態**：完成，依 policy 未要求 independent audit。
 - **Commit**：在 `cwa-refresh-20261215` 上 path-limited commit 上述四個檔（SA-1）；不 push。
+
+## 9. 派工者紀錄（主 session）
+
+- Binding：gov-executor，觀測 `{('claude-opus-5-5', 'high'): 106}`，與 Bindings 一致。
+- Executor commit `0f1ddb1`：四個檔，path-limited；commit message 無 Claude 標記；未 stage `.claude/launch.json`、zip、pdf；未 push。
+- 派工者以 Read 看過第 8、10、16、20、22 頁的 PNG（Executor 第二輪匯出）：沒有看到文字溢出或重疊；第 10 頁保留路線錯誤、評估失敗、最多 2 次 REPLAN、規則 5 通過才附加 EXPLAIN、不可行報告與兩個分頁；第 20 頁沒有「降至」「山路代理」；第 22 頁「判讀：不支持 H2」與理由句並列在有效計畫數字旁。
+- 派工期間轉給 Executor 兩份外部參考（ChatGPT 建議 PDF 的頁面圖片、ChatGPT 直接改的 pptx），只作第 8、10、16、20、22 頁的版面參考；Executor 回報沒有開啟該 pptx，沒有採用派工者列出的不採用項目。
+- 未驗證：PowerPoint 實機翻閱與投影機可讀性（AC-9），留給 acceptor。
