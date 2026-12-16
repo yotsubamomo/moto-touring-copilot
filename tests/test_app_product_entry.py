@@ -28,7 +28,7 @@ import json
 import re
 import subprocess
 import sys
-from datetime import time
+from datetime import date, time
 from pathlib import Path
 
 import pytest
@@ -471,6 +471,202 @@ def test_ac4_main_without_config_is_v1(calls, via_main, argv):
     assert [value(n) for n in walk(at.tabs[0]) if kind(n) == "Warning"] == [expected]
     assert calls["start_plan"] == [] and seen == []
     assert not at.toggle(key=F.K_SNAPSHOT).proto.disabled                   # v1 keeps FI-1
+
+
+# ================================================================ D-95 (W-DEFAULT-TEXT): `--default-text`
+
+DEFAULT_TEXT = "從合成地標甲出發，騎到合成地標乙，再原路回到合成地標甲。"
+
+
+def test_d95_main_without_default_text_starts_with_an_empty_trip_description(via_main):
+    run, seen = via_main
+    at = run(None, ["main.py"])
+    assert at.text_area(key=F.K_TEXT).value == "" and seen == []
+
+
+@pytest.mark.parametrize("with_config", [False, True])
+def test_d95_default_text_fills_the_trip_description_on_the_first_load(entry_of, calls, via_main, with_config):
+    run, seen = via_main
+    entry = entry_of() if with_config else None
+    argv = (config_argv(entry) if with_config else ["main.py"]) + ["--default-text", DEFAULT_TEXT]
+    at = run(entry, argv)
+    assert at.text_area(key=F.K_TEXT).value == DEFAULT_TEXT
+    assert len(seen) == (1 if with_config else 0) and calls["start_plan"] == []
+    for key in (F.K_EARLIEST, F.K_DEADLINE, F.K_FUEL, F.K_TRIP):                 # no other field is filled
+        assert get(at, key) is None, key
+    assert at.text_input(key=F.K_GPX).value == ""
+
+
+def test_d95_default_text_never_replaces_what_the_rider_typed(via_main):
+    run, _ = via_main
+    at = run(None, ["main.py", "--default-text", DEFAULT_TEXT])
+    at.text_area(key=F.K_TEXT).input("騎士自己寫的合成行程。").run()
+    assert not at.exception and at.text_area(key=F.K_TEXT).value == "騎士自己寫的合成行程。"
+    at.text_area(key=F.K_TEXT).input("").run()                                   # cleared stays cleared
+    at.run()
+    assert not at.exception and at.text_area(key=F.K_TEXT).value == ""
+
+
+def test_d95_default_text_does_not_overwrite_a_value_already_in_the_session(monkeypatch):
+    from app_support import app_test
+
+    monkeypatch.setattr(sys, "argv", ["main.py", "--default-text", DEFAULT_TEXT])
+    at = app_test("main.py")
+    at.session_state[F.K_TEXT] = "已經在 session 裡的合成文字。"
+    at.run()
+    assert not at.exception and at.text_area(key=F.K_TEXT).value == "已經在 session 裡的合成文字。"
+
+
+def test_d95_default_text_is_not_abbreviated(via_main):
+    run, _ = via_main
+    at = run(None, ["main.py", "--default", DEFAULT_TEXT])
+    assert at.text_area(key=F.K_TEXT).value == ""
+
+
+# ================================================================ D-96 (W-DEFAULT-FIELDS): the other `--default-*`
+
+FIELD_KEYS = (F.K_TEXT, F.K_DATE, F.K_EARLIEST, F.K_DEADLINE, F.K_FUEL, F.K_TRIP, F.K_SNAPSHOT)
+ALL_DEFAULTS = ["--default-text", DEFAULT_TEXT, "--default-date", "2026-12-16", "--default-earliest", "08:00",
+                "--default-deadline", "17:00", "--default-fuel", "100", "--default-trip-type", "來回",
+                "--default-snapshot", "on"]
+
+
+def field_values(at) -> dict:
+    return {F.K_TEXT: at.text_area(key=F.K_TEXT).value, F.K_DATE: at.date_input(key=F.K_DATE).value,
+            F.K_EARLIEST: at.time_input(key=F.K_EARLIEST).value, F.K_DEADLINE: at.time_input(key=F.K_DEADLINE).value,
+            F.K_FUEL: at.number_input(key=F.K_FUEL).value, F.K_TRIP: at.radio(key=F.K_TRIP).value,
+            F.K_SNAPSHOT: at.toggle(key=F.K_SNAPSHOT).value, F.K_GPX: at.text_input(key=F.K_GPX).value}
+
+
+def nothing_planned(at, calls) -> None:
+    assert calls["start_plan"] == [] and calls["continue_plan"] == []
+    for key in (S.OUTCOME, S.SUBMITTED, S.PENDING):
+        assert get(at, key) is None, key
+    assert texts_of(at, "Error") == []
+
+
+def test_d96_the_trip_type_options_are_the_page_labels():
+    assert F.TRIP_OPTIONS == ("單向", "來回")
+
+
+@pytest.mark.parametrize("with_config", [False, True])
+def test_d96_default_fields_fill_every_field_on_the_first_load(entry_of, calls, via_main, with_config):
+    run, seen = via_main
+    entry = entry_of() if with_config else None
+    at = run(entry, (config_argv(entry) if with_config else ["main.py"]) + ALL_DEFAULTS)
+    got = field_values(at)
+    assert got == {F.K_TEXT: DEFAULT_TEXT, F.K_DATE: date(2026, 12, 16), F.K_EARLIEST: time(8, 0),
+                   F.K_DEADLINE: time(17, 0), F.K_FUEL: 100.0, F.K_TRIP: "來回", F.K_SNAPSHOT: True, F.K_GPX: ""}
+    assert type(got[F.K_FUEL]) is float and F.fuel_is_valid(got[F.K_FUEL])
+    assert at.time_input(key=F.K_DEADLINE).label == F.deadline_label("round_trip")
+    assert at.toggle(key=F.K_SNAPSHOT).proto.disabled is with_config             # DD-CONF-9 when configured
+    assert len(seen) == (1 if with_config else 0)
+    nothing_planned(at, calls)
+    current = F.FieldValues(free_text=DEFAULT_TEXT, plan_date=date(2026, 12, 16), earliest=time(8, 0),
+                            deadline=time(17, 0), fuel=100.0, trip_type="round_trip", gpx="", snapshot=True)
+    assert not F.app_errors(current)                                             # FI-2, FI-4 accept them
+
+
+def test_d96_snapshot_off_is_set_unless_the_backend_fixes_the_switch(entry_of, calls, via_main):
+    run, _ = via_main
+    at = run(None, ["main.py", "--default-snapshot", "ON"])
+    assert at.toggle(key=F.K_SNAPSHOT).value is True
+    at = run(None, ["main.py", "--default-snapshot", "off"])
+    assert at.toggle(key=F.K_SNAPSHOT).value is False
+    entry = entry_of()
+    at = run(entry, config_argv(entry) + ["--default-snapshot", "off"])       # fixed on: not set
+    toggle = at.toggle(key=F.K_SNAPSHOT)
+    assert toggle.value is True and toggle.proto.disabled is True
+    nothing_planned(at, calls)
+
+
+def test_d96_without_the_arguments_the_fields_start_as_before(via_main):
+    run, _ = via_main
+    got = field_values(run(None, ["main.py"]))
+    assert got[F.K_TEXT] == "" and got[F.K_GPX] == "" and got[F.K_SNAPSHOT] is False
+    for key in (F.K_EARLIEST, F.K_DEADLINE, F.K_FUEL, F.K_TRIP):
+        assert got[key] is None, key
+
+
+@pytest.mark.parametrize("bad", [
+    {"date": "2026/12/16", "earliest": "8點", "deadline": "25:00", "fuel": "abc", "trip-type": "round_trip",
+     "snapshot": "yes"},
+    {"date": "2026-02-30", "earliest": "08:00:00", "deadline": "17:60", "fuel": "100.5", "trip-type": "來回 ",
+     "snapshot": ""},
+    {"date": "20261216", "earliest": "0800", "deadline": "", "fuel": "12.34", "trip-type": "", "snapshot": "1"},
+    {"date": "２０２６-１２-１６", "earliest": "24:00", "deadline": "17:00 ", "fuel": "nan", "trip-type": "單",
+     "snapshot": "true"},
+    {"date": "2026-12-16T08:00", "earliest": "8:0", "deadline": "x", "fuel": "-1", "trip-type": "one_way",
+     "snapshot": "o"},
+])
+def test_d96_a_value_in_another_form_is_ignored_without_an_error(calls, via_main, bad):
+    run, _ = via_main
+    before = field_values(run(None, ["main.py"]))
+    argv = ["main.py"]
+    for name, text in bad.items():
+        argv += ["--default-" + name, text]
+    at = run(None, argv)
+    assert field_values(at) == before
+    nothing_planned(at, calls)
+
+
+def test_d96_defaults_do_not_overwrite_values_already_in_the_session(monkeypatch):
+    from app_support import app_test
+
+    monkeypatch.setattr(sys, "argv", ["main.py"] + ALL_DEFAULTS)
+    at = app_test("main.py")
+    kept = {F.K_TEXT: "已經在 session 裡的合成文字。", F.K_DATE: date(2030, 1, 2), F.K_EARLIEST: time(6, 15),
+            F.K_DEADLINE: time(18, 45), F.K_FUEL: 55.5, F.K_TRIP: "單向", F.K_SNAPSHOT: False}
+    for key, stored in kept.items():
+        at.session_state[key] = stored
+    at.run()
+    assert not at.exception
+    got = field_values(at)
+    assert {key: got[key] for key in kept} == kept
+
+
+def test_d96_defaults_never_replace_what_the_rider_changed(via_main):
+    run, _ = via_main
+    at = run(None, ["main.py"] + ALL_DEFAULTS)
+    at.time_input(key=F.K_EARLIEST).set_value(time(9, 30))
+    at.number_input(key=F.K_FUEL).set_value(None)                                # cleared stays cleared
+    at.radio(key=F.K_TRIP).set_value("單向")
+    at.toggle(key=F.K_SNAPSHOT).set_value(False)
+    at.run()
+    at.run()
+    assert not at.exception
+    got = field_values(at)
+    assert (got[F.K_EARLIEST], got[F.K_FUEL], got[F.K_TRIP], got[F.K_SNAPSHOT]) == (time(9, 30), None, "單向", False)
+    assert got[F.K_DEADLINE] == time(17, 0)
+
+
+def test_d96_no_session_state_default_value_warning(calls, via_main, monkeypatch):
+    """Streamlit 1.67.0 logs "created with a default value but also had its value set via the Session
+    State API" when a widget's `default_value` is not None while its key was set through the Session
+    State API (`policies.check_session_state_rules`). Every prefilled field gets None there."""
+    from streamlit.elements.lib import policies
+
+    seen: dict = {}
+    original = policies.check_session_state_rules
+
+    def record(default_value, key, writes_allowed=True):
+        seen.setdefault(key, []).append(default_value)
+        return original(default_value=default_value, key=key, writes_allowed=writes_allowed)
+
+    monkeypatch.setattr(policies, "check_session_state_rules", record)
+    run, _ = via_main
+    at = run(None, ["main.py"] + ALL_DEFAULTS)
+    for key in FIELD_KEYS:
+        assert seen.get(key) and all(found is None for found in seen[key]), key
+    assert "Session State API" not in page_strings(at)
+    nothing_planned(at, calls)
+
+
+def test_d96_the_new_arguments_are_not_abbreviated(via_main):
+    run, _ = via_main
+    at = run(None, ["main.py", "--default-fu", "80", "--default-trip", "來回", "--default-snap", "on"])
+    got = field_values(at)
+    assert got[F.K_FUEL] is None and got[F.K_TRIP] is None and got[F.K_SNAPSHOT] is False
 
 
 def test_ac4_main_with_a_broken_configuration_lists_all_eight(entry_of, calls, via_main):
