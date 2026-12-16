@@ -8,8 +8,9 @@ from DESIGN.md (baseline 058b19e); the line numbers are in the worklog
 docs/governance/records/worklog/20261205-final-ppt.md. The interface slide,
 the test count and the limitations were brought to the MVP+ baseline 85a5c5a
 (src/ equal to 058b19e) by W-MVP-HANDOVER
-(docs/governance/records/worklog/20261213-mvp-handover.md); the screenshot on
-slide 18 is docs/final/ui-guide/img/s01-p-page.png (demo entry, synthetic).
+(docs/governance/records/worklog/20261213-mvp-handover.md); the screenshots on
+slide 18 are s01-a-input, s01-r2-clock, s01-r3-daylight and s01-v2-matrix under
+docs/final/ui-guide/img/ (demo entry, synthetic; W-SLIDES-FINAL, D-102).
 """
 from pathlib import Path
 
@@ -391,7 +392,9 @@ s = new_slide("2 · 需求與範圍", "從 Proposal 到 MVP：已接受的範圍
     "五個獨立的 LLM Agent 收斂為單一 Planner 加確定性工具加獨立 Validator，因為配速、天氣、補給本來就是確定性的計算；"
     "LightGBM 的分位數與 P90 改成配速表加安全餘裕；Google Maps 不是必要依賴，路線改用公開的 Valhalla；E3 不做、E4 併入 Demo。"
     "不變的是：規劃與驗證分離、用獨立的 Oracle 評分、不宣稱降低事故率，以及隱私處理。"))
-pairs = [("五個獨立 LLM Agent", "單一 Planner LLM＋確定性工具＋獨立 Validator"),
+# W-SLIDES-FINAL (D-102): the Proposal's verification Agent used fixed rules, not an LLM
+# (docs/proposal/source/slides.md line 141), so the left box no longer says "LLM".
+pairs = [("五 Agent 功能分工架構", "單一 Planner LLM＋確定性工具＋獨立 Validator"),
          ("LightGBM 分位數、P90", "配速表＋安全餘裕（ETA_safe，不是百分位數）"),
          ("279 趟全量處理", "現有 21 趟 GPX（配速 16、保留 4、排除 1）"),
          ("Google Maps 作為依賴", "公開 Valhalla 路線引擎（OpenStreetMap 圖資）"),
@@ -519,7 +522,7 @@ text(s, 0.6, 6.15, 12.1, 0.6, [dict(t="設計原則：所有數字由確定性�
 # contract D-86 in docs/governance/records/worklog/20261214-system-flow.md.
 s = new_slide("3 · 架構", "System Flow（Flowchart）：入口、LLM、判斷與輸出", notes=(
     "這一頁是整個系統的流程。左邊是兩個 Streamlit 入口：示範入口 app/demo.py 使用合成資料，Planner 的回覆是預先寫好的腳本，"
-    "不呼叫模型，也不需要金鑰；正式入口 app/main.py 以設定檔啟動，金鑰存在時建立 Planner，經 Anthropic API 呼叫 claude-sonnet-5-5。"
+    "不呼叫模型，也不需要金鑰；正式入口 app/main.py 以 --config 指定設定檔啟動，金鑰存在時建立 Planner，經 Anthropic API 呼叫 claude-sonnet-5-5。"
     "兩個入口後面是同一條流程。橘色框是 Planner，也就是語言模型的三個步驟。UNDERSTAND 先理解需求；缺起點、來回或單向等條件時，"
     "在左側的 Mission Input 追問騎士，這是人機互動的部分。接著路線解析不經過語言模型：路線引擎、路線快照、國道檢查，"
     "失敗就在左側回報明確的錯誤。然後對每 15 分鐘一個的出發候選全部評估，計算配速、天氣、日照、油量與路況，交給 Validator；"
@@ -556,11 +559,11 @@ text(s, C2 + 0.05, 5.4, 3.2, 0.7, [dict(t="主流程下方：", size=12, bold=Tr
 box(s, C1, MT, W1, 3.0, fill=WHITE, line=INK)
 text(s, C1 + 0.12, MT + 0.06, W1 - 0.24, 0.55, [dict(t="Mission Input", size=13, bold=True, after=0),
                                                  dict(t="兩個入口，同一條流程", size=11, color=MUTED)], margin=0)
-fbox(C1 + 0.1, 2.5, W1 - 0.2, 1.1, [dict(t="示範入口（合成資料）", bold=True), dict(t="app/demo.py", mono=True),
-                                   "Planner 是腳本", "不呼叫模型・不需要金鑰"], fill=WHITE, line=LINE, margin=0.04)
-fbox(C1 + 0.1, 3.7, W1 - 0.2, 1.1, [dict(t="正式入口", bold=True), dict(t="app/main.py --config", mono=True, size=11),
-                                   "Planner：Anthropic API",
-                                   dict(t="claude-sonnet-5-5", mono=True, bold=True, color=DARK_ORANGE)],
+# W-SLIDES-FINAL (D-102): the start commands and the model name moved to the speaker notes
+fbox(C1 + 0.1, 2.5, W1 - 0.2, 1.1, [dict(t="示範入口（合成資料）", bold=True), "Planner 是腳本",
+                                   "不呼叫模型・不需要金鑰"], fill=WHITE, line=LINE, margin=0.04)
+fbox(C1 + 0.1, 3.7, W1 - 0.2, 1.1, [dict(t="正式入口", bold=True), "Planner 經 Anthropic API",
+                                   dict(t="呼叫模型", bold=True, color=DARK_ORANGE)],
      fill=WHITE, line=LINE, margin=0.04)
 arrow(s, C1 + W1, MC, C2, MC)
 # main row
@@ -583,12 +586,10 @@ arrow(s, C6 + W6 / 2, 3.65, C6 + W6 / 2, 3.85)
 box(s, C6, 3.85, W6, 2.35, fill=WHITE, line=TEAL)
 text(s, C6 + 0.1, 3.89, W6 - 0.2, 0.3, [dict(t="Trip Result 區：兩個分頁", size=12, bold=True, color=TEAL)],
      margin=0)
-fbox(C6 + 0.08, 4.22, W6 - 0.16, 0.93, [dict(t="Trip Result 分頁", bold=True), "計畫狀態・Departure Clock",
-                                        "典型／保守抵達・說明", "加油・來源證據"],
-     fill=TEAL, color=WHITE, size=11, margin=0.04)
-fbox(C6 + 0.08, 5.2, W6 - 0.16, 0.93, [dict(t="Validation & Replanning", bold=True), "Mission Validation",
-                                       "Validation Matrix", "逐條規則・重新規劃紀錄"],
-     fill=TEAL, color=WHITE, size=11, margin=0.04)
+fbox(C6 + 0.08, 4.3, W6 - 0.16, 0.8, [dict(t="Trip Result", bold=True), "分頁"],
+     fill=TEAL, color=WHITE, size=12, margin=0.04)
+fbox(C6 + 0.08, 5.25, W6 - 0.16, 0.8, [dict(t="Validation & Replanning", bold=True), "分頁"],
+     fill=TEAL, color=WHITE, size=12, margin=0.04)
 # below the main row: clarification (human interaction), error exits, REPLAN loop
 arrow(s, C2 + 0.75, MB, C2 + 0.75, LT)
 label(C2 + 0.8, 3.38, "缺條件")
@@ -757,7 +758,7 @@ box(s, 0.6, 4.6, 12.1, 0.75)
 text(s, 0.8, 4.66, 11.7, 0.65, [
     dict(runs=[dict(t="配速表", bold=True), dict(t="：每個類別 C1／C2／C3 兩個數字（移動速度中位數、短停留比例）")],
          size=13, after=2),
-    dict(runs=[dict(t="短停留 3–180 秒", bold=True), dict(t="（紅燈、車流）計入配速表，作為停等寬放；"),
+    dict(runs=[dict(t="短停留 3 秒以上、未滿 180 秒", bold=True), dict(t="（紅燈、車流）計入配速表，作為停等寬放；"),
                dict(t="長停留 ≥180 秒", bold=True), dict(t="（休息、加油、拍照）不進配速表，規劃時安排")],
          size=13, after=0)], margin=0)
 callout(s, 0.6, 5.5, 12.1, 1.15, "ETA_safe 不是 P90",
@@ -854,26 +855,49 @@ for i, c in enumerate(chips):
     shape_text(bx, [dict(t=c, size=13, bold=True, color=TEAL)])
 
 # 18 UI
-UI_SHOT = OUT_DIR / "ui-guide" / "img" / "s01-p-page.png"
 s = new_slide("5 · 實作", "介面：寬版的兩區版面", notes=(
     "介面用 Streamlit。現在的版本是 MVP+：寬版的頁面分成左右兩區。左邊是 Mission Input，放示範情境、騎士 Profile 與歷史 GPX、Trip Planner 的行程描述與表單，"
     "按下規劃之後，進度、追問與路線摘要也在左邊；右邊是 Trip Result 區，有 Trip Result 與 Validation & Replanning 兩個分頁。"
     "右邊的 Departure Clock、Daylight Window、Mission Validation 與 Validation Matrix 由 Presentation Module 畫出；它只把 Validator 已經算出的結果畫成圖，不另外計算或改變任何判定，"
     "同樣的規則結果也以文字逐條列出。截圖是示範入口：合成資料與腳本化的 Planner，不呼叫任何 API，全頁標示「模擬」。"
     "正式入口以設定檔啟動，金鑰存在時建立 Planner，就可以實際規劃；它和示範入口使用同一個頁面。報告最後，我會用正式入口實際操作一次。"))
-pic = s.shapes.add_picture(str(UI_SHOT), Inches(0.6), Inches(1.55), width=Inches(7.4))
-pic.crop_bottom = 1 - (2049 * 4.75 / 7.4) / 4101
-pic.height = Inches(4.75)
-text(s, 0.6, 6.35, 7.4, 0.4, [dict(t="示範入口（模擬）的 S-01：合成資料、腳本化的 Planner；1366 px 寬的視窗", size=11,
-                                   color=MUTED)], margin=0)
-for i, (h, d, f) in enumerate([
-        ("左側：Mission Input", "示範情境、騎士 Profile 與歷史 GPX、Trip Planner 表單與「規劃」；規劃後的進度、追問與路線摘要", CARD),
-        ("右側：Trip Result 區", "Trip Result 分頁：計畫狀態、Departure Clock、典型／保守抵達、Daylight Window、說明、加油、來源證據。"
-                                "Validation & Replanning 分頁：Mission Validation、Validation Matrix、逐條規則、重新規劃紀錄", CARD),
-        ("Presentation Module", "app/mtc_app/visual.py 只呈現 Validator 的結果，不計算或改變判定；app/ 中只有它呼叫 st.html", PALE_ORANGE)]):
-    y = 1.55 + i * 1.62
-    box(s, 8.25, y, 4.45, 1.47, fill=f)
-    text(s, 8.45, y + 0.1, 4.05, 1.3, [dict(t=h, size=14, bold=True), dict(t=d, size=11, color=MUTED)], margin=0)
+# W-SLIDES-FINAL (D-102): larger real screenshots of the demo entry (S-01, synthetic data),
+# numbered with circle_num; only files under docs/final/ui-guide/img/ are used.
+UI_IMG = OUT_DIR / "ui-guide" / "img"
+
+
+def shot(name, x, y, w, px_w, px_h, keep_h=None):
+    """Place a screenshot at width w, keeping only its top keep_h pixels."""
+    keep_h = keep_h or px_h
+    p = s.shapes.add_picture(str(UI_IMG / name), Inches(x), Inches(y), width=Inches(w))
+    p.crop_bottom = 1 - keep_h / px_h
+    p.height = Inches(w * keep_h / px_w)
+    return p
+
+
+def tag(x, y, num, t, color=WHITE, w=1.45):
+    circle_num(s, x, y, 0.32, num, size=13)
+    text(s, x + 0.38, y + 0.02, w, 0.3, [dict(t=t, size=13, bold=True, color=color)], margin=0)
+
+
+shot("s01-a-input.png", 0.6, 1.55, 3.3, 742, 1752, keep_h=1095)        # Mission Input (Trip Planner form)
+tag(0.6 + 1.45, 1.6, "1", "Mission Input", w=1.25)
+shot("s01-r2-clock.png", 4.1, 1.55, 4.4, 1043, 634, keep_h=590)         # Departure Clock
+tag(4.1 + 2.45, 1.6, "2", "Departure Clock")
+shot("s01-r3-daylight.png", 4.1, 4.2, 2.55 * 1043 / 433, 1043, 433)     # Daylight Window
+tag(4.1 + 2.7, 4.23, "3", "Daylight Window", w=1.9)
+tag(8.7, 1.55, "4", "Validation Matrix", color=INK, w=2.5)
+shot("s01-v2-matrix.png", 8.7, 1.98, 4.0, 1043, 333, keep_h=290)        # Validation Matrix
+text(s, 8.7, 3.2, 4.0, 0.8, [dict(t="2–4 由 Presentation Module 畫出：只呈現 Validator 已算出的結果，不另外計算或改變判定",
+                                  size=12, color=MUTED)], margin=0)
+box(s, 10.45, 4.2, 2.25, 2.55, fill=PALE_ORANGE)
+text(s, 10.6, 4.32, 2.0, 2.35, [
+    dict(t="示範入口（模擬）", size=14, bold=True, color=DARK_ORANGE, after=4),
+    dict(t="S-01・合成資料", size=12, after=2),
+    dict(t="Planner 是腳本", size=12, after=2),
+    dict(t="不呼叫模型", size=12, after=10),
+    dict(t="左：Mission Input", size=12, color=MUTED, after=2),
+    dict(t="右：Trip Result 區（兩個分頁）", size=12, color=MUTED)], margin=0)
 
 # 19 E1 design
 s = new_slide("5 · 實驗", "E1 Lite：個人配速的誤差（設計）", notes=(
@@ -1067,22 +1091,29 @@ s = new_slide("6 · 限制", "限制", notes=(
     "Planner 不規劃工具呼叫，預報是規劃之前取得的快照，規則三一次只讀一個縣市。國道檢查和路線用同一個引擎與圖資，不是主管機關的獨立驗證。"
     "E2 只涵蓋一組凍結路線、沒有真實行程題，真實預報下的規則三 FAIL 也沒有測到。最後，輸入保護與規則五都只比對樣式。"
     "介面方面，MVP+ 的深色畫面在投影機上是否看得清楚，還沒有在實際的投影機上確認；手機寬度的 375 px 只做過 smoke test。"))
-lims = [("n = 1", "只有一位騎士，配速不能推廣到其他人"),
-        ("小樣本", "行程 21 趟、E2 15 題；結果是描述性的，不能做統計推論"),
-        ("保守估計", "安全餘裕，不是校正過的分位數，沒有覆蓋率保證"),
-        ("詞彙表", "路線名稱限於詞彙表；任意地名不自動解析"),
-        ("路況", "沒有即時來源：規則 4 UNKNOWN、計畫最多 CONDITIONAL；封路只有模擬"),
-        ("快照", "Planner 不規劃工具呼叫；預報是規劃前取得的快照；規則 3 一次只讀一個縣市"),
-        ("國道檢查", "與路線同一個引擎與圖資，不是主管機關的獨立驗證"),
-        ("E2 範圍", "一組凍結路線、沒有真實行程題；真實預報下的規則 3 FAIL 沒有測到"),
-        ("介面（MVP+）", "投影機上的可讀性尚未確認（AC-9）；375 px 只做過 smoke test")]
-for i, (h, d) in enumerate(lims):
-    col, row = i % 3, i // 3
-    x, y = 0.6 + col * 4.1, 1.6 + row * 1.75
-    box(s, x, y, 3.9, 1.55)
-    circle_num(s, x + 0.18, y + 0.2, 0.5, str(i + 1), fill=TEAL, size=13)
-    text(s, x + 0.85, y + 0.12, 2.9, 1.35, [dict(t=h, size=15, bold=True), dict(t=d, size=12, color=MUTED)],
-         margin=0)
+# W-SLIDES-FINAL (D-102): the same nine limitations, grouped as Data / Model / System / Evaluation
+lim_groups = [
+    ("Data 資料", [("n = 1", "只有一位騎士，配速不能推廣到其他人"),
+                  ("小樣本", "行程 21 趟、E2 15 題；結果是描述性的，不能做統計推論"),
+                  ("路況", "沒有即時來源：規則 4 UNKNOWN、計畫最多 CONDITIONAL；封路只有模擬")]),
+    ("Model 模型", [("保守估計", "安全餘裕，不是校正過的分位數，沒有覆蓋率保證")]),
+    ("System 系統", [("詞彙表", "路線名稱限於詞彙表；任意地名不自動解析"),
+                    ("快照", "Planner 不規劃工具呼叫；預報是規劃前取得的快照；規則 3 一次只讀一個縣市"),
+                    ("國道檢查", "與路線同一個引擎與圖資，不是主管機關的獨立驗證")]),
+    ("Evaluation 評估", [("E2 範圍", "一組凍結路線、沒有真實行程題；真實預報下的規則 3 FAIL 沒有測到"),
+                        ("介面（MVP+）", "投影機上的可讀性尚未確認（AC-9）；375 px 只做過 smoke test")])]
+lim_n = 0
+for gi, (gh, items) in enumerate(lim_groups):
+    x = 0.6 + gi * 3.075
+    hd = box(s, x, 1.55, 2.9, 0.48, fill=TEAL)
+    shape_text(hd, [dict(t=gh, size=15, bold=True, color=WHITE)])
+    for ii, (h, d) in enumerate(items):
+        lim_n += 1
+        y = 2.15 + ii * 1.6
+        box(s, x, y, 2.9, 1.48)
+        circle_num(s, x + 0.12, y + 0.12, 0.4, str(lim_n), fill=TEAL, size=13)
+        text(s, x + 0.6, y + 0.14, 2.2, 0.35, [dict(t=h, size=15, bold=True)], margin=0)
+        text(s, x + 0.15, y + 0.56, 2.62, 0.88, [dict(t=d, size=12, color=MUTED)], margin=0)
 
 # 25 Contributions
 s = new_slide("6 · 貢獻", "貢獻與 Future Work", notes=(
@@ -1139,18 +1170,45 @@ for i, (h, d) in enumerate([("兩種 lane", "Lightweight：契約清楚、一次
 # 27 Closing (W-CLOSING-SLIDE, D-89: the command block moved out; README.md and DESIGN.md section 10 keep it)
 s = new_slide("結尾", "結語", dark=True, notes=(
     "以上是我們的報告。總結來說，Moto Touring Copilot 依騎士自己的 GPX 配速、天氣、日照與加油，規劃一日行程，並說明每一項建議的依據；"
-    "數值由工具輸出填入，判定與排序由確定性程式執行。執行方式與限制都寫在 GitHub 的 README 與 DESIGN.md。接下來實際操作一次系統；示範完回到這一頁。謝謝大家，歡迎提問。"))
-text(s, 0.9, 1.5, 11.5, 0.4, [dict(t="Moto Touring Copilot · 重機旅遊規劃顧問", size=16, bold=True,
-                                   color=ORANGE)], margin=0)
-text(s, 0.9, 2.05, 11.5, 1.1, [dict(t="結語", size=44, bold=True, color=WHITE)], margin=0,
+    "數值由工具輸出填入，判定與排序由確定性程式執行。執行方式與限制都寫在 GitHub 的 README 與 DESIGN.md。"
+    "回到兩個研究問題：研究問題一，在山路的代理路段，也就是中高曲率的 C2 加 C3，移動時間的 MAPE 是 B0 14.56%、M1 9.97%，"
+    "結果檔對 H1 的判定是 supported，但這是開發的數字、留一趟，也不是和導航比較；研究問題二，有效計畫產出 A1 是 0/8、A2 與 A3 都是 8/8，"
+    "判讀是不支持 H2，A3 與 A2 相同，Validator 的額外效益尚未證實。"
+    "接下來實際操作一次系統；示範完回到這一頁。謝謝大家，歡迎提問。"))
+# W-SLIDES-FINAL (D-102): answer RQ1 and RQ2 side by side; figures as on slides 20 and 22
+text(s, 0.9, 0.45, 11.5, 0.4, [dict(t="Moto Touring Copilot · 重機旅遊規劃顧問", size=16, bold=True,
+                                    color=ORANGE)], margin=0)
+text(s, 0.9, 0.82, 11.5, 0.8, [dict(t="結語", size=36, bold=True, color=WHITE)], margin=0,
      name="Title")
-text(s, 0.9, 3.25, 11.0, 1.0, [dict(
-    t="依騎士自己的 GPX 配速、天氣、日照與加油，規劃一日行程，並說明每一項建議的依據",
-    size=18, color=GREY)], margin=0)
-text(s, 0.9, 5.0, 11.5, 0.8, [dict(t="謝謝，歡迎提問", size=30, bold=True, color=ORANGE)], margin=0)
-text(s, 0.9, 5.9, 11.5, 0.4, [dict(t="執行方式與限制：README.md、DESIGN.md", size=15, color=WHITE)], margin=0)
-text(s, 0.9, 6.65, 11.5, 0.4, [dict(t="github.com/yotsubamomo/moto-touring-copilot · README.md · DESIGN.md",
-                                    size=13, color=GREY)], margin=0)
+for i, (tag_, head, sub, big, mid, lim) in enumerate([
+        ("RQ1", "個人配速表的誤差（E1 Lite）", "C2＋C3（中高曲率，山路的代理路段）· 移動時間 MAPE",
+         [dict(t="B0 14.56%", color=GREY), dict(t=" vs ", color=GREY, size=18), dict(t="M1 9.97%", color=ORANGE)],
+         "相對降幅 31.5%；H1：supported（結果檔的判定）",
+         "限定：開發的數字；16 趟留一趟（LOOCV）；B0 是單一移動速度，不是導航比較"),
+        ("RQ2", "工具與獨立驗證（E2）", "有效計畫產出（主要結果表的可行 8 題）",
+         [dict(t="A1 0/8", color=GREY), dict(t=" · ", color=GREY, size=18), dict(t="A2 8/8", color=WHITE),
+          dict(t=" · ", color=GREY, size=18), dict(t="A3 8/8", color=ORANGE)],
+         "判讀：不支持 H2",
+         "A2、A3 的有效計畫產出高於 A1（Oracle 只檢查自己宣告的時間）；A3 與 A2 相同，Validator 的額外效益尚未證實")]):
+    x = 0.9 + i * 5.85
+    box(s, x, 1.75, 5.6, 2.75, fill=INK, line=TEAL if i == 0 else ORANGE)
+    circle_num(s, x + 0.22, 1.92, 0.62, tag_, size=14)
+    text(s, x + 1.0, 1.98, 4.45, 0.5, [dict(t=head, size=17, bold=True, color=WHITE)], margin=0)
+    text(s, x + 0.25, 2.68, 5.15, 2.05, [
+        dict(t=sub, size=13, color=GREY, after=2),
+        dict(runs=big, size=26, bold=True, after=4),
+        dict(t=mid, size=15, bold=True, color=WHITE, after=6),
+        dict(t=lim, size=13, color=GREY)], margin=0)
+box(s, 0.9, 4.75, 11.45, 0.95, fill=INK)
+text(s, 1.15, 4.82, 11.0, 0.85, [
+    dict(runs=[dict(t="Engineering Contribution：", color=ORANGE),
+               dict(t="個人化配速 × 確定性工具 × 獨立驗證 × 可追溯說明", color=WHITE)], size=17, bold=True, after=2),
+    dict(t="LLM proposes. Tools compute. Validator decides.", size=17, bold=True, color=ORANGE)], margin=0)
+text(s, 0.9, 6.2, 4.5, 0.7, [dict(t="謝謝，歡迎提問", size=28, bold=True, color=ORANGE)], margin=0)
+text(s, 5.6, 6.2, 6.75, 0.35, [dict(t="執行方式與限制：README.md、DESIGN.md", size=14, color=WHITE,
+                                    align=PP_ALIGN.RIGHT)], margin=0)
+text(s, 5.6, 6.6, 6.75, 0.35, [dict(t="github.com/yotsubamomo/moto-touring-copilot · README.md · DESIGN.md",
+                                    size=13, color=GREY, align=PP_ALIGN.RIGHT)], margin=0)
 
 cp = prs.core_properties  # replace the template's author fields; no local names in the file
 cp.author = cp.last_modified_by = ""
