@@ -1,3 +1,5 @@
 # The exported conversation log stays out of git until the acceptor has reviewed it
 # (handoff P9). Remove this rule only after that review.
 sessions/
+# Names to mask and review terms, read by build_devlog.py. Never commit.
+*.local.json
