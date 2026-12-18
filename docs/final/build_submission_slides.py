@@ -11,7 +11,8 @@ read-only.
 
 The deck is for the hand-in only, not for another talk (D-118): NOTE_EDITS removes
 the live-demo sentences and pasted leftovers from the kept speaker notes, and
-edit_slides changes slides 17 and 21. Everything else of the 18 kept slides is as in
+edit_slides changes slides 17 and 21. W-FINAL-DOCS (D-120) adds the eighth module to the notes of
+slide 5 and the demo site address to slide 21. Everything else of the 18 kept slides is as in
 the source. Each edit names the exact old text, so a changed source stops the build.
 
 The colours and drawing helpers come from build_final_slides.py. Importing that
@@ -249,7 +250,12 @@ P5_OLD = (
 H2_OLD = "A3 的有效計畫產出率高於 A2 和 A1，"
 NOTE_EDITS = {
     1: [("報告最後，我會用正式入口實際操作一次系統。", [])],
-    5: [(P5_OLD, ["系統中 LLM 的用法以 workflow 為主，加上部分 Agent 的自動流程。"] + P5_OLD.split("\v")[1:])],
+    # the eighth module is the sentence of the 27-slide deck (its slide 8)
+    5: [("七，決策與建議；",
+         ["七，決策與建議；",
+          "八，輸出與互動：寬版頁面右側的 Trip Result 區，其中的圖由 Presentation Module 畫出，"
+          "它只呈現 Validator 已經算出的結果，不另外做判定。"]),
+        (P5_OLD, ["系統中 LLM 的用法以 workflow 為主，加上部分 Agent 的自動流程。"] + P5_OLD.split("\v")[1:])],
     10: [("這三個都是 E1 Lite 實驗裡的代號：", []),
          ("C1、C2、C3：路段依彎曲程度分成的三類", []),
          ("C1：低曲率，比較直的路", []),
@@ -333,7 +339,7 @@ def edit_notes(slide, edits):
 
 
 def edit_slides(slides):
-    """Slide 17: one more Future Work item. Slide 21: the file names only once."""
+    """Slide 17: one more Future Work item. Slide 21: the file names only once, and the demo site."""
     item = next(p for shp in slides[16].shapes if shp.has_text_frame for p in shp.text_frame.paragraphs
                 if p.text == "規則 3 支援跨縣市路線")
     el = deepcopy(item._p)
@@ -342,6 +348,14 @@ def edit_slides(slides):
     repo = next(p for shp in slides[20].shapes if shp.has_text_frame for p in shp.text_frame.paragraphs
                 if p.text == "github.com/yotsubamomo/moto-touring-copilot · README.md · DESIGN.md")
     set_paragraph(repo, "github.com/yotsubamomo/moto-touring-copilot")
+    docs = next(shp for shp in slides[20].shapes if shp.has_text_frame
+                and shp.text_frame.text == "執行方式與限制：README.md、DESIGN.md")
+    el = deepcopy(docs._element)
+    docs._element.addprevious(el)
+    site = next(shp for shp in slides[20].shapes if shp._element is el)
+    el.nvSpPr.cNvPr.set("id", str(max(shp.shape_id for shp in slides[20].shapes) + 1))
+    site.name, site.top = "Demo site", Inches(5.82)
+    set_paragraph(site.text_frame.paragraphs[0], "Demo site（模擬）：moto-touring-copilot.streamlit.app")
 
 
 # ---------- assembly ----------

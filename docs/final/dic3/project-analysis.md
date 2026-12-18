@@ -1,6 +1,6 @@
 # 重機旅遊規劃顧問（Moto Touring Copilot）專案解析（期末版）
 
-第 12 組｜依《期末專題提案作業規範》與《A2Z outline example（2020 A–Z SOP）》解析期末的 DESIGN.md、程式與實驗結果。內容以程式基線 MVP+（`85a5c5a`，2026-12-13）與 DESIGN.md 為準；MVP+ 只改了介面的呈現層，`src/` 與之前的 B4（`058b19e`）相同，實驗結果不變；Proposal 階段的設計與現況不同之處，在文中直接標出。
+第 12 組｜依《期末專題提案作業規範》與《A2Z outline example（2020 A–Z SOP）》解析期末的 DESIGN.md、程式與實驗結果。內容以程式基線 MVP+（`85a5c5a`，2026-12-13）與 DESIGN.md 為準；MVP+ 只改了介面的呈現層，`src/` 與之前的 B4（`058b19e`）相同，實驗結果不變；交付的現況更新到 2026-12-18。線上示範（示範入口，模擬）：https://moto-touring-copilot.streamlit.app/ 。Proposal 階段的設計與現況不同之處，在文中直接標出。
 
 ## 一、從《期末專題提案作業規範》解析
 
@@ -18,12 +18,15 @@
   - ⑧ 輸出與互動：Streamlit 寬版頁面右側的 Trip Result 區，有 Trip Result 與 Validation & Replanning 兩個分頁，逐條規則的狀態與資料來源各自成一個區塊。Presentation Module（`app/mtc_app/visual.py`）把同一份結果畫成 Departure Clock、Daylight Window、Mission Validation 與 Validation Matrix；它只呈現 Validator 已經算出的結果，不計算或改變任何判定（`app/` 中只有它呼叫 `st.html`，SPEC-APP v1.1 的 PG-2 受限例外）。
 - **三種技術表示。** System Architecture（DESIGN.md §3）、Flowchart（§3.1，含追問、重新規劃與例外出口）、行號 Pseudocode（§8 的 Algorithm 1，01–26 行）都已提供，並在 Final PPT 與論文初稿中重畫。
 - **Final Handover 必繳項目的現況。**
-  - GitHub：原始碼、合成的測試資料、執行與測試方式；測試只用合成資料，不連網。MVP+（`85a5c5a`）是 17,538 passed（實作的 gate 與合併後的本機 checkout，不是全新 checkout）；B4（`058b19e`）在全新 checkout 照 How to Run 執行是 17,382 passed。
-  - README.md：專題介紹、安裝、執行、Demo（示範入口不需要金鑰）。
+  - GitHub：原始碼、合成的測試資料、執行與測試方式；測試只用合成資料，不連網。MVP+（`85a5c5a`）是 17,538 passed（實作的 gate 與合併後的本機 checkout，不是全新 checkout），之後只加上正式入口的表單預填參數，`3614645` 是 17,558 passed（同樣不是全新 checkout）；B4（`058b19e`）在全新 checkout 照 How to Run 執行是 17,382 passed。
+  - README.md：專題介紹、安裝、執行、Demo（公開的 demo site 與本機的示範入口，都不需要金鑰）。
   - DESIGN.md：規範列的項目都有，Results 與 Limitations 已依正式實驗寫入。
   - Experiments：E1 Lite 與 E2 各正式執行一次，有資料集、指標、結果與比較。
   - Conclusion：Contributions、Limitations、Future Work（DESIGN.md §12）。
-  - Final PPT（27 頁）、會議論文初稿（Overleaf 編譯 6 頁）與對話開發 log 的去識別化匯出已完成；Demo 是 README 的本機示範，公開的 demo site 沒有架設；Final Video 已上傳 YouTube（https://youtu.be/HSCrkiSuj-M，10 分 39 秒，簡報加示範畫面，AI 旁白；2026-12-13 在 MVP+ 上重拍，示範畫面是 MVP+ 的介面，來自標示「模擬」、只用合成資料的示範入口）。仍待完成或確認的：論文的作者欄與正文修改後的重新編譯、MVP+ 畫面在實際投影機上的可讀性（AC-9）、報告用筆電的演練。
+  - Final PPT 的繳交版是 21 頁（封面加 20 頁內容，其中 3 頁說明 SDD 的開發方式），另有 27 頁的完整版與 2026-12-16 現場報告使用的 19 頁版；會議論文初稿（Overleaf 編譯 6 頁）與對話開發 log 的去識別化匯出已完成。
+  - Demo site 已在 2026-12-18 部署於 Streamlit Community Cloud（https://moto-touring-copilot.streamlit.app/ ，免登入），只放示範入口：合成資料與腳本化的 Planner，不呼叫模型，全頁標「模擬」，不是實際執行，也不是實驗結果。訪客輸入的文字會送到雲端主機處理。
+  - Final Video 已上傳 YouTube（https://youtu.be/HSCrkiSuj-M，10 分 39 秒，簡報加示範畫面，AI 旁白；2026-12-13 在 MVP+ 上重拍，示範畫面是 MVP+ 的介面，來自標示「模擬」、只用合成資料的示範入口）。
+  - 現場報告已在 2026-12-16 完成。仍待完成或確認的：論文的作者欄與正文修改後的重新編譯、MVP+ 畫面在實際投影機上的可讀性（AC-9；報告之後沒有留下紀錄）。
 - **能力等級（Level）。** L2（知識庫、多步推理、驗證與重新規劃）是承諾的範圍；其中「由 Planner 規劃工具呼叫」（Algorithm 1 第 08 行）依專題負責人 2026-12-05 的決定（D-61）提前放掉，沒有實作，工具由主程式以固定順序呼叫。L3（騎乘中即時串流與語音）不做。
 - **誠信規範。** 沒有執行的項目寫 NOT RUN 或 NOT VERIFIED；技術檢查與 Pilot 不寫成實驗結果；API 支出都標示為估計，不是帳單。
 
@@ -74,7 +77,7 @@
 
 ## 三、綜合分析結論
 
-1. **規範遵從度。** DESIGN.md 的 13 節與 ①–⑧ 模組、三種技術表示、Final Handover 的必繳項目都已對應；未完成的項目（公開的 demo site）、尚未確認的項目（MVP+ 畫面的實際投影 AC-9、報告用筆電的演練）與放掉的項目（D-61）都明確標示。
+1. **規範遵從度。** DESIGN.md 的 13 節與 ①–⑧ 模組、三種技術表示、Final Handover 的必繳項目都已對應，公開的 demo site 也已部署；未完成的項目（論文的作者欄與重新編譯）、尚未確認的項目（MVP+ 畫面的實際投影 AC-9）與放掉的項目（D-61）都明確標示。
 2. **從設計到驗證。** Proposal 的 A–F 是預期；期末版的 A–F 以實際結果改寫，包含不支持的假設（H2）。結果與限定語逐字取自 DESIGN.md §11。
 3. **領域整合。** 「抵達該路段的時間」把配速、日照、降雨機率與加油站營業時間串在一起；規則 1–4 的 UNKNOWN 讓資料缺口可以被看見，而不是被補值。
 4. **誠實的邊界。** `ETA_safe` 不是百分位數；≥70% 的規則是「高降雨機率提醒」，不是氣象署的警特報；W-LIVE 不是實驗結果；隱私上，原始 GPX 不進版控、不送第三方，送給語言模型的內容不含座標，但本專題不宣稱所有資料都留在使用者的電腦上。
