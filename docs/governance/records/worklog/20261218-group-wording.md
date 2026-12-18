@@ -50,3 +50,9 @@ D-123（`docs/governance/records/decisions/decision-20261127-acceptor-authorizat
 | 組員的實際分工（問答中標「待確認」） | 組員／acceptor |
 | 依 D-123 維持「一人進行」的檔案：影片旁白與字幕、27 頁版與 19 頁版的備忘稿和講稿、精簡版講稿 | acceptor（目前決定不動） |
 | push、PR、合併、繳交 | acceptor |
+
+## 派工者紀錄（主 session）
+
+- Binding（同一 instance 續派，累計）：`gov-executor {('claude-opus-5-5', 'high'): 77}`。
+- Executor commit `8367fc6`：path-limited；未 push；沒有改 `docs/final/paper/` 與影片。
+- 派工者以 Read 看過第 18 頁 PNG，並以 python-pptx 搜尋全部 21 頁的投影片與備忘稿：沒有「一人專題／一人進行」。
