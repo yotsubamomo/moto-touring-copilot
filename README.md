@@ -260,6 +260,8 @@ python -m moto_copilot.product plan [-h] --config CONFIG --gpx GPX
 
 ## Demo
 
+**Demo site（公開網站）：部署設定已備妥，尚未部署，目前沒有網址。** 預定把示範入口 `app/demo.py` 部署到 Streamlit Community Cloud；步驟、部署後的檢查與限制見 [docs/demo-site.md](docs/demo-site.md)。部署之前，示範在本機執行：
+
 1. 以上面的指令啟動示範入口。
 2. 在「示範情境（模擬）」選一個情境，按「載入情境」，再按「規劃」。需要追問的情境，回答後按「回覆並繼續規劃」。
 3. 頁面是寬版的兩區版面（MVP+，`85a5c5a`）：以上的操作都在左側的 Mission Input，規劃的進度、追問與路線摘要也在左側；結果在右側的 Trip Result 區。「Trip Result」分頁是計畫狀態、Departure Clock、時間的指標、Daylight Window、路線與說明、採用的條件、加油安排、天氣與來源證據；「Validation & Replanning」分頁是 Mission Validation、Validation Matrix、逐條規則結果、全部候選與重新規劃紀錄。這些圖只呈現 Validator 已經算出的結果，不另外做判定。
