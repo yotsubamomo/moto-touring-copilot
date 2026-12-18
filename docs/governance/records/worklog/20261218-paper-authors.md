@@ -101,3 +101,21 @@ E1 Lite、E2 的數字（摘要、Table III、Table IV、內文）與 `DESIGN.md
 - Executor commits `b522c93`、`af3cee7`、`ab14ee8`：path-limited；未 push。
 - 派工者對照 `DESIGN.md` §11 的 W-LIVE-2～4 與 E1 Lite 的保守估計計數：13 次規劃；前八次規則 1 UNKNOWN 4 次、規則 3 UNKNOWN 3 次；後五次 4 次與 2 次；四次說明出現內部欄位名稱；保留行程 1/3。與論文文字一致。
 - Overleaf zip 的 12 個檔與 HEAD 相同。編譯與頁數：NOT RUN，待 Overleaf。
+
+## D-125 排版修訂（2026-12-18）
+
+**契約**：D-125（decision 檔最後一列）與派工者的三項指示。起點 `7e0d2d8`。
+
+| 檔案 | 修改 |
+| --- | --- |
+| `main.tex` | 移除 `\IEEEtriggeratref{5}` 與其註解，沒有加新的 trigger |
+| `references.bib` | 7 筆 `month` 與 `note` 日期重複的條目（`udn2026drop`、`tvbs2026`、`cna2025jul`、`cna2025sep`、`google2018scooter`、`henges2025apps`、`hu2026udn`）：日併入 `month`（例如 `mar # "~12,"`），note 只留 `(in Chinese)`；`henges2025apps` 沒有其他 note，所以刪除該欄。標題的專有名詞加大括號：Meishankou、Xiangyang、Chulai，以及同樣會變小寫的 Southern Cross-Island Highway、Highway Bureau，另有 Taitung、Taiwan's。三行中文註解改為 ASCII（網址參數用 percent-encoding，姓名用 Unicode 碼位），檔首註解寫明修改 |
+| `sections/06_conclusion.tex` | 「The software has only been run on Windows with Python 3.11.」改為產品入口與測試只在 Windows、Python 3.11 執行過，公開的示範入口另外在 Streamlit Community Cloud 執行；沒有寫雲端的作業系統。出處：`DESIGN.md` 第 1915 行、`docs/demo-site.md`、D-119 |
+
+沒有改「year 加上 Accessed／Data updated 日期」的條目（例如 `cwa2026opendata`）：那是存取或更新日期，不是同一個日期重複。
+
+**驗證**：第 5 節的靜態檢查以新的 zip 重做，沒有任何錯誤，`references.bib` 也已是全 ASCII；20 筆條目的大括號與引號配對。zip 在同一路徑重新產生，12 個檔，SHA-256 `51276bd1e5af4837b4cec1c3b792133d7501370d294ab12956ed5f9ffb7c9224`。**編譯 NOT RUN**：本機沒有 IEEEtran.bst，`month` 內含日與逗號的寫法依「月、空格、年」的輸出推定印成「Mar. 12, 2026」，要在重新編譯後核對。
+
+**發現，沒有改**（不在可改的檔案內）：`paper/README.md` 仍提到 `\IEEEtriggeratref{5}`，並寫 `references.bib` 是「原樣複製」，兩處都已過時。
+
+完成且依 policy 未要求 independent audit。

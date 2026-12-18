@@ -1,11 +1,13 @@
-% Copied unchanged from the course repository aiot-classwork-DIC-4, ICEIB2027-IEEE/references.bib,
+% Copied from the course repository aiot-classwork-DIC-4, ICEIB2027-IEEE/references.bib,
 % whose entries come from the verified source list of the Proposal introduction ([I1]-[I21]).
 % No author, page or DOI was added. Chinese-language sources: the English titles are our
 % translations, marked "(in Chinese)". Entries not cited in the paper are not printed by BibTeX.
+% Edited since: full dates moved into the month field (IEEEtran.bst prints month, then year),
+% proper nouns in titles protected with braces, comments in ASCII.
 
-% [I1][I2] Full query pages (Chinese parameters, kept out of the url field):
-%   https://roadsafety.tw/AccOrder?Order=Ieok26&type=事故位置
-%   https://roadsafety.tw/AccOrder?Order=Age&type=機車
+% [I1][I2] Full query pages (type = crash location / motorcycle in Chinese, percent-encoded):
+%   https://roadsafety.tw/AccOrder?Order=Ieok26&type=%E4%BA%8B%E6%95%85%E4%BD%8D%E7%BD%AE
+%   https://roadsafety.tw/AccOrder?Order=Age&type=%E6%A9%9F%E8%BB%8A
 @misc{roadsafety2026,
   author       = {{Ministry of Transportation and Communications}},
   title        = {Road Safety Information Query: Crash Location and Motorcycle Casualty Statistics (2023--2025 Figures Are Preliminary)},
@@ -19,25 +21,25 @@
   author       = {{United Daily News}},
   title        = {Policy Target Missed Again? Traffic Crashes Killed 2,858 Last Year, a Decrease of Only 3.1\%},
   year         = {2026},
-  month        = mar,
-  note         = {Mar. 12, 2026 (in Chinese)},
+  month        = mar # "~12,",
+  note         = {(in Chinese)},
   url          = {https://udn.com/news/story/7266/9377125}
 }
 
 % [I3] (2/2)
 @misc{tvbs2026,
   author       = {{TVBS News}},
-  title        = {Taiwan's 2025 Traffic Deaths Reach 2,858, Down Only 3.1\%, With Signs of Increase in Four Cities and Counties},
+  title        = {{Taiwan's} 2025 Traffic Deaths Reach 2,858, Down Only 3.1\%, With Signs of Increase in Four Cities and Counties},
   year         = {2026},
-  month        = apr,
-  note         = {Apr. 14, 2026 (in Chinese)},
+  month        = apr # "~14,",
+  note         = {(in Chinese)},
   url          = {https://cars.tvbs.com.tw/life/315916}
 }
 
 % [I4][I5]
 @misc{thb2026,
   author       = {{Highway Bureau, Ministry of Transportation and Communications}},
-  title        = {2025 Statistical Yearbook of the Highway Bureau},
+  title        = {2025 Statistical Yearbook of the {Highway Bureau}},
   year         = {2026},
   note         = {Table 26: registered motor vehicles; Table 27: new vehicle registrations (in Chinese)},
   url          = {https://ws.thb.gov.tw/001/Upload/436/relfile/13775/5693/fd88dd50-c215-4973-8db5-33f0c3e9510e.pdf}
@@ -46,20 +48,20 @@
 % [I6]
 @misc{cna2025jul,
   author       = {{Central News Agency}},
-  title        = {Typhoon Prompts Precautionary Closure of the Southern Cross-Island Highway From Meishankou to Xiangyang},
+  title        = {Typhoon Prompts Precautionary Closure of the {Southern Cross-Island Highway} From {Meishankou} to {Xiangyang}},
   year         = {2025},
-  month        = jul,
-  note         = {Jul. 19, 2025 (in Chinese)},
+  month        = jul # "~19,",
+  note         = {(in Chinese)},
   url          = {https://www.cna.com.tw/news/aloc/202507190089.aspx}
 }
 
 % [I7]
 @misc{cna2025sep,
   author       = {{Central News Agency}},
-  title        = {Typhoon {Ragasa}: Taitung Section of the Southern Cross-Island Highway Remains Closed From Chulai to Xiangyang},
+  title        = {Typhoon {Ragasa}: {Taitung} Section of the {Southern Cross-Island Highway} Remains Closed From {Chulai} to {Xiangyang}},
   year         = {2025},
-  month        = sep,
-  note         = {Sep. 23, 2025 (in Chinese)},
+  month        = sep # "~23,",
+  note         = {(in Chinese)},
   url          = {https://www.cna.com.tw/news/ahel/202509230076.aspx}
 }
 
@@ -121,8 +123,8 @@
   title        = {{Google Maps} Motorcycle Mode Officially Launches in {Taiwan}},
   howpublished = {Google Taiwan Official Blog},
   year         = {2018},
-  month        = jul,
-  note         = {Jul. 18, 2018 (in Chinese)},
+  month        = jul # "~18,",
+  note         = {(in Chinese)},
   url          = {https://taiwan.googleblog.com/2018/07/google.html}
 }
 
@@ -150,8 +152,7 @@
   title        = {6 Popular Motorcycle Apps for Finding Routes and Tracking Rides},
   howpublished = {SlashGear},
   year         = {2025},
-  month        = jan,
-  note         = {Jan. 13, 2025},
+  month        = jan # "~13,",
   url          = {https://www.slashgear.com/1755865/motorcycle-apps-find-routes-track-rides}
 }
 
@@ -184,15 +185,15 @@
   url          = {https://data.gov.tw/dataset/161171}
 }
 
-% [I20] Author 胡瑞玲; the romanization "R.-L. Hu" is ours (Hanyu Pinyin). Check the
+% [I20] Author's Chinese name: U+80E1 U+745E U+73B2; the romanization "R.-L. Hu" is ours (Hanyu Pinyin). Check the
 % reporter's own English byline if one exists.
 @misc{hu2026udn,
   author       = {Hu, R.-L.},
   title        = {Traffic Deaths Fall at a Crawl: 2,858 Killed Last Year, Down Only 3.1\%, Target Missed},
   howpublished = {United Daily News},
   year         = {2026},
-  month        = mar,
-  note         = {Mar. 12, 2026 (in Chinese)},
+  month        = mar # "~12,",
+  note         = {(in Chinese)},
   url          = {https://udn.com/news/story/7266/9375833}
 }
 
