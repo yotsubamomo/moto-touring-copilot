@@ -97,3 +97,23 @@ Binding（同一 instance 續派，累計，commit 前）：agentId `agent-aec49
 
 - Binding（同一 instance 續派，累計）：`gov-executor {('claude-opus-5-5', 'high'): 61}`。
 - Executor commit `379a996`：path-limited；未 push。派工者以 Read 看過第 20 頁 PNG：issue 狀態為「已全部關閉（2026-12-18）」，沒有溢出。
+
+## D-126 修訂（2026-12-18）
+
+**契約**：D-126。branch `paper-authors-20261218`，起點 `1d69796`。只改 `docs/final/dic3/` 與本檔。
+
+| 位置（`project-analysis.md`） | 修改 |
+| --- | --- |
+| 第 26 行 | 論文初稿改為「已填入三位作者，並在 2026-12-18 於 Overleaf 編譯為 6 頁的 PDF（0 個錯誤、0 個警告）」，加上 PDF 路徑；依據 D-125、`docs/final/paper/README.md` |
+| 第 29 行 | 待確認的項目由「論文的作者欄與重新編譯」改為「論文中一位作者英文姓名的拼法」；AC-9 不變 |
+| 第 80 行 | 拿掉「未完成的項目（論文的作者欄與重新編譯）」，拼法列入尚未確認的項目 |
+
+通讀全文：沒有提到 issue 狀態或一人專題；demo site、三份簡報與測試數仍是現況，不用改。資訊圖表第 15 區的「論文初稿……完成」仍準確，沒有改，也沒有重建。
+
+**驗證**：只執行 `build_dic3.py` 的 `build_report()`；PDF 5 頁（與之前相同），逐頁看過，沒有溢出；docx 與 PDF 的 metadata 沒有本機路徑或 e-mail；沒有留下 Word 程序。
+
+Binding（累計，commit 前）：agentId `agent-aec49ced5e0a5ad19`，82 則都是 (`claude-opus-5-5`, `high`)。完成且依 policy 未要求 independent audit。
+
+## 派工者紀錄：D-126 修訂（主 session）
+
+- Executor commit `0991692`：只含 `docs/final/dic3/` 的 md、docx、pdf 與 worklog；未 push。
