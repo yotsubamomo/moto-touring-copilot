@@ -135,3 +135,8 @@ E1 Lite、E2 的數字（摘要、Table III、Table IV、內文）與 `DESIGN.md
 **發現，沒有改**：`docs/final/dic3/project-analysis.md` 第 26 行「Overleaf 編譯 6 頁」仍正確；但第 29、80 行仍把論文的作者欄與重新編譯列為未完成，已過時。依指示不重建 DIC3，所以沒有改，由派工者決定。
 
 完成且依 policy 未要求 independent audit。
+
+## 派工者紀錄：D-125（主 session）
+
+- Executor commits `d403a5e`、`e7678d0`；PDF 由派工者 commit 為 `7db9ae1`（SHA-256 `65dee8bf…cd12d6`）。Binding 累計都是 `claude-opus-5-5`／`high`。
+- 派工者在 acceptor 已登入的 Overleaf 編譯兩次：D-124 版 7 頁、`d403a5e` 版 6 頁，都是 0 errors、0 warnings；以 Read 看過 `d403a5e` 版的第 1、2、6 頁與前一版的第 3～5 頁，沒有溢出或空白欄。
