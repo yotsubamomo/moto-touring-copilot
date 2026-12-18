@@ -102,3 +102,10 @@ NOT RUN：實際念讀計時；pytest（沒有改 `src/`、`app/`、`tests/`）�
 
 - 觀測（Bindings 第 3.6 節的方式，結案前一次）：agentId `af1fb6ba47ead44a1`，`gov-executor`，全部 58 則都是 (`claude-opus-5-5`, `high`)；之後的訊息由派工者在採用前核對。沒有使用 bounded assignment。
 - 剩餘：第 6 節由 acceptor 決定；push、PR、繳交屬 RB-1、RB-2。
+
+## 派工者紀錄（主 session）
+
+- Binding：派工者從 transcript 讀出 `gov-executor {('claude-opus-5-5', 'high'): 66}`。
+- Executor commit `08b9138`：四個新檔，path-limited；message 無 Claude 標記；未 push。
+- 派工者以 Read 看過第 18、19、20 頁 PNG：沒有溢出或重疊。第 19 頁的 R1-31-01（blocking、6411 passed、沒有證據顯示正常流程產生過這種資料）與 `2eafb02` 的修正、R2 RESOLVED，已對照 `audit/issue-31-c1-r1.md`、`-r2.md` 原文。
+- 第 20 頁的「64 open、26 closed」是 2026-12-18 的狀態；之後若關閉 issue，要同步修改這一頁。
