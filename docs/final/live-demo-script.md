@@ -89,7 +89,7 @@
 | 為什麼規則 4 是 UNKNOWN？ | 產品沒有真實的路況事件來源；系統寧可標 UNKNOWN 請騎士自己查，也不猜 PASS。 | README「目前狀態」 |
 | 配速準不準？ | E1 Lite：留一趟的 16 趟，移動時間的 MAPE，個人配速表 9.97%、單一移動速度 14.56%；這是開發的數字，不是事前預測，也沒有和導航服務比較。 | 簡報第 20 頁；README「結果摘要」 |
 | 工具和 Validator 有沒有用？ | E2 的主要表：只有 LLM 的組 Valid Plan Yield 0/8，加上工具的兩組 8/8；但依凍結的判準，報告的判讀是不支持 H2。 | 簡報第 22 頁；README「結果摘要」 |
-| 為什麼沒有公開的 demo site？ | 決定先做本機示範（12/06）；正式入口需要私有資料與金鑰，不能公開。示範入口可以照 README 在任何電腦上執行。 | `docs/handoff/HANDOFF-2026-12-06.md` P3 |
+| 有公開的 demo site 嗎？ | 有：https://moto-touring-copilot.streamlit.app/ （2026-12-18 部署，免登入，不需要金鑰）。網站上是示範入口的模擬：合成資料與腳本化的 Planner，不呼叫模型，不是實際執行。正式入口需要私有資料與金鑰，不公開。 | README 檔首與「Demo」；`docs/demo-site.md` |
 
 ## 6. 出狀況時
 
