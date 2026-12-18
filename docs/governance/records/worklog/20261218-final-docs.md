@@ -113,3 +113,7 @@ Binding（同一 instance 續派，累計，commit 前）：agentId `agent-aec49
 **驗證**：只執行 `build_dic3.py` 的 `build_report()`；PDF 5 頁（與之前相同），逐頁看過，沒有溢出；docx 與 PDF 的 metadata 沒有本機路徑或 e-mail；沒有留下 Word 程序。
 
 Binding（累計，commit 前）：agentId `agent-aec49ced5e0a5ad19`，82 則都是 (`claude-opus-5-5`, `high`)。完成且依 policy 未要求 independent audit。
+
+## 派工者紀錄：D-126 修訂（主 session）
+
+- Executor commit `0991692`：只含 `docs/final/dic3/` 的 md、docx、pdf 與 worklog；未 push。
