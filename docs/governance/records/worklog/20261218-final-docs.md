@@ -69,3 +69,9 @@ D-120（`docs/governance/records/decisions/decision-20261127-acceptor-authorizat
 | 第 5 節各項的決定 | acceptor |
 | push、PR、合併、繳交 | acceptor（RB-1、RB-2） |
 | 關閉 issue 時同步繳交版簡報第 20 頁的數字 | 另外的 work item |
+
+## 派工者紀錄（主 session）
+
+- Binding：派工者從 transcript 讀出 gov-executor `{('claude-opus-5-5', 'high'): 52}`，與 Bindings 一致。
+- Executor commit `5100807`：14 個檔，path-limited；`app/`、`src/`、`requirements.txt`、`.streamlit/`、19 頁版、27 頁版與 `build_final_slides.py` 與 `origin/main` 相同。
+- 派工者以 Read 看過資訊圖表與繳交版第 21 頁：demo site 網址正確並標「模擬」，沒有溢出或重疊；讀過 README 開頭。
