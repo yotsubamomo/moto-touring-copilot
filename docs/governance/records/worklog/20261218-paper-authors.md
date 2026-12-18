@@ -65,3 +65,32 @@ E1 Lite、E2 的數字（摘要、Table III、Table IV、內文）與 `DESIGN.md
 ## 8. 存取
 
 沒有讀取、列出或搜尋 `data/`、`../live2-data/`、`.env` 或 `docs/final/image.png`；沒有連外、上傳、支出或 push。
+
+## D-124 修訂（2026-12-18）
+
+**契約**：D-124（decision 檔最後一列）與派工者的修訂指示：第 6 節的 F-1～F-6 全部更正。起點 `fbf9e35`。第 3 節的 zip SHA-256 與第 6 節的「正文沒有改」是修訂前的狀態。
+
+行號是修訂後的檔案；`DESIGN.md` 的行號是 `fbf9e35` 的版本。
+
+| # | 位置 | 修改 | 出處 |
+| --- | --- | --- | --- |
+| F-1 | `05_results.tex` 第 61、63 行 | 「five trips」改為 13 次有紀錄的規劃：較早的後端 8 次（W-LIVE-2、W-LIVE-3 各 4 次）都沒有引用的紀錄；最後 5 次（W-LIVE-4）中，直接呼叫後端的 3 次都有引用，Streamlit 頁面的 2 次中 1 次有。兩個版本之間提示的知識庫規則有增加，不作因果陳述。保留「不是 E1 Lite 或 E2 的結果，也不是產品的驗證」 | `DESIGN.md` 第 1786～1830、1935 行（§11、§12）；第 1023 行（DD-KB-7 v1.1） |
+| F-2 | `05_results.tex` 第 61 行 | 13 次都是 CONDITIONAL、規則 4 都是 UNKNOWN。前 8 次：規則 1 另有 4 次、規則 3 另有 3 次 UNKNOWN（都在 W-LIVE-3；S-D 的規則結果與 S-C1 相同）。後 5 次：規則 1 有 4 次（S-E1、S-E2、S-E3、S-F2）、規則 3 有 2 次（S-E1、S-E3）。補上這些日期是刻意選在資料涵蓋之外 | `DESIGN.md` 第 1792、1805、1806、1819、1820、1822、1823 行；worklog `20261204-live2.md`、`20261205-live3.md`、`20261205-live4.md` 的結果表 |
+| F-3 | `06_conclusion.tex` 第 5 行 | Limitations 補一句：說明文字可能出現 `eta_safe` 等內部欄位名稱，也不一定引用知識庫。結果段的「Some explanations」改為有紀錄的次數（後 5 次中 4 次） | `DESIGN.md` 第 1825、1934、1935 行 |
+| F-4 | `03_system.tex` 第 17、101 行；`06_conclusion.tex` 第 5 行 | 「deployed entry point」改為「product entry point」，並寫明沒有公開部署；示範入口稱「demonstration entry point」，附 demo site 網址，寫明是模擬、合成資料、腳本化的 Planner、不呼叫模型 | `DESIGN.md` 第 5、737、1473 行；`docs/demo-site.md` |
+| F-5 | `03_system.tex` 第 101 行 | 17,538（current）改為 commit `3614645`（2026-12-16）的 17,558，不是全新 checkout；17,382 標明程式與 `058b19e` 相同 | `DESIGN.md` 第 6、1441 行；worklog `20261216-default-fields.md` 第 104 行 |
+| F-6 | `05_results.tex` 第 9 行 | 補上保留行程 3 趟中 1 趟在保守估計之內；寫明只作描述、不判定 H1 | `DESIGN.md` 第 1686 行；`experiments/e1_lite/results/final/e1-results.md` 第 208 行 |
+
+另改：`03_system.tex`、`05_results.tex` 檔首的來源註解；README「編譯」與待辦，加上正文更正與 demo site 網址要看有沒有超出欄寬。`main.tex` 沒有改。
+
+**驗證**
+
+- 數字比對（修改前後的 `.tex`）：只移除 17,538 與 `05_results.tex` 註解中的兩個 DESIGN.md 行號；新增的都屬上表與來源註解。摘要、Table III、Table IV 與 H1／H2 的判讀沒有改。
+- 全文沒有「deployed entry point」；`ETA_safe` 仍寫明不是百分位數；沒有新增與導航服務的比較。
+- 第 5 節的靜態檢查以新的 zip 重做，結果相同：10 個 `.tex` 全部通過，唯一的例外仍是 `references.bib` 的中文註解。
+- zip 重新產生於同一路徑，12 個檔，SHA-256 `a9f1d11e4680dde1c468932ec8f52600aa7553ce93d629b2b29ce5cf1011dc97`。
+- **LaTeX 編譯與頁數：NOT RUN**。三個修改的檔合計增加約 200 個字（2026-12-06 的版本是 6 頁）；是否仍在 8 頁之內要以 Overleaf 編譯的結果為準。
+
+**發現，沒有改**（不在可改的檔案內）：`DESIGN.md` 第 1324、1336 行仍寫論文的作者欄待定（TODO），也只提到 2026-12-13 的正文修改。
+
+存取同第 8 節。Binding（同一 instance 續派，累計，commit 前）：agentId `agent-a93b9213741b22b16`，38 則都是 (`claude-opus-5-5`, `high`)。完成且依 policy 未要求 independent audit。

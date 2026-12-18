@@ -4,7 +4,7 @@
 
 ## 編譯
 
-本機沒有 LaTeX，在 Overleaf 編譯。2026-12-06 已在 Overleaf 以 pdfLaTeX 編譯成功：共 6 頁，0 個錯誤、0 個警告，沒有 Overfull／Underfull box，引用與參考文獻都有解析（W-FINAL-PAPER-COMPILE）。**之後的修改還沒有重新編譯**：2026-12-13 的正文小改（`sections/03_system.tex`，沒有重新編譯的紀錄）與 2026-12-18 的作者欄（W-PAPER-AUTHORS）。步驟：
+本機沒有 LaTeX，在 Overleaf 編譯。2026-12-06 已在 Overleaf 以 pdfLaTeX 編譯成功：共 6 頁，0 個錯誤、0 個警告，沒有 Overfull／Underfull box，引用與參考文獻都有解析（W-FINAL-PAPER-COMPILE）。**之後的修改還沒有重新編譯**：2026-12-13 的正文小改（`sections/03_system.tex`，沒有重新編譯的紀錄）與 2026-12-18 的作者欄及正文更正（W-PAPER-AUTHORS；`sections/03_system.tex`、`05_results.tex`、`06_conclusion.tex`）。步驟：
 
 1. 把本資料夾（`main.tex`、`sections/`、`figures/`、`references.bib`）壓成 zip，`main.tex` 要在 zip 的最上層。
 2. Overleaf → New Project → Upload Project，選這個 zip。
@@ -30,7 +30,7 @@
 
 - 作者欄已填（2026-12-18，W-PAPER-AUTHORS）：Yang-Kung Tai、Hao-Hsin Chen、Chih-Teng Chen；Department of Computer Science and Engineering, National Chung Hsing University, Taichung, Taiwan。沒有列 email。
 - 陳浩忻的英文姓名 Hao-Hsin Chen 是依威妥瑪式拼音填的，待本人確認（以護照或本人慣用的拼法為準）。
-- 在 Overleaf 重新編譯並匯出 PDF：確認 0 個錯誤、頁數仍在 4–8 頁，並看第 1 頁的作者欄與最後一頁的兩欄平衡（`main.tex` 的 `\IEEEtriggeratref{5}` 是依 2026-12-06 的版面設定的，版面改變時可能要調整數字）。
+- 在 Overleaf 重新編譯並匯出 PDF：確認 0 個錯誤、頁數仍在 4–8 頁，並看第 1 頁的作者欄、第 III 節實作段落的 demo site 網址有沒有超出欄寬，以及最後一頁的兩欄平衡（`main.tex` 的 `\IEEEtriggeratref{5}` 是依 2026-12-06 的版面設定的，版面改變時可能要調整數字）。
 - 確認目標會議的頁數、摘要字數與匿名審查規定；換會議時只需改格式，不需改內容。
 - 相關研究只用了已查證的文獻；若要補 Proposal 的 Related Work 來源，請逐筆查證後再加入 `references.bib`。
 - 論文的數字都取自 DESIGN.md §11 的彙總表。重新執行實驗或修改 DESIGN.md 後，要同步修改本稿。
