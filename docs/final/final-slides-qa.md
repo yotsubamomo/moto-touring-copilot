@@ -75,11 +75,11 @@
 - **依據**：第 11 頁；`DESIGN.md` §4.2 規則 5 列與「計畫狀態」段
 
 <a id="q1-4"></a>
-#### Q1-4（原 Q1.4）
+#### Q1-4（原 Q1.4）〔已更新〕
 
 - **問題**：封面有 GitHub 連結，有公開的 demo site 可以直接玩嗎？
-- **建議回答**：目前沒有公開的 demo site。示範入口在自己的電腦上執行，只用合成資料與預先寫好的 Planner 腳本，不需要金鑰、不呼叫 API，安裝步驟在 README。課程公告列了 demo site，這一項沒有完成，我們在文件中照實標示。
-- **依據**：`README.md` 第 15 行；`docs/requirement/announcement-20261205-final-submission.txt`；`DESIGN.md` 檔首現況段（2026-12-13）；`docs/final/dic3/project-analysis.md` 第三節第 1 項
+- **建議回答**：有，網址是 https://moto-touring-copilot.streamlit.app/ ，2026-12-18 部署，免登入，也不需要金鑰。網站上是示範入口：只用合成資料與預先寫好的 Planner 腳本，不呼叫模型，全頁標「模擬」，不是實際執行，也不是實驗結果。閒置太久會休眠，按頁面上的按鈕就能喚醒。
+- **依據**：`README.md` 檔首與「Demo」；`docs/demo-site.md`；`docs/requirement/announcement-20261205-final-submission.txt`；`DESIGN.md` 檔首的更新段（2026-12-18）；`decision-20261127-acceptor-authorizations.md` 的 D-119
 
 <a id="q1-5"></a>
 #### Q1-5（原 Q1.5）
@@ -1026,8 +1026,8 @@
 #### Q27-2〔已更新〕
 
 - **問題**：公告要求 github with demo site，你們有公開的 demo site 嗎？
-- **建議回答**：沒有，公開的 demo site 沒有架設。Demo 是 README 的本機示範入口，任何電腦照步驟都能執行；正式入口需要私有資料與金鑰，不能公開，今天報告最後操作的正式入口也是在我自己的電腦上執行，不是公開網站。本機示範是否符合公告的 demo site，要以老師的認定為準，待確認。
-- **依據**：`docs/requirement/announcement-20261205-final-submission.txt`；`DESIGN.md` §9.5；`README.md`「快速示範（本機）」（第 15 行：「本專題目前不提供公開的 demo site」）；`docs/final/live-demo-script.md` 第 5 節。第 27 頁備忘稿「接下來實際操作一次系統；示範完回到這一頁」（D-98）；`decision-20261127-acceptor-authorizations.md` 的 D-92、D-94（正式入口在本機 `localhost:8772` 啟動）
+- **建議回答**：有，2026-12-18 部署在 Streamlit Community Cloud：https://moto-touring-copilot.streamlit.app/ ，免登入、不需要金鑰。網站只放示範入口，是合成資料與腳本化 Planner 的模擬。正式入口需要私有資料與金鑰，不能公開；12/16 報告最後操作的正式入口是在我自己的電腦上執行，不是這個網站。只放示範入口是否符合公告的 demo site，要以老師的認定為準，待確認。
+- **依據**：`docs/requirement/announcement-20261205-final-submission.txt`；`DESIGN.md` §9.5、§10；`README.md` 檔首與「Demo」；`docs/demo-site.md`；`docs/final/live-demo-script.md` 第 5 節。第 27 頁備忘稿「接下來實際操作一次系統；示範完回到這一頁」（D-98）；`decision-20261127-acceptor-authorizations.md` 的 D-92、D-94（正式入口在本機 `localhost:8772` 啟動）、D-119（demo site 的部署與實測）
 
 <a id="q27-3"></a>
 #### Q27-3〔已更新〕
@@ -1067,7 +1067,7 @@
 | Q16-4 | 正式入口實際規劃一次所需的時間（現有紀錄沒有量測） | Part B |
 | Q17-1 | 17,538 個測試的組成，例如參數化的比例（現有文件沒有統計） | Part B |
 | Q24-5 | 報告前在投影機上確認 AC-9 的結果（文件的紀錄是尚未確認） | Part B |
-| Q27-2 | 本機示範入口是否符合公告的「demo site」（以老師的認定為準） | Part B |
+| Q27-2 | 公開的 demo site 只放示範入口（模擬），是否符合公告的「demo site」（以老師的認定為準；2026-12-18 部署後更新，原本是本機示範入口） | Part B |
 | Q14-2、速查 S3 | 今天現場正式入口所用配速表 `user-01` 的 `margin_coeff` 與 `margin_basis`：`docs/governance/records/worklog/20261216-cwa-refresh-2.md` 第 7 節只記錄 `pace_version` 是 `user-01`，repo 沒有它的係數紀錄。被問到「今天這次用的係數」時，不要說數字，以畫面顯示的為準；`DESIGN.md` 第 1676 行的 0.20（`loo_rule`）是 E1 Lite 的紀錄 | 新 |
 | Q7-1、速查 S11 | `DESIGN.md` 第 134 行（Scope Matrix 的 Won't 欄）仍寫「五個獨立 LLM Agent」，與第 7 頁及其備忘稿的「五 Agent 功能分工架構」不一致；D-103 把它留到 12/26 前處理。若有人引用 DESIGN.md 的這一行，口頭說明「Proposal 是五個 Agent 的分工，其中驗證 Agent 本來就是規則」 | 新 |
 | Q2-5、Q18-1、Q18-3、速查 S1、S9 | 「路線用快照」「Snapshot Mode 開著」「報告前我檢查過畫面」「路線起訖是公開地點」都以現場確實如此為前提（Snapshot Mode 是預填的開，可以在頁面上關掉；行程描述是預填的埔里酒廠—武嶺，可以改）。現場若不同，就不要這樣說（D-95、D-96、D-97） | 新（D-97 的 worklog 已提醒，原本不在清單） |
@@ -1108,5 +1108,6 @@
 | 19 | Q27-2 | 回答加「今天報告最後操作的正式入口也是在我自己的電腦上執行，不是公開網站」 | 報告最後改為正式入口操作（D-92、D-98） | `README.md` 第 15 行；D-94 |
 | 20 | Q27-3 | 回答加上 12/16 調整過的頁（第 7、8、9、10、14、16、18、20、22、24、27 頁）；「實驗結果沒有改變」改為「實驗數據與結論沒有改變」 | D-100、D-101、D-102、D-105 都在影片（12/13）之後 | `docs/final/video/README.md`；四份 12/16 的投影片 worklog |
 | 21 | 第 27 頁節標題 | 加「RQ1／RQ2 的回答」 | 第 27 頁改為以 RQ1、RQ2 作結（D-102） | 第 27 頁 |
+| 22 | Q1-4、Q27-2 | 「沒有公開的 demo site」改為已部署的現況與網址（2026-12-18，報告之後） | demo site 已部署（D-119、D-121）；第 19 列是部署之前的修改紀錄 | `README.md` 檔首；`docs/demo-site.md` |
 
 檢查過、沒有改的頁：第 1、3、4、5、9、11、12、13、15、17、19、21、23、25、26 頁的題目，以及第 2、6、7、8、10、14、16、18、20、22、24、27 頁中上表以外的題目，和 commit `9b5e412` 的投影片與備忘稿沒有衝突。

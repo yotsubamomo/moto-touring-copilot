@@ -75,3 +75,20 @@ D-120（`docs/governance/records/decisions/decision-20261127-acceptor-authorizat
 - Binding：派工者從 transcript 讀出 gov-executor `{('claude-opus-5-5', 'high'): 52}`，與 Bindings 一致。
 - Executor commit `5100807`：14 個檔，path-limited；`app/`、`src/`、`requirements.txt`、`.streamlit/`、19 頁版、27 頁版與 `build_final_slides.py` 與 `origin/main` 相同。
 - 派工者以 Read 看過資訊圖表與繳交版第 21 頁：demo site 網址正確並標「模擬」，沒有溢出或重疊；讀過 README 開頭。
+
+## D-121 修訂（2026-12-18）
+
+**契約**：D-121（decision 檔最後一列）與派工者的修訂指示。起點 `2e7275b`。「一人專題」的說法、論文、pptx 的「最後修改者」屬性不改。第 4 節的 pptx SHA-256 與第 5 節第 1 項是修訂前的狀態。
+
+| 檔案 | 修改 |
+| --- | --- |
+| `build_submission_slides.py`、`final-slides-submission.pptx` | 第 20 頁「64 open、26 closed；結案以 repo 紀錄為準」改為「已全部關閉（2026-12-18）」，依據 `20261218-issue-closure.md`（open 0、closed 90）。備忘稿沒有提到 open／closed，頁尾「Issues 為 2026-12-18 的狀態」仍正確，都不改；講稿重建後內容相同。其他清點數字不變 |
+| `final-slides-qa.md` | Q1-4、Q27-2 的回答與依據改為 demo site 已部署的現況；待確認清單的 Q27-2 改為「只放示範入口是否符合公告」；差異表加第 22 列 |
+| `final-slides-qa.html` | 以 `build_qa_html.py` 重建。核心版沒有收這兩題，重建後與原檔相同 |
+| `live-demo-script.md` | 第 5 節同一問題改為現況 |
+
+**驗證**：與上一版 pptx 比對，投影片 XML 只有第 20 頁不同，備忘稿都相同，改變的套件項目只有 `slide20.xml`，`testzip()` 為 None。第 20 頁 PNG 看過，沒有溢出或重疊。完整版 HTML 只有上述四處改變，沒有外部資源。`final-slides-qa-part-a.md`、`part-b.md`、19 頁版、27 頁版與 `build_final_slides.py` 沒有改。沒有留下 PowerPoint 程序。`final-slides-submission.pptx` SHA-256 `f4c6c12f10f1ace4b8f9586197d52a83c323a5a4fe562d6c03220bc04cb43103`。
+
+**發現，沒有改**：`final-slides-qa.md` 待確認清單仍說 `DESIGN.md` 第 134 行寫「五個獨立 LLM Agent」，該行已在 `5100807` 改正；同檔引用的 `DESIGN.md` 行號是 2026-12-16 的版本，檔首加了更新段之後已經位移。
+
+Binding（同一 instance 續派，累計，commit 前）：agentId `agent-aec49ced5e0a5ad19`，60 則都是 (`claude-opus-5-5`, `high`)。完成且依 policy 未要求 independent audit。

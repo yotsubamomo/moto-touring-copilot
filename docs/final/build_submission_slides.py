@@ -20,7 +20,8 @@ module would build and save the other decks, so only the part before its first
 slide (constants and functions, no file output) is executed here.
 
 Every figure on the new slides was counted at commit 837bbd8; the definitions and
-sources are in docs/governance/records/worklog/20261218-slides-submission.md.
+sources are in docs/governance/records/worklog/20261218-slides-submission.md. The state of the issues on slide 20 is the
+one after their closure (D-121, docs/governance/records/worklog/20261218-issue-closure.md).
 Needs python-pptx (not a project dependency).
 """
 import re
@@ -199,7 +200,7 @@ def sdd_cost():
         "產品與實驗的 API 支出估計約 6.63 美元，是估計，不是帳單。"))
     text(s, 0.6, 1.5, 6.6, 0.4, [dict(t="成果（清點）", size=18, bold=True, color=TEAL)], margin=0)
     stats = [("18", "份 Spec 文件", "涵蓋 16 份 Spec，含改版"),
-             ("90", "張 Ticket（GitHub Issues）", "64 open、26 closed；結案以 repo 紀錄為準"),
+             ("90", "張 Ticket（GitHub Issues）", "已全部關閉（2026-12-18）"),
              ("202", "份審查紀錄檔", "其中 48 份的結論是 BLOCKING"),
              ("95", "個測試檔", "tests/ 下的 test_*.py")]
     for i, (num, lab, sub) in enumerate(stats):
