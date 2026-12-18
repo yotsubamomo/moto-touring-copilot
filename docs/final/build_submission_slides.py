@@ -6,8 +6,13 @@ Run from the repository root:
 W-SLIDES-SUBMIT (D-116). The source is the deck as presented on 2026-12-16,
 docs/final/final-slides-20.pptx (19 slides, edited by hand in PowerPoint; D-114).
 Its slide 18 (the development process) is replaced by three slides on
-Spec-Driven Development; the other 18 slides and their speaker notes are kept as
-they are, only the page numbers are rewritten. The source is opened read-only.
+Spec-Driven Development and the page numbers are rewritten. The source is opened
+read-only.
+
+The deck is for the hand-in only, not for another talk (D-118): NOTE_EDITS removes
+the live-demo sentences and pasted leftovers from the kept speaker notes, and
+edit_slides changes slides 17 and 21. Everything else of the 18 kept slides is as in
+the source. Each edit names the exact old text, so a changed source stops the build.
 
 The colours and drawing helpers come from build_final_slides.py. Importing that
 module would build and save the other decks, so only the part before its first
@@ -226,6 +231,119 @@ def sdd_cost():
           "行數＝governance/records 的 .md、src 與 app 的 .py", size=12, color=MUTED)], margin=0)
 
 
+# ---------- edits of the kept slides (D-118) ----------
+# submission page -> [(old paragraph, replacement paragraphs)]; an empty list deletes the paragraph.
+# The old text is the whole paragraph, "\v" is a line break inside it. Blank paragraphs at the end of
+# the notes are dropped.
+P5_OLD = (
+    "這邊的 LLM 比較像是 workflow，加上部分 Agent 的自動流程。\v"
+    "自動流程是：騎士送出需求後，Planner 先理解需求，主程式依固定順序取得路線、天氣、日照、加油與路況，"
+    "再由確定性工具計算時間與油量，交給 Validator 判定可不可行；\v"
+    "不可行時，模型會依 Validator 的結果自己決定怎麼調整休息與加油，再重新驗證，最多兩次；\v"
+    "最後由模型寫出附依據的說明。\v"
+    "整個過程不用人介入，只有缺條件時會追問騎士。\v"
+    "其中「依驗證結果自己調整、再重新驗證」這一段是 Agent 的行為；\v"
+    "要呼叫哪些工具、什麼時候停，則由程式決定，這是 workflow。\v"
+    "我們刻意這樣設計，因為行程規劃攸關安全，數字由工具計算，可不可行由不含 LLM 的 Validator 判定；\v"
+    "讓模型自己決定要取哪些資料，是原本設計的第 08 行，列在 Future Work。")
+H2_OLD = "A3 的有效計畫產出率高於 A2 和 A1，"
+NOTE_EDITS = {
+    1: [("報告最後，我會用正式入口實際操作一次系統。", [])],
+    5: [(P5_OLD, ["系統中 LLM 的用法以 workflow 為主，加上部分 Agent 的自動流程。"] + P5_OLD.split("\v")[1:])],
+    10: [("這三個都是 E1 Lite 實驗裡的代號：", []),
+         ("C1、C2、C3：路段依彎曲程度分成的三類", []),
+         ("C1：低曲率，比較直的路", []),
+         ("C2：中曲率", []),
+         ("C3：高曲率，最彎的路", [])],
+    13: [("正式入口以設定檔啟動，金鑰存在時建立 Planner，就可以實際規劃；",
+          ["正式入口以設定檔啟動，金鑰存在時建立 Planner，就可以實際規劃。"]),
+         ("報告最後，我會用正式入口實際操作一次。", [])],
+    14: [("但有幾個限定必須一起說：第一，這是開發的數字，不是事前預測，同一批行程先前預覽過；",
+          ["但有幾個限定：第一，這是開發的數字，不是事前預測，同一批行程先前預覽過；"]),
+         ("這三個都是 E1 Lite 實驗裡的代號：", []),
+         ("B0：基準方法。整個騎士只用一個速度，也就是所有可計時路段速度的中位數，不分路段類別（第 838 行）。",
+          ["B0：基準方法。整個騎士只用一個速度，也就是所有可計時路段速度的中位數，不分路段類別。"]),
+         ("實驗", []),
+         ("驗證什麼", []),
+         ("結果", []),
+         ("H1E1 Lite分類配速表比單一速度準supported（只在 C2＋C3、開發數字）",
+          ["H1 由 E1 Lite 驗證：分類配速表比單一速度準。結果是 supported（只在 C2＋C3、開發數字）。"]),
+         ("H2E2完整系統（A3）比只用工具（A2）更好不支持（A3 與 A2 相同）", [])],
+    15: [("這些是 E2 實驗裡的代號：", []),
+         ("A1、A2、A3：三個對照組\v三組用同一個模型 claude-sonnet-5-5，差別只在給它多少輔助：",
+          ["A1、A2、A3：三個對照組。三組用同一個模型 claude-sonnet-5-5，差別只在給它多少輔助："]),
+         ("A1 只有語言模型-------讓 LLM 自己規劃，時間也是它自己寫",
+          ["A1 只有語言模型：讓 LLM 自己規劃，時間也是它自己寫。"]),
+         ("A2 語言模型＋工具，由 LLM 自己決策------LLM 可以用工具，但計畫還是它自己決定",
+          ["A2 語言模型＋工具，由 LLM 自己決策：LLM 可以用工具，但計畫還是它自己決定。"]),
+         ("A3 完整的 MVP-----數字由工具計算，可不可行由獨立的 Validator 判定，也就是我們的系統",
+          ["A3 完整的 MVP：數字由工具計算，可不可行由獨立的 Validator 判定，也就是我們的系統。"]),
+         ("H2：E2 要驗證的假設（DESIGN.md 第 963 行）\v" + H2_OLD + "Oracle 違規率低於 A2 和 A1，而且「不該拒絕卻拒絕」"
+          "的比例沒有明顯升高。結果 A3 和 A2 一樣，不是「高於」，所以判讀是不支持 H2。",
+          ["H2：E2 要驗證的假設。" + H2_OLD + "Oracle 違規率低於 A2 和 A1，而且「不該拒絕卻拒絕」"
+           "的比例沒有明顯升高。結果 A3 和 A2 一樣，不是「高於」，所以判讀是不支持 H2。"]),
+         ("Oracle：評分用的腳本\v另外寫的一支程式，檢查每份計畫有沒有違反限制，例如時間、日照、油量。"
+          "「獨立」只是指程式碼和系統分開寫，不是第三方機構。它只用計畫自己寫的時間來檢查，所以「有效計畫」不代表實際騎得到。",
+          ["Oracle：評分用的腳本。另外寫的一支程式，檢查每份計畫有沒有違反限制，例如時間、日照、油量。"
+           "「獨立」只是指程式碼和系統分開寫，不是第三方機構。它只用計畫自己寫的時間來檢查，所以「有效計畫」不代表實際騎得到。"]),
+         ("實驗-----驗證什麼-----結果", []),
+         ("H1  E1 Lite-----分類配速表比單一速度準 -----supported（只在 C2＋C3、開發數字）", []),
+         ("H2  E2 -----完整系統（A3）比只用工具（A2）更好-----不支持（A3 與 A2 相同）",
+          ["H2 由 E2 驗證：完整系統（A3）比只用工具（A2）更好。結果是不支持（A3 與 A2 相同）。"])],
+    # the second halves are from the 27-slide deck (its slides 24 and 25)
+    16: [("介面方面，MVP+ 的深色畫面在投影機上是否看得清楚，還沒有在實際的投影機上確認；",
+          ["介面方面，MVP+ 的深色畫面在投影機上是否看得清楚，還沒有在實際的投影機上確認；",
+           "手機寬度的 375 px 只做過 smoke test。"])],
+    17: [("Future Work 包括補齊道路管制、休息與續航的知識、讓理解與重新規劃也使用知識庫、規則三支援跨縣市路線，"
+          "以及把說明中的內部欄位名稱換成使用者的用語；",
+          ["Future Work 包括補齊道路管制、休息與續航的知識、讓理解與重新規劃也使用知識庫、規則三支援跨縣市路線，"
+           "以及把說明中的內部欄位名稱換成使用者的用語；",
+           "另外一項是由 Planner 自行規劃工具呼叫，也就是原本設計的第 08 行，目前沒有實作；",
+           "更長期的是本次列為 Won't 的分位數模型、多 Agent 分工與騎乘中的即時提醒。"])],
+    21: [("接下來實際操作一次系統；示範完回到這一頁。", []),
+         ("謝謝大家，歡迎提問。", [])],
+}
+
+
+def set_paragraph(p, new):
+    """Give paragraph p one run with the text new, in the format of its first run."""
+    first = p.runs[0]._r
+    for el in list(p._p):
+        if el is not first and el.tag in (qn("a:r"), qn("a:br"), qn("a:fld")):
+            p._p.remove(el)
+    p.runs[0].text = new
+
+
+def edit_notes(slide, edits):
+    tf = slide.notes_slide.notes_text_frame
+    for old, new in edits:
+        found = [p for p in tf.paragraphs if p.text == old]
+        assert len(found) == 1, old
+        p = found[0]
+        for extra in reversed(new[1:]):
+            el = deepcopy(p._p)
+            p._p.addnext(el)
+            set_paragraph(next(q for q in tf.paragraphs if q._p is el), extra)
+        if not new:
+            p._p.getparent().remove(p._p)
+        elif new[0] != old:
+            set_paragraph(p, new[0])
+    while not tf.paragraphs[-1].text:
+        tf.paragraphs[-1]._p.getparent().remove(tf.paragraphs[-1]._p)
+
+
+def edit_slides(slides):
+    """Slide 17: one more Future Work item. Slide 21: the file names only once."""
+    item = next(p for shp in slides[16].shapes if shp.has_text_frame for p in shp.text_frame.paragraphs
+                if p.text == "規則 3 支援跨縣市路線")
+    el = deepcopy(item._p)
+    item._p.addnext(el)
+    el.find(qn("a:r")).find(qn("a:t")).text = "由 Planner 自行規劃工具呼叫（第 08 行，目前沒有實作）"
+    repo = next(p for shp in slides[20].shapes if shp.has_text_frame for p in shp.text_frame.paragraphs
+                if p.text == "github.com/yotsubamomo/moto-touring-copilot · README.md · DESIGN.md")
+    set_paragraph(repo, "github.com/yotsubamomo/moto-touring-copilot")
+
+
 # ---------- assembly ----------
 def page_number_box(slide):
     """The page-number text box (bottom right), or None on the dark slides."""
@@ -266,7 +384,9 @@ def write_script(prs, origin):
     out = ["# 期末繳交版簡報講稿（21 頁）", "",
            "由 `docs/final/build_submission_slides.py` 產生，與 `final-slides-submission.pptx` 的備忘稿相同（空白段落省略，"
            "段落內的換行寫成 `<br>`）。來源是 `final-slides-20.pptx`（報告當天的版本，19 頁）：拿掉其第 18 頁"
-           f"「{REPLACED_TITLE}」，在同一位置放 3 頁 SDD；其他 18 頁的投影片與備忘稿不變，只重排頁碼。"
+           f"「{REPLACED_TITLE}」，在同一位置放 3 頁 SDD；並重排頁碼。"
+           "繳交版只為繳交使用（D-118）：刪除備忘稿中只適用於現場的句子與貼上的殘留（第 "
+           f"{'、'.join(str(n) for n in NOTE_EDITS)} 頁），投影片只改第 17、21 頁；其他內容與來源相同。"
            "SDD 三頁數字的定義與出處見 `docs/governance/records/worklog/20261218-slides-submission.md`。", "",
            "## 1. 頁碼對照", "", "| 新頁 | 來源頁 | 標題 |", "| ---: | ---: | --- |"]
     slides = list(prs.slides)
@@ -306,6 +426,10 @@ def main():
         shp = page_number_box(s)
         if shp is not None:
             shp.text_frame.paragraphs[0].runs[0].text = str(n)
+    final = list(prs.slides)
+    for n, edits in NOTE_EDITS.items():
+        edit_notes(final[n - 1], edits)
+    edit_slides(final)
     prs.core_properties.title = "Moto Touring Copilot Final PPT (submission, 21 slides)"
     update_app_properties(prs, len(prs.slides))
     prs.save(PPTX)
