@@ -94,3 +94,10 @@ E1 Lite、E2 的數字（摘要、Table III、Table IV、內文）與 `DESIGN.md
 **發現，沒有改**（不在可改的檔案內）：`DESIGN.md` 第 1324、1336 行仍寫論文的作者欄待定（TODO），也只提到 2026-12-13 的正文修改。
 
 存取同第 8 節。Binding（同一 instance 續派，累計，commit 前）：agentId `agent-a93b9213741b22b16`，38 則都是 (`claude-opus-5-5`, `high`)。完成且依 policy 未要求 independent audit。
+
+## 派工者紀錄（主 session）
+
+- Binding：派工者從 transcript 讀出 gov-executor `{('claude-opus-5-5', 'high'): 43}`，與 Bindings 一致。
+- Executor commits `b522c93`、`af3cee7`、`ab14ee8`：path-limited；未 push。
+- 派工者對照 `DESIGN.md` §11 的 W-LIVE-2～4 與 E1 Lite 的保守估計計數：13 次規劃；前八次規則 1 UNKNOWN 4 次、規則 3 UNKNOWN 3 次；後五次 4 次與 2 次；四次說明出現內部欄位名稱；保留行程 1/3。與論文文字一致。
+- Overleaf zip 的 12 個檔與 HEAD 相同。編譯與頁數：NOT RUN，待 Overleaf。
