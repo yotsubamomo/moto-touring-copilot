@@ -71,3 +71,10 @@
 
 - 沒有讀取、列出或搜尋 `data/`（含 `data/private/`）、`.env`、`../live2-data/`；沒有讀 `docs/final/image.png`。
 - transcript 只讀本專案資料夾的 8 個主 session 檔與 `aiot-classwork` 的 `206fd971`，都在本機處理，沒有連外。沒有支出。
+
+## 派工者紀錄（主 session）
+
+- Binding：派工者從 transcript 讀出 gov-executor `{('claude-opus-5-5', 'high'): 57}`，與 Bindings 一致。
+- Executor commit `7e52fe5`：五個檔，path-limited；未 push；`sessions/` 與 zip 沒有被追蹤。
+- 派工者另外掃描繳交用 zip（32 個檔，`testzip()` 為 None，不含審閱清單與姓名清單）：座標、email、使用者名稱、組員姓名、Overleaf 專案網址、deviceId、hook 文字、軌跡檔名都是 0；金鑰樣式 8 筆，都是說明金鑰前綴的文字，長度 11～13 字元，不是金鑰。
+- 審閱清單交 acceptor 判斷；繳交由 acceptor 自行進行（RB-2）。
