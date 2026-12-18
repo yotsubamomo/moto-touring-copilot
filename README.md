@@ -104,7 +104,7 @@ A1、A2 的這兩個指標依計畫自己宣告的出發與抵達時間判定，
 | [現場報告的示範操作稿](docs/final/live-demo-script.md) | MVP+ 寬版介面的示範入口操作（約 2 分 30 秒）、台詞、備案；2026-12-13 在瀏覽器中走查並計時。2026-12-16 的現場報告改用正式入口示範，沒有照這份稿的執行紀錄 |
 | [介面操作說明](docs/final/ui-guide/index.html) | 示範入口每個畫面與 17 個示範情境的擷圖（2026-12-13 以 `85a5c5a` 的寬版介面重新擷取），附編號與回饋表，給組員審閱介面用（HTML，用瀏覽器開啟） |
 | [Demo site](docs/demo-site.md) | <https://moto-touring-copilot.streamlit.app/>（示範入口，模擬）；說明檔記錄部署方式、部署後的檢查與限制 |
-| [會議論文初稿](docs/final/paper/) | IEEEtran 格式的 LaTeX 原始檔；編譯方式見該資料夾的 README |
+| [會議論文初稿（PDF）](docs/final/paper/moto-touring-copilot-paper.pdf) | IEEEtran 格式，6 頁；[LaTeX 原始檔](docs/final/paper/)，編譯方式見該資料夾的 README |
 | [專案解析與資訊圖表（DIC3）](docs/final/dic3/) | 專案解析（Markdown、Word、PDF）與 A4 資訊圖表 |
 | [對話開發 log](docs/final/devlog/) | 去識別化的匯出腳本與掃描報告；匯出的對話只交給老師，不放在 repo |
 

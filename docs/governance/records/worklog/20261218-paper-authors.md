@@ -119,3 +119,19 @@ E1 Lite、E2 的數字（摘要、Table III、Table IV、內文）與 `DESIGN.md
 **發現，沒有改**（不在可改的檔案內）：`paper/README.md` 仍提到 `\IEEEtriggeratref{5}`，並寫 `references.bib` 是「原樣複製」，兩處都已過時。
 
 完成且依 policy 未要求 independent audit。
+
+## D-125 收尾：文件指向編譯好的論文（2026-12-18）
+
+**編譯結果（出自派工者，不是本 Executor 執行）**：主 session 在 Overleaf 以 pdfLaTeX 編譯 commit `d403a5e` 的 zip：6 頁、0 errors、0 warnings，日期只出現一次，兩欄正常。PDF 由派工者在 `7db9ae1` commit 為 `docs/final/paper/moto-touring-copilot-paper.pdf`。
+
+**本 Executor 的核對**：以 pypdf 讀取該 PDF：6 頁；作者欄與 `main.tex` 相同；參考文獻的日期印成「Mar. 12, 2026」的格式，各出現一次，Meishankou、Xiangyang、Chulai 的大小寫正確。`d403a5e` 之後 `docs/final/paper/` 的原始檔沒有改變。
+
+| 檔案 | 修改 |
+| --- | --- |
+| `docs/final/paper/README.md` | 編譯結果改為本次，加上 PDF 連結與「改了就要重新編譯並更新 PDF」；移除 `\IEEEtriggeratref{5}` 的說明與已完成的待辦；`references.bib` 的來源說明改為準確的說法 |
+| `DESIGN.md` §9.5（第 1324、1336 行） | 作者欄已填、PDF 已編譯（6 頁）；待確認的只留英文拼法 |
+| `README.md` 交付物表格 | 論文一列連到 PDF 與原始檔 |
+
+**發現，沒有改**：`docs/final/dic3/project-analysis.md` 第 26 行「Overleaf 編譯 6 頁」仍正確；但第 29、80 行仍把論文的作者欄與重新編譯列為未完成，已過時。依指示不重建 DIC3，所以沒有改，由派工者決定。
+
+完成且依 policy 未要求 independent audit。
