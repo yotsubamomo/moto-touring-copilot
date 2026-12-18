@@ -75,7 +75,7 @@ E1 Lite、E2 的數字（摘要、Table III、Table IV、內文）與 `DESIGN.md
 | # | 位置 | 修改 | 出處 |
 | --- | --- | --- | --- |
 | F-1 | `05_results.tex` 第 61、63 行 | 「five trips」改為 13 次有紀錄的規劃：較早的後端 8 次（W-LIVE-2、W-LIVE-3 各 4 次）都沒有引用的紀錄；最後 5 次（W-LIVE-4）中，直接呼叫後端的 3 次都有引用，Streamlit 頁面的 2 次中 1 次有。兩個版本之間提示的知識庫規則有增加，不作因果陳述。保留「不是 E1 Lite 或 E2 的結果，也不是產品的驗證」 | `DESIGN.md` 第 1786～1830、1935 行（§11、§12）；第 1023 行（DD-KB-7 v1.1） |
-| F-2 | `05_results.tex` 第 61 行 | 13 次都是 CONDITIONAL、規則 4 都是 UNKNOWN。前 8 次：規則 1 另有 4 次、規則 3 另有 3 次 UNKNOWN（都在 W-LIVE-3；S-D 的規則結果與 S-C1 相同）。後 5 次：規則 1 有 4 次（S-E1、S-E2、S-E3、S-F2）、規則 3 有 2 次（S-E1、S-E3）。補上這些日期是刻意選在資料涵蓋之外 | `DESIGN.md` 第 1792、1805、1806、1819、1820、1822、1823 行；worklog `20261204-live2.md`、`20261205-live3.md`、`20261205-live4.md` 的結果表 |
+| F-2 | `05_results.tex` 第 61 行 | 13 次都是 CONDITIONAL、規則 4 都是 UNKNOWN。前 8 次：規則 1 另有 4 次、規則 3 另有 3 次 UNKNOWN（都在 W-LIVE-3；S-D 的規則結果與 S-C1 相同）。後 5 次：規則 1 有 4 次（S-E1、S-E2、S-E3、S-F2）、規則 3 有 2 次（S-E1、S-E3）。補上這些日期是刻意選在資料涵蓋之外 | `DESIGN.md` 第 1792、1803、1806、1817、1820、1822、1823 行；worklog `20261204-live2.md`、`20261205-live3.md`、`20261205-live4.md` 的結果表 |
 | F-3 | `06_conclusion.tex` 第 5 行 | Limitations 補一句：說明文字可能出現 `eta_safe` 等內部欄位名稱，也不一定引用知識庫。結果段的「Some explanations」改為有紀錄的次數（後 5 次中 4 次） | `DESIGN.md` 第 1825、1934、1935 行 |
 | F-4 | `03_system.tex` 第 17、101 行；`06_conclusion.tex` 第 5 行 | 「deployed entry point」改為「product entry point」，並寫明沒有公開部署；示範入口稱「demonstration entry point」，附 demo site 網址，寫明是模擬、合成資料、腳本化的 Planner、不呼叫模型 | `DESIGN.md` 第 5、737、1473 行；`docs/demo-site.md` |
 | F-5 | `03_system.tex` 第 101 行 | 17,538（current）改為 commit `3614645`（2026-12-16）的 17,558，不是全新 checkout；17,382 標明程式與 `058b19e` 相同 | `DESIGN.md` 第 6、1441 行；worklog `20261216-default-fields.md` 第 104 行 |
