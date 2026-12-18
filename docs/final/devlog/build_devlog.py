@@ -9,6 +9,7 @@ Run from the repository root:  py -3 -I -X utf8 docs/final/devlog/build_devlog.p
 Self-test on synthetic text:   py -3 -I -X utf8 docs/final/devlog/build_devlog.py --self-test
 
 Reads  docs/final/devlog/names.local.json   people to mask (ignored by git, required)
+       docs/final/devlog/omit.local.json    passages to leave out (ignored by git, required)
        docs/final/devlog/review.local.json  terms for the review list (ignored, optional)
 Writes docs/final/devlog/sessions/          session files, 00-INDEX.md, the review list and
                                             the zip to hand in (ignored by git)
@@ -31,6 +32,7 @@ REPO_DIR = "D--nchu-2026-AIoT-git-repository-moto-touring-copilot"
 OUT = os.path.join("docs", "final", "devlog")
 SESS_OUT = os.path.join(OUT, "sessions")
 NAMES_FILE = os.path.join(OUT, "names.local.json")
+OMIT_FILE = os.path.join(OUT, "omit.local.json")
 REVIEW_FILE = os.path.join(OUT, "review.local.json")
 TZ = dt.timezone(dt.timedelta(hours=8))
 
@@ -201,6 +203,55 @@ def sanitise(text):
     text = "\n".join(out_lines)
     text = sub(URL_QUERY_RE, r"\1?<QUERY>", text, "URL query string")
     return text
+
+
+# ---------------------------------------------------------------- marked omissions
+# Group matters (group size, division of work, choice and order of the paper's authors) are
+# left out by decision of the student (D-128). Every omission leaves this visible marker;
+# the index states the category, the number and the files. The rules are in a local file
+# because they would reveal the content.
+MARK = "〔此處略去：組內事務〕"
+OMIT = {"spans": [], "sentences": [], "keep": []}
+SENTENCE_RE = re.compile(r".+?(?:[。！？；](?:\*\*|[」）])*|$)")
+PREFIX_RE = re.compile(r"^\s*(?:(?:[-*>]|\d+\.|#+)\s+)*(?:`[\w.:-]+` — (?:recap: )?)?(?:\((?:sent while Claude was working|answer)\) )?")
+
+
+def set_omit(cfg):
+    for k in ("spans", "sentences"):
+        OMIT[k] = [(re.compile(r.get("file", "")), re.compile(r["pattern"], re.M)) for r in cfg[k]]
+    OMIT["keep"] = [re.compile(x) for x in cfg["keep"]]
+
+
+def load_omit():
+    if not os.path.isfile(OMIT_FILE):
+        sys.exit(f"missing {OMIT_FILE}: refusing to export without the omission rules")
+    with open(OMIT_FILE, encoding="utf-8") as f:
+        set_omit(json.load(f))
+
+
+def omit(text, name):
+    """Replace group matters by MARK; neighbouring omissions become one marker."""
+    for frx, rx in OMIT["spans"]:
+        if frx.match(name):
+            text = rx.sub(MARK, text)
+    rules = [rx for frx, rx in OMIT["sentences"] if frx.match(name)]
+
+    def sentence(m):
+        x = m.group(0)
+        if not any(rx.search(x) for rx in rules) or any(k.search(x.strip()) for k in OMIT["keep"]):
+            return x
+        return x[:len(x) - len(x.lstrip())] + MARK
+
+    out = []
+    for ln in text.split("\n"):
+        if ln.startswith("|"):
+            ln = "|".join(SENTENCE_RE.sub(sentence, c) for c in ln.split("|"))
+        else:
+            cut = PREFIX_RE.match(ln).end()
+            ln = ln[:cut] + SENTENCE_RE.sub(sentence, ln[cut:])
+        out.append(re.sub(f"{MARK}(?:\\s*{MARK})+", MARK, ln))
+    lead = r"[ \t]*(?:(?:[-*>]|\d+\.|#+)[ \t]+)?"
+    return re.sub(rf"(?m)^({lead}){MARK}[ \t]*(?:\n+{lead}{MARK}[ \t]*$)+", rf"\1{MARK}", "\n".join(out))
 
 
 # ---------------------------------------------------------------- extraction
@@ -422,6 +473,7 @@ def unlisted_sessions():
 
 def main():
     load_names()
+    load_omit()
     os.makedirs(SESS_OUT, exist_ok=True)
     for old in glob.glob(os.path.join(SESS_OUT, "*.md")) + glob.glob(os.path.join(SESS_OUT, "devlog-*.zip")):
         os.remove(old)
@@ -453,10 +505,10 @@ def main():
                 if role == "tool":
                     if prev != "tool":
                         lines.append("")
-                    lines.append(sanitise(md))
+                    lines.append(omit(sanitise(md), name))
                 else:
                     head = {"user": "User", "assistant": "Claude", "note": "Note"}[role]
-                    lines += ["", f"### {head} · {when:%H:%M}", "", sanitise(md)]
+                    lines += ["", f"### {head} · {when:%H:%M}", "", omit(sanitise(md), name)]
                 prev = role
             write(os.path.join(SESS_OUT, name), lines)
             index.append((prefix, label, name, nu, na))
@@ -469,15 +521,32 @@ def main():
         print("WARNING: main sessions not listed in SESSIONS or EXCLUDED:", ", ".join(missing))
 
 
+def omitted():
+    """{file: number of markers} for the exported session files."""
+    out = Counter()
+    for name, _, line in session_lines():
+        n = line.count(MARK) - line.count("「" + MARK + "」")  # a quoted marker is talk about the marker
+        if n:
+            out[name] += n
+    return out
+
+
 def write_index(index):
+    marks = omitted()
+    member = "" if not any("<MEMBER>" in line for _, _, line in session_lines()) else "、`<MEMBER>` 組員"
     out = ["# 對話開發 log — 索引", "",
-           f"產生時間 {dt.datetime.now(TZ):%Y-%m-%d %H:%M}（UTC+08:00）。內容是 Moto Touring Copilot 開發時使用者與 Claude Code 的"
-           "主對話，已去識別化；不含工具輸出、thinking 與 subagent 的對話。", "",
-           "標記：`<USER>` 使用者本人、`<MEMBER>` 組員、`<HOME>` 家目錄、`<ID>`／`<URL>`／`<IP>` 外部工具的識別碼、私人網址與位址、"
-           "`<COORD>`／`<NUM>` 座標與座標行內的數字、`<SECRET>` 憑證、`<EMAIL>` 電子郵件。", "",
-           "| 日期 | 檔案 | 主題 | 使用者訊息 | Claude 回覆 |", "| --- | --- | --- | --- | --- |"]
+           f"產生時間 {dt.datetime.now(TZ):%Y-%m-%d %H:%M}（UTC+08:00）。內容是 Moto Touring Copilot 開發時使用者與 Claude Code 的主對話。", "",
+           "## 本匯出略去的內容", "",
+           "這份 log 不是逐字的完整紀錄。略去的有三類：", "",
+           "- **工具輸出與系統內容**：工具執行的結果、thinking、系統提示、任務通知、圖片，以及 subagent 的對話。每個工具呼叫保留一行摘要。",
+           f"- **去識別化項目**：以標記取代。`<USER>` 使用者本人{member}、`<HOME>` 家目錄、`<ID>`／`<URL>`／`<IP>` 外部工具的識別碼、"
+           "私人網址與位址、`<COORD>`／`<NUM>` 座標與座標行內的數字、`<SECRET>` 憑證、`<EMAIL>` 電子郵件、`<PATH>`／`<TRACK_FILE>` 私有資料的路徑與軌跡檔名。",
+           f"- **組內事務**：談組內人數與組員分工、專題寫成一人或小組的說法、論文作者人選與順序的句子或段落，由學生決定略去。每一處都以 `{MARK}` 標示，"
+           f"相鄰的幾句合併為一處，**共 {sum(marks.values())} 處，分布在 {len(marks)} 個檔**：" + "、".join(f"`{k}`（{v}）" for k, v in sorted(marks.items())) + "。", "",
+           "## 檔案", "",
+           "| 日期 | 檔案 | 主題 | 使用者訊息 | Claude 回覆 | 略去組內事務 |", "| --- | --- | --- | --- | --- | --- |"]
     for _, label, name, nu, na in sorted(index, key=lambda x: x[2]):
-        out.append(f"| {name[:10]} | `{name}` | {TOPICS.get(name[:-3], label)} | {nu} | {na} |")
+        out.append(f"| {name[:10]} | `{name}` | {TOPICS.get(name[:-3], label)} | {nu} | {na} | {marks.get(name, 0) or ''} |")
     out += ["", f"合計 {len(index)} 個檔，{sum(x[3] for x in index)} 則使用者訊息，{sum(x[4] for x in index)} 則 Claude 回覆。"]
     write(os.path.join(SESS_OUT, "00-INDEX.md"), out)
 
@@ -527,7 +596,7 @@ def name_hit(line):
 
 
 def write_report(index):
-    zero = {k: [] for k in list(MUST_BE_ZERO) + ["person name"]}
+    zero = {k: [] for k in list(MUST_BE_ZERO) + ["person name", "group matter without a marker"]}
     words = {k: [] for k in KEYWORDS}
     total_lines = 0
     for name, i, line in session_lines():
@@ -537,6 +606,8 @@ def write_report(index):
                 zero[k].append(f"{name}:{i}")
         if name_hit(line):
             zero["person name"].append(f"{name}:{i}")
+        if omit(line, name) != line:
+            zero["group matter without a marker"].append(f"{name}:{i}")
         for k, rx in KEYWORDS.items():
             if rx.search(line):
                 words[k].append(f"{name}:{i}")
@@ -553,6 +624,9 @@ def write_report(index):
             "Excluded main sessions: " + "; ".join(f"`{k}` ({v})" for k, v in EXCLUDED.items()) + ".", "",
             f"Records shared by a forked session and exported once: {COUNTS['shared record skipped']}. "
             f"Entries dropped for lack of a timestamp: {COUNTS['entry without a timestamp']}.", "",
+            "## Marked omissions", "",
+            f"Group matters left out by decision of the student, each with a visible marker: {sum(omitted().values())}.", "",
+            "| File | Markers |", "| --- | --- |"] + [f"| {k} | {v} |" for k, v in sorted(omitted().items())] + ["",
             "## Replacements made", "", "| Category | Count |", "| --- | --- |"]
     out += [f"| {k} | {COUNTS.get(k, 0)} |" for k in ["home path", "OS user name", "person name", "email", "secret token", "key=value secret",
                                                     "private URL", "UUID or tool id", "IP address",
@@ -654,6 +728,16 @@ def self_test():
         (tool_reply("file contents", False), None),
         (tool_reply("The user doesn't want to proceed with this tool use. To tell you how to proceed, the user said:\nstop", False),
          ("user", "(reply when declining a tool call) stop")),
+    ]
+    set_omit({"spans": [{"file": "f1", "pattern": "、七人隊"}], "sentences": [{"pattern": "七人隊|seven-person"}], "keep": ["七人隊規則"]})
+    cases += [
+        (omit("甲。我們是七人隊。乙。", "f2"), f"甲。{MARK}乙。"),
+        (omit("甲、七人隊、乙。", "f1"), f"甲{MARK}、乙。"),
+        (omit("- 七人隊。七人隊！\n\n- 又是七人隊\n- 丙", "f2"), f"- {MARK}\n- 丙"),
+        (omit("| 項目 | 七人隊 | 完成 |", "f2"), f"| 項目 | {MARK}| 完成 |"),
+        (omit("- `Bash` — Find seven-person wording", "f2"), f"- `Bash` — {MARK}"),
+        (omit("(sent while Claude was working) 七人隊？丁", "f2"), f"(sent while Claude was working) {MARK}丁"),
+        (omit("這是七人隊規則。", "f2"), "這是七人隊規則。"),
     ]
     fails += [("extraction", got, want) for got, want in cases if got != want]
     print(f"self-test: {len(masked)} masked, {len(kept)} kept, {len(cases)} extraction cases; {len(fails)} failures")

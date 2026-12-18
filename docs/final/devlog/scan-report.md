@@ -1,6 +1,6 @@
 # Dev log export — scan report
 
-Generated 2026-12-18 19:42 (UTC+08:00) by `build_devlog.py`. Counts and line numbers only; no matched values.
+Generated 2026-12-18 19:50 (UTC+08:00) by `build_devlog.py`. Counts and line numbers only; no matched values.
 
 ## Files
 
@@ -36,13 +36,24 @@ Generated 2026-12-18 19:42 (UTC+08:00) by `build_devlog.py`. Counts and line num
 | `4aa33b53` | OC-1 second Formal run Orchestrator and final deliverables | 2026-12-15_4aa33b53.md | 10 | 16 |
 | `4aa33b53` | OC-1 second Formal run Orchestrator and final deliverables | 2026-12-16_4aa33b53.md | 57 | 71 |
 | `d003945e` | Presentation day and final submission | 2026-12-16_d003945e.md | 10 | 9 |
-| `d003945e` | Presentation day and final submission | 2026-12-18_d003945e.md | 12 | 62 |
+| `d003945e` | Presentation day and final submission | 2026-12-18_d003945e.md | 13 | 68 |
 
-Files: 31. User messages: 391. Claude replies: 2127. Lines: 34501.
+Files: 31. User messages: 392. Claude replies: 2133. Lines: 34545.
 
 Excluded main sessions: `0653fa47` (thesis-standard evaluation, not development work on the project).
 
 Records shared by a forked session and exported once: 1286. Entries dropped for lack of a timestamp: 0.
+
+## Marked omissions
+
+Group matters left out by decision of the student, each with a visible marker: 52.
+
+| File | Markers |
+| --- | --- |
+| 2026-10-31_206fd971.md | 1 |
+| 2026-11-17_6ccb50de.md | 7 |
+| 2026-12-16_4aa33b53.md | 1 |
+| 2026-12-18_d003945e.md | 43 |
 
 ## Replacements made
 
@@ -50,7 +61,7 @@ Records shared by a forked session and exported once: 1286. Entries dropped for 
 | --- | --- |
 | home path | 945 |
 | OS user name | 14 |
-| person name | 26 |
+| person name | 27 |
 | email | 1 |
 | secret token | 0 |
 | key=value secret | 1 |
@@ -85,6 +96,7 @@ Every row must be 0.
 | device id | 0 |  |
 | IP address | 0 |  |
 | person name | 0 |  |
+| group matter without a marker | 0 |  |
 
 ## Keywords for human reading
 
