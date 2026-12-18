@@ -146,3 +146,9 @@ NOT RUN：實際念讀計時；pytest（沒有改 `src/`、`app/`、`tests/`）�
 | 產物 SHA-256 | `final-slides-submission.pptx` `eaf5c76e361a3ca877d0c00900f0fcedc1c6cf39c77d9809758e9ae276f846ab` |
 
 Binding（commit 前一次）：agentId `af1fb6ba47ead44a1`，76 則都是 (`claude-opus-5-5`, `high`)。完成且依 policy 未要求 independent audit。
+
+## 派工者紀錄：D-118 修訂（主 session）
+
+- Binding（同一 instance 續派，累計）：`gov-executor {('claude-opus-5-5', 'high'): 79}`。
+- Executor commit `bb7e108`：四個檔，path-limited；message 無 Claude 標記；未 push；19 頁版、27 頁版與 `build_final_slides.py` 與 `origin/main` 相同。
+- 派工者以 Read 看過第 17、21 頁 PNG，並讀出第 14、15、21 頁備忘稿：沒有現場操作的句子，代號表已改成可讀的句子。
