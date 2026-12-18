@@ -92,3 +92,8 @@ D-120（`docs/governance/records/decisions/decision-20261127-acceptor-authorizat
 **發現，沒有改**：`final-slides-qa.md` 待確認清單仍說 `DESIGN.md` 第 134 行寫「五個獨立 LLM Agent」，該行已在 `5100807` 改正；同檔引用的 `DESIGN.md` 行號是 2026-12-16 的版本，檔首加了更新段之後已經位移。
 
 Binding（同一 instance 續派，累計，commit 前）：agentId `agent-aec49ced5e0a5ad19`，60 則都是 (`claude-opus-5-5`, `high`)。完成且依 policy 未要求 independent audit。
+
+## 派工者紀錄：D-121 修訂（主 session）
+
+- Binding（同一 instance 續派，累計）：`gov-executor {('claude-opus-5-5', 'high'): 61}`。
+- Executor commit `379a996`：path-limited；未 push。派工者以 Read 看過第 20 頁 PNG：issue 狀態為「已全部關閉（2026-12-18）」，沒有溢出。
