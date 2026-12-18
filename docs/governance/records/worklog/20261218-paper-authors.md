@@ -23,7 +23,7 @@
 
 - `docs/final/paper/main.tex`：填入作者欄；移除作者欄的 TODO 註解與已無人使用的 `\todo` 巨集及其說明註解。
 - `docs/final/paper/README.md`：更新「投稿前要處理的事」；「編譯」一節註明 2026-12-06 之後的修改還沒有重新編譯。
-- Overleaf 用的 zip：`C:\Users\yotsu\AppData\Local\Temp\claude\s\874657825677\scratchpad\paper-overleaf.zip`（不進 git），12 個檔，SHA-256 `d0981d85258d9281bee3f522d2d2b529e55fb111ebb90b21f971252fb13b9c2a`。
+- Overleaf 用的 zip：`<scratchpad>\paper-overleaf.zip`（不進 git），12 個檔，SHA-256 `d0981d85258d9281bee3f522d2d2b529e55fb111ebb90b21f971252fb13b9c2a`。
 
 ## 4. Decisions and assumptions
 
