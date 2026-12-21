@@ -13,7 +13,7 @@
 - [x] 沒有檔案上傳元件。
 - [x] `.streamlit/config.toml` 的 `server.address = "localhost"` 沒有造成問題（部署前是 NOT VERIFIED）。
 
-網址另外寫在四處：`README.md`、`DESIGN.md`、DIC3（`docs/final/dic3/`）與繳交版簡報的最後一頁。
+網址另外寫在四處：`README.md`、`DESIGN.md`、DIC3（`docs/final/dic3/`）與繳交版簡報的最後一頁。DIC3 與簡報的繳交版自 2026-12-21 起是 `docs/final/group-11/` 的第 11 組版本，網址相同。
 
 只檢查了上面兩個示範情境，沒有在網站上逐一執行全部 17 個。紀錄是 [`decision-20261127-acceptor-authorizations.md`](governance/records/decisions/decision-20261127-acceptor-authorizations.md) 的 D-119。
 
