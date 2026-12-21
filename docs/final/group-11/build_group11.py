@@ -74,6 +74,12 @@ def require_no_office() -> None:
         raise SystemExit(f"{running} is running; close it first (this script does not close it)")
 
 
+def quit_powerpoint(app) -> None:
+    """Quit unless the user has opened a file in the same (single) PowerPoint instance meanwhile."""
+    if app.Presentations.Count == 0:
+        app.Quit()
+
+
 def build_slides() -> None:
     dst = HERE / "final-slides-submission-g11.pptx"
     print(dst.name, copy_package(FINAL / "final-slides-submission.pptx", dst, [(OLD_GROUP, NEW_GROUP)]))
@@ -108,7 +114,7 @@ def build_docs(url: str, length: str) -> None:
         pres.SaveAs(str(pptx.with_suffix(".pdf")), 32)
         pres.Close()
     finally:
-        app.Quit()
+        quit_powerpoint(app)
 
 
 def main() -> None:
