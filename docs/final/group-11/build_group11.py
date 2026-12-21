@@ -7,10 +7,10 @@ export the PDF and PNG files from the copies.
 
 Run from the repository root (Windows, needs lxml, pywin32 and Microsoft Office; close Word and PowerPoint first):
     py -3 docs/final/group-11/build_group11.py slides
-    py -3 docs/final/group-11/build_group11.py docs --video-url https://youtu.be/<id> [--video-length "10 分 38 秒"]
+    py -3 docs/final/group-11/build_group11.py docs [--video-url https://youtu.be/<id>] [--video-length "10 分 38 秒"]
 
-`docs` rebuilds the report (.md .docx .pdf) and the infographic (.pptx .pdf .png). Without options it
-keeps the video link and length written in the originals.
+`docs` rebuilds the report (.md .docx .pdf) and the infographic (.pptx .pdf .png). The options
+default to the group 11 video; the report also gets a short note on the change of the group number (VIDEO_NOTE).
 """
 from __future__ import annotations
 
@@ -29,6 +29,8 @@ FINAL = HERE.parent
 DIC3 = FINAL / "dic3"
 OLD_GROUP, NEW_GROUP = "第 12 組", "第 11 組"
 OLD_URL, OLD_LENGTH = "https://youtu.be/HSCrkiSuj-M", "10 分 39 秒"
+NEW_URL, NEW_LENGTH = "https://youtu.be/F8GDL20GJps", "10 分 38 秒"
+VIDEO_NOTE = ("2026-12-13 在 MVP+ 上重拍，", "2026-12-13 在 MVP+ 上重拍，2026-12-21 更新組別為第 11 組，")
 TEXT_TAGS = ("{http://schemas.openxmlformats.org/drawingml/2006/main}",
              "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}")
 
@@ -89,7 +91,7 @@ def build_docs(url: str, length: str) -> None:
     import win32com.client
     require_no_office()
     link = [(OLD_URL, url)]
-    report = [(OLD_GROUP, NEW_GROUP), *link, (OLD_LENGTH, length)]
+    report = [(OLD_GROUP, NEW_GROUP), *link, (OLD_LENGTH, length), VIDEO_NOTE]
     counts: dict[str, int] = {}
     md = (DIC3 / "project-analysis.md").read_bytes().decode("utf-8")
     (HERE / "project-analysis-g11.md").write_bytes(replace_text(md, report, counts).encode("utf-8"))
@@ -120,8 +122,8 @@ def build_docs(url: str, length: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=("slides", "docs"))
-    ap.add_argument("--video-url", default=OLD_URL)
-    ap.add_argument("--video-length", default=OLD_LENGTH)
+    ap.add_argument("--video-url", default=NEW_URL)
+    ap.add_argument("--video-length", default=NEW_LENGTH)
     a = ap.parse_args()
     if a.step == "slides":
         build_slides()

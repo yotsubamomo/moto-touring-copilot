@@ -97,15 +97,15 @@ A1、A2 的這兩個指標依計畫自己宣告的出發與抵達時間判定，
 | [Proposal（PDF）](docs/proposal/proposal.pdf) | 完整提案：Abstract、Introduction、Related Work、Deep Research、Proposed Scheme |
 | [Proposal 簡報（PPTX）](docs/proposal/proposal-slides.pptx) | 16 頁，逐字稿在備忘稿 |
 | [Proposal 簡報影片（YouTube）](https://youtu.be/9ZBrHomaZoI) | 9 分 59 秒，AI 語音旁白，字幕內嵌 |
-| [期末簡報：繳交版（PPTX）](docs/final/final-slides-submission.pptx) | **期末繳交的版本**：封面加 20 頁內容，共 21 頁，其中第 18–20 頁說明 SDD（Spec-Driven Development）的開發方式；講稿在 [final-slides-submission-script.md](docs/final/final-slides-submission-script.md) 與備忘稿 |
+| [期末簡報：繳交版（PPTX）](docs/final/group-11/final-slides-submission-g11.pptx) | **期末繳交的版本**（第 11 組）：封面加 20 頁內容，共 21 頁，其中第 18–20 頁說明 SDD（Spec-Driven Development）的開發方式；講稿在 [final-slides-submission-script.md](docs/final/final-slides-submission-script.md) 與備忘稿。2026-12-21 組別改為第 11 組，其餘內容與[原檔](docs/final/final-slides-submission.pptx)相同 |
 | [期末簡報：完整版（PPTX）](docs/final/final-slides.pptx) | 27 頁，內容最完整，供查閱；講稿在 [final-slides-script.md](docs/final/final-slides-script.md) 與備忘稿 |
 | [期末簡報：現場報告版（PPTX）](docs/final/final-slides-20.pptx) | 19 頁（檔名的 20 是製作時的頁數），2026-12-16 現場報告實際使用的版本 |
-| [期末影片（YouTube）](https://youtu.be/HSCrkiSuj-M) | 簡報加示範入口畫面的 AI 旁白影片（10 分 39 秒）；旁白稿、字幕與產生腳本在 [docs/final/video/](docs/final/video/)，MP4 不放在 repo。2026-12-13 在 MVP+（`85a5c5a`）上重拍（D-78）：以當時的 27 頁完整版簡報為畫面，第 18 頁之後插入 6 張示範畫面。示範畫面是 MVP+ 的介面，來自示範入口（模擬，合成資料與腳本化的 Planner，不是實際執行）。2026-12-06 在 B4 上製作的前一版，說明見 [docs/final/video/README.md](docs/final/video/README.md) |
+| [期末影片（YouTube）](https://youtu.be/F8GDL20GJps) | 簡報加示範入口畫面的 AI 旁白影片（10 分 38 秒）；旁白稿、字幕與產生腳本在 [docs/final/group-11/](docs/final/group-11/)，MP4 不放在 repo。2026-12-21 組別改為第 11 組，旁白另刪去一句過時的說法，其餘與[原影片](https://youtu.be/HSCrkiSuj-M)（10 分 39 秒，保留；檔案在 [docs/final/video/](docs/final/video/)）相同。原影片 2026-12-13 在 MVP+（`85a5c5a`）上重拍（D-78）：以當時的 27 頁完整版簡報為畫面，第 18 頁之後插入 6 張示範畫面。示範畫面是 MVP+ 的介面，來自示範入口（模擬，合成資料與腳本化的 Planner，不是實際執行）。2026-12-06 在 B4 上製作的前一版，說明見 [docs/final/video/README.md](docs/final/video/README.md) |
 | [現場報告的示範操作稿](docs/final/live-demo-script.md) | MVP+ 寬版介面的示範入口操作（約 2 分 30 秒）、台詞、備案；2026-12-13 在瀏覽器中走查並計時。2026-12-16 的現場報告改用正式入口示範，沒有照這份稿的執行紀錄 |
 | [介面操作說明](docs/final/ui-guide/index.html) | 示範入口每個畫面與 17 個示範情境的擷圖（2026-12-13 以 `85a5c5a` 的寬版介面重新擷取），附編號與回饋表，給組員審閱介面用（HTML，用瀏覽器開啟） |
 | [Demo site](docs/demo-site.md) | <https://moto-touring-copilot.streamlit.app/>（示範入口，模擬）；說明檔記錄部署方式、部署後的檢查與限制 |
 | [會議論文初稿（PDF）](docs/final/paper/moto-touring-copilot-paper.pdf) | IEEEtran 格式，6 頁；[LaTeX 原始檔](docs/final/paper/)，編譯方式見該資料夾的 README |
-| [專案解析與資訊圖表（DIC3）](docs/final/dic3/) | 專案解析（Markdown、Word、PDF）與 A4 資訊圖表 |
+| 專案解析與資訊圖表（DIC3） | 第 11 組的繳交版：專案解析（[PDF](docs/final/group-11/project-analysis-g11.pdf)、[Word](docs/final/group-11/project-analysis-g11.docx)、[Markdown](docs/final/group-11/project-analysis-g11.md)）與 A4 資訊圖表（[PDF](docs/final/group-11/infographic-a4-g11.pdf)、[PNG](docs/final/group-11/infographic-a4-g11.png)、[PPTX](docs/final/group-11/infographic-a4-g11.pptx)）。2026-12-21 更新組別與影片資訊，其餘內容與[原檔](docs/final/dic3/)相同 |
 | [對話開發 log](docs/final/devlog/) | 去識別化的匯出腳本與掃描報告；匯出的對話只交給老師，不放在 repo |
 
 Proposal 描述的是 Scope Reduction 之前的設計；MVP 以 DESIGN.md 為準，差異記錄在 DESIGN.md 的 §13.1 與 §13.5。

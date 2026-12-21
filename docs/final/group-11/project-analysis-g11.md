@@ -25,7 +25,7 @@
   - Conclusion：Contributions、Limitations、Future Work（DESIGN.md §12）。
   - Final PPT 的繳交版是 21 頁（封面加 20 頁內容，其中 3 頁說明 SDD 的開發方式），另有 27 頁的完整版與 2026-12-16 現場報告使用的 19 頁版；會議論文初稿已填入三位作者，並在 2026-12-18 於 Overleaf 編譯為 6 頁的 PDF（`docs/final/paper/moto-touring-copilot-paper.pdf`，0 個錯誤、0 個警告）；對話開發 log 的去識別化匯出已完成。
   - Demo site 已在 2026-12-18 部署於 Streamlit Community Cloud（https://moto-touring-copilot.streamlit.app/ ，免登入），只放示範入口：合成資料與腳本化的 Planner，不呼叫模型，全頁標「模擬」，不是實際執行，也不是實驗結果。訪客輸入的文字會送到雲端主機處理。
-  - Final Video 已上傳 YouTube（https://youtu.be/HSCrkiSuj-M，10 分 39 秒，簡報加示範畫面，AI 旁白；2026-12-13 在 MVP+ 上重拍，示範畫面是 MVP+ 的介面，來自標示「模擬」、只用合成資料的示範入口）。
+  - Final Video 已上傳 YouTube（https://youtu.be/F8GDL20GJps，10 分 38 秒，簡報加示範畫面，AI 旁白；2026-12-13 在 MVP+ 上重拍，2026-12-21 更新組別為第 11 組，示範畫面是 MVP+ 的介面，來自標示「模擬」、只用合成資料的示範入口）。
   - 現場報告已在 2026-12-16 完成。仍待確認的：論文中一位作者英文姓名的拼法、MVP+ 畫面在實際投影機上的可讀性（AC-9；報告之後沒有留下紀錄）。
 - **能力等級（Level）。** L2（知識庫、多步推理、驗證與重新規劃）是承諾的範圍；其中「由 Planner 規劃工具呼叫」（Algorithm 1 第 08 行）依專題負責人 2026-12-05 的決定（D-61）提前放掉，沒有實作，工具由主程式以固定順序呼叫。L3（騎乘中即時串流與語音）不做。
 - **誠信規範。** 沒有執行的項目寫 NOT RUN 或 NOT VERIFIED；技術檢查與 Pilot 不寫成實驗結果；API 支出都標示為估計，不是帳單。
